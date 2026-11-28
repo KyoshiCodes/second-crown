@@ -1,0 +1,151 @@
+/* --- Route B Slice 3: Hybrid Three.js Isometric Board (isolated CSS) ---
+ * Loaded from hud/HybridBoardToggle.tsx and hud/HybridBoardView.tsx.
+ * Leaves theme.css, board-living.css, and earlier CSS files untouched.
+ * Strict pointer-events: none !important on badge/chrome decorations.
+ * Respects Dusk, Night, and Parchment chrome modes.
+ */
+
+/* ==========================================================================
+   1. Theme Tokens (Dusk default, Night, Parchment)
+   ========================================================================== */
+:root,
+:root[data-chrome="dusk"] {
+  --sc-hybrid-toggle-bg: #1e1610;
+  --sc-hybrid-toggle-border: #78531e;
+  --sc-hybrid-toggle-text: #cbd5e1;
+  --sc-hybrid-toggle-active-bg: #3b2a14;
+  --sc-hybrid-toggle-active-text: #fef08a;
+  --sc-hybrid-toggle-active-border: #d4a72c;
+  --sc-hybrid-stage-bg: radial-gradient(circle at 50% 42%, rgba(22, 32, 48, 0.94) 0%, rgba(10, 14, 22, 0.98) 100%);
+  --sc-hybrid-badge-bg: rgba(14, 20, 32, 0.84);
+  --sc-hybrid-badge-border: rgba(212, 167, 44, 0.38);
+  --sc-hybrid-badge-text: #fde68a;
+}
+
+:root[data-chrome="night"] {
+  --sc-hybrid-toggle-bg: #0f172a;
+  --sc-hybrid-toggle-border: #475569;
+  --sc-hybrid-toggle-text: #cbd5e1;
+  --sc-hybrid-toggle-active-bg: #1e293b;
+  --sc-hybrid-toggle-active-text: #bae6fd;
+  --sc-hybrid-toggle-active-border: #7dd3fc;
+  --sc-hybrid-stage-bg: radial-gradient(circle at 50% 42%, rgba(15, 23, 42, 0.96) 0%, rgba(2, 6, 23, 0.99) 100%);
+  --sc-hybrid-badge-bg: rgba(8, 12, 22, 0.88);
+  --sc-hybrid-badge-border: rgba(125, 211, 252, 0.42);
+  --sc-hybrid-badge-text: #e0f2fe;
+}
+
+:root[data-chrome="parchment"] {
+  --sc-hybrid-toggle-bg: #2a1e12;
+  --sc-hybrid-toggle-border: #8c6239;
+  --sc-hybrid-toggle-text: #e7d8be;
+  --sc-hybrid-toggle-active-bg: #44301a;
+  --sc-hybrid-toggle-active-text: #fef3c7;
+  --sc-hybrid-toggle-active-border: #d4a359;
+  --sc-hybrid-stage-bg: radial-gradient(circle at 50% 42%, rgba(44, 32, 20, 0.94) 0%, rgba(24, 17, 11, 0.98) 100%);
+  --sc-hybrid-badge-bg: rgba(30, 21, 13, 0.88);
+  --sc-hybrid-badge-border: rgba(212, 163, 89, 0.44);
+  --sc-hybrid-badge-text: #fef3c7;
+}
+
+/* ==========================================================================
+   2. Hybrid Toggle Control
+   ========================================================================== */
+.sc-hybrid-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 5px;
+  border: 1px solid var(--sc-hybrid-toggle-border);
+  background: var(--sc-hybrid-toggle-bg);
+  color: var(--sc-hybrid-toggle-text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.sc-hybrid-seg {
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  opacity: 0.72;
+  transition: background 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+}
+
+.sc-hybrid-seg.is-on {
+  background: var(--sc-hybrid-toggle-active-bg);
+  color: var(--sc-hybrid-toggle-active-text);
+  border-color: var(--sc-hybrid-toggle-active-border);
+  opacity: 1;
+}
+
+/* ==========================================================================
+   3. Three.js Isometric Board Overlay Stage
+   ========================================================================== */
+.sc-hybrid-board-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  overflow: hidden;
+  background: var(--sc-hybrid-stage-bg);
+}
+
+.sc-hybrid-host {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.sc-hybrid-host canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: pointer;
+}
+
+.sc-hybrid-badge,
+.sc-hybrid-badge *,
+.sc-hybrid-fallback {
+  pointer-events: none !important;
+  user-select: none;
+}
+
+.sc-hybrid-badge {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 4;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--sc-hybrid-badge-border);
+  background: var(--sc-hybrid-badge-bg);
+  color: var(--sc-hybrid-badge-text);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.sc-hybrid-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--sc-hybrid-badge-text);
+  opacity: 0.85;
+}
+
+/* ==========================================================================
+   4. Reduced Motion Accessibility Guard
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .sc-hybrid-toggle,
+  .sc-hybrid-seg {
+    transition: none;
+  }
+}

@@ -1,3 +1,13 @@
+## 2026-11-28 — app / Route B slice 3 presentation (flagged Three.js hybrid isometric board)
+
+- **Client dependency & lazy chunk (`packages/app/package.json`, `packages/app/vite.config.ts`):** Installed `three` (and `@types/three` devDependency) inside `@second-crown/app` only, with `manualChunks` splitting `node_modules/three` into a dedicated `three` chunk loaded lazily only when the player switches to `3D`.
+- **Hybrid board model, toggle & Three.js scene (`packages/app/src/hud/hybridBoardModel.ts`, `HybridBoardToggle.tsx`, `HybridBoardView.tsx`, `hybrid-board.css`, `AppShell.tsx`):**
+  - Exported pure `resolveHybridBoard(state)` wrapping `hybridBoardSnapshot(state)` (`bff995f`, zero mismatch), `computeHybridBoardBounds`, `computeHybridTileBox`, and `computeHybridIsometricCamera` (works cleanly across 12×8 and 16×10 grids with `cameraLocked: true`).
+  - Mounted `<HybridBoardToggle>` (`2.5D / 3D`) in `.sc-map-controls` and lazy `<HybridBoardView>` inside `.sc-board-frame` in `AppShell.tsx`, using `THREE.OrthographicCamera` locked isometric framing, height-scaled `BoxGeometry` tiles per province, `THREE.Raycaster` click-to-province mapping, clean GPU resource disposal on unmount, and graceful fallback when WebGL is unavailable. Hides cleanly and leaves only the Pixi board when `hybridBoardSnapshot(state)` is `null` (`living_hybrid_board` off) or outside the board camera band.
+  - Dedicated `hud/hybrid-board.css` includes Dusk/Night/Parchment chrome tokens, `pointer-events: none !important;` on `.sc-hybrid-badge`/fallback, and `@media (prefers-reduced-motion: reduce)` guards.
+- **Security / client-only Three.js confirmation:** `three` is strictly a client-only dependency in `packages/app` (never imported in `packages/sim` or `server/`). Zero new server endpoints, zero API keys/tokens/secrets, and zero edits to `packages/sim`, `packages/shared`, `packages/render`, `server/`, or Slice 0/1/2 layers.
+- **Verification (`packages/app/src/hud/RouteBSlice3Presentation.test.tsx`):** 4 tests passing (`npm test` -> sim **1103**, app **1776**, server **158** (+1 Windows skip); `npm run build -w @second-crown/app` clean).
+
 ## 2026-11-28 — sim / Route B slice 3 (hybrid board snapshot)
 
 - **Where:** `systems/presentation.ts` (`hybridBoardSnapshot`, types `HybridBoardSnapshot`, `HybridBoardProvince`). Switch key `hybridBoard` → `living_hybrid_board` in `LIVING_SWITCH_FLAGS`. Exported from `packages/sim`.

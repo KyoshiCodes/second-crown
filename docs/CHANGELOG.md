@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-11-28 — Route B slice 3 presentation (flagged Three.js hybrid isometric board)
+
+- **Three.js hybrid board & toggle (`hud/hybridBoardModel.ts`, `hud/HybridBoardToggle.tsx`, `hud/HybridBoardView.tsx`, `hud/hybrid-board.css`, `AppShell.tsx`):** Added `three` + `@types/three` as client-only dependencies in `packages/app` (lazy `three` Vite chunk in `vite.config.ts`) and wired `<HybridBoardToggle>` (`2.5D / 3D` button in `.sc-map-controls`) + lazy `<HybridBoardView>` reading `hybridBoardSnapshot(state)` (`bff995f`, exact match — zero mismatch) to render a locked-isometric Three.js tile scene of all board provinces with terrain height and raycasted click-to-province selection, showing only the Pixi board when `null` or `living_hybrid_board` is `false`.
+- **Presentation-only & invariants:** Dedicated `hud/hybrid-board.css` with Dusk/Night/Parchment chrome tokens, `pointer-events: none !important;` on the badge/fallback overlay, and `@media (prefers-reduced-motion: reduce)` guards. Zero edits to `packages/sim`, `packages/shared`, `packages/render`, `server/`, `theme.css`, `board-living.css`, earlier CSS files, or Slice 0/1/2 layers.
+- **Tests:** Added `packages/app/src/hud/RouteBSlice3Presentation.test.tsx` (4 tests). Now: sim **1103**, app **1776**, server **158** (+1 symlink skip on Windows), app build clean.
+
 ## 2026-11-28 — Route B slice 3 (hybrid board snapshot)
 
 - **`hybridBoardSnapshot(state)`** in `packages/sim/src/systems/presentation.ts` → `{ provinces, cameraLocked }` or null. `provinces` is every board province in board order as `{ id, x, y, terrain, height }`; `height` 0–1 is the existing Slice 2 terrain elevation (`TERRAIN_RELIEF_HEIGHT`: plain 0, shore 0.1, wood 0.3, waste 0.3, hill 0.65, peak 1). `cameraLocked` is always `true` (the board stays isometric this slice). Read-only, fresh objects (no aliasing of board provinces). The sim draws nothing.

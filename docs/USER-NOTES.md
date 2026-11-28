@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-28 — Optional 3D isometric map toggle
+
+- **2.5D / 3D map toggle:** A small `2.5D | 3D` switch now sits in the map controls bar (bottom-right of the map) so you can toggle between the classic Pixi map and a locked-isometric 3D tile view where mountains and hills rise by height and clicking tiles still selects provinces.
+- **Unchanged:** build costs, workers, economy, fog rules, movement, battles, saves, and existing sound, particle, lighting, and terrain-depth layers on the 2.5D map.
+
 ## 2026-11-28 — Groundwork for a 3D map view
 
 - **3D map data (under the hood).** The game can now hand a future 3D map view a list of every province with its position, terrain and how tall it should stand. The camera stays in the current angled view. Nothing new is drawn yet; a later step adds the toggle on screen.

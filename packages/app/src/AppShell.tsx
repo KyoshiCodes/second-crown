@@ -28,8 +28,11 @@ import { NewsUnreadBadge } from "./news/NewsUnreadBadge";
 import { GlobalChatPanel } from "./chat/GlobalChatPanel";
 import { AdminPanel } from "./admin/AdminPanel";
 import { AwaySummaryBanner } from "./hud/AwaySummary";
+import { HybridBoardToggle } from "./hud/HybridBoardToggle";
+import { resolveHybridBoard } from "./hud/hybridBoardModel";
 
 // Tab panels load in their own chunks so the board paints first.
+const HybridBoardView = React.lazy(() => import("./hud/HybridBoardView").then((m) => ({ default: m.HybridBoardView })));
 const KingdomTab = React.lazy(() => import("./tabs/KingdomTab").then((m) => ({ default: m.KingdomTab })));
 const ArmyTab = React.lazy(() => import("./tabs/ArmyTab").then((m) => ({ default: m.ArmyTab })));
 const WarTab = React.lazy(() => import("./tabs/WarTab").then((m) => ({ default: m.WarTab })));
@@ -92,6 +95,9 @@ export function AppShell() {
   const prevSeasonRef = React.useRef(season);
   const [keepOpen, setKeepOpen] = React.useState(false);
   const closeKeep = React.useCallback(() => setKeepOpen(false), []);
+  const [hybrid3d, setHybrid3d] = React.useState(false);
+  const hybridSnap = cameraBand === "board" ? resolveHybridBoard(state) : null;
+  const hybridActive = Boolean(hybridSnap && hybrid3d);
   const studySummary = (() => {
     if (!state) return "";
     const ids = Object.keys(RESEARCH) as (keyof typeof RESEARCH)[];
@@ -220,6 +226,15 @@ export function AppShell() {
               lastInspectedId={lastInspectedProvinceId}
               visible={cameraBand === "board"}
             />
+            {hybridActive && hybridSnap ? (
+              <React.Suspense fallback={null}>
+                <HybridBoardView
+                  snapshot={hybridSnap}
+                  selectedId={selectedProvinceId}
+                  onSelectProvince={setSelectedProvinceId}
+                />
+              </React.Suspense>
+            ) : null}
             <BoardStatus state={state} selectedId={selectedProvinceId} visible={cameraBand === "board"} />
             <BoardFocusFrame visible={cameraBand === "board"} />
             <HoldFocusTag visible={cameraBand === "hold"} />
@@ -243,6 +258,11 @@ export function AppShell() {
               <button type="button" onClick={zoomOut} title="Zoom Out" style={{ padding: "1px 8px", fontSize: 14, fontWeight: 700, background: "#2a1a10", color: "#fef08a", border: "1px solid #c8963e", borderRadius: 4, cursor: "pointer" }}>−</button>
               <button type="button" onClick={resetView} title="Reset View" style={{ padding: "1px 6px", fontSize: 12, background: "#2a1a10", color: "#fef08a", border: "1px solid #c8963e", borderRadius: 4, cursor: "pointer" }}>⟲</button>
               <BandToggle band={cameraBand} onToggle={toggleCameraBand} />
+              <HybridBoardToggle
+                available={Boolean(hybridSnap)}
+                enabled={hybridActive}
+                onToggle={() => setHybrid3d((v) => !v)}
+              />
               <SharedRealmSeal state={state} includeHoldWatch={false} compact />
               <button type="button" onClick={() => setKeepOpen(true)} title="Enter the keep" style={{ padding: "1px 8px", fontSize: 12, fontWeight: 600, background: "#2a1a10", color: "#fef08a", border: "1px solid #c8963e", borderRadius: 4, cursor: "pointer" }}>
                 Enter the keep
