@@ -1,0 +1,40 @@
+/* --- Empty-Plot & Unused-Tile Marker Cleanup (isolated CSS) ---
+ * Loaded from BoardLiving.tsx. Never modifies theme.css, board-living.css,
+ * board-living-accents.css, or board-surface.css.
+ * Removes glowing circles, floating motes, and twinkling glints on unused
+ * board tiles and reduces empty flat-tile outlines to near-invisible, while
+ * preserving real buildings, keeps, marches, fog, selection rims, terrain
+ * height faces, and Route B slices 0-3 across Dusk, Night, and Parchment.
+ */
+
+.sc-board-living .sc-board-accent-terrain,
+.sc-board-living .sc-board-accent-terrain-mote,
+.sc-board-living .sc-board-wood-mote,
+.sc-board-living .sc-board-peak-glint,
+.sc-board-living .sc-board-shore-glint {
+  opacity: 0 !important;
+  animation: none !important;
+  pointer-events: none !important;
+}
+
+.sc-board-living .sc-board-living-terrain-glyphs {
+  opacity: 0.14 !important;
+  pointer-events: none !important;
+}
+
+.sc-board-living .sc-bsurf-contour.is-level {
+  opacity: 0.05 !important;
+  pointer-events: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-board-living .sc-board-accent-terrain,
+  .sc-board-living .sc-board-accent-terrain-mote,
+  .sc-board-living .sc-board-wood-mote,
+  .sc-board-living .sc-board-peak-glint,
+  .sc-board-living .sc-board-shore-glint,
+  .sc-board-living .sc-board-living-terrain-glyphs,
+  .sc-board-living .sc-bsurf-contour.is-level {
+    animation: none !important;
+  }
+}

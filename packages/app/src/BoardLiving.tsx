@@ -324,6 +324,7 @@ import {
   type BoardTerrainDepthView,
 } from "./hud/BoardTerrainDepth";
 import "./board-living.css";
+import "./hud/empty-plot-cleanup.css";
 
 /** Canvas viewport dimensions from packages/render/src/camera.ts */
 export const CANVAS_W = 560;

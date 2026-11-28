@@ -1209,23 +1209,19 @@ export function drawRimGapMark(
 }
 
 /**
- * Paints faint timber boundary stakes and gap marks on all missing rim wall segments of the player hold.
- * Finished segments stay as they are (no gap marks drawn).
- * Fully closed wall rings render zero gap marks (g.clear()).
+ * Clears the Hold perimeter rim gap layer without drawing upright stakes on
+ * unused rim tiles. Keeping empty rim tiles bare avoids the 48-peg fence of
+ * wooden candle-like markers around an un-walled Hold (playtest-0.3 cleanup),
+ * while built walls/gates continue to render via paintBuildings.
  */
 export function paintMissingRimSegments(
   g: Graphics,
-  state: GameState | null | undefined,
-  phase: number = 0,
-  visuals?: ThemeVisuals,
-  realmId = "player"
+  _state: GameState | null | undefined,
+  _phase: number = 0,
+  _visuals?: ThemeVisuals,
+  _realmId = "player"
 ): void {
   g.clear();
-  const missing = listMissingRimSegments(state, realmId);
-  for (const { x, y } of missing) {
-    const { wx, wy } = gridToWorld(x, y);
-    drawRimGapMark(g, wx, wy, x, y, phase, visuals);
-  }
 }
 
 // -------------------------------------------------------------

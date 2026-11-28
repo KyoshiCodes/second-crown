@@ -8342,7 +8342,7 @@ describe("packages/render two-band camera and tabletop board helpers", () => {
             expect(frostWinter.length).toBeGreaterThan(0);
           });
 
-          it("paintMissingRimSegments paints gap marks for missing segments and clears when wall ring is closed", () => {
+          it("paintMissingRimSegments leaves unused rim tiles bare and clears when wall ring is closed", () => {
             const state = createMockState();
             state.buildings = [
               { id: "w1", typeId: "walls", realmId: "player", x: 0, y: 1, level: 1, completesAtTick: null },
@@ -8351,13 +8351,13 @@ describe("packages/render two-band camera and tabletop board helpers", () => {
             const g = createMockGraphics();
             paintMissingRimSegments(g, state, 0, visuals);
 
-            // g.clear was called
+            // g.clear was called and no perimeter stakes are drawn on unused rim tiles
             const clearCalls = g.calls.filter((c) => c.method === "clear");
             expect(clearCalls.length).toBe(1);
 
-            // Timber stakes and trench lines drawn across the 47 missing rim segments
             const shaftCalls = g.calls.filter((c) => c.method === "fill" && c.args[0]?.color === 0x78350f);
-            expect(shaftCalls.length).toBe(47);
+            expect(shaftCalls.length).toBe(0);
+            expect(g.calls.length).toBe(1);
 
             // When closed:
             for (let i = 0; i < 48; i++) {

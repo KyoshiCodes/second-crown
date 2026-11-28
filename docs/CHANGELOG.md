@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-28 — Visual cleanup of remaining Hold rim stakes & Board unused-tile markers (presentation only)
+
+- **Hold empty rim tiles (`packages/render/src/tiles.ts` `paintMissingRimSegments`):** Cleared the Hold perimeter rim gap layer without painting the 48 upright wooden peg/candle stakes across unused perimeter rim tiles (`drawRimGapMark` remains exported for compatibility; built walls/gates still render via `paintBuildings`).
+- **Board unused-tile markers (`packages/app/src/hud/empty-plot-cleanup.css`, `packages/app/src/BoardLiving.tsx`):** Added an isolated stylesheet hiding glowing floating circles/motes/glints on unused natural tiles (`.sc-board-accent-terrain`, `.sc-board-accent-terrain-mote`, `.sc-board-wood-mote`, `.sc-board-peak-glint`, `.sc-board-shore-glint`) and reducing unused-tile terrain glyphs (`.sc-board-living-terrain-glyphs`) and empty flat-tile outlines (`.sc-bsurf-contour.is-level`) to near-invisible, with `pointer-events: none !important;` and `@media (prefers-reduced-motion: reduce)`.
+- **Preserved / untouched:** Real buildings, keeps, marches, fog veils, selection rims, terrain height faces, Route B slices 0–3 (`2.5D / 3D` toggle, lighting tint, terrain depth, weather particles), `BoardAmbientAudio.tsx`, `packages/sim`, `packages/shared`, `server/`, and `theme.css`.
+- **Tests:** Updated `paintMissingRimSegments` in `packages/render/src/index.test.ts` and added `packages/app/src/hud/EmptyPlotCleanup.test.tsx` (3 tests). Now: sim **1103**, app **1779**, server **158** (1 skipped on Windows), app build clean.
+
 ## 2026-11-28 — Board audio volume fix & empty-plot marker cleanup (presentation only)
 
 - **Board ambient audio (`packages/app/src/hud/BoardAmbientAudio.tsx`):** `AMBIENT_MASTER_CEILING` 0.08 → 0.025 and hum bed gain 0.45 → 0.18 (`AMBIENT_BED_GAIN`). Weather noise source now starts only when `audioSnapshot(state).weatherLayer` is not `clear`. 2 s fade-in when the graph starts (`AMBIENT_FADE_IN_SEC`) and 0.6 s fade-out before teardown (`AMBIENT_FADE_OUT_SEC`). `living_audio` off or a null snapshot still means silence.

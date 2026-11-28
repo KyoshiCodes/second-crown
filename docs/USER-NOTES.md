@@ -2,11 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
-## 2026-11-28 — Quieter map sound, cleaner empty plots
+## 2026-11-28 — Quieter map sound, cleaner empty plots & unused tiles
 
 - **Quieter map sound.** The background hum on the map is much softer and fades in gently instead of starting all at once. Rain, wind or mist sounds only play when that weather is actually happening.
-- **No more "candles" on empty plots.** The little stakes and glowing rings on every unused plot are gone. Only the plot the game suggests building on still gets a marker.
-- **Unchanged:** buildings, keeps, marches, selection, economy, saves and the sound on/off switch.
+- **Cleaner empty plots and unused tiles on Hold and map.** Unused interior Hold plots no longer show idle candle stakes/glow rings (only a build hint plot shows a stake), empty Hold perimeter rim tiles no longer sprout a ring of wooden pegs, and floating spark/glint circles and faint flat-tile rings on unused board tiles are tucked away.
+- **Unchanged:** real buildings, keeps, marches, fog, selection rims, raised terrain cliff faces, the `2.5D / 3D` map toggle, lighting tint, rain/mist effects, economy, saves, and sound controls.
 
 ## 2026-11-28 — Optional 3D isometric map toggle
 
