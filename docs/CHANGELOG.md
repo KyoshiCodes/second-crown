@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-11-28 — Board audio volume fix & empty-plot marker cleanup (presentation only)
+
+- **Board ambient audio (`packages/app/src/hud/BoardAmbientAudio.tsx`):** `AMBIENT_MASTER_CEILING` 0.08 → 0.025 and hum bed gain 0.45 → 0.18 (`AMBIENT_BED_GAIN`). Weather noise source now starts only when `audioSnapshot(state).weatherLayer` is not `clear`. 2 s fade-in when the graph starts (`AMBIENT_FADE_IN_SEC`) and 0.6 s fade-out before teardown (`AMBIENT_FADE_OUT_SEC`). `living_audio` off or a null snapshot still means silence.
+- **Empty-plot markers (`packages/render/src/tiles.ts` `paintEmptyPlotStakes`):** Unused hold plots no longer get a stake and gold glow ring (the "candles"). Only the plot the build hint points at gets a stake with its gold ring. Buildings, keeps, marches, selection and rim gap marks unchanged.
+- **Tests:** updated `RouteBSlice0Presentation.test.tsx` (fade-out timing, clear weather never starts noise) and `render/src/index.test.ts` stake tests. Now: sim **1103**, app **1776**, server **158** (1 skipped on Windows), app build clean. `render/src/index.test.ts` still has 10 older failures from terrain depth mocks (same before and after this change).
+
 ## 2026-11-28 — Route B slice 3 presentation (flagged Three.js hybrid isometric board)
 
 - **Three.js hybrid board & toggle (`hud/hybridBoardModel.ts`, `hud/HybridBoardToggle.tsx`, `hud/HybridBoardView.tsx`, `hud/hybrid-board.css`, `AppShell.tsx`):** Added `three` + `@types/three` as client-only dependencies in `packages/app` (lazy `three` Vite chunk in `vite.config.ts`) and wired `<HybridBoardToggle>` (`2.5D / 3D` button in `.sc-map-controls`) + lazy `<HybridBoardView>` reading `hybridBoardSnapshot(state)` (`bff995f`, exact match — zero mismatch) to render a locked-isometric Three.js tile scene of all board provinces with terrain height and raycasted click-to-province selection, showing only the Pixi board when `null` or `living_hybrid_board` is `false`.

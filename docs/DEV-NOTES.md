@@ -1,3 +1,9 @@
+## 2026-11-28 — app+render / board audio volume fix & empty-plot marker cleanup
+
+- **`hud/BoardAmbientAudio.tsx`:** new exported constants `AMBIENT_BED_GAIN` (0.18), `AMBIENT_FADE_IN_SEC` (2), `AMBIENT_FADE_OUT_SEC` (0.6); `AMBIENT_MASTER_CEILING` lowered to 0.025. The looping noise `AudioBufferSourceNode` is created in `startGraph` but started lazily in `sync()` on the first non-`clear` `weatherLayer` (tracked by `noiseStarted`). First `sync()` after `startGraph` ramps master over the fade-in; later syncs keep the 0.35 s ramp. `stop()` resets engine state synchronously (so `isRunning()` / `getState()` read stopped at once), ramps the old master to 0, then tears down nodes and closes the old context after `AMBIENT_FADE_OUT_SEC` via `setTimeout`. A restart during the fade builds a new graph; the old one finishes fading on its own.
+- **`render/src/tiles.ts` `paintEmptyPlotStakes`:** draws nothing unless `hintPlot` names an empty plot; that plot gets `drawPlotStake(..., 0.85)`. The old fallback (every empty plot at glow 0.22) is gone. `drawPlotStake` / `drawPlotGlowRing` signatures unchanged.
+- No `packages/sim`, `packages/shared` or `server/` edits. Flags and snapshots untouched.
+
 ## 2026-11-28 — app / Route B slice 3 presentation (flagged Three.js hybrid isometric board)
 
 - **Client dependency & lazy chunk (`packages/app/package.json`, `packages/app/vite.config.ts`):** Installed `three` (and `@types/three` devDependency) inside `@second-crown/app` only, with `manualChunks` splitting `node_modules/three` into a dedicated `three` chunk loaded lazily only when the player switches to `3D`.

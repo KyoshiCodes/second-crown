@@ -11,6 +11,7 @@ import {
 } from "@second-crown/sim";
 import { BoardLiving } from "../BoardLiving";
 import {
+  AMBIENT_FADE_OUT_SEC,
   AMBIENT_MASTER_CEILING,
   BoardAmbientAudioEngine,
   BoardAudioBridge,
@@ -278,15 +279,30 @@ describe("Route B Slice 0: board audio and weather particle presentation", () =>
     expect(engine.isRunning()).toBe(true);
     expect(engine.getState().layerGains).toEqual({ rain: 0, wind: 0, mist: 0 });
 
-    // Null snapshot (flag off / unmounted) stops cleanly
+    // Null snapshot (flag off / unmounted) stops cleanly after a short fade-out
+    vi.useFakeTimers();
     engine.sync(null);
     expect(engine.isRunning()).toBe(false);
     expect(engine.getState().snapshot).toBeNull();
     expect(engine.getState().masterGain).toBe(0);
+    expect(fake.oscillators[0].stop).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(AMBIENT_FADE_OUT_SEC * 1000 + 100);
+    vi.useRealTimers();
     expect(fake.oscillators[0].stop).toHaveBeenCalledTimes(1);
     expect(fake.oscillators[1].stop).toHaveBeenCalledTimes(1);
     expect(fake.bufferSources[0].stop).toHaveBeenCalledTimes(1);
     expect(fake.raw.close).toHaveBeenCalledTimes(1);
+
+    // Clear weather never starts the noise source; ambient bed fades in quietly
+    const fakeClear = makeFakeAudioContext();
+    const clearEngine = new BoardAmbientAudioEngine({ createContext: () => fakeClear.ctx });
+    clearEngine.sync({ ambient: "hold_day", weatherLayer: "clear", volume: 1 });
+    expect(clearEngine.isRunning()).toBe(true);
+    expect(fakeClear.bufferSources[0].start).not.toHaveBeenCalled();
+    expect(clearEngine.getState().masterGain).toBeLessThanOrEqual(0.03);
+    clearEngine.sync({ ambient: "hold_day", weatherLayer: "rain", volume: 1 });
+    expect(fakeClear.bufferSources[0].start).toHaveBeenCalledTimes(1);
+    clearEngine.stop();
 
     // Safe no-op without Web Audio
     const noAudioEngine = new BoardAmbientAudioEngine({ createContext: () => null });

@@ -12,6 +12,8 @@ Every slice in this file is merged to `main` and deployed to the live build. Eve
 
 Newest player-facing layers (Route B slices 0–3 & Living Realm slices 16–36, sim snapshot plus app presentation for each):
 
+- **Board audio volume fix & empty-plot marker cleanup (2026-11-28, presentation only).** `BoardAmbientAudioEngine` is much quieter (master ceiling 0.025, bed 0.18), fades in over 2 s and out over 0.6 s, and only starts weather noise when `audioSnapshot` weather is not `clear`. `paintEmptyPlotStakes` no longer marks every empty plot; only the build-hint plot gets a stake and gold ring.
+
 - **Route B slice 3: flagged Three.js hybrid isometric board.** `<HybridBoardToggle>` (`2.5D / 3D` button in `.sc-map-controls`) + lazy-loaded `<HybridBoardView>` in `AppShell` reading `hybridBoardSnapshot(state)` to render a locked-isometric Three.js tile scene of all board provinces with terrain height & raycasted province click selection, hiding cleanly and leaving only the Pixi board when `null`, in Hold band, or `living_hybrid_board` is off.
 
 - **Route B slice 2: Pixi terrain depth & board overlay.** `resolveTerrainDepthStyle(state)` in `packages/render/src/tiles.ts` + `tokens.ts` (`computeBoardStaticCacheKey`, `paintProvinceStaticTile`, `paintTileHeightFace`, `paintFogHeightVeil`) reads `terrainDepthSnapshot(state)` to deepen cliff height-face contrast & prow/foot seams by `relief`, add soft ground shadows + contact penumbra scaled by `shadowStrength`, and thicken uncharted fog veils by `fogDensity` without changing `terrainElevation`, zoom, pan, or hit-testing; paired with a thin non-blocking `<BoardTerrainDepth>` Dusk/Night/Parchment overlay in `BoardLiving`, hiding cleanly on `null` or `living_terrain_depth` off.

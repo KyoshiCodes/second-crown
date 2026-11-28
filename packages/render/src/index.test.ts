@@ -7805,20 +7805,26 @@ describe("packages/render two-band camera and tabletop board helpers", () => {
             expect(jsonSpring).not.toContain(String(0xf8fafc));
           });
 
-          it("paintEmptyPlotStakes clears and renders stakes on empty plots, skipping built plots and rim", () => {
+          it("paintEmptyPlotStakes leaves empty plots bare, marks only the hinted empty plot, skips built plots and rim", () => {
             const state = createMockState();
             state.buildings = [
               { id: "k", typeId: "keep", realmId: "player", x: 3, y: 3, level: 1, completesAtTick: null },
               { id: "f", typeId: "farm", realmId: "player", x: 2, y: 2, level: 1, completesAtTick: null },
             ];
 
+            // No hint: only clear, no markers on empty plots
+            const gBare = createMockGraphics();
+            paintEmptyPlotStakes(gBare, state, 0, visuals);
+            expect(gBare.calls.length).toBe(1);
+            expect(gBare.calls[0].method).toBe("clear");
+
             const g = createMockGraphics();
-            paintEmptyPlotStakes(g, state, 0, visuals);
+            paintEmptyPlotStakes(g, state, 0, visuals, false, { x: 1, y: 2 });
 
             // Calls clear initially
             expect(g.calls[0].method).toBe("clear");
 
-            // Stakes are rendered (contains timber shaft color)
+            // Hinted stake is rendered (contains timber shaft color)
             const json = JSON.stringify(g.calls);
             expect(json).toContain(String(0x78350f));
             expect(json).toContain(String(0xef4444));
@@ -7955,7 +7961,7 @@ describe("packages/render two-band camera and tabletop board helpers", () => {
             expect(JSON.stringify(gOtherOnly.calls)).not.toContain(String(0xfde047));
           });
 
-          it("when the app does not pass a plot id: glow every empty hold plot at low opacity instead", () => {
+          it("when the app does not pass a plot id: empty plots stay bare (no stakes, no glow)", () => {
             const state = createMockState();
             state.buildings = [
               { id: "k", typeId: "keep", realmId: "player", x: 3, y: 3, level: 1, completesAtTick: null },
@@ -7966,15 +7972,14 @@ describe("packages/render two-band camera and tabletop board helpers", () => {
             paintEmptyPlotStakes(gNull, state, 0, visuals, false, null);
             const nullJson = JSON.stringify(gNull.calls);
 
-            // Low opacity glow appears across empty plots
-            expect(nullJson).toContain(String(0xfde047));
-            expect(nullJson).toContain(String(0xf59e0b));
+            expect(nullJson).not.toContain(String(0xfde047));
+            expect(nullJson).not.toContain(String(0x78350f));
+            expect(gNull.calls.length).toBe(1);
 
             const gUndef = createMockGraphics();
             paintEmptyPlotStakes(gUndef, state, 0, visuals, false, undefined);
-            const undefJson = JSON.stringify(gUndef.calls);
-            expect(undefJson).toContain(String(0xfde047));
-            expect(undefJson).toContain(String(0xf59e0b));
+            expect(gUndef.calls.length).toBe(1);
+            expect(gUndef.calls[0].method).toBe("clear");
           });
 
           it("when the app hint points to an occupied built plot: other empty stakes stay plain and occupied plot gets no stake", () => {

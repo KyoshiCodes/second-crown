@@ -1023,16 +1023,12 @@ export function drawPlotStake(
 }
 
 /**
- * Paints small wooden surveyor stakes on all empty work plots on the player hold.
- * Built plots stay as they are (no stakes drawn on occupied plots).
- * Rim tiles and cobblestone road network do not receive stakes.
+ * Paints the build-hint marker on the player hold.
  *
- * Hint Glow Behavior:
- * - If hintPlot is passed pointing at an empty plot:
- *   That empty plot gets a soft gold ground ring (full glow).
- *   Other empty stakes stay plain (glowAlpha = 0).
- * - If the app does not pass a plot id:
- *   Every empty hold plot glows at low opacity instead (glowAlpha = 0.22).
+ * Empty plots are left as bare ground: a stake + glow on every unused plot read as a
+ * field of candles and cluttered both the Hold and Board views (playtest-0.3 cleanup).
+ * - If hintPlot points at an empty plot, only that plot gets a stake with a gold ground ring.
+ * - Otherwise nothing is drawn. Built plots, rim tiles and roads never get a marker.
  */
 export function paintEmptyPlotStakes(
   g: Graphics,
@@ -1046,19 +1042,11 @@ export function paintEmptyPlotStakes(
   const plots = listEmptyWorkPlots(state, includeRoads);
   const target = parsePlotCoord(hintPlot);
 
+  if (!target) return;
   for (const { x, y } of plots) {
+    if (x !== target.x || y !== target.y) continue;
     const { wx, wy } = gridToWorld(x, y);
-    let glowAlpha = 0;
-    if (target) {
-      if (x === target.x && y === target.y) {
-        glowAlpha = 0.85;
-      } else {
-        glowAlpha = 0;
-      }
-    } else {
-      glowAlpha = 0.22;
-    }
-    drawPlotStake(g, wx, wy, phase, visuals, glowAlpha);
+    drawPlotStake(g, wx, wy, phase, visuals, 0.85);
   }
 }
 

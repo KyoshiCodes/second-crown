@@ -7,8 +7,15 @@ import {
   type GameState,
 } from "@second-crown/sim";
 
-export const AMBIENT_MASTER_CEILING = 0.08;
+/** Master ceiling for the whole board audio graph (was 0.08; lowered so the bed sits under the music). */
+export const AMBIENT_MASTER_CEILING = 0.025;
+/** Level of the tonal hum bed inside the master (was 0.45). */
+export const AMBIENT_BED_GAIN = 0.18;
 export const WEATHER_CROSSFADE_SEC = 0.8;
+/** Fade-in when the board opens so the bed never slams on. */
+export const AMBIENT_FADE_IN_SEC = 2.0;
+/** Fade-out before the graph is torn down. */
+export const AMBIENT_FADE_OUT_SEC = 0.6;
 
 export type WeatherAudioBranch = Exclude<AudioWeatherLayerId, "clear">;
 
@@ -102,6 +109,8 @@ export class BoardAmbientAudioEngine {
   private primaryOsc: OscillatorNode | null = null;
   private harmonicOsc: OscillatorNode | null = null;
   private noiseSource: AudioBufferSourceNode | null = null;
+  private noiseStarted = false;
+  private fadingIn = false;
   private layerNodes: Record<WeatherAudioBranch, { filter: BiquadFilterNode; gain: GainNode }> | null = null;
 
   private running = false;
@@ -162,6 +171,16 @@ export class BoardAmbientAudioEngine {
     rampParam(this.harmonicOsc?.frequency, bed.harmonicHz, now, 0.6);
     rampParam(this.ambientFilter?.frequency, bed.filterHz, now, 0.6);
 
+    // Weather noise only runs when the snapshot carries real weather.
+    if (normalized.weatherLayer !== "clear" && !this.noiseStarted && this.noiseSource) {
+      try {
+        this.noiseSource.start(now);
+        this.noiseStarted = true;
+      } catch {
+        /* ignore */
+      }
+    }
+
     // Crossfade weather layer branches (all 0 when "clear").
     for (const branch of WEATHER_BRANCHES) {
       const target =
@@ -173,14 +192,68 @@ export class BoardAmbientAudioEngine {
     // Respect snapshot volume under a calm master ceiling.
     const nextMaster = volume * AMBIENT_MASTER_CEILING;
     this.targetMasterGain = nextMaster;
-    rampParam(this.masterGainNode?.gain, nextMaster, now, 0.35);
+    rampParam(this.masterGainNode?.gain, nextMaster, now, this.fadingIn ? AMBIENT_FADE_IN_SEC : 0.35);
+    this.fadingIn = false;
 
     this.ensureResumed(ctx);
   }
 
   public stop(): void {
     this.clearResumeListeners();
+    if (!this.running && !this.ctx) {
+      this.resetState();
+      return;
+    }
 
+    const ctx = this.ctx;
+    const master = this.masterGainNode;
+    const primaryOsc = this.primaryOsc;
+    const harmonicOsc = this.harmonicOsc;
+    const noiseSource = this.noiseStarted ? this.noiseSource : null;
+    const ambientFilter = this.ambientFilter;
+    const ambientGain = this.ambientGainNode;
+    const layerNodes = this.layerNodes;
+    this.resetState();
+
+    // Short fade-out, then tear the old graph down. A fresh graph may start meanwhile.
+    const now = ctx && typeof ctx.currentTime === "number" ? ctx.currentTime : 0;
+    rampParam(master?.gain, 0, now, AMBIENT_FADE_OUT_SEC);
+    const teardown = () =>
+      BoardAmbientAudioEngine.teardownGraph(ctx, master, primaryOsc, harmonicOsc, noiseSource, ambientFilter, ambientGain, layerNodes);
+    if (typeof setTimeout === "function") {
+      setTimeout(teardown, AMBIENT_FADE_OUT_SEC * 1000 + 50);
+    } else {
+      teardown();
+    }
+  }
+
+  private resetState(): void {
+    this.ctx = null;
+    this.masterGainNode = null;
+    this.ambientGainNode = null;
+    this.ambientFilter = null;
+    this.primaryOsc = null;
+    this.harmonicOsc = null;
+    this.noiseSource = null;
+    this.noiseStarted = false;
+    this.fadingIn = false;
+    this.layerNodes = null;
+    this.running = false;
+    this.currentSnapshot = null;
+    this.targetMasterGain = 0;
+    this.targetLayerGains = { rain: 0, wind: 0, mist: 0 };
+  }
+
+  private static teardownGraph(
+    ctx: AudioContext | null,
+    masterGainNode: GainNode | null,
+    primaryOsc: OscillatorNode | null,
+    harmonicOsc: OscillatorNode | null,
+    noiseSource: AudioBufferSourceNode | null,
+    ambientFilter: BiquadFilterNode | null,
+    ambientGainNode: GainNode | null,
+    layerNodes: Record<WeatherAudioBranch, { filter: BiquadFilterNode; gain: GainNode }> | null
+  ): void {
     const stopNode = (node: { stop?: () => void; disconnect?: () => void } | null) => {
       if (!node) return;
       try {
@@ -195,44 +268,31 @@ export class BoardAmbientAudioEngine {
       }
     };
 
-    stopNode(this.primaryOsc);
-    stopNode(this.harmonicOsc);
-    stopNode(this.noiseSource);
+    stopNode(primaryOsc);
+    stopNode(harmonicOsc);
+    stopNode(noiseSource);
 
     try {
-      this.ambientFilter?.disconnect?.();
-      this.ambientGainNode?.disconnect?.();
-      if (this.layerNodes) {
+      ambientFilter?.disconnect?.();
+      ambientGainNode?.disconnect?.();
+      if (layerNodes) {
         for (const branch of WEATHER_BRANCHES) {
-          this.layerNodes[branch].filter.disconnect?.();
-          this.layerNodes[branch].gain.disconnect?.();
+          layerNodes[branch].filter.disconnect?.();
+          layerNodes[branch].gain.disconnect?.();
         }
       }
-      this.masterGainNode?.disconnect?.();
+      masterGainNode?.disconnect?.();
     } catch {
       /* ignore */
     }
 
-    if (this.ctx) {
+    if (ctx) {
       try {
-        void this.ctx.close?.();
+        void ctx.close?.();
       } catch {
         /* ignore */
       }
     }
-
-    this.ctx = null;
-    this.masterGainNode = null;
-    this.ambientGainNode = null;
-    this.ambientFilter = null;
-    this.primaryOsc = null;
-    this.harmonicOsc = null;
-    this.noiseSource = null;
-    this.layerNodes = null;
-    this.running = false;
-    this.currentSnapshot = null;
-    this.targetMasterGain = 0;
-    this.targetLayerGains = { rain: 0, wind: 0, mist: 0 };
   }
 
   private startGraph(initial: AudioSnapshot): boolean {
@@ -240,7 +300,6 @@ export class BoardAmbientAudioEngine {
     if (!ctx) return false;
 
     try {
-      const now = typeof ctx.currentTime === "number" ? ctx.currentTime : 0;
       const masterGain = ctx.createGain();
       masterGain.gain.value = 0;
       masterGain.connect(ctx.destination);
@@ -252,7 +311,7 @@ export class BoardAmbientAudioEngine {
       ambientFilter.frequency.value = bed.filterHz;
 
       const ambientGain = ctx.createGain();
-      ambientGain.gain.value = 0.45;
+      ambientGain.gain.value = AMBIENT_BED_GAIN;
       ambientFilter.connect(ambientGain);
       ambientGain.connect(masterGain);
 
@@ -304,7 +363,7 @@ export class BoardAmbientAudioEngine {
         node.gain.connect(masterGain);
       }
 
-      noiseSource.start(now);
+      // Noise starts lazily in sync() only when weather is not "clear".
 
       this.ctx = ctx;
       this.masterGainNode = masterGain;
@@ -314,10 +373,17 @@ export class BoardAmbientAudioEngine {
       this.harmonicOsc = harmonicOsc;
       this.noiseSource = noiseSource;
       this.layerNodes = layerNodes;
+      this.noiseStarted = false;
+      this.fadingIn = true;
       this.running = true;
       return true;
     } catch {
-      this.stop();
+      try {
+        void ctx.close?.();
+      } catch {
+        /* ignore */
+      }
+      this.resetState();
       return false;
     }
   }

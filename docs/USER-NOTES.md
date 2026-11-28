@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-28 — Quieter map sound, cleaner empty plots
+
+- **Quieter map sound.** The background hum on the map is much softer and fades in gently instead of starting all at once. Rain, wind or mist sounds only play when that weather is actually happening.
+- **No more "candles" on empty plots.** The little stakes and glowing rings on every unused plot are gone. Only the plot the game suggests building on still gets a marker.
+- **Unchanged:** buildings, keeps, marches, selection, economy, saves and the sound on/off switch.
+
 ## 2026-11-28 — Optional 3D isometric map toggle
 
 - **2.5D / 3D map toggle:** A small `2.5D | 3D` switch now sits in the map controls bar (bottom-right of the map) so you can toggle between the classic Pixi map and a locked-isometric 3D tile view where mountains and hills rise by height and clicking tiles still selects provinces.
