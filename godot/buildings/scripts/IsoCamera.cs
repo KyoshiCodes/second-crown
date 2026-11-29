@@ -11,7 +11,7 @@ namespace SecondCrownBuildings;
 public partial class IsoCamera : Camera3D
 {
     public static readonly Vector3 HomeTarget = new(1f, 0.15f, 1f); // centre of the 6x6 board
-    public const float HomeSize = 12.5f;
+    public const float HomeSize = 13.2f;
 
     [Export] public Vector3 Target = HomeTarget;
     [Export] public float PitchDegrees = -35.264f; // atan(1/sqrt(2)): classic isometric
@@ -19,8 +19,8 @@ public partial class IsoCamera : Camera3D
     [Export] public float OrthoSize = HomeSize;
     [Export] public float PerspectiveFov = 18f;
 
-    /// <summary>How far the target may pan from the board centre (half the board is 6).</summary>
-    public float PanLimit = 6f;
+    /// <summary>How far the target may pan from the board centre (edge tiles sit at ±5).</summary>
+    public float PanLimit = 5.5f;
 
     public bool IsOrthographic => Projection == ProjectionType.Orthogonal;
 

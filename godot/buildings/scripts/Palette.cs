@@ -20,7 +20,7 @@ public static class Palette
         "cloth_militia", "cloth_spear", "cloth_archer", "cloth_scout", "steel",
         "cloth_skirm", "cloth_knight", "barding", "horse_grey",
         "cloth_warden", "cloth_ranger", "cloth_cavalry", "cloth_lancer", "cloth_champion", "cloth_halberd",
-        "cloth_stalker", "cloth_dune", "cloth_steppe", "cloth_reef", "salt", "plate", "horse_sand", "whitewash", "copper",
+        "cloth_stalker", "cloth_dune", "cloth_steppe", "cloth_reef", "salt", "plate", "horse_sand", "horse_black", "whitewash", "copper",
     };
     private static readonly HashSet<string> SkipTint = new()
     {

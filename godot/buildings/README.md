@@ -74,14 +74,17 @@ with smoke, fallen tower roof, torn banner). Machines stop when their building i
 
 **Animations.** Keep banner flutters (harder in rain), torches flicker, cottage chimney
 smokes, water wheel and saw blade spin, log slides into the saw, crane winch raises and
-lowers its load, farm weathervane swings.
+lowers its load, farm weathervane swings. Added buildings add a reciprocating frame saw and race wheel (Sawmill),
+treadwheel and gently swaying crane load (Mason Yard), gold mine winch wheel, spinning coin press (Mint),
+grindstone (Siege Workshop), swinging Chapel bell, turning Academy observatory dome, swaying Infirmary sign and laundry,
+Market fountain ripples and striped stall flaps, and dusk/night lanterns across the Watchtower, Chapel, Academy, Mint, Barracks, Stables, Siege Workshop and Gold Mine.
 
 **Units.** Militia (pitchfork), Spearman (spear, round shield, helmet), Archer (hood,
 bow, quiver) and Scout (rider with lance on a horse). Each has an **idle** clip
 (breathing, glancing around; the horse lowers its head and swishes its tail) and a
 **walk** clip (legs, arm swing, bob; diagonal-pair gait for the horse). On the board:
 two spearmen at the Keep gate, an archer on the wall walk and one in the meadow, a
-militiaman at the cottage door and one patrolling between the Farm and the Keep.
+militiaman at the cottage door and one patrolling the lane between the Infirmary and the Farm.
 
 **Added units** (all with idle, walk, ready and attack, the three wear stages and snow caps):
 - **Banner** (colour guard: kettle hat, red tunic, standard with a fluttering flag in every clip; jabs with the finial),
@@ -122,10 +125,10 @@ appear with a pop on the open field row south of the Barracks and Market: a **pl
 ranger and cavalry, blue rings) forms up at the meadow's east edge, and a **hostile** group (reef raider, militia,
 cedar stalker and outrider, red rings) stands on the Quarry side. After a
 second both sides take their combat stance and advance. Each unit walks to the nearest enemy until it is in
-reach (melee, 0.34) or in range (archer / skirmisher advance onto the clearing and use their projectile range),
+reach (melee 0.34, mounted 0.44) or in range (ranger / cedar stalker advance onto the clearing and use their projectile range),
 turns to face it and attacks on a cooldown with its normal **attack** clip, so you get the usual clash sparks,
 targeted arrows and javelins, and a compact impact spark + shock ring when blows land (missed shots stick wide
-in the ground). Team rings pulse brightly on swings and hits, hits show **-1** and a flinch, misses show **miss**;
+in the ground). Team rings (scaled up around mounted units) pulse brightly on swings and hits, hits show **-1** and a flinch, misses show **miss**;
 hit points are pips above each unit (halberdier, spearman, cavalry 3, ranger 2; reef raider, militia, outrider 3,
 cedar stalker 2). A unit at 0 topples over. When one side has nobody standing, the other side
 **wins**: survivors relax and get a gold pop. It takes roughly 12–20 seconds and about 30 attacks. Press **K**
@@ -254,7 +257,7 @@ If Godot says the C# project is missing, use **Project → Tools → C# → Crea
 | **P** | Switch orthographic ↔ low-perspective camera |
 | **Arrow keys** | Pan the camera across the board (hold) |
 | Middle mouse drag | Pan the camera (the board follows the mouse) |
-| **Home** | Reset the view: whole board, default zoom and facing |
+| **Home** | Reset the view: whole 6x6 board (`Size 13.2`), default zoom and facing |
 | **H** | Hide / show the control panel (top left) so the west of the board is clear |
 | **F8** | Export each unit to its own `.glb` (`idle`, `walk`, `ready`, `attack` clips, current unit wear stage) plus the two encounter team rings |
 | **F9** | Export each building to its own `.glb` (current wear stage) |

@@ -17,6 +17,7 @@ public sealed class Combatant
     public bool Down;
     public float Cooldown;
     public float SwingGlow, HitGlow;
+    public float RingScale = 1f;
     public string Action = "mustering";
     public Label3D Pips;
     public MeshInstance3D Ring;
@@ -45,6 +46,7 @@ public partial class Encounter : Node3D
     public static readonly Color HostileColor = new(1f, 0.34f, 0.26f);
 
     public const float MeleeReach = 0.34f;
+    public const float MountedMeleeReach = 0.44f;
     public const float MeleeHitChance = 0.75f;
 
     public EncounterState State { get; private set; } = EncounterState.Mustering;
@@ -64,7 +66,7 @@ public partial class Encounter : Node3D
     private RandomNumberGenerator _rng;
     private float _musterLeft = 1.0f;
     private float _overTime;
-    private const int MaxExchanges = 40; // safety net: settle on hit points if nobody falls
+    private const int MaxExchanges = 56; // safety net: settle on hit points if nobody falls
 
     public Encounter(int number)
     {
@@ -108,8 +110,10 @@ public partial class Encounter : Node3D
         WeatherFx.ApplyTo(u);
         u.Player?.Advance(_all.Count * 0.41);
 
-        var c = new Combatant { Unit = u, Team = team, Hp = hp, MaxHp = hp, Slot = slot, Cooldown = _rng.RandfRange(0.1f, 0.7f) };
+        float ringScale = UnitFactory.Mounted(kind) ? 1.45f : 1f;
+        var c = new Combatant { Unit = u, Team = team, Hp = hp, MaxHp = hp, Slot = slot, RingScale = ringScale, Cooldown = _rng.RandfRange(0.1f, 0.7f) };
         (c.Ring, c.RingMat) = MakeRing(team, fx: true);
+        c.Ring.Scale = new Vector3(ringScale, 0.15f, ringScale);
         u.AddChild(c.Ring);
 
         c.Pips = new Label3D
@@ -196,7 +200,7 @@ public partial class Encounter : Node3D
                              .Lerp(new Color(1f, 0.96f, 0.82f), c.HitGlow * 0.75f);
             float pulse = Mathf.Max(c.SwingGlow, c.HitGlow);
             c.RingMat.AlbedoColor = new Color(col, Mathf.Min(1f, baseA + 0.15f * pulse));
-            float s = 1f + 0.14f * pulse;
+            float s = c.RingScale * (1f + 0.14f * pulse);
             c.Ring.Scale = new Vector3(s, 0.15f, s);
         }
 
@@ -282,7 +286,9 @@ public partial class Encounter : Node3D
         if (anyInReach) SetState(EncounterState.Fighting);
     }
 
-    private static float Reach(Unit u) => u.Strike == StrikeKind.Melee ? MeleeReach : Mathf.Min(u.Range - 0.1f, 1.55f);
+    private static float Reach(Unit u) => u.Strike == StrikeKind.Melee
+        ? (UnitFactory.Mounted(u.Kind) ? MountedMeleeReach : MeleeReach)
+        : Mathf.Min(u.Range - 0.1f, 1.55f);
 
     private Combatant Nearest(Combatant c)
     {
@@ -300,13 +306,13 @@ public partial class Encounter : Node3D
     /// <summary>Pushes living units apart so they don't stand inside each other.</summary>
     private void Separate()
     {
-        const float minGap = 0.20f;
         for (int i = 0; i < _all.Count; i++)
         for (int j = i + 1; j < _all.Count; j++)
         {
             var a = _all[i];
             var b = _all[j];
             if (a.Down || b.Down) continue;
+            float minGap = UnitFactory.Mounted(a.Unit.Kind) || UnitFactory.Mounted(b.Unit.Kind) ? 0.28f : 0.21f;
             var d = b.Unit.Position - a.Unit.Position;
             d.Y = 0f;
             float len = d.Length();

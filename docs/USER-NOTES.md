@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Building test bench: polished 6x6 hold, buildings, units & 4v4 skirmish (not in the game yet)
+
+- **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), the starting camera frames the full 6×6 hold cleanly between the side panels, arrow-key panning matches middle-drag speed vertically, and the left control panel fits inside 720p without clipping.
+- Evening lanterns now light up the Barracks, Stables, Academy, Mint, and Siege Workshop alongside Watchtower, Chapel, and Gold Mine, while the sawmill saw, mason crane load, treadwheel, coin press, grindstone, chapel bell, and observatory dome move more noticeably.
+- The 13 added unit types read more sharply in rain and from a distance (gold hems, belt/tabard trim, dual-side tassels, deeper overhead swings, and horse head motion on mounted shots), mounted selection and team rings fit horse footprints, and 4v4 skirmishes on the east field resolve cleanly without projectiles clipping against old 3×3 borders.
+- Updated `godot/buildings/README.md` with the latest animation, camera, and skirmish notes.
+
 ## 2026-11-29 — Building test bench: a full 6x6 hold with every building and unit (not in the game yet)
 
 - **Nothing changes in the game.** The separate Godot test bench (`godot/buildings/`) now shows a 6x6 hold instead of 3x3.

@@ -78,7 +78,7 @@ public static partial class BuildingFactory
         Node3D s = Group(p, name, foot + new Vector3(0.008f, height - 0.07f, 0f));
         for (int i = 0; i < segs; i++)
         {
-            var next = Wave(Group(s, $"Seg{i}", new Vector3(i == 0 ? 0f : seg, 0f, 0f)), "flutter", 12f + i * 6f, 5.6f, -i * 1.05f);
+            var next = Wave(Group(s, $"Seg{i}", new Vector3(i == 0 ? 0f : seg, 0f, 0f)), "flutter", 14f + i * 6.5f, 5.8f, -i * 1.05f);
             var cloth = Box(next, "Cloth", new Vector3(seg, 0.12f - i * 0.012f, 0.007f), new Vector3(seg / 2f, 0f, 0f), i == 1 ? b : a);
             if (i == segs - 1) Wear.IntactOnly(cloth);
             s = next;
@@ -330,7 +330,7 @@ public static partial class BuildingFactory
         Cyl(brazier, "Stand", 0.01f, 0.02f, 0.07f, new Vector3(0f, 0.035f, 0f), "metal", 5);
         var flame = Wave(Group(brazier, "BrazierFlame", new Vector3(0f, 0.13f, 0f)), "flicker", 0.35f, 8f, 0.7f);
         Box(flame, "Flame", new Vector3(0.05f, 0.08f, 0.05f), new Vector3(0f, 0.02f, 0f), "flame", new Vector3(0f, 45f, 0f));
-        NightLight(brazier, "BrazierLight", new Vector3(0f, 0.2f, 0f), new Color(1f, 0.6f, 0.25f), 1.8f, 1.8f);
+        NightLight(brazier, "BrazierLight", new Vector3(0f, 0.2f, 0f), new Color(1f, 0.6f, 0.25f), 2.1f, 2.2f);
         // Pyramid roof on four poles
         var roof = Wear.IntactOnly(Group(root, "RoofGroup"));
         foreach (var (x, z) in new[] { (-0.29f, -0.29f), (0.29f, -0.29f), (-0.29f, 0.29f), (0.29f, 0.29f) })
@@ -393,7 +393,7 @@ public static partial class BuildingFactory
         Box(root, "BellCourse", new Vector3(0.3f, 0.03f, 0.3f), tp + new Vector3(0f, 0.62f, 0f), "keep_stone");
         foreach (var (dx, dz, ry) in new[] { (0f, 0.141f, 0f), (0.141f, 0f, 90f) })
             Box(root, $"Louvre{ry}", new Vector3(0.1f, 0.12f, 0.02f), tp + new Vector3(dx, 0.73f, dz), "keep_slit", new Vector3(0f, ry, 0f));
-        var bell = Wave(Group(root, "Bell", tp + new Vector3(0f, 0.79f, 0.15f)), "sway", 18f, 1.6f, 0f, Vector3.Right, stopWhenDamaged: true);
+        var bell = Wave(Group(root, "Bell", tp + new Vector3(0f, 0.79f, 0.15f)), "sway", 26f, 2.0f, 0f, Vector3.Right, stopWhenDamaged: true);
         Cyl(bell, "BellBody", 0.022f, 0.038f, 0.05f, new Vector3(0f, -0.035f, 0f), "keep_gold", 8);
         var spire = Wear.IntactOnly(Group(root, "SpireGroup"));
         Cyl(spire, "Spire", 0f, 0.22f, 0.46f, tp + new Vector3(0f, 1.05f, 0f), "slate", 4, new Vector3(0f, 45f, 0f));
@@ -412,7 +412,7 @@ public static partial class BuildingFactory
         Box(root, "Path", new Vector3(0.14f, 0.015f, 0.38f), at + new Vector3(0f, 0.008f, 0.72f), "dirt");
         Box(root, "YardWallE", new Vector3(0.04f, 0.08f, 1.4f), new Vector3(0.84f, 0.04f, -0.05f), "stone");
         SnowSlab(root, "SnowYardWall", new Vector3(0.84f, 0.08f, -0.05f), new Vector2(0.04f, 1.38f), 0.02f);
-        NightLight(root, "DoorLamp", at + new Vector3(0.12f, 0.3f, 0.5f), new Color(1f, 0.74f, 0.4f), 0.7f, 0.8f);
+        NightLight(root, "DoorLamp", at + new Vector3(0.12f, 0.3f, 0.5f), new Color(1f, 0.74f, 0.4f), 0.95f, 1.05f);
         Box(root, "Lamp", new Vector3(0.03f, 0.04f, 0.03f), at + new Vector3(0.12f, 0.27f, 0.45f), "window");
         Puddle(root, "PuddlePath", at + new Vector3(0.02f, 0.015f, 0.75f), 0.07f, 0.05f);
 
@@ -455,13 +455,15 @@ public static partial class BuildingFactory
         Prism(root, "PedimentTop", new Vector3(0.42f, 0.1f, 0.2f), new Vector3(at.X, 0.535f, at.Z + 0.34f), "farm_trim");
         SnowSlab(root, "SnowPediment", new Vector3(at.X, 0.485f, at.Z + 0.34f), new Vector2(0.4f, 0.18f), 0.02f);
         Box(root, "Door", new Vector3(0.1f, 0.2f, 0.02f), new Vector3(at.X, 0.12f, at.Z + 0.256f), "keep_gate");
+        Box(root, "PorchLamp", new Vector3(0.03f, 0.04f, 0.03f), new Vector3(at.X + 0.09f, 0.24f, at.Z + 0.28f), "window");
+        NightLight(root, "PorchLight", new Vector3(at.X + 0.09f, 0.25f, at.Z + 0.35f), new Color(1f, 0.76f, 0.44f), 0.85f, 1.0f);
         // Round observatory tower at the east end: copper dome turning slowly, telescope
         var tp = new Vector3(0.52f, 0f, -0.3f);
         Cyl(root, "Tower", 0.2f, 0.21f, 0.85f, tp + new Vector3(0f, 0.425f, 0f), "chapel_stone", 10);
         Cyl(root, "TowerBand", 0.215f, 0.215f, 0.03f, tp + new Vector3(0f, 0.55f, 0f), "keep_gold", 10);
         Win(root, "TowerWindow", tp + new Vector3(0f, 0.4f, 0.205f), 0.06f, 0.12f);
         Win(root, "TowerWindowE", tp + new Vector3(0.205f, 0.66f, 0f), 0.06f, 0.1f, eastFace: true);
-        var dome = Wear.IntactOnly(Wave(Group(root, "Dome", tp + new Vector3(0f, 0.85f, 0f)), "vane", 40f, 0.25f));
+        var dome = Wear.IntactOnly(Wave(Group(root, "Dome", tp + new Vector3(0f, 0.85f, 0f)), "vane", 48f, 0.42f, stopWhenDamaged: true));
         Lump(dome, "DomeShell", 0.21f, Vector3.Zero, new Vector3(1f, 0.85f, 1f), "copper");
         Box(dome, "Slot", new Vector3(0.05f, 0.2f, 0.02f), new Vector3(0f, 0.08f, 0.17f), "keep_slit", new Vector3(-35f, 0f, 0f));
         Cyl(dome, "Telescope", 0.016f, 0.022f, 0.24f, new Vector3(0f, 0.16f, 0.16f), "keep_gold", 6, new Vector3(55f, 0f, 0f));
@@ -514,6 +516,8 @@ public static partial class BuildingFactory
             Box(root, $"Quoin{x:0.0}{z:0.00}", new Vector3(0.06f, 0.46f, 0.06f), at + new Vector3(x, 0.23f, z), "keep_tower");
         // Iron-banded door and barred windows on the south face
         Box(root, "Door", new Vector3(0.13f, 0.22f, 0.025f), at + new Vector3(0f, 0.11f, 0.3f), "keep_gate");
+        Box(root, "DoorLamp", new Vector3(0.03f, 0.04f, 0.03f), at + new Vector3(0.11f, 0.26f, 0.32f), "window");
+        NightLight(root, "DoorLight", at + new Vector3(0.11f, 0.27f, 0.38f), new Color(1f, 0.72f, 0.36f), 0.85f, 0.95f);
         foreach (float y in new[] { 0.06f, 0.16f })
             Box(root, $"DoorBand{y:0.00}", new Vector3(0.14f, 0.018f, 0.03f), at + new Vector3(0f, y, 0.3f), "metal");
         Box(root, "DoorStep", new Vector3(0.2f, 0.03f, 0.08f), at + new Vector3(0f, 0.015f, 0.34f), "stone");
@@ -539,7 +543,7 @@ public static partial class BuildingFactory
         Box(root, "PressBase", new Vector3(0.14f, 0.06f, 0.14f), lean + new Vector3(0f, 0.03f, 0f), "quarry_dark");
         Box(root, "PressFrame", new Vector3(0.12f, 0.2f, 0.03f), lean + new Vector3(0f, 0.14f, -0.05f), "metal");
         Box(root, "PressHead", new Vector3(0.14f, 0.03f, 0.12f), lean + new Vector3(0f, 0.24f, 0f), "metal");
-        var press = Spin(Group(root, "PressBar", lean + new Vector3(0f, 0.27f, 0f)), Vector3.Up, 1.4f);
+        var press = Spin(Group(root, "PressBar", lean + new Vector3(0f, 0.27f, 0f)), Vector3.Up, 2.2f);
         Cyl(press, "Screw", 0.012f, 0.012f, 0.08f, new Vector3(0f, -0.02f, 0f), "metal", 6);
         Box(press, "Bar", new Vector3(0.24f, 0.012f, 0.012f), new Vector3(0f, 0.02f, 0f), "metal");
         Sphere(press, "WeightA", 0.022f, new Vector3(-0.12f, 0.02f, 0f), "quarry_dark");
@@ -647,6 +651,8 @@ public static partial class BuildingFactory
             Box(root, $"Stud{i}", new Vector3(0.035f, 0.4f, 0.02f), new Vector3(-0.6f + i * 0.24f, 0.2f, at.Z + 0.245f), "cottage_timber");
         Box(root, "Sill", new Vector3(1.26f, 0.03f, 0.025f), new Vector3(0f, 0.38f, at.Z + 0.247f), "cottage_timber");
         Box(root, "Door", new Vector3(0.15f, 0.26f, 0.02f), new Vector3(0f, 0.13f, at.Z + 0.25f), "cottage_door");
+        Box(root, "DoorLamp", new Vector3(0.03f, 0.04f, 0.03f), new Vector3(0.13f, 0.28f, at.Z + 0.27f), "window");
+        NightLight(root, "DoorLight", new Vector3(0.13f, 0.29f, at.Z + 0.34f), new Color(1f, 0.72f, 0.36f), 0.9f, 1.0f);
         foreach (float x in new[] { -0.36f, -0.12f, 0.36f })
             Win(root, $"Window{x:0.00}", new Vector3(x, 0.26f, at.Z + 0.25f), 0.1f, 0.1f);
         var shield = Group(root, "DoorShield", new Vector3(0f, 0.34f, at.Z + 0.26f), new Vector3(90f, 0f, 0f));
@@ -717,6 +723,8 @@ public static partial class BuildingFactory
             Box(root, $"DoorBrace{i}", new Vector3(0.012f, 0.15f, 0.028f), new Vector3(x, 0.07f, at.Z + 0.247f), "farm_trim", new Vector3(0f, 0f, 52f));
             Box(root, $"BayPost{i}", new Vector3(0.035f, 0.34f, 0.03f), new Vector3(x + 0.16f, 0.17f, at.Z + 0.24f), "lumber_post");
         }
+        Box(root, "BarnLamp", new Vector3(0.03f, 0.04f, 0.03f), new Vector3(0f, 0.29f, at.Z + 0.28f), "window");
+        NightLight(root, "BarnLight", new Vector3(0f, 0.29f, at.Z + 0.35f), new Color(1f, 0.72f, 0.36f), 0.85f, 0.95f);
         Box(root, "LoftHatch", new Vector3(0.02f, 0.1f, 0.12f), new Vector3(-0.66f, 0.42f, at.Z), "cottage_door");
         Box(root, "LoftHay", new Vector3(0.03f, 0.03f, 0.1f), new Vector3(-0.665f, 0.37f, at.Z), "wheat");
         // Horse weathervane on the ridge
@@ -739,7 +747,7 @@ public static partial class BuildingFactory
             Box(fence, $"RailW{y:0.00}", new Vector3(0.015f, 0.02f, 0.72f), new Vector3(-0.78f, y, 0.46f), "fence");
             Box(fence, $"RailE{y:0.00}", new Vector3(0.015f, 0.02f, 0.72f), new Vector3(0.78f, y, 0.46f), "fence");
         }
-        Box(root, "Paddock", new Vector3(1.5f, 0.012f, 0.72f), new Vector3(0f, 0.006f, 0.46f), "dirt");
+        Box(root, "PaddockFloor", new Vector3(1.5f, 0.012f, 0.72f), new Vector3(0f, 0.006f, 0.46f), "dirt");
         Box(root, "Trough", new Vector3(0.26f, 0.06f, 0.08f), new Vector3(0.5f, 0.03f, 0.2f), "lumber_wood");
         Box(root, "TroughWater", new Vector3(0.23f, 0.01f, 0.055f), new Vector3(0.5f, 0.058f, 0.2f), "water");
         SnowSlab(root, "SnowTrough", new Vector3(0.5f, 0.06f, 0.2f), new Vector2(0.24f, 0.06f), 0.014f);
@@ -874,7 +882,9 @@ public static partial class BuildingFactory
         }
         var ramRoof = Group(ram, "RamRoofFrame", new Vector3(0f, 0.34f, 0f));
         Prism(ramRoof, "RamRoof", new Vector3(0.26f, 0.1f, 0.48f), Vector3.Zero, "siege_wood", new Vector3(0f, 90f, 0f));
-        SnowPrism(Group(ramRoof, "RamSnowFrame", Vector3.Zero, new Vector3(0f, 90f, 0f)), "SnowRam", new Vector3(0.26f, 0.1f, 0.48f));
+        var ramSnowFrame = Group(ramRoof, "RamSnowFrame", Vector3.Zero, new Vector3(0f, 90f, 0f));
+        ramSnowFrame.SetMeta("fx", true);
+        SnowPrism(ramSnowFrame, "SnowRam", new Vector3(0.26f, 0.1f, 0.48f));
         // Timber stack, rope coils, a big spare wheel and a grindstone that turns
         for (int i = 0; i < 4; i++)
             Box(root, $"Timber{i}", new Vector3(0.6f, 0.04f, 0.05f), new Vector3(-0.35f, 0.02f + (i / 2) * 0.042f, 0.42f + (i % 2) * 0.055f), "siege_wood");
@@ -886,9 +896,11 @@ public static partial class BuildingFactory
         Box(spare, "SpokeA", new Vector3(0.026f, 0.2f, 0.012f), Vector3.Zero, "siege_wood");
         Box(spare, "SpokeB", new Vector3(0.026f, 0.012f, 0.2f), Vector3.Zero, "siege_wood");
         Box(root, "GrindFrame", new Vector3(0.12f, 0.1f, 0.03f), new Vector3(0.62f, 0.05f, 0.65f), "siege_dark");
-        var grind = Spin(Group(root, "Grindstone", new Vector3(0.62f, 0.12f, 0.65f)), Vector3.Back, 3f);
+        var grind = Spin(Group(root, "Grindstone", new Vector3(0.62f, 0.12f, 0.65f)), Vector3.Back, 4.2f);
         Cyl(grind, "Stone", 0.06f, 0.06f, 0.03f, Vector3.Zero, "quarry_block", 10, new Vector3(90f, 0f, 0f));
         Box(grind, "Crank", new Vector3(0.01f, 0.06f, 0.01f), new Vector3(0.03f, 0f, 0.025f), "metal");
+        Box(root, "ShedLamp", new Vector3(0.03f, 0.04f, 0.03f), sc + new Vector3(0f, 0.44f, 0.31f), "window");
+        NightLight(root, "ShedLight", sc + new Vector3(0f, 0.44f, 0.38f), new Color(1f, 0.70f, 0.34f), 0.9f, 1.0f);
         Box(root, "Yard", new Vector3(1.6f, 0.012f, 0.8f), new Vector3(0f, 0.006f, 0.38f), "dirt");
         Lump(root, "Shavings", 0.1f, new Vector3(-0.05f, 0.01f, -0.3f), new Vector3(1.3f, 0.25f, 1f), "sawdust");
         Puddle(root, "PuddleYard", new Vector3(-0.1f, 0.012f, 0.68f), 0.1f, 0.05f);
@@ -979,7 +991,7 @@ public static partial class BuildingFactory
             Win(root, $"Window{x:0.00}", at + new Vector3(x, 0.26f, 0.255f), 0.1f, 0.1f);
         // Herb sign: a green leaf on a white board
         Box(root, "SignArm", new Vector3(0.012f, 0.012f, 0.06f), at + new Vector3(0.24f, 0.32f, 0.28f), "metal");
-        var sign = Wave(Group(root, "Sign", at + new Vector3(0.24f, 0.31f, 0.31f)), "sway", 10f, 1.7f, 0.4f, Vector3.Right);
+        var sign = Wave(Group(root, "Sign", at + new Vector3(0.24f, 0.31f, 0.31f)), "sway", 12f, 1.7f, 0.4f, Vector3.Right);
         Box(sign, "Board", new Vector3(0.08f, 0.06f, 0.008f), new Vector3(0f, -0.035f, 0f), "farm_trim");
         Lump(sign, "Leaf", 0.022f, new Vector3(0f, -0.035f, 0.006f), new Vector3(0.8f, 1.2f, 0.3f), "leaf");
         Box(root, "Lantern", new Vector3(0.03f, 0.045f, 0.03f), at + new Vector3(-0.04f, 0.3f, 0.29f), "window");
@@ -1013,7 +1025,7 @@ public static partial class BuildingFactory
         Box(root, "Line", new Vector3(0.5f, 0.005f, 0.005f), new Vector3(-0.5f, 0.28f, 0.72f), "siege_rope");
         for (int i = 0; i < 3; i++)
         {
-            var sheet = Wave(Group(root, $"Sheet{i}", new Vector3(-0.66f + i * 0.15f, 0.28f, 0.72f)), "sway", 12f, 1.9f, i * 0.8f, Vector3.Right);
+            var sheet = Wave(Group(root, $"Sheet{i}", new Vector3(-0.66f + i * 0.15f, 0.28f, 0.72f)), "sway", 15f, 2.1f, i * 0.8f, Vector3.Right);
             var cloth = Box(sheet, "Cloth", new Vector3(0.11f, 0.13f, 0.006f), new Vector3(0f, -0.065f, 0f), i == 1 ? "farm_trim" : "bandage");
             if (i == 2) Wear.IntactOnly(cloth);
         }
@@ -1052,7 +1064,7 @@ public static partial class BuildingFactory
         foreach (float x in new[] { -0.12f, 0.12f })
             Box(root, $"SawUpright{x:0.00}", new Vector3(0.04f, 0.52f, 0.04f), fs + new Vector3(x, 0.26f, 0f), "lumber_post");
         Box(root, "SawHead", new Vector3(0.3f, 0.04f, 0.05f), fs + new Vector3(0f, 0.52f, 0f), "lumber_post");
-        var blade = Wave(Group(root, "SawFrame", fs + new Vector3(0f, 0.3f, 0f)), "slide", 0.05f, 4.5f, 0f, Vector3.Up, stopWhenDamaged: true);
+        var blade = Wave(Group(root, "SawFrame", fs + new Vector3(0f, 0.3f, 0f)), "slide", 0.075f, 5.2f, 0f, Vector3.Up, stopWhenDamaged: true);
         Box(blade, "FrameTop", new Vector3(0.2f, 0.025f, 0.025f), new Vector3(0f, 0.12f, 0f), "lumber_wood");
         Box(blade, "FrameBottom", new Vector3(0.2f, 0.025f, 0.025f), new Vector3(0f, -0.08f, 0f), "lumber_wood");
         Box(blade, "Blade", new Vector3(0.006f, 0.2f, 0.03f), new Vector3(0f, 0.02f, 0f), "metal");
@@ -1064,7 +1076,7 @@ public static partial class BuildingFactory
         // Small water channel and a wheel that drives it
         Box(root, "Race", new Vector3(0.14f, 0.03f, 1.8f), new Vector3(0.82f, 0.01f, 0f), "water");
         Box(root, "RaceBank", new Vector3(0.025f, 0.05f, 1.8f), new Vector3(0.74f, 0.025f, 0f), "lumber_post");
-        var wheel = Spin(Group(root, "Wheel", new Vector3(0.83f, 0.16f, -0.2f)), Vector3.Right, -2f);
+        var wheel = Spin(Group(root, "Wheel", new Vector3(0.83f, 0.16f, -0.2f)), Vector3.Right, -2.8f);
         Cyl(wheel, "Hub", 0.03f, 0.03f, 0.08f, Vector3.Zero, "lumber_post", 6, new Vector3(0f, 0f, 90f));
         for (int i = 0; i < 6; i++)
         {
@@ -1132,14 +1144,15 @@ public static partial class BuildingFactory
             Box(root, $"FrameB{z:0.00}", new Vector3(0.035f, 0.62f, 0.035f), cr + new Vector3(0.1f, 0.3f, z), "lumber_post", new Vector3(0f, 0f, 14f));
         }
         Box(root, "FrameTop", new Vector3(0.05f, 0.04f, 0.34f), cr + new Vector3(0f, 0.6f, 0f), "lumber_post");
-        var tread = Spin(Group(root, "Treadwheel", cr + new Vector3(0f, 0.24f, 0.22f)), Vector3.Back, 0.9f);
+        var tread = Spin(Group(root, "Treadwheel", cr + new Vector3(0f, 0.24f, 0.22f)), Vector3.Back, 1.45f);
         Ring(tread, "Rim", 0.19f, 0.22f, Vector3.Zero, "lumber_wood", 12).RotationDegrees = new Vector3(90f, 0f, 0f);
         for (int i = 0; i < 4; i++)
             Box(tread, $"Spoke{i}", new Vector3(0.02f, 0.42f, 0.02f), Vector3.Zero, "lumber_wood", new Vector3(0f, 0f, i * 45f));
         var jib = Wear.IntactOnly(Group(root, "JibGroup"));
         Box(jib, "Jib", new Vector3(0.5f, 0.035f, 0.035f), cr + new Vector3(-0.2f, 0.66f, 0f), "lumber_post", new Vector3(0f, 0f, -10f));
-        Box(jib, "Rope", new Vector3(0.008f, 0.3f, 0.008f), cr + new Vector3(-0.42f, 0.55f, 0f), "quarry_rope");
-        Box(jib, "HungBlock", new Vector3(0.1f, 0.08f, 0.1f), cr + new Vector3(-0.42f, 0.37f, 0f), "quarry_block");
+        var hung = Wave(Group(jib, "HungSway", cr + new Vector3(-0.42f, 0.70f, 0f)), "sway", 7f, 1.3f, 0.5f, Vector3.Back, stopWhenDamaged: true);
+        Box(hung, "Rope", new Vector3(0.008f, 0.3f, 0.008f), new Vector3(0f, -0.15f, 0f), "quarry_rope");
+        Box(hung, "HungBlock", new Vector3(0.1f, 0.08f, 0.1f), new Vector3(0f, -0.33f, 0f), "quarry_block");
         SnowSlab(jib, "SnowJib", cr + new Vector3(-0.2f, 0.68f, 0f), new Vector2(0.46f, 0.035f), 0.018f, new Vector3(0f, 0f, -10f));
         Box(root, "Yard", new Vector3(1.6f, 0.012f, 1.0f), new Vector3(0.05f, 0.006f, 0.25f), "quarry_dark");
         Lump(root, "StoneDust", 0.12f, new Vector3(-0.2f, 0.01f, 0.1f), new Vector3(1.4f, 0.2f, 1f), "quarry_block");
@@ -1179,7 +1192,7 @@ public static partial class BuildingFactory
         Box(frame, "Lintel", new Vector3(0.32f, 0.045f, 0.05f), adit + new Vector3(0f, 0.29f, 0.03f), "lumber_post");
         SnowSlab(frame, "SnowLintel", adit + new Vector3(0f, 0.313f, 0.03f), new Vector2(0.3f, 0.05f), 0.018f);
         Box(root, "AditLamp", new Vector3(0.03f, 0.04f, 0.03f), adit + new Vector3(0.17f, 0.22f, 0.06f), "window");
-        NightLight(root, "AditLight", adit + new Vector3(0.17f, 0.22f, 0.14f), new Color(1f, 0.72f, 0.36f), 0.9f, 0.9f);
+        NightLight(root, "AditLight", adit + new Vector3(0.17f, 0.22f, 0.14f), new Color(1f, 0.72f, 0.36f), 1.2f, 1.15f);
         // Rails out of the adit to the spoil heap, an ore cart with gold
         Box(root, "RailW", new Vector3(0.012f, 0.012f, 0.9f), adit + new Vector3(-0.05f, 0.012f, 0.45f), "metal");
         Box(root, "RailE", new Vector3(0.012f, 0.012f, 0.9f), adit + new Vector3(0.05f, 0.012f, 0.45f), "metal");
@@ -1199,7 +1212,7 @@ public static partial class BuildingFactory
         var wh = new Vector3(0.48f, 0.38f, -0.3f);
         foreach (float x in new[] { -0.06f, 0.06f })
             Box(root, $"WinchPost{x:0.00}", new Vector3(0.03f, 0.4f, 0.03f), wh + new Vector3(x, -0.05f, 0f), "lumber_post");
-        var winch = Spin(Group(root, "WinchWheel", wh + new Vector3(0f, 0.16f, 0f)), Vector3.Right, 1.6f);
+        var winch = Spin(Group(root, "WinchWheel", wh + new Vector3(0f, 0.16f, 0f)), Vector3.Right, 2.2f);
         Ring(winch, "Rim", 0.09f, 0.11f, Vector3.Zero, "lumber_wood", 10).RotationDegrees = new Vector3(0f, 0f, 90f);
         Box(winch, "SpokeA", new Vector3(0.015f, 0.2f, 0.015f), Vector3.Zero, "lumber_wood");
         Box(winch, "SpokeB", new Vector3(0.015f, 0.015f, 0.2f), Vector3.Zero, "lumber_wood");

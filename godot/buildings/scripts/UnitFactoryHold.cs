@@ -69,6 +69,7 @@ public static partial class UnitFactory
     {
         var u = NewUnit("Warden", 0.25f);
         var b = Humanoid(u, "cloth_warden", "steel");
+        b.Rig.Scale = Vector3.One * 1.04f;
         float top = b.HeadTop - TorsoH;
         Cyl(b.Head, "Sallet", 0.03f, 0.042f, 0.042f, new Vector3(0f, top - 0.016f, -0.004f), "steel", 8);
         Box(b.Head, "SalletTail", new Vector3(0.05f, 0.012f, 0.03f), new Vector3(0f, top - 0.036f, -0.032f), "steel", new Vector3(-20f, 0f, 0f));
@@ -95,7 +96,7 @@ public static partial class UnitFactory
 
         b.ArmL.RotationDegrees = new Vector3(-24f, 0f, -6f);
         HumanWear(b);
-        var (idle, walk) = HumanClips(u, b, armSwingL: 10f, armSwingR: 20f, walkLen: 0.74f);
+        var (idle, walk) = HumanClips(u, b, armSwingL: 14f, armSwingR: 28f, walkLen: 0.74f);
         var (ready, attack) = HumanCombat(u, b, SwingPoses(b, twoHanded: false), Default);
         AddPlayer(u, idle, walk, ready, attack);
         return u;
@@ -113,6 +114,8 @@ public static partial class UnitFactory
         SnowSlab(b.Head, "SnowHat", new Vector3(0f, top + 0.007f, 0f), new Vector2(0.06f, 0.06f), 0.02f);
         Box(b.Torso, "Cloak", new Vector3(0.1f, 0.15f, 0.012f), new Vector3(0f, 0.03f, -0.036f), "cloth_ranger", new Vector3(-8f, 0f, 0f));
         Box(b.Torso, "Hood", new Vector3(0.07f, 0.03f, 0.03f), new Vector3(0f, 0.105f, -0.03f), "cloth_ranger");
+        Box(b.Torso, "BeltTrim", new Vector3(0.102f, 0.016f, 0.066f), new Vector3(0f, 0.018f, 0f), "leather");
+        Box(b.Torso, "BeltClasp", new Vector3(0.018f, 0.018f, 0.008f), new Vector3(0f, 0.018f, 0.035f), "keep_gold");
         var quiver = Group(b.Hips, "Quiver", new Vector3(0.05f, -0.02f, -0.01f), new Vector3(-20f, 0f, 10f));
         Cyl(quiver, "Tube", 0.015f, 0.015f, 0.09f, Vector3.Zero, "leather", 6);
         for (int i = 0; i < 3; i++)
@@ -155,6 +158,7 @@ public static partial class UnitFactory
         Box(b.Torso, "Trim", new Vector3(0.102f, 0.012f, 0.068f), new Vector3(0f, 0.004f, 0f), "keep_gold");
         Box(b.Torso, "Lion", new Vector3(0.03f, 0.035f, 0.004f), new Vector3(0f, 0.065f, 0.034f), "keep_gold");
         Box(b.Torso, "Cape", new Vector3(0.1f, 0.17f, 0.01f), new Vector3(0f, 0.02f, -0.038f), "cloth_champion", new Vector3(-7f, 0f, 0f));
+        Box(b.Torso, "CapeTrim", new Vector3(0.102f, 0.016f, 0.012f), new Vector3(0f, -0.062f, -0.048f), "keep_gold", new Vector3(-7f, 0f, 0f));
         Box(b.ArmL, "PauldronL", new Vector3(0.038f, 0.032f, 0.04f), new Vector3(-0.006f, -0.006f, 0f), "steel");
         Box(b.ArmR, "PauldronR", new Vector3(0.038f, 0.032f, 0.04f), new Vector3(0.006f, -0.006f, 0f), "steel");
 
@@ -167,7 +171,7 @@ public static partial class UnitFactory
         u.ClashScale = 1.3f;
 
         HumanWear(b);
-        var (idle, walk) = HumanClips(u, b, armSwingL: 24f, armSwingR: 12f, walkLen: 0.72f);
+        var (idle, walk) = HumanClips(u, b, armSwingL: 28f, armSwingR: 18f, walkLen: 0.72f);
         var (ready, attack) = HumanCombat(u, b, SwingPoses(b, twoHanded: true), new Timeline(0.4f, 0.52f, 0.66f, 0.48f, 1.0f));
         AddPlayer(u, idle, walk, ready, attack);
         return u;
@@ -189,14 +193,14 @@ public static partial class UnitFactory
 
         var hal = b.Weapon = Group(b.HandR, "Halberd", new Vector3(0f, 0f, 0.012f), new Vector3(14f, 0f, 0f));
         Cyl(hal, "Shaft", 0.006f, 0.006f, 0.48f, new Vector3(0f, 0.12f, 0f), "shaft", 5);
-        Box(hal, "Axe", new Vector3(0.005f, 0.05f, 0.045f), new Vector3(0f, 0.33f, 0.024f), "steel");
+        Box(hal, "Axe", new Vector3(0.006f, 0.058f, 0.052f), new Vector3(0f, 0.33f, 0.027f), "steel");
         Box(hal, "Spike", new Vector3(0.005f, 0.012f, 0.03f), new Vector3(0f, 0.33f, -0.02f), "steel", new Vector3(-15f, 0f, 0f));
         u.StrikeNode = Cyl(hal, "Point", 0f, 0.01f, 0.05f, new Vector3(0f, 0.385f, 0f), "steel", 4);
         Box(hal, "Tassel", new Vector3(0.012f, 0.02f, 0.012f), new Vector3(0f, 0.29f, 0f), "keep_banner");
 
         b.ArmR.RotationDegrees = new Vector3(-16f, 0f, 4f);
         HumanWear(b);
-        var (idle, walk) = HumanClips(u, b, armSwingL: 30f, armSwingR: 10f);
+        var (idle, walk) = HumanClips(u, b, armSwingL: 30f, armSwingR: 16f);
         var (ready, attack) = HumanCombat(u, b, SwingPoses(b, twoHanded: true), new Timeline(0.4f, 0.52f, 0.66f, 0.48f, 1.0f));
         AddPlayer(u, idle, walk, ready, attack);
         return u;
@@ -290,6 +294,7 @@ public static partial class UnitFactory
         SnowSlab(b.Head, "SnowHelm", new Vector3(0f, top + 0.014f, 0f), new Vector2(0.05f, 0.05f), 0.02f);
         Box(b.Torso, "Breastplate", new Vector3(0.1f, 0.09f, 0.07f), new Vector3(0f, 0.06f, 0f), "plate");
         Box(b.Torso, "Tabard", new Vector3(0.06f, 0.08f, 0.006f), new Vector3(0f, 0.035f, 0.037f), "quarry_dark");
+        Box(b.Torso, "TabardTrim", new Vector3(0.062f, 0.012f, 0.008f), new Vector3(0f, 0.002f, 0.037f), "keep_gold");
         Box(b.Torso, "Rivets", new Vector3(0.09f, 0.008f, 0.072f), new Vector3(0f, 0.1f, 0f), "steel");
         Box(b.ArmL, "PauldronL", new Vector3(0.042f, 0.036f, 0.044f), new Vector3(-0.008f, -0.006f, 0f), "plate");
         Box(b.ArmR, "PauldronR", new Vector3(0.042f, 0.036f, 0.044f), new Vector3(0.008f, -0.006f, 0f), "plate");
@@ -298,13 +303,13 @@ public static partial class UnitFactory
 
         var ham = b.Weapon = Group(b.HandR, "WarHammer", new Vector3(0f, 0f, 0.012f), new Vector3(12f, 0f, 0f));
         Cyl(ham, "Shaft", 0.0065f, 0.0065f, 0.34f, new Vector3(0f, 0.08f, 0f), "shaft", 5);
-        Box(ham, "Head", new Vector3(0.024f, 0.03f, 0.05f), new Vector3(0f, 0.24f, 0.008f), "plate");
-        Box(ham, "Spike", new Vector3(0.008f, 0.012f, 0.04f), new Vector3(0f, 0.24f, -0.035f), "steel", new Vector3(-10f, 0f, 0f));
-        u.StrikeNode = Box(ham, "Face", new Vector3(0.026f, 0.032f, 0.008f), new Vector3(0f, 0.24f, 0.036f), "steel");
+        Box(ham, "Head", new Vector3(0.032f, 0.036f, 0.062f), new Vector3(0f, 0.24f, 0.008f), "plate");
+        Box(ham, "Spike", new Vector3(0.008f, 0.012f, 0.042f), new Vector3(0f, 0.24f, -0.038f), "steel", new Vector3(-10f, 0f, 0f));
+        u.StrikeNode = Box(ham, "Face", new Vector3(0.034f, 0.038f, 0.008f), new Vector3(0f, 0.24f, 0.04f), "steel");
         u.ClashScale = 1.4f;
 
         HumanWear(b);
-        var (idle, walk) = HumanClips(u, b, armSwingL: 14f, armSwingR: 8f, walkLen: 0.86f);
+        var (idle, walk) = HumanClips(u, b, armSwingL: 18f, armSwingR: 14f, walkLen: 0.86f);
         var (ready, attack) = HumanCombat(u, b, SwingPoses(b, twoHanded: true), new Timeline(0.42f, 0.55f, 0.7f, 0.52f, 1.15f));
         AddPlayer(u, idle, walk, ready, attack);
         return u;
@@ -414,8 +419,9 @@ public static partial class UnitFactory
         var u = NewUnit("DuneLancer", 0.5f);
         var rig = Group(u, "Rig");
         var h = Horse(rig, "horse_sand", "horse_mane", "keep_banner", barded: false);
+        foreach (float x in new[] { -0.052f, 0.052f })
         for (int i = 0; i < 3; i++)
-            Box(h.Root, $"Tassel{i}", new Vector3(0.01f, 0.03f, 0.01f), new Vector3(0.052f, HorseBodyY - 0.01f, -0.04f + i * 0.04f), "keep_gold");
+            Box(h.Root, $"Tassel{(x < 0 ? "L" : "R")}{i}", new Vector3(0.01f, 0.03f, 0.01f), new Vector3(x, HorseBodyY - 0.01f, -0.04f + i * 0.04f), "keep_gold");
         var b = Rider(u, rig, "cloth_dune", "cloth_dune");
         float top = b.HeadTop - TorsoH;
         Cyl(b.Head, "Turban", 0.034f, 0.04f, 0.03f, new Vector3(0f, top - 0.012f, 0f), "cloth_dune", 8);
@@ -502,13 +508,13 @@ public static partial class UnitFactory
             .R(b.ArmR, new Vector3(readyArm - aR, 0f, 0f))
             .R(b.Weapon, new Vector3(readyW - wR, 0f, 0f))
             .R(b.ArmL, twoHanded ? new Vector3(readyArm - aL, 0f, 24f) : new Vector3(-36f - aL, 0f, -4f));
-        var windup = new Pose { Pos = new Vector3(0f, 0.004f, -0.016f) }
+        var windup = new Pose { Pos = new Vector3(0f, 0.006f, -0.018f) }
             .R(b.ArmR, new Vector3(windArm - readyArm, 0f, 0f)).R(b.Weapon, new Vector3(windW - readyW, 0f, 0f))
-            .R(b.Torso, new Vector3(-12f, 10f, 0f)).R(b.Head, new Vector3(-4f, -8f, 0f))
+            .R(b.Torso, new Vector3(-14f, 12f, 0f)).R(b.Head, new Vector3(-4f, -8f, 0f))
             .R(b.ArmL, twoHanded ? new Vector3(windArm - readyArm, 0f, 0f) : new Vector3(-16f, 0f, 0f));
-        var strike = new Pose { Pos = new Vector3(0f, -0.016f, 0.05f) }
+        var strike = new Pose { Pos = new Vector3(0f, -0.024f, 0.065f) }
             .R(b.ArmR, new Vector3(hitArm - readyArm, 0f, 0f)).R(b.Weapon, new Vector3(hitW - readyW, 0f, 0f))
-            .R(b.Torso, new Vector3(18f, -26f, 0f)).R(b.Head, new Vector3(-6f, 22f, 0f))
+            .R(b.Torso, new Vector3(22f, -30f, 0f)).R(b.Head, new Vector3(-6f, 24f, 0f))
             .R(b.LegL, new Vector3(-14f, 0f, 0f)).R(b.LegR, new Vector3(12f, 0f, 0f))
             .R(b.ArmL, twoHanded ? new Vector3(hitArm - readyArm, 0f, 0f) : new Vector3(18f, 0f, 0f));
         return (ready, windup, strike);
@@ -543,9 +549,9 @@ public static partial class UnitFactory
     private static (Pose, Pose, Pose) HorseShootPoses(HorseRig h, Body b)
     {
         var (ready, windup, strike) = ShootPoses(b);
-        ready.R(h.Neck, new Vector3(-6f, 0f, 0f)).R(h.Tail, new Vector3(8f, 0f, 0f));
-        windup.R(h.Neck, new Vector3(-4f, 0f, 0f)).R(h.Legs[0], new Vector3(-6f, 0f, 0f));
-        strike.R(h.Root, new Vector3(-2f, 0f, 0f)).R(h.Neck, new Vector3(10f, 6f, 0f)).R(h.Head, new Vector3(-6f, 0f, 0f));
+        ready.R(h.Neck, new Vector3(-6f, 0f, 0f)).R(h.Tail, new Vector3(10f, 0f, 0f));
+        windup.R(h.Neck, new Vector3(-8f, 0f, 0f)).R(h.Legs[0], new Vector3(-8f, 0f, 0f));
+        strike.R(h.Root, new Vector3(-4f, 0f, 0f)).R(h.Neck, new Vector3(14f, 6f, 0f)).R(h.Head, new Vector3(-10f, 0f, 0f)).R(h.Tail, new Vector3(16f, 0f, 0f));
         return (ready, windup, strike);
     }
 
@@ -570,7 +576,7 @@ public static partial class UnitFactory
                 string path = n.Name;
                 for (var p = n.GetParent(); p != null && p != u; p = p.GetParent()) path = $"{p.Name}/{path}";
                 a.TrackSetPath(t, path);
-                float amp = 14f + i * 8f;
+                float amp = 16f + i * 8.5f;
                 for (int k = 0; k <= samples; k++)
                 {
                     float ph = Mathf.Tau * cycles * k / samples - i * 1.1f;

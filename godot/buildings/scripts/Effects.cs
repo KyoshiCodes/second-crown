@@ -13,8 +13,9 @@ public static class Effects
     /// <summary>Parent for all effect nodes (set by Main).</summary>
     public static Node3D Root { get; set; }
 
-    /// <summary>Board half-size: projectiles land inside it.</summary>
-    private const float BoardEdge = 2.9f;
+    /// <summary>6x6 board bounds (Keep sits at 0, 0; board center is 1, 1): projectiles land inside it.</summary>
+    private const float BoardMin = -4.85f;
+    private const float BoardMax = 6.85f;
 
     private static readonly RandomNumberGenerator Rng = new() { Seed = 11 };
 
@@ -188,7 +189,7 @@ public static class Effects
         Vector3 target;
         if (aim is Vector3 a)
         {
-            target = new Vector3(Mathf.Clamp(a.X, -BoardEdge, BoardEdge), a.Y, Mathf.Clamp(a.Z, -BoardEdge, BoardEdge));
+            target = new Vector3(Mathf.Clamp(a.X, BoardMin, BoardMax), a.Y, Mathf.Clamp(a.Z, BoardMin, BoardMax));
         }
         else
         {
@@ -196,7 +197,7 @@ public static class Effects
             fwd.Y = 0f;
             fwd = fwd.Normalized();
             target = start + fwd * u.Range;
-            target = new Vector3(Mathf.Clamp(target.X, -BoardEdge, BoardEdge), 0.01f, Mathf.Clamp(target.Z, -BoardEdge, BoardEdge));
+            target = new Vector3(Mathf.Clamp(target.X, BoardMin, BoardMax), 0.01f, Mathf.Clamp(target.Z, BoardMin, BoardMax));
         }
 
         float dist = start.DistanceTo(target);

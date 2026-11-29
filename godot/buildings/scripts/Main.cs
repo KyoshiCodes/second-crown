@@ -833,10 +833,12 @@ public partial class Main : Node3D
         layer.AddChild(panel);
 
         var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 5);
+        box.AddThemeConstantOverride("separation", 2);
         panel.AddChild(box);
 
-        box.AddChild(new Label { Text = "Second Crown — building & unit prototypes" });
+        var title = new Label { Text = "Second Crown — building & unit prototypes" };
+        title.AddThemeFontSizeOverride("font_size", 13);
+        box.AddChild(title);
         // Time of day on one row: phase step, play / pause, quick day-night flip.
         var timeRow = new HBoxContainer();
         box.AddChild(timeRow);
@@ -862,15 +864,19 @@ public partial class Main : Node3D
         AddButton(box, ExportGltf).Text = "Export buildings glTF  [F9]";
         AddButton(box, ExportUnits).Text = "Export units glTF  [F8]";
         AddButton(box, SaveScreenshot).Text = "Save PNG  [F10]";
-        box.AddChild(new Label
+        var hint = new Label
         {
             Text = "Q / E rotate 90°   Wheel zoom   P ortho / persp\nArrows / middle-drag pan   Home reset view   H hide panel\n1 2 3 weather   Shift+T previous time of day\nShift+Tab / Shift+V select previous   Esc unselect unit\nShift+F put out all fires   Space pause building animations",
             Modulate = new Color(1f, 1f, 1f, 0.75f),
-        });
+        };
+        hint.AddThemeFontSizeOverride("font_size", 12);
+        box.AddChild(hint);
 
         _marchStatus = new Label { Modulate = new Color(1f, 0.92f, 0.7f) };
+        _marchStatus.AddThemeFontSizeOverride("font_size", 12);
         box.AddChild(_marchStatus);
         _status = new Label { Modulate = new Color(1f, 1f, 1f, 0.75f) };
+        _status.AddThemeFontSizeOverride("font_size", 12);
         box.AddChild(_status);
 
         _selectionPanel = new HudPanel(layer, "SelectionPanel", HudPanel.Corner.BottomRight, 244f);
@@ -881,6 +887,7 @@ public partial class Main : Node3D
     {
         // FocusMode None keeps keyboard shortcuts (incl. Tab) working after a click.
         var b = new Button { FocusMode = Control.FocusModeEnum.None, Alignment = HorizontalAlignment.Left };
+        b.AddThemeFontSizeOverride("font_size", 13);
         b.Pressed += onPressed;
         parent.AddChild(b);
         return b;
@@ -925,7 +932,11 @@ public partial class Main : Node3D
             (Input.IsKeyPressed(Key.Right) ? 1f : 0f) - (Input.IsKeyPressed(Key.Left) ? 1f : 0f),
             (Input.IsKeyPressed(Key.Up) ? 1f : 0f) - (Input.IsKeyPressed(Key.Down) ? 1f : 0f));
         if (pan != Vector2.Zero)
-            _camera.Pan(pan.Normalized(), (float)delta * (_camera.IsOrthographic ? _camera.Size : 12f) * 0.55f);
+        {
+            pan = pan.Normalized();
+            pan.Y /= Mathf.Sin(Mathf.DegToRad(35.264f));
+            _camera.Pan(pan, (float)delta * (_camera.IsOrthographic ? _camera.Size : 12f) * 0.55f);
+        }
         // The selected-unit marker follows its unit; a freed unit (dismissed encounter) drops the selection.
         if (_unitSelected && (_selUnit == null || !IsInstanceValid(_selUnit))) ClearUnitSelection();
         _unitMarker.Visible = _unitSelected && _selUnit.Visible && _ui.Visible;
@@ -933,7 +944,8 @@ public partial class Main : Node3D
         {
             var p = _selUnit.GlobalPosition;
             _unitMarker.GlobalPosition = new Vector3(p.X, Mathf.Max(p.Y, 0f), p.Z);
-            float pulse = 1f + 0.08f * Mathf.Sin(Time.GetTicksMsec() * 0.006f);
+            float baseScale = UnitFactory.Mounted(_selUnit.Kind) ? 1.45f : _selUnit.Kind == "Catapult" ? 1.65f : 1f;
+            float pulse = baseScale * (1f + 0.08f * Mathf.Sin(Time.GetTicksMsec() * 0.006f));
             _unitMarker.Scale = new Vector3(pulse, 1f, pulse);
         }
 
