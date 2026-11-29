@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-28 — 3D map: real buildings, day/night and rain
+
+- **First step toward a deeper 3D look.** When you switch the map to `3D`, your buildings now appear on their tiles with their own shapes: farms are long red barns with straw roofs and little fields, cottages are small cream houses with steep roofs, lumber camps are wooden sheds with log piles, quarries are grey stepped stone, and your keep is a tall stone tower with a red banner. Buildings still under construction look like half-built shells with scaffolding. Clicking a building selects its tile.
+- **Day, night and weather in 3D.** The 3D map's light now changes with the time of day (golden mornings and evenings, cool blue nights) and greys out in bad weather. Rain shows as light falling streaks and mist as soft drifting haze.
+- **Unchanged:** the classic 2.5D map, the `2.5D | 3D` switch, sound, economy, and saves.
+
 ## 2026-11-28 — Quieter map sound, cleaner empty plots & unused tiles
 
 - **Quieter map sound.** The background hum on the map is much softer and fades in gently instead of starting all at once. Rain, wind or mist sounds only play when that weather is actually happening.

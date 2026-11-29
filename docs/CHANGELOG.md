@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-11-28 — Deeper visual direction step 1: hybrid 3D board buildings, day/night & weather (presentation only)
+
+- **First step of the deeper 3D visual direction.** On the flagged Three.js hybrid board only.
+- **Low-poly buildings (`packages/app/src/hud/hybridBoardLook.ts`, `HybridBoardView.tsx`):** the player's buildings now stand on their tiles as distinct shapes: farm (long red barn, shallow straw gable, furrow strips), cottage (small cream house, steep dark gable), lumber camp (timber shed, lean-to roof, log pile), quarry (grey stepped stone blocks), keep (tall slate tower, four merlons, red banner), anything else (tan block, pyramid roof). Up to four share a tile at smaller scale. Unfinished buildings show a half-height shell with scaffold posts. Clicking a building selects its province.
+- **Day/night and weather in 3D:** ambient, hemisphere and sun lights follow `lightingSnapshot` (warm low sun at dawn/dusk, dim blue moonlight at night, colours greyed by rain/storm/snow, dimmer as intensity rises). `weatherParticleSnapshot` adds light rain streaks or slow mist puffs plus a soft distance fog. Flags off: the slice 3 lights, no particles, no fog. Reduced motion: particles drawn still. No new audio.
+- **Performance:** the 3D scene now rebuilds only when tiles or player buildings change, not on every game tick; lighting and weather retint the live scene.
+- **Untouched:** 2.5D Pixi board (including the candle cleanup), the `2.5D / 3D` toggle, all `living_*` flags, `packages/sim`, `packages/render`, `packages/shared`, `server/`.
+- **Tests:** new `packages/app/src/hud/HybridBoardLook.test.tsx` (6). Now: sim **1103**, app **1785**, server **158** (1 skipped on Windows), app build clean.
+
 ## 2026-11-28 — Visual cleanup of remaining Hold rim stakes & Board unused-tile markers (presentation only)
 
 - **Hold empty rim tiles (`packages/render/src/tiles.ts` `paintMissingRimSegments`):** Cleared the Hold perimeter rim gap layer without painting the 48 upright wooden peg/candle stakes across unused perimeter rim tiles (`drawRimGapMark` remains exported for compatibility; built walls/gates still render via `paintBuildings`).

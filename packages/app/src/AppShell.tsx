@@ -1,5 +1,5 @@
 import React from "react";
-import { formatLetterSuffix, settlementName, currentSeason, playerCultureId, RESEARCH, researchDone, researchTicksLeft, activeWarFor } from "@second-crown/sim";
+import { formatLetterSuffix, settlementName, currentSeason, playerCultureId, RESEARCH, researchDone, researchTicksLeft, activeWarFor, lightingSnapshot, weatherParticleSnapshot } from "@second-crown/sim";
 import { useGameEngine, type Tab } from "./game/useGameEngine";
 import { CultureContext } from "./UnitIcon";
 import { ResourceHud } from "./hud/ResourceHud";
@@ -230,6 +230,9 @@ export function AppShell() {
               <React.Suspense fallback={null}>
                 <HybridBoardView
                   snapshot={hybridSnap}
+                  buildings={state?.buildings ?? null}
+                  lighting={state ? lightingSnapshot(state) : null}
+                  weather={state ? weatherParticleSnapshot(state) : null}
                   selectedId={selectedProvinceId}
                   onSelectProvince={setSelectedProvinceId}
                 />
