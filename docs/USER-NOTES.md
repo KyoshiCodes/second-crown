@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-28 — Building test bench: new units, battle poses, fires and omens (not in the game yet)
+
+- **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`) there are three new units: a javelin skirmisher, an armoured knight on a barded horse, and a catapult on wheels.
+- Every unit can take a battle stance (**R**) and strike (**C**): spears thrust, arrows and javelins fly, the knight charges with lance couched, the catapult hurls a stone. Hits throw sparks and dust.
+- Set a building on fire (**F**) or call an omen over a tile or a unit (**O** / **Shift+O**). Rain damps the fire to smoking embers; snow dims the omen's glow.
+- Units now show wear too (**U**): muddy, then bandaged and scorched.
+
 ## 2026-11-28 — Building test bench: richer weathering, livelier motion, clearer weather (not in the game yet)
 
 - **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), worn and damaged buildings now show mottled grime and scorch patina alongside visible moss, cracks, faded paint, and dirt splashes.

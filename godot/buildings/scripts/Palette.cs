@@ -18,6 +18,7 @@ public static class Palette
     {
         "skin", "keep_gold", "keep_banner",
         "cloth_militia", "cloth_spear", "cloth_archer", "cloth_scout", "steel",
+        "cloth_skirm", "cloth_knight", "barding", "horse_grey",
     };
     private static readonly HashSet<string> SkipTint = new()
     {
@@ -115,6 +116,16 @@ public static class Palette
         Add("shaft", new Color(0.55f, 0.42f, 0.26f));
         Add("horse", new Color(0.48f, 0.31f, 0.18f));
         Add("horse_mane", new Color(0.16f, 0.11f, 0.08f));
+        Add("cloth_skirm", new Color(0.56f, 0.52f, 0.30f));
+        Add("cloth_knight", new Color(0.88f, 0.86f, 0.80f));
+        Add("barding", new Color(0.24f, 0.30f, 0.56f));
+        Add("horse_grey", new Color(0.66f, 0.64f, 0.62f));
+        Add("bandage", new Color(0.90f, 0.87f, 0.80f));
+
+        // Siege engine
+        Add("siege_wood", new Color(0.44f, 0.32f, 0.20f));
+        Add("siege_dark", new Color(0.27f, 0.19f, 0.12f));
+        Add("siege_rope", new Color(0.62f, 0.54f, 0.38f));
 
         // March path markers (unshaded-looking: emission keeps them bright at night)
         Add("march", new Color(1.0f, 0.82f, 0.36f), roughness: 0.5f);

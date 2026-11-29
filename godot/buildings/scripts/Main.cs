@@ -5,8 +5,9 @@ using Godot;
 namespace SecondCrownBuildings;
 
 /// <summary>
-/// Entry point. Builds a 3x3 tile board with the five prototype buildings, a few units for scale,
-/// a marching scout, an isometric camera, the sky/weather controller and a small control panel.
+/// Entry point. Builds a 3x3 tile board with the five prototype buildings, units for scale,
+/// a marching scout, combat poses and clash effects, fire / omen world events, an isometric camera,
+/// the sky/weather controller and a small control panel.
 /// Everything is built in code so the .tscn stays tiny and merge-friendly.
 /// </summary>
 public partial class Main : Node3D
@@ -31,8 +32,16 @@ public partial class Main : Node3D
     private Node3D _exportHolder;
     private int _selected = 4; // Keep
     private Weather _lastWeather;
+    private WearStage _unitWear = WearStage.Clean;
+    private bool _combatReady;
+    private readonly Dictionary<Node3D, FireEvent> _fires = new();
+    private readonly Dictionary<Node3D, OmenEvent> _tileOmens = new();
+    private OmenEvent _unitOmen;
+    private int _omenUnit = -1;
+    private readonly RandomNumberGenerator _rng = new() { Seed = 5 };
 
     private Button _dayNightButton, _weatherButton, _wearButton, _wearAllButton;
+    private Button _readyButton, _unitWearButton, _fireButton, _omenButton, _unitOmenButton;
     private Label _status, _marchStatus;
     private CanvasLayer _ui;
 
@@ -53,6 +62,10 @@ public partial class Main : Node3D
             _ambient.Register(b);
         }
 
+        var effects = new Node3D { Name = "Effects" };
+        AddChild(effects);
+        Effects.Root = effects;
+
         SpawnUnits();
         BuildSelectionRing();
 
@@ -69,8 +82,8 @@ public partial class Main : Node3D
         _march.Changed += RefreshUi;
         RefreshUi();
 
-        // Batch mode: `Godot --path godot/buildings -- --export` writes every building in all three
-        // wear stages plus every unit, then quits.
+        // Batch mode: `Godot --path godot/buildings -- --export` writes every building and every unit
+        // in all three wear stages, then quits.
         if (OS.GetCmdlineUserArgs().Contains("--export"))
             CallDeferred(MethodName.BatchExport);
     }
@@ -81,8 +94,9 @@ public partial class Main : Node3D
         {
             foreach (var b in _buildings) Wear.Apply(b, stage);
             ExportGltf();
+            _unitWear = stage;
+            ExportUnits();
         }
-        ExportUnits();
         GetTree().Quit();
     }
 
@@ -104,6 +118,13 @@ public partial class Main : Node3D
                 case Key.G when key.ShiftPressed: CycleWearAll(); break;
                 case Key.G: CycleWearSelected(); break;
                 case Key.M: _march.MarchNext(); break;
+                case Key.R: ToggleReady(); break;
+                case Key.C: Clash(); break;
+                case Key.U: CycleUnitWear(); break;
+                case Key.F when key.ShiftPressed: ClearFires(); break;
+                case Key.F: ToggleFire(); break;
+                case Key.O when key.ShiftPressed: NextUnitOmen(); break;
+                case Key.O: ToggleTileOmen(); break;
                 case Key.Space: _ambient.Paused = !_ambient.Paused; RefreshUi(); break;
                 case Key.F8: ExportUnits(); break;
                 case Key.F9: ExportGltf(); break;
@@ -199,6 +220,15 @@ public partial class Main : Node3D
         var patroller = Place("Militia", new Vector3(-2.7f, 0f, -1.0f), 90f);
         units.AddChild(new Patrol { Name = "Patrol", Unit = patroller, A = new Vector3(-2.7f, 0f, -1.0f), B = new Vector3(-1.25f, 0f, -1.0f) });
 
+        // Added for scale: two skirmishers in the meadow (one pacing), a knight riding the south edge,
+        // and a catapult in the south-west grove aimed north across it.
+        Place("Skirmisher", new Vector3(0.62f, 0f, 2.55f), -25f);
+        var skirm = Place("Skirmisher", new Vector3(-0.85f, 0f, 1.75f), 90f);
+        units.AddChild(new Patrol { Name = "SkirmisherPatrol", Unit = skirm, A = new Vector3(-0.85f, 0f, 1.75f), B = new Vector3(-0.25f, 0f, 1.75f), Pause = 2.2f });
+        var knight = Place("Knight", new Vector3(1.35f, 0f, 2.75f), 90f);
+        units.AddChild(new Patrol { Name = "KnightPatrol", Unit = knight, A = new Vector3(1.35f, 0f, 2.75f), B = new Vector3(2.35f, 0f, 2.75f), Pause = 2.5f });
+        Place("Catapult", new Vector3(-1.4f, 0f, 2.05f), 180f);
+
         // The scout rides a loop of routes around the board, posting at each stop.
         var scout = Place("Scout", new Vector3(0f, 0f, 2.7f), 180f);
         _march = new MarchPath { Name = "MarchPath", Unit = scout };
@@ -265,6 +295,131 @@ public partial class Main : Node3D
         RefreshUi();
     }
 
+    // ---------------------------------------------------------------- combat
+
+    private void ToggleReady()
+    {
+        _combatReady = !_combatReady;
+        foreach (var u in _units) u.SetReady(_combatReady);
+        RefreshUi();
+    }
+
+    /// <summary>Every unit attacks once, slightly out of step: melee hits spark, ranged units loose a shot.</summary>
+    private void Clash()
+    {
+        foreach (var u in _units)
+        {
+            var unit = u;
+            GetTree().CreateTimer(_rng.RandfRange(0f, 0.35f)).Timeout += () =>
+            {
+                if (IsInstanceValid(unit)) unit.Attack();
+            };
+        }
+    }
+
+    private void CycleUnitWear()
+    {
+        _unitWear = Wear.Next(_unitWear);
+        foreach (var u in _units) Wear.Apply(u, _unitWear);
+        RefreshUi();
+    }
+
+    // ---------------------------------------------------------------- world events
+
+    /// <summary>Bounds of a building's visible, non-fx meshes in its own space.</summary>
+    private static Aabb LocalBounds(Node3D building)
+    {
+        var inv = building.GlobalTransform.AffineInverse();
+        Aabb? box = null;
+        void Visit(Node n)
+        {
+            foreach (var c in n.GetChildren())
+            {
+                if (c is not Node3D n3 || n3.HasMeta("fx") || !n3.Visible) continue;
+                if (c is MeshInstance3D mi && mi.Mesh != null)
+                {
+                    var b = inv * mi.GlobalTransform * mi.GetAabb();
+                    box = box?.Merge(b) ?? b;
+                }
+                Visit(c);
+            }
+        }
+        Visit(building);
+        return box ?? new Aabb(Vector3.Zero, Vector3.One);
+    }
+
+    private void ToggleFire()
+    {
+        var b = SelectedBuilding;
+        if (b == null) return;
+        if (_fires.Remove(b, out var fire))
+        {
+            fire.End();
+        }
+        else
+        {
+            var box = LocalBounds(b);
+            var c = box.GetCenter();
+            // On the upper roof line, pulled toward the middle so it reads from every facing.
+            fire = new FireEvent
+            {
+                Name = "Fire",
+                Size = b.Name == "Keep" ? 1.3f : 1f,
+                Position = new Vector3(c.X * 0.5f, box.End.Y * 0.62f, c.Z * 0.5f + 0.1f),
+            };
+            b.AddChild(fire);
+            _fires[b] = fire;
+        }
+        RefreshUi();
+    }
+
+    private void ClearFires()
+    {
+        foreach (var f in _fires.Values)
+            if (IsInstanceValid(f)) f.End();
+        _fires.Clear();
+        RefreshUi();
+    }
+
+    private void ToggleTileOmen()
+    {
+        var b = SelectedBuilding;
+        if (b == null) return;
+        if (_tileOmens.Remove(b, out var omen))
+        {
+            omen.End();
+        }
+        else
+        {
+            float h = LocalBounds(b).End.Y + 0.35f;
+            var (row, col) = BuildingTiles[_selected];
+            omen = new OmenEvent { Name = $"Omen_{b.Name}", Height = h, Position = TileCenter(row, col) + new Vector3(0f, h, 0f) };
+            AddChild(omen);
+            _tileOmens[b] = omen;
+        }
+        RefreshUi();
+    }
+
+    /// <summary>Moves the unit omen to the next unit; after the last unit it goes away.</summary>
+    private void NextUnitOmen()
+    {
+        if (_unitOmen != null && IsInstanceValid(_unitOmen)) _unitOmen.End();
+        _unitOmen = null;
+        _omenUnit++;
+        if (_omenUnit >= _units.Count)
+        {
+            _omenUnit = -1;
+        }
+        else
+        {
+            var u = _units[_omenUnit];
+            float h = u.Kind is "Scout" or "Knight" ? 0.62f : u.Kind == "Catapult" ? 0.5f : 0.45f;
+            _unitOmen = new OmenEvent { Name = "UnitOmen", Height = h + u.Position.Y, Position = new Vector3(0f, h, 0f) };
+            u.AddChild(_unitOmen);
+        }
+        RefreshUi();
+    }
+
     // ---------------------------------------------------------------- UI
 
     private void BuildUi()
@@ -286,12 +441,18 @@ public partial class Main : Node3D
         _wearButton = AddButton(box, CycleWearSelected);
         _wearAllButton = AddButton(box, CycleWearAll);
         AddButton(box, () => _march.MarchNext()).Text = "March scout to next stop  [M]";
+        _readyButton = AddButton(box, ToggleReady);
+        AddButton(box, Clash).Text = "Clash: every unit attacks  [C]";
+        _unitWearButton = AddButton(box, CycleUnitWear);
+        _fireButton = AddButton(box, ToggleFire);
+        _omenButton = AddButton(box, ToggleTileOmen);
+        _unitOmenButton = AddButton(box, NextUnitOmen);
         AddButton(box, ExportGltf).Text = "Export buildings glTF  [F9]";
         AddButton(box, ExportUnits).Text = "Export units glTF  [F8]";
         AddButton(box, SaveScreenshot).Text = "Save PNG  [F10]";
         box.AddChild(new Label
         {
-            Text = "Q / E rotate 90°   Wheel zoom   P ortho / persp\n1 2 3 weather   Shift+Tab select previous\nSpace pause building animations",
+            Text = "Q / E rotate 90°   Wheel zoom   P ortho / persp\n1 2 3 weather   Shift+Tab select previous\nShift+F put out all fires\nSpace pause building animations",
             Modulate = new Color(1f, 1f, 1f, 0.75f),
         });
 
@@ -320,6 +481,15 @@ public partial class Main : Node3D
         string selName = BuildingFactory.Kinds[_selected];
         _wearButton.Text = $"{selName}: {(sel == null ? "-" : Wear.Get(sel).ToString().ToLower())} — cycle wear  [G]";
         _wearAllButton.Text = "Cycle wear on all buildings  [Shift+G]";
+        _readyButton.Text = $"Combat stance: {(_combatReady ? "ready" : "at ease")} — toggle  [R]";
+        _unitWearButton.Text = $"Units: {_unitWear.ToString().ToLower()} — cycle unit wear  [U]";
+        bool burning = sel != null && _fires.ContainsKey(sel);
+        _fireButton.Text = $"{(burning ? "Put out" : "Set")} fire on {selName}  [F]{(_fires.Count > 0 ? $"  ({_fires.Count} burning)" : "")}";
+        bool omened = sel != null && _tileOmens.ContainsKey(sel);
+        _omenButton.Text = $"{(omened ? "Clear" : "Show")} omen over {selName}  [O]";
+        _unitOmenButton.Text = _omenUnit >= 0 && _omenUnit < _units.Count
+            ? $"Omen on {_units[_omenUnit].Kind} ({_omenUnit + 1}/{_units.Count}) — next  [Shift+O]"
+            : "Omen over a unit — next  [Shift+O]";
         if (_march != null)
             _marchStatus.Text = $"Scout: {_march.Current}{(string.IsNullOrEmpty(_march.Destination) ? "" : $" → {_march.Destination}")}" +
                                 (_ambient.Paused ? "\nBuilding animations paused" : "");
@@ -360,16 +530,25 @@ public partial class Main : Node3D
         GD.Print(_status.Text);
     }
 
-    /// <summary>Writes Militia.glb, Spearman.glb, Archer.glb, Scout.glb with their "idle" and "walk" animations.</summary>
+    /// <summary>
+    /// Writes one .glb per unit kind (Militia.glb ... Catapult.glb) with its "idle", "walk", "ready" and
+    /// "attack" animations, in the current unit wear stage (Knight_worn.glb, Knight_damaged.glb).
+    /// </summary>
     private void ExportUnits()
     {
         string dir = ExportDir();
         Palette.ApplyWeather(Weather.Clear);
+        string stage = _unitWear.ToString().ToLower();
+        string suffix = _unitWear == WearStage.Clean ? "" : $"_{stage}";
         int written = 0;
         foreach (var kind in UnitFactory.Kinds)
-            if (WriteGlb(UnitFactory.Create(kind), $"{dir}/{kind}.glb")) written++;
+        {
+            var unit = UnitFactory.Create(kind);
+            Wear.Apply(unit, _unitWear);
+            if (WriteGlb(unit, $"{dir}/{kind}{suffix}.glb")) written++;
+        }
         _sky.ReapplyMaterials();
-        _status.Text = $"Exported {written}/{UnitFactory.Kinds.Length} unit .glb (idle + walk) to\n{dir}";
+        _status.Text = $"Exported {written}/{UnitFactory.Kinds.Length} unit .glb ({stage}; idle, walk, ready, attack) to\n{dir}";
         GD.Print(_status.Text);
     }
 

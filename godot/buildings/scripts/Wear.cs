@@ -4,7 +4,7 @@ using Godot;
 namespace SecondCrownBuildings;
 
 /// <summary>
-/// Weathering / wear stages for a building.
+/// Weathering / wear stages for a building or a unit (units carry the same Wear_Worn / Wear_Damaged groups on their body parts).
 ///
 /// Each building owns two prop groups built by BuildingFactory:
 ///   "Wear_Worn"    moss, cracks, patches, weeds   (visible at Worn and Damaged)
@@ -22,7 +22,7 @@ public static class Wear
     {
         "window", "flame", "water", "snow", "puddle", "keep_banner",
         "moss", "plank_new", "crack", "scorch", "hole", "rubble",
-        "dirt_stain", "fade_warm", "fade_cool",
+        "dirt_stain", "fade_warm", "fade_cool", "bandage",
     };
     private static StandardMaterial3D _worn;
     private static StandardMaterial3D _damaged;
