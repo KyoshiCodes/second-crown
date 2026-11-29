@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-11-28 — Godot low-poly building prototype (asset work only)
+
+- **New `godot/buildings/`:** Godot 4.7.2 .NET (C#) project — `project.godot`, `SecondCrownBuildings.csproj`, `scenes/main.tscn`, `scripts/{Main,BuildingFactory,Palette,SkyController,IsoCamera}.cs`, `README.md`, `.gitignore`.
+- **Content:** 3x3 tile board under a fixed isometric camera (Q/E 90° snaps, wheel zoom, P ortho/low-perspective). Farm, Cottage, Lumber camp, Quarry, Keep as `MeshInstance3D` primitive assemblies with shared flat materials; groves/meadow on the spare tiles.
+- **Lighting:** N toggles day/night (sun colour + energy, ambient, background, window glow). W cycles clear/rain/snow (1/2/3 direct): fog colour/density, shared-material tint, rain/snow `CpuParticles3D`.
+- **Export:** F9 writes one `.glb` per building (clear-weather colours, building at origin); F10 saves a PNG with the panel hidden. `exports/` git-ignored.
+- **Untouched:** `packages/sim`, `packages/app`, `packages/render`, `packages/shared`, `server/`. No test count change. Not compiled on the agent machine.
+
 ## 2026-11-28 — Main-screen overlay anti-overlap & collapsible tab-panel polish (presentation only)
 
 - **Board overlay separation & inspect/fold polish (`hud/hybrid-board.css`, `hud/board-info.css`, `board-status.css`):** Moved `.sc-hybrid-badge` (`3D Isometric`) to the top-right (`top: 12px; right: 14px`) so it never collides with `.sc-board-march-tag` (top-left), added Dusk/Night/Parchment tokens + `pointer-events: none !important;` + `@media (prefers-reduced-motion: reduce)` to `board-info.css`, clamped `.sc-sel-fb-note-bar` clear of `.sc-map-controls`, and tightened padding/gap rhythm on `.sc-board-info-list` and inline `.sc-board-status.is-inline` chips inside `ProvinceInspect`.

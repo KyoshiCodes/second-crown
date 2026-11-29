@@ -1,3 +1,10 @@
+## 2026-11-28 — godot / low-poly building prototype
+
+- **Standalone:** `godot/buildings/` is its own Godot 4.7.2 .NET project (`Godot.NET.Sdk/4.7.2`, `net8.0`, assembly `SecondCrownBuildings`). Not an npm workspace (`workspaces` is `packages/*`), not imported by `packages/render`. Rules stay in `packages/sim`; nothing here reads game state.
+- **Code-built scene:** `main.tscn` is one `Node3D` + `Main.cs`; board, camera, sky and UI are built in `_Ready` so the scene file never conflicts. Each building is a `Node3D` at local origin inside a `Tile_r_c` node; parts are `PrimitiveMesh` with the material set on the mesh (not `MaterialOverride`) so `GltfDocument` export carries it.
+- **Materials:** `Palette` holds one `StandardMaterial3D` per colour key; `ApplyWeather` re-tints all of them in place (rain darker + lower roughness, snow whitens `CatchesSnow` keys). F9 export forces Clear, writes, then restores. Window glow is the `window` material's emission energy, tweened by `SkyController`.
+- **Footguns:** `Godot.Environment` must be fully qualified (clashes with `System.Environment`). Godot `res://exports` is only writable when run from the editor; exported builds use `user://exports`. Not compiled on the agent machine (no Godot/.NET SDK there) — first editor build may surface API drift.
+
 ## 2026-11-28 — app / main-screen overlay anti-overlap & collapsible tab-panel polish
 
 - **Board overlay separation (`hud/hybrid-board.css`, `hud/board-info.css`, `board-status.css`):** `.sc-hybrid-badge` moved to top-right (`right: 14px; left: auto`) opposite `.sc-board-march-tag`; `board-info.css` gains Dusk/Night/Parchment CSS custom properties, `pointer-events: none !important;`, `@media (prefers-reduced-motion: reduce)`, and responsive `.sc-sel-fb-note-bar` clamping (`min(260px, calc(100% - 360px))`, stacked at `bottom: 56px` under `640px`) plus polished spacing for `.sc-board-info-list` and `.sc-board-status.is-inline`.

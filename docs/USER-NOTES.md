@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-28 — Building art test bench (not in the game yet)
+
+- **Nothing changes in the game.** We added a small separate Godot project (`godot/buildings/`) for trying out low-poly 3D buildings: farm, cottage, lumber camp, quarry and keep on a 3x3 board.
+- In it, **N** switches day and night and **W** switches clear, rain and snow. Shapes made there may later become game art.
+
 ## 2026-11-28 — Map badge layout & collapsible sections across tabs
 
 - **Clean corner spacing on the map.** Active march alerts sit top-left, the `3D Isometric` badge sits top-right, the selected-tile note sits bottom-left clear of the bottom-right controls bar, and moved board notes sit neatly inside the **Board info** fold and tile inspect card.

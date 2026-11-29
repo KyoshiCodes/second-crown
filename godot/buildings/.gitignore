@@ -1,0 +1,8 @@
+# Godot cache and C# build output
+.godot/
+.vs/
+bin/
+obj/
+*.user
+# Exported glTF / sprite PNGs (regenerate with F9 / F10)
+exports/
