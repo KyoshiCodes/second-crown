@@ -9,10 +9,10 @@ namespace SecondCrownBuildings;
 /// </summary>
 public partial class IsoCamera : Camera3D
 {
-    [Export] public Vector3 Target = new(0f, 0.4f, 0f);
+    [Export] public Vector3 Target = new(0f, 0.15f, 0f);
     [Export] public float PitchDegrees = -35.264f; // atan(1/sqrt(2)): classic isometric
     [Export] public float YawDegrees = 45f;
-    [Export] public float OrthoSize = 8.5f;
+    [Export] public float OrthoSize = 7.6f;
     [Export] public float PerspectiveFov = 18f;
 
     public bool IsOrthographic => Projection == ProjectionType.Orthogonal;
@@ -50,8 +50,8 @@ public partial class IsoCamera : Camera3D
 
     private void ApplyTransform()
     {
-        // Perspective sits further back so the low FOV still frames the 3x3 board.
-        float distance = IsOrthographic ? 20f : 26f;
+        // Perspective sits further back so the low FOV still frames the 3x3 board cleanly.
+        float distance = IsOrthographic ? 20f : 24f;
         var basis = Basis.FromEuler(new Vector3(Mathf.DegToRad(PitchDegrees), Mathf.DegToRad(YawDegrees), 0f));
         // A camera looks down its local -Z, so it sits along +Z from the target.
         Transform = new Transform3D(basis, Target + basis.Z * distance);

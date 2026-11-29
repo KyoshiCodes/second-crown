@@ -1,3 +1,10 @@
+## 2026-11-28 — godot / palette, lighting, weather tint & framing polish
+
+- **Per-building flat palettes (`Palette.cs`, `BuildingFactory.cs`):** Split shared building material keys into per-structure flat `StandardMaterial3D` entries (`Metallic = 0f`, `0.92f` matte roughness default; `0.45f–0.48f` only on `metal` and `keep_gold` since `BGMode.Color` has no skybox for metallic reflections). Added `CrownTrim` and corner `TowerFinial*` accents on `Keep` using `keep_gold`.
+- **Day/night + fill light & weather (`SkyController.cs`, `Palette.cs`):** Added unshadowed `Fill` `DirectionalLight3D` opposite `Sun` (`RotationDegrees = (-28, 110, 0)`) to keep shadow-side low-poly planes readable at night (`Sun` warm golden day vs cool blue night; `Fill` sky-blue day vs indigo-blue night). Tuned `ApplyWeather` (Rain: `Darkened(0.22f)` + cool slate lerp `0.24f`, roughness `<= 0.30f`; Snow: `0.78f` snow white on `CatchesSnow`, `0.22f` frost blue on other materials) and kept `FogDensity` in `0.013–0.018` so weather color shifts read immediately without obscuring buildings.
+- **Framing (`IsoCamera.cs`):** Set `Target = (0, 0.15, 0)`, `OrthoSize = 7.6`, and perspective distance `24` (matching `Fov = 18°` width/height) to keep the 3x3 board centered at `-35.264°` pitch / `45°` yaw.
+- **Verification:** `dotnet build godot/buildings/SecondCrownBuildings.csproj` passed (0 warnings, 0 errors). `packages/*` and `server/` untouched.
+
 ## 2026-11-28 — godot / low-poly building prototype
 
 - **Standalone:** `godot/buildings/` is its own Godot 4.7.2 .NET project (`Godot.NET.Sdk/4.7.2`, `net8.0`, assembly `SecondCrownBuildings`). Not an npm workspace (`workspaces` is `packages/*`), not imported by `packages/render`. Rules stay in `packages/sim`; nothing here reads game state.

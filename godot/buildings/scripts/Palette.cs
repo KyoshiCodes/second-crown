@@ -19,39 +19,57 @@ public static class Palette
     {
         if (Entries.Count > 0) return;
 
-        // Ground
-        Add("board", new Color(0.36f, 0.27f, 0.18f));
-        Add("grass", new Color(0.42f, 0.62f, 0.30f), snow: true);
-        Add("grass_alt", new Color(0.38f, 0.57f, 0.27f), snow: true);
-        Add("dirt", new Color(0.55f, 0.42f, 0.28f));
-        Add("soil", new Color(0.40f, 0.28f, 0.18f));
-        Add("crop", new Color(0.35f, 0.58f, 0.22f), snow: true);
-        Add("wheat", new Color(0.86f, 0.74f, 0.36f), snow: true);
-        Add("leaf", new Color(0.24f, 0.48f, 0.24f), snow: true);
-        Add("pine", new Color(0.16f, 0.36f, 0.24f), snow: true);
-        Add("trunk", new Color(0.38f, 0.26f, 0.16f));
+        // Ground & scenery
+        Add("board", new Color(0.28f, 0.21f, 0.15f));
+        Add("grass", new Color(0.40f, 0.57f, 0.30f), snow: true);
+        Add("grass_alt", new Color(0.35f, 0.52f, 0.27f), snow: true);
+        Add("dirt", new Color(0.54f, 0.43f, 0.30f));
+        Add("leaf", new Color(0.26f, 0.49f, 0.24f), snow: true);
+        Add("pine", new Color(0.15f, 0.37f, 0.22f), snow: true);
+        Add("trunk", new Color(0.36f, 0.25f, 0.16f));
 
-        // Buildings
-        Add("barn_red", new Color(0.66f, 0.20f, 0.16f));
-        Add("plaster", new Color(0.90f, 0.85f, 0.72f));
-        Add("timber", new Color(0.34f, 0.22f, 0.14f));
-        Add("wood", new Color(0.58f, 0.42f, 0.26f));
-        Add("log", new Color(0.46f, 0.32f, 0.20f));
-        Add("door", new Color(0.30f, 0.20f, 0.12f));
-        Add("roof_dark", new Color(0.28f, 0.24f, 0.24f), snow: true);
-        Add("roof_thatch", new Color(0.72f, 0.58f, 0.32f), snow: true);
-        Add("slate", new Color(0.26f, 0.30f, 0.40f), snow: true);
-        Add("stone", new Color(0.58f, 0.57f, 0.54f));
-        Add("stone_light", new Color(0.72f, 0.70f, 0.66f));
-        Add("stone_dark", new Color(0.40f, 0.39f, 0.38f));
-        Add("metal", new Color(0.62f, 0.64f, 0.68f), roughness: 0.4f);
-        Add("banner", new Color(0.18f, 0.30f, 0.62f));
+        // Farm (earth tones)
+        Add("farm_wall", new Color(0.66f, 0.38f, 0.24f));
+        Add("farm_roof", new Color(0.36f, 0.24f, 0.17f), snow: true);
+        Add("farm_silo", new Color(0.76f, 0.64f, 0.46f));
+        Add("farm_door", new Color(0.30f, 0.19f, 0.12f));
+        Add("soil", new Color(0.35f, 0.23f, 0.14f));
+        Add("crop", new Color(0.45f, 0.54f, 0.22f), snow: true);
+        Add("wheat", new Color(0.86f, 0.70f, 0.30f), snow: true);
+
+        // Cottage (warm wood)
+        Add("cottage_wall", new Color(0.82f, 0.67f, 0.48f));
+        Add("cottage_timber", new Color(0.46f, 0.27f, 0.15f));
+        Add("cottage_roof", new Color(0.76f, 0.52f, 0.24f), snow: true);
+        Add("cottage_chimney", new Color(0.58f, 0.38f, 0.30f));
+        Add("cottage_door", new Color(0.34f, 0.20f, 0.11f));
+
+        // Lumber camp (green-brown)
+        Add("lumber_roof", new Color(0.24f, 0.42f, 0.26f), snow: true);
+        Add("lumber_post", new Color(0.28f, 0.21f, 0.14f));
+        Add("lumber_wood", new Color(0.49f, 0.39f, 0.25f));
+        Add("log", new Color(0.37f, 0.26f, 0.16f));
+        Add("metal", new Color(0.68f, 0.71f, 0.75f), roughness: 0.45f);
+
+        // Quarry (gray)
+        Add("quarry_rock", new Color(0.47f, 0.50f, 0.53f));
+        Add("quarry_dark", new Color(0.29f, 0.32f, 0.35f));
+        Add("quarry_block", new Color(0.66f, 0.69f, 0.72f));
+        Add("quarry_crane", new Color(0.42f, 0.40f, 0.38f));
+        Add("quarry_rope", new Color(0.24f, 0.25f, 0.27f));
+
+        // Keep (stone / gold)
+        Add("keep_stone", new Color(0.64f, 0.62f, 0.56f));
+        Add("keep_tower", new Color(0.77f, 0.74f, 0.67f));
+        Add("keep_roof", new Color(0.26f, 0.27f, 0.32f), snow: true);
+        Add("keep_gold", new Color(0.88f, 0.70f, 0.22f), roughness: 0.48f);
+        Add("keep_gate", new Color(0.28f, 0.20f, 0.14f));
 
         // Windows glow at night (emission energy is tweened by SkyController).
-        Add("window", new Color(0.22f, 0.26f, 0.32f), roughness: 0.3f);
+        Add("window", new Color(0.20f, 0.25f, 0.32f), roughness: 0.3f);
         var window = Get("window");
         window.EmissionEnabled = true;
-        window.Emission = new Color(1.0f, 0.74f, 0.38f);
+        window.Emission = new Color(1.0f, 0.72f, 0.30f);
         window.EmissionEnergyMultiplier = 0f;
     }
 
@@ -60,7 +78,9 @@ public static class Palette
     /// <summary>Tint every shared material for the given weather. Clear restores base colours.</summary>
     public static void ApplyWeather(Weather weather)
     {
-        var snowWhite = new Color(0.94f, 0.96f, 1.0f);
+        var rainTint = new Color(0.22f, 0.31f, 0.44f);
+        var snowWhite = new Color(0.95f, 0.97f, 1.0f);
+        var snowFrost = new Color(0.76f, 0.86f, 0.98f);
         foreach (var e in Entries.Values)
         {
             Color c = e.Base;
@@ -68,11 +88,12 @@ public static class Palette
             switch (weather)
             {
                 case Weather.Rain:
-                    c = c.Darkened(0.18f);       // wet surfaces read darker
-                    rough = Mathf.Min(rough, 0.35f); // and a little shinier
+                    c = c.Darkened(0.22f).Lerp(rainTint, 0.24f); // cool, wet surfaces
+                    rough = Mathf.Min(rough, 0.30f);             // slick rain sheen
                     break;
                 case Weather.Snow:
-                    c = c.Lerp(snowWhite, e.CatchesSnow ? 0.7f : 0.08f);
+                    c = e.CatchesSnow ? c.Lerp(snowWhite, 0.78f) : c.Lerp(snowFrost, 0.22f);
+                    rough = Mathf.Min(rough, 0.78f);
                     break;
             }
             e.Mat.AlbedoColor = c;
@@ -80,7 +101,7 @@ public static class Palette
         }
     }
 
-    private static void Add(string key, Color color, bool snow = false, float roughness = 0.9f)
+    private static void Add(string key, Color color, bool snow = false, float roughness = 0.92f)
     {
         var mat = new StandardMaterial3D
         {

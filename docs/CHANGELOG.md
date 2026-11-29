@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-28 — Godot building prototype polish (asset work only)
+
+- **Materials (`Palette.cs`, `BuildingFactory.cs`):** Replaced shared overlapping building keys with distinct flat-shaded per-building palettes: earth tones on Farm (`farm_wall`, `farm_roof`, `farm_silo`, `farm_door`, `soil`, `crop`, `wheat`), warm wood on Cottage (`cottage_wall`, `cottage_timber`, `cottage_roof`, `cottage_chimney`, `cottage_door`), green-brown on LumberCamp (`lumber_roof`, `lumber_post`, `lumber_wood`, `log`), cool grays on Quarry (`quarry_rock`, `quarry_dark`, `quarry_block`, `quarry_crane`, `quarry_rope`), and warm ashlar stone + crown gold on Keep (`keep_stone`, `keep_tower`, `keep_roof`, `keep_gold`, `keep_gate`, plus `CrownTrim` band and corner `TowerFinial*` accents). Kept `Metallic = 0f` and matte roughness (`0.92f` default) with no custom shaders.
+- **Lighting & weather (`SkyController.cs`, `Palette.cs`):** Added an unshadowed opposing fill `DirectionalLight3D` (`Fill`), sharpened warm golden daylight vs cool blue moonlight + stronger night window emission (`3.4f`), strengthened rain (cool slate wet darken + sheen) and snow (crisp frost/snow tint) material and sky/fog shifts while keeping `FogDensity` (`0.013–0.018`) readable, and slightly boosted rain/snow particle visibility.
+- **Camera (`IsoCamera.cs`):** Adjusted `Target` (`(0, 0.15, 0)`), `OrthoSize` (`7.6`), and perspective distance (`24`) so the 3x3 grid stays centered and cleanly framed at the `-35.264°` / `45°` isometric angle.
+- **Untouched & verified:** `packages/sim`, `packages/app`, `packages/render`, `packages/shared`, `server/` untouched. `dotnet build godot/buildings/SecondCrownBuildings.csproj` succeeded (0 warnings, 0 errors).
+
 ## 2026-11-28 — Godot low-poly building prototype (asset work only)
 
 - **New `godot/buildings/`:** Godot 4.7.2 .NET (C#) project — `project.godot`, `SecondCrownBuildings.csproj`, `scenes/main.tscn`, `scripts/{Main,BuildingFactory,Palette,SkyController,IsoCamera}.cs`, `README.md`, `.gitignore`.

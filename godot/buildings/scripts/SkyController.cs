@@ -17,6 +17,7 @@ public partial class SkyController : Node3D
     private const double TransitionSeconds = 1.2;
 
     private DirectionalLight3D _sun;
+    private DirectionalLight3D _fill;
     private Godot.Environment _env;
     private CpuParticles3D _rain;
     private CpuParticles3D _snow;
@@ -24,6 +25,7 @@ public partial class SkyController : Node3D
 
     private readonly record struct Look(
         Color SunColor, float SunEnergy,
+        Color FillColor, float FillEnergy,
         Color Ambient, float AmbientEnergy,
         Color Background, Color Fog, float FogDensity,
         float WindowGlow);
@@ -33,11 +35,19 @@ public partial class SkyController : Node3D
         _sun = new DirectionalLight3D
         {
             Name = "Sun",
-            RotationDegrees = new Vector3(-50f, -30f, 0f),
+            RotationDegrees = new Vector3(-48f, -35f, 0f),
             ShadowEnabled = true,
             DirectionalShadowMaxDistance = 40f,
         };
         AddChild(_sun);
+
+        _fill = new DirectionalLight3D
+        {
+            Name = "Fill",
+            RotationDegrees = new Vector3(-28f, 110f, 0f),
+            ShadowEnabled = false,
+        };
+        AddChild(_fill);
 
         _env = new Godot.Environment
         {
@@ -86,6 +96,8 @@ public partial class SkyController : Node3D
         {
             _sun.LightColor = look.SunColor;
             _sun.LightEnergy = look.SunEnergy;
+            _fill.LightColor = look.FillColor;
+            _fill.LightEnergy = look.FillEnergy;
             _env.AmbientLightColor = look.Ambient;
             _env.AmbientLightEnergy = look.AmbientEnergy;
             _env.BackgroundColor = look.Background;
@@ -98,6 +110,8 @@ public partial class SkyController : Node3D
             _tween = CreateTween().SetParallel(true).SetTrans(Tween.TransitionType.Sine);
             _tween.TweenProperty(_sun, "light_color", look.SunColor, TransitionSeconds);
             _tween.TweenProperty(_sun, "light_energy", look.SunEnergy, TransitionSeconds);
+            _tween.TweenProperty(_fill, "light_color", look.FillColor, TransitionSeconds);
+            _tween.TweenProperty(_fill, "light_energy", look.FillEnergy, TransitionSeconds);
             _tween.TweenProperty(_env, "ambient_light_color", look.Ambient, TransitionSeconds);
             _tween.TweenProperty(_env, "ambient_light_energy", look.AmbientEnergy, TransitionSeconds);
             _tween.TweenProperty(_env, "background_color", look.Background, TransitionSeconds);
@@ -112,31 +126,41 @@ public partial class SkyController : Node3D
     private static Look ComputeLook(bool night, Weather weather)
     {
         Look l = night
-            ? new Look(new Color(0.45f, 0.55f, 0.85f), 0.3f,
-                       new Color(0.20f, 0.24f, 0.40f), 0.55f,
-                       new Color(0.04f, 0.06f, 0.12f), new Color(0.08f, 0.10f, 0.18f), 0.008f,
-                       2.5f)
-            : new Look(new Color(1.0f, 0.96f, 0.88f), 1.25f,
-                       new Color(0.75f, 0.80f, 0.90f), 0.6f,
-                       new Color(0.62f, 0.78f, 0.92f), new Color(0.75f, 0.82f, 0.90f), 0.004f,
+            ? new Look(new Color(0.38f, 0.56f, 0.95f), 0.48f,
+                       new Color(0.24f, 0.40f, 0.72f), 0.28f,
+                       new Color(0.10f, 0.15f, 0.30f), 0.28f,
+                       new Color(0.03f, 0.05f, 0.11f), new Color(0.05f, 0.09f, 0.19f), 0.004f,
+                       3.4f)
+            : new Look(new Color(1.00f, 0.91f, 0.74f), 1.45f,
+                       new Color(0.68f, 0.82f, 1.00f), 0.38f,
+                       new Color(0.86f, 0.84f, 0.78f), 0.42f,
+                       new Color(0.56f, 0.77f, 0.94f), new Color(0.74f, 0.84f, 0.94f), 0.002f,
                        0f);
 
         if (weather == Weather.Clear) return l;
 
-        // Weather pulls the sky toward grey (rain) or white (snow); at night the target is dimmed.
-        Color tint = weather == Weather.Rain ? new Color(0.48f, 0.52f, 0.58f) : new Color(0.88f, 0.91f, 0.96f);
-        if (night) tint = tint.Darkened(0.8f);
-        float sunScale = weather == Weather.Rain ? 0.55f : 0.8f;
-        float fogAdd = weather == Weather.Rain ? 0.022f : 0.028f;
+        bool rain = weather == Weather.Rain;
+        // Strong storm-slate (rain) or crisp frost-blue (snow) atmosphere without hiding buildings.
+        Color tint = rain
+            ? (night ? new Color(0.08f, 0.13f, 0.22f) : new Color(0.30f, 0.40f, 0.52f))
+            : (night ? new Color(0.18f, 0.26f, 0.42f) : new Color(0.78f, 0.89f, 0.99f));
+
+        float sunScale = rain ? 0.52f : 0.82f;
+        float fillScale = rain ? 0.85f : 1.15f;
+        float ambScale = rain ? 0.95f : 1.10f;
+        float fogDensity = rain ? (night ? 0.016f : 0.013f) : (night ? 0.018f : 0.015f);
 
         return l with
         {
-            SunColor = l.SunColor.Lerp(tint, 0.4f),
+            SunColor = l.SunColor.Lerp(tint, rain ? 0.55f : 0.50f),
             SunEnergy = l.SunEnergy * sunScale,
-            Ambient = l.Ambient.Lerp(tint, 0.5f),
-            Background = l.Background.Lerp(tint, 0.65f),
-            Fog = l.Fog.Lerp(tint, 0.7f),
-            FogDensity = l.FogDensity + fogAdd,
+            FillColor = l.FillColor.Lerp(tint, rain ? 0.60f : 0.65f),
+            FillEnergy = l.FillEnergy * fillScale,
+            Ambient = l.Ambient.Lerp(tint, rain ? 0.65f : 0.70f),
+            AmbientEnergy = l.AmbientEnergy * ambScale,
+            Background = l.Background.Lerp(tint, 0.80f),
+            Fog = l.Fog.Lerp(tint, 0.85f),
+            FogDensity = fogDensity,
         };
     }
 
@@ -144,12 +168,12 @@ public partial class SkyController : Node3D
     {
         var drop = new BoxMesh
         {
-            Size = new Vector3(0.015f, 0.3f, 0.015f),
+            Size = new Vector3(0.02f, 0.36f, 0.02f),
             Material = new StandardMaterial3D
             {
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                AlbedoColor = new Color(0.72f, 0.80f, 0.95f, 0.55f),
+                AlbedoColor = new Color(0.70f, 0.84f, 1.0f, 0.68f),
             },
         };
         return new CpuParticles3D
@@ -157,7 +181,7 @@ public partial class SkyController : Node3D
             Name = "Rain",
             Position = new Vector3(0f, 7f, 0f),
             Emitting = false,
-            Amount = 700,
+            Amount = 850,
             Lifetime = 0.8,
             Preprocess = 0.8,
             Mesh = drop,
@@ -175,14 +199,14 @@ public partial class SkyController : Node3D
     {
         var flake = new SphereMesh
         {
-            Radius = 0.03f,
-            Height = 0.06f,
+            Radius = 0.036f,
+            Height = 0.072f,
             RadialSegments = 4,
             Rings = 2,
             Material = new StandardMaterial3D
             {
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                AlbedoColor = new Color(0.97f, 0.98f, 1.0f),
+                AlbedoColor = new Color(0.96f, 0.99f, 1.0f),
             },
         };
         return new CpuParticles3D
@@ -190,7 +214,7 @@ public partial class SkyController : Node3D
             Name = "Snow",
             Position = new Vector3(0f, 6f, 0f),
             Emitting = false,
-            Amount = 450,
+            Amount = 550,
             Lifetime = 6.0,
             Preprocess = 6.0,
             Mesh = flake,

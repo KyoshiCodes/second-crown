@@ -2,6 +2,10 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-28 — Building test bench polish (not in the game yet)
+
+- **Nothing changes in the game.** In the separate Godot building test bench (`godot/buildings/`), each building now has its own distinct color palette (earth-tone farm, warm-wood cottage, green-brown lumber camp, gray quarry, stone-and-gold keep), day and night contrast is clearer with warm sun vs cool moonlight, rain and snow tints are easier to spot without hiding the buildings, and the 3x3 board sits centered in the isometric view.
+
 ## 2026-11-28 — Building art test bench (not in the game yet)
 
 - **Nothing changes in the game.** We added a small separate Godot project (`godot/buildings/`) for trying out low-poly 3D buildings: farm, cottage, lumber camp, quarry and keep on a 3x3 board.
