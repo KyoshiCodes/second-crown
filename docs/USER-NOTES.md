@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-28 — Map badge layout & collapsible sections across tabs
+
+- **Clean corner spacing on the map.** Active march alerts sit top-left, the `3D Isometric` badge sits top-right, the selected-tile note sits bottom-left clear of the bottom-right controls bar, and moved board notes sit neatly inside the **Board info** fold and tile inspect card.
+- **Even spacing & collapsible sections across every tab.** Long sections on World (Crown Chronicle & World Dispatches), Army (Barracks/posts/levies and Marshal & Host), and Crown (Marshal, Spoils & crafts, Shield & guild kit) now fold cleanly just like the Kingdom and War panels.
+- **Unchanged:** resource bar, primer banner, theme dock, Hold/Board controls, `2.5D / 3D` switch, game rules, flags, and saves.
+
 ## 2026-11-28 — Cleaner main screen
 
 - **The map has far fewer labels.** It now shows only what you picked (with a fog warning if it's hidden) and a small tag when columns are on the road. Weather, light, wind, season, terrain, board size and last-battle notes are in **Board info** under the map (click to open).

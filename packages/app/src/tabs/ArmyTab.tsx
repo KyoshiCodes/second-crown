@@ -43,6 +43,7 @@ import { TrainingPace, lockNote } from "../TrainingPace";
 import { TrainingProgressLine } from "../hud/TrainingProgressLine";
 import { UnitUnlockExpander } from "../hud/UnitUnlockExpander";
 import { UnitWaitingList, resolveUnitWaiting, resolveUnitWaitingBadge } from "../hud/UnitWaitingList";
+import { Fold } from "../hud/Fold";
 import { UpkeepPace } from "../UpkeepPace";
 import { InfirmaryHealLine } from "../InfirmaryHealLine";
 import { BandagePip } from "../hud/BandagePip";
@@ -85,17 +86,19 @@ export function ArmyTab(props: {
 
   return (
     <>
-      {[1, 5, 10].map((q) => (
-        <button key={q} type="button" onClick={() => setTrainQty(q)}>
-          x{q}
-        </button>
-      ))}
-      <span style={{ fontSize: 12 }}>
-        {barracksN ? ` Barracks −5% each (now ${Math.round((1 - trainMult) * 100)}% off base)` : " Raise Barracks on Kingdom for cheaper levies."}
-        {stablesN ? " · Stables −10% cavalry/knights/lancers" : ""}
-        {rangeN ? " · Range −10% archers/rangers" : ""}
-        {shopN ? " · Workshop −15% siege" : ""}
-      </span>
+      <div className="sc-army-toolbar">
+        {[1, 5, 10].map((q) => (
+          <button key={q} type="button" onClick={() => setTrainQty(q)}>
+            x{q}
+          </button>
+        ))}
+        <span style={{ fontSize: 12 }}>
+          {barracksN ? ` Barracks −5% each (now ${Math.round((1 - trainMult) * 100)}% off base)` : " Raise Barracks on Kingdom for cheaper levies."}
+          {stablesN ? " · Stables −10% cavalry/knights/lancers" : ""}
+          {rangeN ? " · Range −10% archers/rangers" : ""}
+          {shopN ? " · Workshop −15% siege" : ""}
+        </span>
+      </div>
       <TrainingPace state={state} />
       <TrainingProgressLine state={state} />
       <UnitUnlockExpander state={state} />
@@ -165,6 +168,12 @@ export function ArmyTab(props: {
         </p>
       ) : null}
       <p style={{ fontSize: 12, opacity: 0.7, marginTop: 8 }}>Hover a unit for its role. Costs shown are per unit, before discounts. Cancel refunds the unused fraction. Food levy and mercenaries still arrive at once.</p>
+      <Fold
+        id="army-yard"
+        noisy
+        title="Barracks, posts & levies"
+        summary={`${queue.length}/${cap} drilling · ${posts.length} posted${wounded > 0 ? ` · ${wounded} wounded` : ""}`}
+      >
       <div className="sc-work-grid">
         <div className={["sc-work-card", queue.length > 0 ? "is-staffed" : "is-empty"].join(" ")}>
           <div className="sc-work-head">
@@ -288,9 +297,12 @@ export function ArmyTab(props: {
           </button>
         </div>
       ) : null}
-      <MarshalCard state={state} act={act} />
-      <h3>Your Host</h3>
-      <ArmyVisual state={state} realmId="player" />
+      </Fold>
+      <Fold id="army-host" noisy title="Marshal & Host" summary="Command and formation">
+        <MarshalCard state={state} act={act} />
+        <h3>Your Host</h3>
+        <ArmyVisual state={state} realmId="player" />
+      </Fold>
     </>
   );
 }

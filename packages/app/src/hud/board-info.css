@@ -1,48 +1,107 @@
-/* Main-screen cleanup: active-march tag on the board + "Board info" fold under it. Do not touch theme.css. */
+/* Main-screen cleanup: active-march tag on the board + "Board info" fold under it.
+ * Supports Dusk, Night, and Parchment chrome modes and keeps floating board labels
+ * separated from .sc-map-controls and .sc-hybrid-badge. Do not touch theme.css.
+ */
+
+:root,
+:root[data-chrome="dusk"] {
+  --sc-march-tag-bg: rgba(18, 12, 8, 0.84);
+  --sc-march-tag-border: #78531e;
+  --sc-march-tag-text: #f3e8d2;
+  --sc-march-tag-pip: #e8c36a;
+  --sc-march-warn-bg: rgba(34, 14, 10, 0.88);
+  --sc-march-warn-border: #b4532a;
+  --sc-march-warn-text: #ffd9c2;
+  --sc-march-warn-pip: #f85149;
+}
+
+:root[data-chrome="night"] {
+  --sc-march-tag-bg: rgba(8, 12, 22, 0.9);
+  --sc-march-tag-border: #475569;
+  --sc-march-tag-text: #e2e8f0;
+  --sc-march-tag-pip: #93c5fd;
+  --sc-march-warn-bg: rgba(30, 12, 16, 0.92);
+  --sc-march-warn-border: #dc2626;
+  --sc-march-warn-text: #fecaca;
+  --sc-march-warn-pip: #f87171;
+}
+
+:root[data-chrome="parchment"] {
+  --sc-march-tag-bg: rgba(30, 21, 13, 0.88);
+  --sc-march-tag-border: #8c6239;
+  --sc-march-tag-text: #fef3c7;
+  --sc-march-tag-pip: #facc15;
+  --sc-march-warn-bg: rgba(46, 18, 10, 0.9);
+  --sc-march-warn-border: #b45309;
+  --sc-march-warn-text: #fed7aa;
+  --sc-march-warn-pip: #fb7185;
+}
+
+.sc-board-march-tag,
+.sc-board-march-tag * {
+  pointer-events: none !important;
+  user-select: none;
+}
 
 .sc-board-march-tag {
   position: absolute;
   top: 12px;
   left: 14px;
-  z-index: 4; /* below .sc-map-controls (5) */
+  z-index: 4; /* below .sc-map-controls (5), opposite top-right .sc-hybrid-badge */
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: calc(100% - 40px);
+  max-width: min(320px, calc(100% - 130px));
   padding: 3px 10px;
   font-size: 11px;
   line-height: 1.35;
-  color: #f3e8d2;
-  background: rgba(18, 12, 8, 0.82);
-  border: 1px solid #78531e;
+  color: var(--sc-march-tag-text);
+  background: var(--sc-march-tag-bg);
+  border: 1px solid var(--sc-march-tag-border);
   border-radius: 999px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
-  pointer-events: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sc-board-march-tag.is-warn {
-  border-color: #b4532a;
-  color: #ffd9c2;
+  background: var(--sc-march-warn-bg);
+  border-color: var(--sc-march-warn-border);
+  color: var(--sc-march-warn-text);
 }
 
 .sc-board-march-pip {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #e8c36a;
+  background: var(--sc-march-tag-pip);
   flex: none;
 }
 
 .sc-board-march-tag.is-warn .sc-board-march-pip {
-  background: #f85149;
+  background: var(--sc-march-warn-pip);
 }
 
-/* The wide-board notes, listed as a static wrap of pills instead of floating over the map. */
+/* Keep the bottom-left selection/fog note clear of the bottom-right .sc-map-controls bar. */
+.sc-board-living .sc-sel-fb-note-bar {
+  max-width: min(260px, calc(100% - 360px));
+}
+
+@media (max-width: 640px) {
+  .sc-board-living .sc-sel-fb-note-bar {
+    bottom: 56px;
+    max-width: calc(100% - 28px);
+  }
+}
+
+/* The wide-board notes, listed as a calm static wrap of pills instead of floating over the map. */
 .sc-board-info-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 6px 8px;
   align-items: center;
+  padding-top: 8px;
 }
 
 .sc-board-info-list > * {
@@ -52,4 +111,12 @@
   max-width: 100% !important;
   margin: 0 !important;
   animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-board-march-tag,
+  .sc-board-info-list > * {
+    animation: none !important;
+    transition: none !important;
+  }
 }

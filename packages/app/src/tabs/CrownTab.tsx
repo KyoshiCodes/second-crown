@@ -90,7 +90,12 @@ export function CrownTab(props: {
         </div>
       ) : null}
       <CulturePicker state={state} act={act} />
-      <h3>Marshal</h3>
+      <Fold
+        id="crown-marshal"
+        noisy
+        title="Marshal"
+        summary={marshal ? `${marshal.name} · rank ${rank}` : "None appointed"}
+      >
       <p style={{ fontSize: 13 }}>
         {marshal
           ? `${marshal.name} walks the ${marshal.marshalTree} tree (rank ${rank}). Rank 2 needs Keep ${MARSHAL_PROMOTE_KEEP} and ${MARSHAL_PROMOTE_GOLD} gold.`
@@ -135,6 +140,7 @@ export function CrownTab(props: {
           </div>
         </div>
       </div>
+      </Fold>
       <div className="sc-plain-grid">
         <div className={`sc-work-card sc-plain-card ${dailyDone ? "is-done" : "is-ready"}`}>
           <div className="sc-work-head">
@@ -204,7 +210,12 @@ export function CrownTab(props: {
 
       {/* Decrees moved to the War tab (main-screen cleanup). */}
 
-      <h3>Spoils</h3>
+      <Fold
+        id="crown-spoils"
+        noisy
+        title="Spoils & crafts"
+        summary={`Iron ${iron} · Banners ${banners} · Relics ${relics}`}
+      >
       <p style={{ fontSize: 13 }}>Iron {iron} · Banners {banners} · Relics {relics}</p>
       <p style={{ fontSize: 12, opacity: 0.7 }}>Win battles to earn spoils. Spend them on crafts.</p>
       <div className="sc-crown-grid">
@@ -233,7 +244,14 @@ export function CrownTab(props: {
           );
         })}
       </div>
+      </Fold>
 
+      <Fold
+        id="crown-kit"
+        noisy
+        title="Shield & guild kit"
+        summary={shield > 0 ? `Shield ${Math.ceil(shield / 10)}s` : guild ? guild.name : "No shield · No guild"}
+      >
       <h3>Offline shield</h3>
       <div className={`sc-work-card sc-plain-card ${shield > 0 ? "is-done" : ""}`}>
         <div className="sc-work-status">{shield > 0 ? `Shield up for ${Math.ceil(shield / 10)}s. NPC crowns will not declare.` : "No shield. 250 gold buys ~200s of peace from NPC attacks."}</div>
@@ -261,6 +279,7 @@ export function CrownTab(props: {
       ) : (
         <p style={{ fontSize: 13 }}>Found a guild on the World tab, then customize it here.</p>
       )}
+      </Fold>
 
       <Fold
         id="crown-achievements"

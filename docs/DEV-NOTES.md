@@ -1,3 +1,10 @@
+## 2026-11-28 — app / main-screen overlay anti-overlap & collapsible tab-panel polish
+
+- **Board overlay separation (`hud/hybrid-board.css`, `hud/board-info.css`, `board-status.css`):** `.sc-hybrid-badge` moved to top-right (`right: 14px; left: auto`) opposite `.sc-board-march-tag`; `board-info.css` gains Dusk/Night/Parchment CSS custom properties, `pointer-events: none !important;`, `@media (prefers-reduced-motion: reduce)`, and responsive `.sc-sel-fb-note-bar` clamping (`min(260px, calc(100% - 360px))`, stacked at `bottom: 56px` under `640px`) plus polished spacing for `.sc-board-info-list` and `.sc-board-status.is-inline`.
+- **Tab-panel spacing & folds (`hud/tab-panel-polish.css`, `Fold.tsx`, `WorldTab.tsx`, `ArmyTab.tsx`, `CrownTab.tsx`):** Isolated `tab-panel-polish.css` normalizes `.sc-below-board .sc-fold` margins/body padding and `.sc-army-toolbar` flex spacing without modifying `theme.css` or `layout-priority.css`. Wrapped remaining long panels in `<Fold noisy>` (`defaultOpen` true on first visit so initial render & SSR stay intact): `world-chronicle` (`WorldTab`), `army-yard` & `army-host` (`ArmyTab`), `crown-marshal` / `crown-spoils` / `crown-kit` (`CrownTab`).
+- **Left alone & presentation-only confirmation:** Resource strip, primer banner, theme dock, Hold/Board controls, `2.5D / 3D` toggle, audio, all flags, `packages/sim`, `packages/render`, `packages/shared`, and `server/` untouched. Zero endpoints or secrets added.
+- **Verification:** `MainScreenPolish.test.tsx` (4 tests); `npm test` -> sim **1103**, app **1806**, server **158** (+1 Windows skip); `npm run build -w @second-crown/app` clean.
+
 ## 2026-11-28 — app / main-screen cleanup
 
 - **`BoardLiving` `floatingNotes` prop** (default `true` so existing SSR tests keep seeing the notes). When `false`, `BoardWideNotes` (exported group: battle note, scale note, expansion badge, environment note, mood/season/weather/light/wind pills) and the status tether are skipped. AppShell passes `false`.

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-28 — Main-screen overlay anti-overlap & collapsible tab-panel polish (presentation only)
+
+- **Board overlay separation & inspect/fold polish (`hud/hybrid-board.css`, `hud/board-info.css`, `board-status.css`):** Moved `.sc-hybrid-badge` (`3D Isometric`) to the top-right (`top: 12px; right: 14px`) so it never collides with `.sc-board-march-tag` (top-left), added Dusk/Night/Parchment tokens + `pointer-events: none !important;` + `@media (prefers-reduced-motion: reduce)` to `board-info.css`, clamped `.sc-sel-fb-note-bar` clear of `.sc-map-controls`, and tightened padding/gap rhythm on `.sc-board-info-list` and inline `.sc-board-status.is-inline` chips inside `ProvinceInspect`.
+- **Consistent tab-panel spacing & new collapsible folds (`hud/tab-panel-polish.css`, `Fold.tsx`, `WorldTab.tsx`, `ArmyTab.tsx`, `CrownTab.tsx`):** Added isolated `hud/tab-panel-polish.css` (imported by `Fold.tsx`) for consistent fold padding/margin rhythm across tabs without touching `theme.css` or `layout-priority.css`, added `.sc-army-toolbar` wrapping Army's qty buttons and discount text, and wrapped remaining long sections in `Fold noisy`: `world-chronicle` on `WorldTab`, `army-yard` and `army-host` on `ArmyTab`, and `crown-marshal`, `crown-spoils`, and `crown-kit` on `CrownTab`.
+- **Untouched:** Resource strip, primer banner, theme dock, Hold/Board controls, `2.5D / 3D` toggle, audio, all flags, `packages/sim`, `packages/render`, `packages/shared`, `server/`.
+- **Tests:** Added `packages/app/src/hud/MainScreenPolish.test.tsx` (4 tests). Now: sim **1103**, app **1806**, server **158** (1 skipped on Windows), app build clean.
+
 ## 2026-11-28 — Main-screen cleanup: fewer board labels, under-board panels moved into tabs (presentation only)
 
 - **Board labels:** the board now floats only the selected-province note (`BoardSelectionFeedbackNote`, which also carries the "Under fog. Scout to see more." warning on veiled tiles) and a new active-march tag (`hud/BoardInfo.tsx` `BoardMarchTag`: hostile column to your gates/flags, else your columns out and the next arrival). `BoardLiving` gains `floatingNotes` (AppShell passes `false`); the wide-board notes (last-battle note, scale note, expansion badge, environment/terrain note, mood, season, weather, light and wind pills) render in a folded **Board info** section under the board (`BoardInfoFold`, `hud/board-info.css`). The floating `BoardStatus` chip stack and its tether are gone; garrison/doing/next chips show as an inline row in the province inspect card.

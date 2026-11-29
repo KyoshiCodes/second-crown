@@ -1,0 +1,57 @@
+/* --- Tab Panel & Fold Spacing Polish (isolated CSS) ---
+ * Loaded from hud/Fold.tsx after fold-polish.css.
+ * Leaves theme.css, layout-priority.css, resource bar, primer banner,
+ * theme dock, and map controls untouched.
+ */
+
+.sc-below-board .sc-fold {
+  margin: 10px 0;
+}
+
+.sc-below-board .sc-fold.is-open .sc-fold-body {
+  padding: 8px 10px 10px;
+}
+
+.sc-below-board .sc-fold-body > p {
+  margin: 4px 0;
+}
+
+.sc-below-board .sc-fold-body > *:first-child {
+  margin-top: 0;
+}
+
+.sc-below-board .sc-fold-body > *:last-child {
+  margin-bottom: 0;
+}
+
+/* Remove extra outer margins on panels wrapped inside a Fold and avoid duplicate h3 titles. */
+.sc-fold[data-fold="war-decrees"] .sc-fold-body > div:first-child {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+.sc-fold[data-fold="crown-marshal"] .sc-fold-body > h3:first-child,
+.sc-fold[data-fold="crown-spoils"] .sc-fold-body > h3:first-child,
+.sc-fold[data-fold="army-host"] .sc-fold-body > h3 {
+  margin-top: 4px;
+}
+
+.sc-fold[data-fold="world-chronicle"] .sc-fold-body > .sc-realm-card {
+  margin-bottom: 0 !important;
+}
+
+.sc-army-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+:root.sc-compact .sc-below-board .sc-fold {
+  margin: 6px 0;
+}
+
+:root.sc-compact .sc-below-board .sc-fold.is-open .sc-fold-body {
+  padding: 6px 8px 8px;
+}

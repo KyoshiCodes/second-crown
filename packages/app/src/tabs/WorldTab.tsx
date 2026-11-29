@@ -115,10 +115,16 @@ export function WorldTab(props: {
         </div>
       ) : null}
 
+      <Fold
+        id="world-chronicle"
+        noisy
+        title="Crown Chronicle & World Dispatches"
+        summary={`${worldEntries.length} ${worldEntries.length === 1 ? "dispatch" : "dispatches"}`}
+      >
       <div
         className="sc-realm-card"
         style={{
-          marginBottom: 16,
+          marginBottom: 0,
           background: "#14100c",
           border: "1px solid #78531e",
           borderRadius: 8,
@@ -275,6 +281,7 @@ export function WorldTab(props: {
           )}
         </div>
       </div>
+      </Fold>
 
       <Fold id="world-culture-whispers" title="Realm Whispers & Caravans" summary={newsSummary}>
         <NextWhisperHintLine state={state} />

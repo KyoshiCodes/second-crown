@@ -1,6 +1,7 @@
 import React from "react";
 import "../layout-priority.css";
 import "./fold-polish.css";
+import "./tab-panel-polish.css";
 import "./hud-micro-feedback.css";
 
 /**

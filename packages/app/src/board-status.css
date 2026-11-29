@@ -105,6 +105,7 @@
   position: static;
   flex-direction: row;
   flex-wrap: wrap;
+  gap: 5px;
   max-width: none;
-  margin: 4px 0 6px;
+  margin: 6px 0 8px;
 }
