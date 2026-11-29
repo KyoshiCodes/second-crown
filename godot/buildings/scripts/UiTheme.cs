@@ -52,6 +52,10 @@ public static class UiTheme
     private static readonly StyleBoxFlat _btnHover = ButtonBox(BtnHoverDay, new Color(Gold, 0.72f));
     private static readonly StyleBoxFlat _btnPressed = ButtonBox(BtnPressDay, Gold);
     private static readonly StyleBoxFlat _btnHoverPressed = ButtonBox(BtnHoverPressDay, Gold);
+    public static StyleBoxFlat TabNormal { get; } = ButtonBox(BtnDay, new Color(Gold, 0.24f), padX: 4f);
+    public static StyleBoxFlat TabHover { get; } = ButtonBox(BtnHoverDay, new Color(Gold, 0.72f), padX: 4f);
+    public static StyleBoxFlat TabPressed { get; } = ButtonBox(BtnPressDay, Gold, padX: 4f);
+    public static StyleBoxFlat TabHoverPressed { get; } = ButtonBox(BtnHoverPressDay, Gold, padX: 4f);
     private static readonly StyleBoxFlat _primaryNormal = ButtonBox(new Color(0.26f, 0.20f, 0.11f, 0.96f), new Color(Gold, 0.72f));
     private static readonly StyleBoxFlat _primaryHover = ButtonBox(new Color(0.35f, 0.27f, 0.14f, 1f), Gold);
     private static readonly StyleBoxFlat _tooltip = MakeTooltip();
@@ -83,14 +87,17 @@ public static class UiTheme
         Strip.BgColor = new Color(bg, 0.90f);
         Strip.BorderColor = rim;
 
-        _btnNormal.BgColor = BtnDay.Lerp(BtnNight, darkness);
-        _btnNormal.BorderColor = new Color(Gold, Mathf.Lerp(0.24f, 0.34f, darkness));
-        _btnHover.BgColor = BtnHoverDay.Lerp(BtnHoverNight, darkness);
-        _btnHover.BorderColor = new Color(Gold, Mathf.Lerp(0.72f, 0.86f, darkness));
-        _btnPressed.BgColor = BtnPressDay.Lerp(BtnPressNight, darkness);
-        _btnPressed.BorderColor = rim;
-        _btnHoverPressed.BgColor = BtnHoverPressDay.Lerp(BtnHoverPressNight, darkness);
-        _btnHoverPressed.BorderColor = Gold;
+        Color btnBg = BtnDay.Lerp(BtnNight, darkness);
+        Color btnRim = new(Gold, Mathf.Lerp(0.24f, 0.34f, darkness));
+        Color hovBg = BtnHoverDay.Lerp(BtnHoverNight, darkness);
+        Color hovRim = new(Gold, Mathf.Lerp(0.72f, 0.86f, darkness));
+        Color prsBg = BtnPressDay.Lerp(BtnPressNight, darkness);
+        Color hprBg = BtnHoverPressDay.Lerp(BtnHoverPressNight, darkness);
+
+        foreach (var s in new[] { _btnNormal, TabNormal }) { s.BgColor = btnBg; s.BorderColor = btnRim; }
+        foreach (var s in new[] { _btnHover, TabHover }) { s.BgColor = hovBg; s.BorderColor = hovRim; }
+        foreach (var s in new[] { _btnPressed, TabPressed }) { s.BgColor = prsBg; s.BorderColor = rim; }
+        foreach (var s in new[] { _btnHoverPressed, TabHoverPressed }) { s.BgColor = hprBg; s.BorderColor = Gold; }
 
         _tooltip.BgColor = new Color(bg, 0.97f);
         _tooltip.BorderColor = rim;
@@ -166,14 +173,14 @@ public static class UiTheme
         return s;
     }
 
-    private static StyleBoxFlat ButtonBox(Color bg, Color rim, int rimWidth = 1)
+    private static StyleBoxFlat ButtonBox(Color bg, Color rim, int rimWidth = 1, float padX = 8f)
     {
         var s = new StyleBoxFlat
         {
             BgColor = bg,
             BorderColor = rim,
-            ContentMarginLeft = 8f,
-            ContentMarginRight = 8f,
+            ContentMarginLeft = padX,
+            ContentMarginRight = padX,
             ContentMarginTop = 3f,
             ContentMarginBottom = 4f,
         };

@@ -22,8 +22,10 @@ public partial class Unit : Node3D
 
     /// <summary>World units per second in clear weather (one tile is 2 wide).</summary>
     public float BaseSpeed { get; set; } = 0.3f;
+    /// <summary>Optional external speed scale (e.g. LoopWalk start/stop easing or snow caution).</summary>
+    public float PaceScale { get; set; } = 1f;
 
-    public float MoveSpeed => Attacking ? 0f : BaseSpeed * WeatherFx.WalkSpeed;
+    public float MoveSpeed => Attacking ? 0f : BaseSpeed * WeatherFx.WalkSpeed * PaceScale;
     public bool Walking { get; private set; }
     public bool CombatReady { get; private set; }
     public bool Attacking { get; private set; }
@@ -130,7 +132,7 @@ public partial class Unit : Node3D
     public override void _Process(double delta)
     {
         // Snow and rain slow the walk cycle by the same factor as the movement, so feet don't skate.
-        if (Player != null) Player.SpeedScale = Walking && !Attacking ? WeatherFx.WalkSpeed : 1f;
+        if (Player != null) Player.SpeedScale = Walking && !Attacking ? Mathf.Max(0.25f, WeatherFx.WalkSpeed * PaceScale) : 1f;
 
         if (_strikeLeft > 0f)
         {

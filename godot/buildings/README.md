@@ -210,24 +210,30 @@ the board plays out the same way every run.
 - **Ambient walkers** (4, **X** hides / shows them): a **Villager** with a water bucket (straw hat, apron) walks the
   Well → Farm → market stall loop; a **gate guard** (Spearman) walks inside the west Gate between the north and west
   walls; a **Porter** with a sack on their back walks the Cottage ↔ Market lane; a **Woodcutter** with a log on the
-  shoulder carries logs from the Lumber Camp to the Sawmill. Each stops for a few seconds at its stops and turns to
-  face what it came for. They walk at the weather speed and get snow caps and unit wear (**U**) like any unit; you
-  can select them (V / click). They are not part of R / C, unit omens or the skirmish, and are never exported.
+  shoulder carries logs from the Lumber Camp to the Sawmill. Walkers ease into and out of stops, turn smoothly through
+  corners, pause longer in rain/snow, slow further in heavy snow (townsfolk walk at 72% of weather speed), and halt if
+  their workplace is damaged (the Gate guard takes a ready stance on alert; the Porter rests at the Cottage while the
+  Market is closed). They get snow caps and unit wear (**U**) like any unit and you can select them (V / click). They
+  are not part of R / C, unit omens or the skirmish, and are never exported.
 - **Chapel bell:** hangs still and **peals every 18 seconds** (the first peal 6 s after the board opens), with two soft
-  rings spreading out from the belfry while it swings. **B** rings it now. A damaged Chapel's bell stays silent.
-- **Sawmill:** the frame saw has a longer stroke and **sprays sawdust** while it runs. Every log the woodcutter brings
-  makes it run flat out for 4 s; **Sawmill rush** does the same for 8 s.
+  warm-gold rings fading out from the belfry while it swings. **B** rings it now. A damaged Chapel's bell stays silent.
+- **Sawmill:** the frame saw has a longer stroke and **sprays sawdust** (shrinking, night-dimmed particles) while it
+  runs. Every log the woodcutter brings makes it run flat out for 4 s (when intact); **Sawmill rush** does the same for
+  8 s (shows **Sawmill down** when damaged).
 - **Market hours:** by dawn and day a green trading pennant flies at the Market's north-east corner; at dusk and night
-  the pennant goes and **cloth covers** go over the three counters. The **Market hours** button cycles auto / always
-  open / always closed.
-- **Bustle:** **J** makes the selected building busy for 8 s (wheels, saws, cranes, presses and grindstones run about
-  2.4× faster, swings and strokes widen, a bell peals, sawdust flies); **Shift+J** does it to every building.
-  Damaged machines stay stopped and **Space** (pause) still freezes everything.
+  (or when damaged) the pennant goes and **cloth covers** go over the three counters. The **Market hours** button cycles
+  auto / always open / always closed.
+- **Bustle:** **J** makes the selected building busy for 8 s (wheels, saws, cranes, presses and grindstones run faster,
+  swings and strokes widen, a bell peals, sawdust flies); **Shift+J** (**Busy all ▸**) does it to every intact
+  building. Worn buildings (78%) and rain/snow (88% / 68%) slow machines naturally; damaged machines stay stopped and
+  **Space** (pause) still freezes everything.
 
 **Selection & focus.** The selected building's tile has a pulsing gold ring with corner posts and a faint gold wash;
-a small gold marker floats over the selected building or unit and drops in each time you pick something new (the
-tile ring dims while a unit is the selection). **Z** glides the camera to the selection and zooms in; on a unit it
-keeps following it as it walks. Panning (arrow keys, middle-drag) or **Home** stops it; the wheel still zooms.
+a small gold marker with a dark bronze collar floats over the selected building or unit (shifting to deeper amber on
+daytime snow for contrast) and drops in each time you pick something new (the tile ring dims while a unit is the
+selection). **Z** glides the camera to the selection and zooms in; on a unit it keeps following it as it walks, and
+**Focus / Focused / Following** buttons stay synced. Panning (arrow keys, middle-drag), selecting something else, or
+**Home** stops it; the wheel still zooms.
 
 **Particle style.** All effects share one look (`FxStyle.cs`): flames, embers and sparks use the same
 white-hot → amber → red ramp with an additive glow; motes and leaves use a soft fade-in / fade-out ramp;
@@ -282,12 +288,13 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
     fireflies & leaves.
   - **Board:** previous / next building + **Focus**, wear on the selected building and wear on all side by side, fire, omen, pause animations.
   - **Units:** start / stop / clear skirmish, previous / next unit + **Focus**, combat stance, clash, unit wear, unit omen.
-  - **Life:** ambient walkers on / off, **Ring bell**, **Sawmill rush**, **Bustle:** selected building, **Busy hold**
-    (every building), **Market hours** (auto / open / closed), **Focus camera** on the selection.
+  - **Life:** ambient walkers on / off, **Ring bell**, **Sawmill rush** (or **Sawmill down**), **Bustle:** selected
+    building + **Busy all ▸** on one row, **Market hours** (auto / open / closed), **Focus camera** / **Focused** /
+    **Following** on the selection.
   - **Tools:** march the scout, turn / reset the camera, ortho ↔ perspective, export buildings / units, save PNG.
   - The footer shows the scout's state and the last export or screenshot message. **H** hides the dock.
 - **Selected** (bottom right) and **Encounter** (top right, under the strip) cards: shared `HudPanel` header bar + divider, same dark cards and gold edges as the dock, and compact layout so the 8-unit skirmish table clears the Watchtower. All panels, buttons, tooltips, and dividers shift smoothly from walnut to night slate with a brighter gold rim as night falls.
-- **Keys modal (`F1` / Keys):** centered modal over a dimming scrim (rendered above the corner cards), with a **Close** button; `F1`, `Esc`, or clicking outside the card closes it.
+- **Keys modal (`F1` / Keys):** balanced two-column modal over a dimming scrim (rendered above the corner cards), with a **Close** button; `F1`, `Esc`, or clicking outside the card closes it.
 - The board is a diamond, so the interface only uses the four screen corners and the thin top strip: nothing covers
   the 6x6 board at the default view.
 

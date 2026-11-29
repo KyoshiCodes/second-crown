@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Building test bench: smoother living hold, snow/damage reactions & cleaner Life tab (not in the game yet)
+
+- **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), the townsfolk walkers now ease smoothly into and out of their stops, turn gently around corners, slow down further in heavy snow, and pause if a building on their route is damaged (the gate guard stands at the ready on alert, and the porter rests at the Cottage while the Market is closed).
+- **Working buildings:** worn and snowy-weather machinery now turns a bit slower, damaged markets close their stalls, and Chapel bell peals send soft warm-gold rings fading from the belfry.
+- **Clearer selection & controls:** the floating selection marker now stands out cleanly over bright snow, the **Life** tab fits neatly alongside the other four dock tabs without crowding the 6×6 board, **Focused** / **Following** status stays synced as you move the camera, and the **Keys** window (**F1**) lays out all five shortcut groups cleanly in two balanced columns.
+
 ## 2026-11-29 — Building test bench: a living hold, clearer selection and a focus camera (not in the game yet)
 
 - **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), townsfolk now walk the lanes: a villager carries water from the well to the farm and the market stall, a guard walks the walls inside the gate, a porter goes between the cottage and the market, and a woodcutter brings logs from the lumber camp to the sawmill (the saw speeds up when a log arrives). **X** hides or shows them.

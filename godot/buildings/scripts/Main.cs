@@ -86,15 +86,16 @@ public partial class Main : Node3D
     private enum MarketMode { Auto, Open, Closed }
     private MarketMode _marketMode = MarketMode.Auto;
     private bool? _marketOpenShown;
-    private Button _walkersButton, _bellButton, _bustleButton, _marketButton, _focusButton;
+    private Button _walkersButton, _bellButton, _sawmillButton, _bustleButton, _marketButton, _focusButton;
 
     // Selection highlight and focus (Z): pulsing tile ring + fill, a floating gold marker over the selection.
-    private StandardMaterial3D _selectMat, _tileFillMat;
+    private StandardMaterial3D _selectMat, _tileFillMat, _focusMarkerMat, _unitMarkerMat;
     private MeshInstance3D _tileFill;
     private Node3D _focusMarker;
     private float _markerHeight = 1f;
     private float _selectFlash;          // 1 right after a new selection, fades to 0 (marker drops in, ring flares)
     private Unit _follow;                // Z on a unit: the camera keeps it centred until you pan, press Home or reselect
+    private bool _wasCameraFocused;
     private readonly Dictionary<Unit, string> _unitRole = new();
 
     public override void _Ready()
@@ -619,6 +620,8 @@ public partial class Main : Node3D
 
     private Node3D Building(string kind) => _placed.FirstOrDefault(p => p.Node.Name == kind).Node;
 
+    private bool IsDamaged(string kind) => Building(kind) is Node3D b && Wear.Get(b) == WearStage.Damaged;
+
     /// <summary>
     /// Ambient walkers on fixed loops along the lanes (no randomness): a villager carrying water between the Well, the
     /// Farm and the market stall; a guard walking the inside of the west Gate between the north and west walls; a porter
@@ -630,7 +633,7 @@ public partial class Main : Node3D
         var life = new Node3D { Name = "Life" };
         AddChild(life);
 
-        void Walker(string kind, string route, params LoopWalk.Point[] pts)
+        LoopWalk Walker(string kind, string route, params LoopWalk.Point[] pts)
         {
             var u = UnitFactory.CreateLife(kind) ?? UnitFactory.Create(kind);
             u.Name = $"Walker{kind}";
@@ -641,39 +644,57 @@ public partial class Main : Node3D
             w.Arrived += OnWalkerArrived;
             life.AddChild(w);
             _walkers.Add(w);
+            return w;
         }
         static LoopWalk.Point P(float x, float z) => new(new Vector3(x, 0f, z));
         static LoopWalk.Point S(float x, float z, string stop, float pause, float lookX, float lookZ) =>
             new(new Vector3(x, 0f, z), stop, pause, new Vector3(lookX, 0f, lookZ));
 
-        Walker("Villager", "Well ↔ Farm ↔ market stall",
+        var villager = Walker("Villager", "Well ↔ Farm ↔ market stall",
             S(-0.82f, 1.16f, "the Well", 3f, -0.56f, 1.33f),
             P(-1.05f, 1.3f), P(-1.05f, 5.0f),
             S(-1.75f, 5.02f, "the Farm", 2.5f, -2f, 4.2f),
             P(-1.6f, 6.2f),
             S(-2.2f, 6.24f, "the market stall", 2.5f, -2.3f, 5.9f),
             P(-1.6f, 6.2f), P(-1.05f, 5.0f), P(-1.05f, 1.3f));
-        Walker("Spearman", "Gate watch: north wall ↔ west wall",
+        villager.SnowScale = 0.72f;
+        villager.HaltReason = () => IsDamaged("Farm") ? "halted (Farm damaged)" : null;
+
+        var guard = Walker("Spearman", "Gate watch: north wall ↔ west wall",
             S(-3.1f, -2.0f, "the Gate", 2.5f, -4f, -2f),
             S(-3.05f, -3.12f, "the north wall", 1.6f, -3.05f, -4f),
             P(-3.05f, -2.0f),
             S(-3.05f, 0.85f, "the west wall", 1.6f, -4f, 0.85f));
-        Walker("Porter", "Cottage ↔ Market",
+        guard.HaltReadyStance = true;
+        guard.HaltReason = () => IsDamaged("Gate") ? "on alert (Gate damaged)" : null;
+
+        LoopWalk porter = null;
+        porter = Walker("Porter", "Cottage ↔ Market",
             S(0.55f, -1.15f, "the Cottage", 2.5f, 0.3f, -1.6f),
             P(0.6f, -1.0f), P(3.0f, -1.0f), P(3.15f, -0.25f),
             S(3.6f, -0.22f, "the Market", 3f, 3.65f, -0.6f),
             P(3.15f, -0.25f), P(3.0f, -1.0f), P(0.6f, -1.0f));
-        Walker("Woodcutter", "Lumber Camp → Sawmill",
+        porter.SnowScale = 0.72f;
+        porter.HaltReason = () => IsDamaged("Market") ? "halted (Market damaged)"
+            : IsDamaged("Cottage") ? "halted (Cottage damaged)"
+            : !MarketOpenNow && porter.CurrentStop == "the Cottage" ? "resting at the Cottage (Market closed)"
+            : null;
+
+        var woodcutter = Walker("Woodcutter", "Lumber Camp → Sawmill",
             S(6.3f, -1.16f, "the Lumber Camp", 3f, 6.3f, -1.6f),
             P(6.1f, -0.95f), P(6.1f, 0.72f),
             S(6.2f, 0.8f, "the Sawmill", 2.5f, 6.35f, 0.45f),
             P(6.1f, 0.72f), P(6.1f, -0.95f));
+        woodcutter.SnowScale = 0.72f;
+        woodcutter.HaltReason = () => IsDamaged("Sawmill") ? "halted (Sawmill damaged)"
+            : IsDamaged("LumberCamp") ? "halted (Lumber Camp damaged)"
+            : null;
     }
 
     private void OnWalkerArrived(LoopWalk w, string stop)
     {
         // A log delivered: the saw runs flat out for a few seconds.
-        if (stop == "the Sawmill") _ambient.Boost(Building("Sawmill"), 4f);
+        if (stop == "the Sawmill" && !IsDamaged("Sawmill")) _ambient.Boost(Building("Sawmill"), 4f);
     }
 
     private void ToggleWalkers()
@@ -722,8 +743,8 @@ public partial class Main : Node3D
         RefreshUi();
     }
 
-    /// <summary>Auto: open at dawn and by day, closed at dusk and night. Open / Closed force it.</summary>
-    private bool MarketOpenNow => _marketMode switch
+    /// <summary>Auto: open at dawn and by day, closed at dusk and night (or when damaged). Open / Closed force it while intact.</summary>
+    private bool MarketOpenNow => !IsDamaged("Market") && _marketMode switch
     {
         MarketMode.Open => true,
         MarketMode.Closed => false,
@@ -755,7 +776,7 @@ public partial class Main : Node3D
         if (_unitSelected && _selUnit != null && IsInstanceValid(_selUnit))
         {
             _follow = _selUnit;
-            _camera.FocusOn(UnitFocusPoint(_selUnit), UnitFactory.Mounted(_selUnit.Kind) || _selUnit.Kind == "Catapult" ? 3.2f : 2.7f);
+            _camera.FocusOn(UnitFocusPoint(_selUnit), UnitFactory.Mounted(_selUnit.Kind) || _selUnit.Kind == "Catapult" ? 3.2f : 2.7f, follow: true);
         }
         else
         {
@@ -763,20 +784,20 @@ public partial class Main : Node3D
             if (b == null) return;
             _follow = null;
             var p = _placed[_selected];
-            _camera.FocusOn(TileCenter(p.Row, p.Col) + new Vector3(0f, Mathf.Min(_markerHeight * 0.3f, 0.45f), 0f), b.Name == "Keep" ? 5.2f : 4.3f);
+            float y = Mathf.Clamp(LocalBounds(b).GetCenter().Y, 0.2f, 0.65f);
+            _camera.FocusOn(TileCenter(p.Row, p.Col) + new Vector3(0f, y, 0f), b.Name == "Keep" ? 5.2f : 4.3f, follow: false);
         }
         RefreshUi();
     }
 
-    /// <summary>Called whenever the selection changes: the marker drops in again and any follow stops.</summary>
+    /// <summary>Called whenever the selection changes: the marker drops in again and any follow or focus ends.</summary>
     private void OnSelectionChanged()
     {
         _selectFlash = 1f;
         if (_follow != null && (!_unitSelected || _follow != _selUnit))
-        {
             _follow = null;
+        if (_camera != null && _camera.Focused)
             _camera.CancelFocus();
-        }
         if (_unitSelected && _selUnit != null && IsInstanceValid(_selUnit)) _markerHeight = UnitHeight(_selUnit) + 0.12f;
         else if (SelectedBuilding is Node3D b) _markerHeight = LocalBounds(b).End.Y + 0.22f;
     }
@@ -821,14 +842,14 @@ public partial class Main : Node3D
         };
         _selectRing.AddChild(_tileFill);
 
-        // Floating marker over the selection: a slowly turning gold diamond pointing down.
+        // Floating marker over the selection: a slowly turning gold diamond with a dark bronze collar so it pops over snow.
         _focusMarker = new Node3D { Name = "FocusMarker" };
         _focusMarker.SetMeta("fx", true);
         AddChild(_focusMarker);
-        var markMat = new StandardMaterial3D
+        var markMat = _focusMarkerMat = new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            AlbedoColor = new Color(HudPanel.Gold, 0.95f),
+            AlbedoColor = new Color(HudPanel.Gold, 0.96f),
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
         };
         _focusMarker.AddChild(new MeshInstance3D
@@ -841,6 +862,12 @@ public partial class Main : Node3D
         {
             Mesh = new CylinderMesh { TopRadius = 0f, BottomRadius = 0.06f, Height = 0.05f, RadialSegments = 4, Rings = 1, Material = markMat },
             Position = new Vector3(0f, 0.155f, 0f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+        _focusMarker.AddChild(new MeshInstance3D
+        {
+            Mesh = new CylinderMesh { TopRadius = 0.068f, BottomRadius = 0.068f, Height = 0.014f, RadialSegments = 4, Rings = 1, Material = Palette.Get("keep_gate") },
+            Position = new Vector3(0f, 0.13f, 0f),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
         MoveSelectRing();
@@ -889,15 +916,15 @@ public partial class Main : Node3D
         _unitMarker = new Node3D { Name = "UnitMarker", Visible = false };
         _unitMarker.SetMeta("fx", true);
         AddChild(_unitMarker);
-        var mat = new StandardMaterial3D
+        var mat = _unitMarkerMat = new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            AlbedoColor = new Color(HudPanel.Gold, 0.85f),
+            AlbedoColor = new Color(HudPanel.Gold, 0.88f),
         };
         _unitMarker.AddChild(new MeshInstance3D
         {
-            Mesh = new TorusMesh { InnerRadius = 0.13f, OuterRadius = 0.15f, Rings = 24, RingSegments = 4, Material = mat },
+            Mesh = new TorusMesh { InnerRadius = 0.125f, OuterRadius = 0.158f, Rings = 24, RingSegments = 4, Material = mat },
             Scale = new Vector3(1f, 0.15f, 1f),
             Position = new Vector3(0f, 0.014f, 0f),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
@@ -979,6 +1006,7 @@ public partial class Main : Node3D
         var b = SelectedBuilding;
         if (b == null) return;
         Wear.Apply(b, Wear.Next(Wear.Get(b)));
+        ApplyMarket();
         RefreshUi();
     }
 
@@ -986,6 +1014,7 @@ public partial class Main : Node3D
     {
         var next = Wear.Next(Wear.Get(SelectedBuilding ?? _buildings[0]));
         foreach (var b in _buildings) Wear.Apply(b, next);
+        ApplyMarket();
         RefreshUi();
     }
 
@@ -1200,9 +1229,13 @@ public partial class Main : Node3D
         _walkersButton = Btn(life, ToggleWalkers, "X");
         var eventRow = GameHud.Row(life);
         _bellButton = Btn(eventRow, RingBell, "B", "Ring bell");
-        Btn(eventRow, SawmillRush, "button only", "Sawmill rush");
-        _bustleButton = Btn(life, BustleSelected, "J");
-        Btn(life, BusyHold, "Shift+J", "Busy hold: every building bustles");
+        _sawmillButton = Btn(eventRow, SawmillRush, "button only", "Sawmill rush");
+        var bustleRow = GameHud.Row(life);
+        _bustleButton = Btn(bustleRow, BustleSelected, "J");
+        _bustleButton.SizeFlagsStretchRatio = 0.62f;
+        var busyAllBtn = Btn(bustleRow, BusyHold, "Shift+J", "Busy all ▸");
+        busyAllBtn.SizeFlagsStretchRatio = 0.38f;
+        busyAllBtn.TooltipText = "Shortcut: Shift+J — every building bustles for 8 s";
         _marketButton = Btn(life, CycleMarket, "button only");
         _focusButton = Btn(life, FocusSelection, "Z");
 
@@ -1260,12 +1293,14 @@ public partial class Main : Node3D
         _walkersButton.Text = $"Ambient walkers: {(_walkersOn ? "on" : "off")} ({_walkers.Count})";
         var chapel = Building("Chapel");
         _bellButton.Text = chapel != null && Wear.Get(chapel) == WearStage.Damaged ? "Bell down" : "Ring bell";
+        _sawmillButton.Text = IsDamaged("Sawmill") ? "Sawmill down" : "Sawmill rush";
         _bustleButton.Text = $"Bustle: {selName}";
-        string hours = _marketMode == MarketMode.Auto ? $"auto ({(MarketOpenNow ? "open" : "closed")})" : _marketMode.ToString().ToLower();
+        string hours = IsDamaged("Market") ? "closed (damaged)"
+            : _marketMode == MarketMode.Auto ? $"auto ({(MarketOpenNow ? "open" : "closed")})" : _marketMode.ToString().ToLower();
         _marketButton.Text = $"Market hours: {hours} ▸";
         _focusButton.Text = _unitSelected && _selUnit != null && IsInstanceValid(_selUnit)
-            ? $"Focus & follow: {UnitFactory.Display(_selUnit.Kind)}"
-            : $"Focus camera: {selName}";
+            ? (_follow == _selUnit ? $"Following: {UnitFactory.Display(_selUnit.Kind)}" : $"Focus & follow: {UnitFactory.Display(_selUnit.Kind)}")
+            : (_camera.Focused ? $"Focused: {selName}" : $"Focus camera: {selName}");
         if (_march != null)
             _hud.ScoutStatus.Text = $"Scout: {_march.Current}{(string.IsNullOrEmpty(_march.Destination) ? "" : $" → {_march.Destination}")}" +
                                     (_ambient.Paused ? "  ·  animations paused" : "");
@@ -1305,9 +1340,14 @@ public partial class Main : Node3D
 
         // Tile ring + fill pulse (bright on the selected building, dimmed while a unit is the selection);
         // the floating marker bobs over whatever is selected and drops in on a new selection.
+        Color selGold = WeatherFx.Current == Weather.Snow && DayCycle.Darkness < 0.5f
+            ? new Color(1f, 0.72f, 0.12f)
+            : new Color(1f, 0.85f, 0.35f).Lerp(new Color(1f, 0.92f, 0.50f), DayCycle.Darkness);
         bool unitSel = _unitMarker.Visible;
-        _selectMat.AlbedoColor = new Color(1f, 0.85f, 0.35f, unitSel ? 0.3f : Mathf.Clamp(0.68f + 0.22f * wave + 0.3f * _selectFlash, 0f, 1f));
-        _tileFillMat.AlbedoColor = new Color(1f, 0.85f, 0.35f, unitSel ? 0f : 0.07f + 0.05f * wave + 0.15f * _selectFlash);
+        _unitMarkerMat.AlbedoColor = new Color(selGold, 0.88f);
+        _selectMat.AlbedoColor = new Color(selGold, unitSel ? 0.3f : Mathf.Clamp(0.68f + 0.22f * wave + 0.3f * _selectFlash, 0f, 1f));
+        _tileFillMat.AlbedoColor = new Color(selGold, unitSel ? 0f : 0.08f + 0.05f * wave + 0.15f * _selectFlash);
+        _focusMarkerMat.AlbedoColor = new Color(selGold, 0.96f);
         _focusMarker.Visible = _ui.Visible && (unitSel || (!_unitSelected && SelectedBuilding != null));
         if (_focusMarker.Visible)
         {
@@ -1316,16 +1356,25 @@ public partial class Main : Node3D
             float bob = 0.04f * Mathf.Sin(Time.GetTicksMsec() * 0.004f);
             _focusMarker.GlobalPosition = new Vector3(basePos.X, Mathf.Max(basePos.Y, 0f) + _markerHeight + bob + drop, basePos.Z);
             _focusMarker.Rotation = new Vector3(0f, Time.GetTicksMsec() * 0.0015f, 0f);
-            float s = (unitSel ? 0.7f : 1.15f) * _camera.Size / IsoCamera.HomeSize * 1.6f;
-            s = Mathf.Clamp(s, unitSel ? 0.45f : 0.7f, 1.8f);
+            float s = (unitSel ? 0.72f : 1.18f) * _camera.EffectiveViewHeight / IsoCamera.HomeSize * 1.6f;
+            s = Mathf.Clamp(s, unitSel ? 0.48f : 0.72f, 1.85f);
             _focusMarker.Scale = Vector3.One * s;
         }
 
         // Z on a unit: keep it centred while it walks; panning, Home or a new selection ends the follow.
         if (_follow != null)
         {
-            if (!IsInstanceValid(_follow) || !_follow.Visible || !_camera.Focusing) _follow = null;
+            if (!IsInstanceValid(_follow) || !_follow.Visible || !_camera.Focusing)
+            {
+                _follow = null;
+                RefreshUi();
+            }
             else _camera.UpdateFocus(UnitFocusPoint(_follow));
+        }
+        if (_wasCameraFocused != _camera.Focused)
+        {
+            _wasCameraFocused = _camera.Focused;
+            RefreshUi();
         }
         ApplyMarket();
 
@@ -1405,8 +1454,9 @@ public partial class Main : Node3D
             string side = c != null ? $"[color=#{TeamHex(c.Team)}]{c.Team.ToString().ToLower()}[/color]"
                 : walker != null ? $"[color=#{dim}]{(walker.Unit.Kind == "Spearman" ? "walking guard" : "townsfolk")}[/color]"
                 : $"[color=#{dim}]board unit[/color]";
-            float speed = u.BaseSpeed * WeatherFx.WalkSpeed;
-            string slowed = WeatherFx.WalkSpeed < 1f ? $" [color=#{dim}](×{WeatherFx.WalkSpeed:0.00} {WeatherFx.Current.ToString().ToLower()})[/color]" : "";
+            float weatherK = WeatherFx.WalkSpeed * (walker != null && WeatherFx.Current == Weather.Snow ? walker.SnowScale : 1f);
+            float speed = u.BaseSpeed * weatherK;
+            string slowed = weatherK < 0.99f ? $" [color=#{dim}](×{weatherK:0.00} {WeatherFx.Current.ToString().ToLower()})[/color]" : "";
             string state = c != null
                 ? $"HP [color=#{TeamHex(c.Team)}]{Encounter.PipText(c.Down ? 0 : c.Hp, c.MaxHp)}[/color]  {c.Action}"
                 : $"Stance: {(u.Attacking ? "attacking" : u.CombatReady ? "ready" : "at ease")}{(u.Walking ? ", walking" : "")}";
@@ -1421,11 +1471,26 @@ public partial class Main : Node3D
             string tile = TileName(Mathf.RoundToInt(gp.Z / TileSize) + OriginRow, Mathf.RoundToInt(gp.X / TileSize) + OriginCol);
             bool following = _follow == u;
             _selectionPanel.SetHeader("Selected", $"[color=#{dim}]{(following ? "following · " : "")}Z focus · Esc[/color]");
+            string tail;
+            if (walker != null && walker.Unit.Kind != "Spearman")
+            {
+                string carries = walker.Unit.Kind switch
+                {
+                    "Villager" => "water bucket",
+                    "Porter" => "grain sack & staff",
+                    "Woodcutter" => "timber log & axe",
+                    _ => "tools",
+                };
+                tail = $"[color=#{dim}]Carries: {carries}[/color]";
+            }
+            else
+            {
+                tail = $"Attack: {AttackText(u)}\n{state}";
+            }
             sel = $"[b][color=#{gold}]{UnitFactory.Display(u.Kind)}[/color][/b]  {side}  [color=#{dim}]tile {tile}[/color]\n" +
                   (doing == "" ? "" : doing + "\n") +
                   $"Wear: {Wear.Get(u).ToString().ToLower()}  ·  Speed: {speed:0.00}{slowed}\n" +
-                  (walker != null && walker.Unit.Kind != "Spearman" ? $"[color=#{dim}]Carries tools, not weapons[/color]\n" : $"Attack: {AttackText(u)}\n") +
-                  state;
+                  tail;
         }
         else
         {
@@ -1449,18 +1514,32 @@ public partial class Main : Node3D
                 if (_ambient.HasMotion(b))
                 {
                     float busy = _ambient.BoostLeft(b);
-                    bits.Add(_ambient.Paused ? "paused"
-                        : machines && stage == WearStage.Damaged ? "stopped"
-                        : busy > 0f ? $"[color=#{gold}]bustling {busy:0}s[/color]" : "running");
+                    if (_ambient.Paused) bits.Add("paused");
+                    else if (machines && stage == WearStage.Damaged) bits.Add("stopped");
+                    else
+                    {
+                        string paceNote = "";
+                        if (machines)
+                        {
+                            var notes = new List<string>();
+                            if (stage == WearStage.Worn) notes.Add("worn");
+                            if (WeatherFx.Current == Weather.Snow) notes.Add("snow");
+                            if (notes.Count > 0) paceNote = $" [color=#{dim}]({string.Join(", ", notes)})[/color]";
+                        }
+                        bits.Add((busy > 0f ? $"[color=#{gold}]bustling {busy:0}s[/color]" : "running") + paceNote);
+                    }
                 }
                 if (_ambient.HasLights(b)) bits.Add(DayCycle.Darkness > 0.35f ? "lights lit" : "lights dim by day");
                 if (bits.Count > 0) lines.Add($"Activity: {string.Join(" · ", bits)}");
                 if (kind == "Chapel")
                     lines.Add(stage == WearStage.Damaged ? $"Bell: [color=#{dim}]silent (damaged)[/color]"
+                        : _ambient.Paused ? $"Bell: [color=#{dim}]paused[/color]"
                         : _ambient.BellRinging(b, out float next) ? $"Bell: [color=#{gold}]ringing[/color]"
                         : $"Bell: next peal in {next:0}s  [color=#{dim}]B rings it[/color]");
                 if (kind == "Market")
-                    lines.Add($"Market: {(MarketOpenNow ? "[color=#8fd18a]open[/color]" : "[color=#e0a070]closed[/color]")}  [color=#{dim}]{(_marketMode == MarketMode.Auto ? "auto: open dawn & day" : "forced")}[/color]");
+                    lines.Add(stage == WearStage.Damaged
+                        ? $"Market: [color=#e0a070]closed (damaged)[/color]"
+                        : $"Market: {(MarketOpenNow ? "[color=#8fd18a]open[/color]" : "[color=#e0a070]closed[/color]")}  [color=#{dim}]{(_marketMode == MarketMode.Auto ? "auto: open dawn & day" : "forced")}[/color]");
 
                 // Who is on this tile right now (board units, walkers, skirmishers).
                 var p = _placed[_selected];
@@ -1473,7 +1552,7 @@ public partial class Main : Node3D
             }
             if (flags.Count > 0) lines.Add(string.Join(", ", flags));
             string tileName = b == null ? "" : TileName(_placed[_selected].Row, _placed[_selected].Col);
-            _selectionPanel.SetHeader("Selected", $"[color=#{dim}]Tab · V · click · Z focus[/color]");
+            _selectionPanel.SetHeader("Selected", $"[color=#{dim}]{(_camera.Focused ? "focused · " : "")}Tab · V · Z focus[/color]");
             sel = $"[b][color=#{gold}]{name}[/color][/b]  [color=#{dim}]building · tile {tileName}[/color]\n" +
                   string.Join("\n", lines.Where(l => l != ""));
         }

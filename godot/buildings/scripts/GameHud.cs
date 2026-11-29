@@ -172,6 +172,10 @@ public sealed class GameHud
         tab.ButtonGroup = _tabGroup;
         tab.Alignment = HorizontalAlignment.Center;
         tab.ButtonPressed = _tabs.Count == 0;
+        tab.AddThemeStyleboxOverride("normal", UiTheme.TabNormal);
+        tab.AddThemeStyleboxOverride("hover", UiTheme.TabHover);
+        tab.AddThemeStyleboxOverride("pressed", UiTheme.TabPressed);
+        tab.AddThemeStyleboxOverride("hover_pressed", UiTheme.TabHoverPressed);
         int index = _tabs.Count;
         tab.Pressed += () => ShowTab(index);
         _tabs.Add((tab, page));
@@ -309,7 +313,7 @@ public sealed class GameHud
         }),
         ("Life", new[]
         {
-            ("Z", "focus camera on selection (follows a unit)"),
+            ("Z", "focus on selection (follows unit)"),
             ("X", "ambient walkers on / off"),
             ("B", "ring the Chapel bell"),
             ("J / Shift+J", "bustle: selected building / all"),
@@ -341,23 +345,31 @@ public sealed class GameHud
         closeBtn.Alignment = HorizontalAlignment.Center;
         col.AddChild(new HSeparator());
 
-        var grid = new GridContainer { Columns = 2 };
-        grid.AddThemeConstantOverride("h_separation", 28);
-        grid.AddThemeConstantOverride("v_separation", 10);
-        col.AddChild(grid);
-        string gold = UiTheme.Hex(UiTheme.Gold);
-        foreach (var (group, rows) in HelpRows)
+        var cols = new HBoxContainer();
+        cols.AddThemeConstantOverride("separation", 28);
+        col.AddChild(cols);
+        var leftCol = new VBoxContainer();
+        var rightCol = new VBoxContainer();
+        foreach (var c in new[] { leftCol, rightCol })
         {
+            c.AddThemeConstantOverride("separation", 10);
+            cols.AddChild(c);
+        }
+        string gold = UiTheme.Hex(UiTheme.Gold);
+        for (int i = 0; i < HelpRows.Length; i++)
+        {
+            var (group, rows) = HelpRows[i];
             var text = new System.Text.StringBuilder($"[color=#{gold}][b]{group}[/b][/color]\n[table=2]");
             foreach (var (k, w) in rows) text.Append($"[cell][color=#{gold}]{k}[/color]   [/cell][cell]{w}[/cell]");
             text.Append("[/table]");
-            grid.AddChild(new RichTextLabel
+            var target = group is "World" or "Units" or "Life" ? leftCol : rightCol;
+            target.AddChild(new RichTextLabel
             {
                 BbcodeEnabled = true,
                 FitContent = true,
                 ScrollActive = false,
                 Text = text.ToString(),
-                CustomMinimumSize = new Vector2(340f, 0f),
+                CustomMinimumSize = new Vector2(345f, 0f),
                 MouseFilter = Control.MouseFilterEnum.Ignore,
             });
         }

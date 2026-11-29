@@ -23,21 +23,27 @@ public partial class IsoCamera : Camera3D
     public float PanLimit = 5.5f;
 
     public bool IsOrthographic => Projection == ProjectionType.Orthogonal;
+    public float EffectiveViewHeight => IsOrthographic ? Size : 2f * 40f * Mathf.Tan(Mathf.DegToRad(Fov) / 2f);
 
     // Focus (Z in Main): glide the target and zoom toward a goal; panning or Home cancels it.
     private bool _focusing;
+    private bool _followMode;
     private Vector3 _goal;
     private float _goalSize;
 
     /// <summary>True while the camera glides to (or keeps tracking) a focus goal.</summary>
     public bool Focusing => _focusing;
+    /// <summary>True after Z focuses on a building or unit until the user pans or resets.</summary>
+    public bool Focused { get; private set; }
 
     /// <summary>Glides the view to centre <paramref name="target"/> at ortho size <paramref name="size"/> (FOV to match in perspective).</summary>
-    public void FocusOn(Vector3 target, float size)
+    public void FocusOn(Vector3 target, float size, bool follow = false)
     {
         _goal = Clamp(target);
         _goalSize = size;
+        _followMode = follow;
         _focusing = true;
+        Focused = true;
     }
 
     /// <summary>Moves the focus goal (used to follow a walking unit); does nothing when not focusing.</summary>
@@ -46,7 +52,11 @@ public partial class IsoCamera : Camera3D
         if (_focusing) _goal = Clamp(target);
     }
 
-    public void CancelFocus() => _focusing = false;
+    public void CancelFocus()
+    {
+        _focusing = false;
+        Focused = false;
+    }
 
     private Vector3 Clamp(Vector3 t)
     {
@@ -61,8 +71,27 @@ public partial class IsoCamera : Camera3D
         if (!_focusing) return;
         float k = 1f - Mathf.Exp(-(float)delta * 6f);
         Target = Target.Lerp(_goal, k);
-        if (IsOrthographic) Size = Mathf.Lerp(Size, _goalSize, k);
-        else Fov = Mathf.Lerp(Fov, Mathf.Clamp(Mathf.RadToDeg(2f * Mathf.Atan(_goalSize / 80f)), 6f, 40f), k);
+        if (IsOrthographic)
+        {
+            Size = Mathf.Lerp(Size, _goalSize, k);
+            if (!_followMode && Target.DistanceTo(_goal) < 0.005f && Mathf.Abs(Size - _goalSize) < 0.01f)
+            {
+                Target = _goal;
+                Size = _goalSize;
+                _focusing = false;
+            }
+        }
+        else
+        {
+            float goalFov = Mathf.Clamp(Mathf.RadToDeg(2f * Mathf.Atan(_goalSize / 80f)), 6f, 40f);
+            Fov = Mathf.Lerp(Fov, goalFov, k);
+            if (!_followMode && Target.DistanceTo(_goal) < 0.005f && Mathf.Abs(Fov - goalFov) < 0.02f)
+            {
+                Target = _goal;
+                Fov = goalFov;
+                _focusing = false;
+            }
+        }
         ApplyTransform();
     }
 
@@ -107,6 +136,7 @@ public partial class IsoCamera : Camera3D
     {
         if (dir.LengthSquared() < 1e-6f) return;
         _focusing = false;
+        Focused = false;
         float yaw = Mathf.DegToRad(YawDegrees);
         var right = new Vector3(Mathf.Cos(yaw), 0f, -Mathf.Sin(yaw));
         var away = new Vector3(-Mathf.Sin(yaw), 0f, -Mathf.Cos(yaw));
@@ -122,15 +152,14 @@ public partial class IsoCamera : Camera3D
     public float UnitsPerPixel()
     {
         float h = GetViewport().GetVisibleRect().Size.Y;
-        if (h < 1f) return 0.01f;
-        float view = IsOrthographic ? Size : 2f * 40f * Mathf.Tan(Mathf.DegToRad(Fov) / 2f);
-        return view / h;
+        return h < 1f ? 0.01f : EffectiveViewHeight / h;
     }
 
     /// <summary>Back to the whole-board view: centred target, default zoom, default facing.</summary>
     public void ResetView()
     {
         _focusing = false;
+        Focused = false;
         Target = HomeTarget;
         Size = HomeSize;
         Fov = PerspectiveFov;

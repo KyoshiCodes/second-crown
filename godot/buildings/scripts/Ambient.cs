@@ -28,6 +28,7 @@ public partial class Ambient : Node
         public bool StopDamaged, RainDamp;
         public Node3D Rope, Load;
         public Transform3D RopeRest, LoadRest;
+        public StandardMaterial3D ChimeMat;
     }
 
     private sealed record LightEntry(OmniLight3D Light, float Energy, float Phase);
@@ -50,7 +51,7 @@ public partial class Ambient : Node
     /// <summary>Makes a building busy for <paramref name="seconds"/>: machines run faster, swings widen, bells peal.</summary>
     public void Boost(Node3D building, float seconds)
     {
-        if (building == null) return;
+        if (building == null || Wear.Get(building) == WearStage.Damaged) return;
         _boost[building] = Mathf.Max(_boost.GetValueOrDefault(building), seconds);
     }
 
@@ -69,7 +70,15 @@ public partial class Ambient : Node
         nextIn = 0f;
         if (!_bells.TryGetValue(building, out float phase)) return false;
         nextIn = PealPeriod - Mathf.PosMod(_time + phase, PealPeriod);
+        if (Paused || Wear.Get(building) == WearStage.Damaged) return false;
         return PealEnvelope(building, phase) > 0.05f;
+    }
+
+    private static float MachinePace(Node3D building)
+    {
+        float wearK = Wear.Get(building) == WearStage.Worn ? 0.78f : 1f;
+        float weatherK = WeatherFx.Current switch { Weather.Snow => 0.68f, Weather.Rain => 0.88f, _ => 1f };
+        return wearK * weatherK;
     }
 
     private float BoostK(Node3D building) => _boostEnv.GetValueOrDefault(building);
@@ -92,7 +101,8 @@ public partial class Ambient : Node
             if (_boost.TryGetValue(b, out float left))
             {
                 left -= dt;
-                if (left <= 0f) _boost.Remove(b); else { _boost[b] = left; on = true; }
+                if (left <= 0f || Wear.Get(b) == WearStage.Damaged) _boost.Remove(b);
+                else { _boost[b] = left; on = true; }
             }
             float v = Mathf.MoveToward(_boostEnv.GetValueOrDefault(b), on ? 1f : 0f, dt * 2.5f);
             if (v <= 0f && !on) _boostEnv.Remove(b); else _boostEnv[b] = v;
@@ -134,6 +144,8 @@ public partial class Ambient : Node
                 n.SetMeta("rest", e.Rest);
                 _moving.Add(building);
                 if (e.Kind == "bell") _bells[building] = e.Phase;
+                if (e.Kind == "chime")
+                    e.ChimeMat = n.GetNodeOrNull<MeshInstance3D>("Ring")?.MaterialOverride as StandardMaterial3D;
                 if (e.Kind == "winch")
                 {
                     e.Rope = n.GetNodeOrNull<Node3D>("Rope");
@@ -161,7 +173,11 @@ public partial class Ambient : Node
         {
             bool run = !Paused && Wear.Get(b) != WearStage.Damaged;
             if (fx.Emitting != run) fx.Emitting = run;
-            fx.SpeedScale = 1f + 1.2f * BoostK(b);
+            float wearK = Wear.Get(b) == WearStage.Worn ? 0.78f : 1f;
+            float weatherK = WeatherFx.Current switch { Weather.Snow => 0.55f, Weather.Rain => 0.65f, _ => 1f };
+            fx.SpeedScale = (1f + 1.2f * BoostK(b)) * wearK * weatherK;
+            if (fx.Mesh is BoxMesh bm && bm.Material is StandardMaterial3D sm)
+                sm.AlbedoColor = new Color(0.86f, 0.73f, 0.48f, 0.92f).Lerp(new Color(0.48f, 0.44f, 0.42f, 0.82f), DayCycle.Darkness);
         }
 
         if (Paused) return;
@@ -173,7 +189,7 @@ public partial class Ambient : Node
         {
             bool stopped = e.StopDamaged && Wear.Get(e.Building) == WearStage.Damaged;
             float busy = BoostK(e.Building); // 0 idle .. 1 bustling
-            float pace = 1f + 1.4f * busy;
+            float pace = (1f + 1.4f * busy) * (e.StopDamaged ? MachinePace(e.Building) : 1f);
             float reach = 1f + 0.5f * busy;
             if (!stopped) e.Clock += dt * e.Speed * pace;
             float s = e.Phase + e.Clock;
@@ -239,8 +255,16 @@ public partial class Ambient : Node
                     float f = Mathf.PosMod(e.Angle + e.Amp, 1f);
                     float r = Mathf.Lerp(0.35f, 2.3f, f);
                     float thick = Mathf.Max(0.06f, (1f - f) * env);
-                    e.Node.Visible = env > 0.2f && f < 0.94f;
+                    float alpha = Mathf.Clamp((1f - f) * env * Mathf.Lerp(0.75f, 0.95f, DayCycle.Darkness), 0f, 1f);
+                    e.Node.Visible = alpha > 0.03f && f < 0.94f;
                     e.Node.Transform = e.Rest.ScaledLocal(new Vector3(r, thick, r));
+                    if (e.ChimeMat != null)
+                    {
+                        var col = WeatherFx.Current == Weather.Snow && DayCycle.Darkness < 0.5f
+                            ? new Color(1f, 0.72f, 0.22f)
+                            : new Color(1f, 0.86f, 0.42f).Lerp(new Color(1f, 0.94f, 0.68f), DayCycle.Darkness);
+                        e.ChimeMat.AlbedoColor = new Color(col, alpha);
+                    }
                     break;
                 }
 

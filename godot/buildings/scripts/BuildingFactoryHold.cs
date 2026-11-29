@@ -404,7 +404,14 @@ public static partial class BuildingFactory
         {
             var chime = Wave(Group(chimes, $"Chime{i}"), "chime", i * 0.5f, 0.9f, 12f, stopWhenDamaged: true);
             chime.Visible = false;
-            Ring(chime, "Ring", 0.16f, 0.175f, Vector3.Zero, "ripple", 18).CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            var ring = Ring(chime, "Ring", 0.16f, 0.175f, Vector3.Zero, "ripple", 18);
+            ring.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            ring.MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                AlbedoColor = new Color(1f, 0.86f, 0.42f, 0f),
+            };
         }
         var spire = Wear.IntactOnly(Group(root, "SpireGroup"));
         Cyl(spire, "Spire", 0f, 0.22f, 0.46f, tp + new Vector3(0f, 1.05f, 0f), "slate", 4, new Vector3(0f, 45f, 0f));
@@ -1097,13 +1104,19 @@ public static partial class BuildingFactory
         Box(root, "SawHead", new Vector3(0.3f, 0.04f, 0.05f), fs + new Vector3(0f, 0.52f, 0f), "lumber_post");
         var blade = Wave(Group(root, "SawFrame", fs + new Vector3(0f, 0.3f, 0f)), "slide", 0.1f, 5.6f, 0f, Vector3.Up, stopWhenDamaged: true);
         // Sawdust spraying off the cut while the mill runs (Ambient stops it when damaged or paused; faster when busy).
+        var dustMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.86f, 0.73f, 0.48f, 0.92f),
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            Roughness = 0.95f,
+        };
         var dust = new CpuParticles3D
         {
             Name = "SawdustSpray",
             Position = fs + new Vector3(0f, 0.25f, 0.02f),
-            Amount = 14,
+            Amount = 18,
             Lifetime = 0.7,
-            Mesh = new BoxMesh { Size = new Vector3(0.012f, 0.012f, 0.012f), Material = Palette.Get("sawdust") },
+            Mesh = new BoxMesh { Size = new Vector3(0.012f, 0.012f, 0.012f), Material = dustMat },
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
             EmissionBoxExtents = new Vector3(0.01f, 0.01f, 0.03f),
             Direction = new Vector3(1f, 0.6f, 0.3f),
@@ -1113,6 +1126,7 @@ public static partial class BuildingFactory
             InitialVelocityMax = 0.34f,
             ScaleAmountMin = 0.6f,
             ScaleAmountMax = 1.2f,
+            ScaleAmountCurve = FxStyle.Life(1f, 0.2f),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         dust.SetMeta("fx", true);
