@@ -1,3 +1,10 @@
+## 2026-11-28 — render+app / floating overlay cleanup & strictly button-only band switching
+
+- **Floating overlay cleanup (`hud/board-floating-cleanup.css`, imported by `BoardLiving.tsx`):** Isolated CSS scoped under `.sc-board-living` sets `opacity: 0 !important; animation: none !important; pointer-events: none !important;` on `.sc-board-season-wash-ambient`, `.sc-board-day-night-wash`, `.sc-board-music-ambient`, `.sc-board-music-halo`, `.sc-board-season-wash-tile`, `.sc-board-day-night-tile`, `.sc-board-living-terrain-shading`, `.sc-board-living-sky-light`, and `.sc-bwenv-mist` without removing SSR DOM nodes or modifying `theme.css`/`board-living.css`. Keeps, building lanterns, marches, fog, selection rims, and Route B slices 0–3 remain intact.
+- **Button-only view switching (`packages/render/src/index.ts`, `camera.ts`, `packages/app/src/game/useGameEngine.ts`):** Removed implicit `setBand("hold")` on home-province click in both `render` `pointerup` and `useGameEngine` `onProvinceClick`. Combined with `clampZoomForBand` (from `e4c25e4`), zoom, pan, and map clicks never change the active band—only Hold/Board buttons call `setBand` / `toggleCameraBand`.
+- **Left alone & presentation-only confirmation:** Audio (`BoardAmbientAudio.tsx`, `music.ts`), `packages/sim`, `packages/shared`, `server/`, `2.5D / 3D` toggle, lighting tint, terrain depth, weather particles, and 3D building shapes untouched. Zero secrets or endpoints added.
+- **Verification:** `BoardFloatingCleanup.test.tsx` (3 tests); `npm test` -> sim **1103**, app **1797**, server **158** (+1 Windows skip); `npm run build -w @second-crown/app` clean.
+
 ## 2026-11-28 — app+render / board hum, floating overlay & zoom band fixes
 
 - **Hum:** `AMBIENT_MASTER_CEILING` 0.01, `AMBIENT_BED_GAIN` 0.12. `BoardAmbientAudioEngine.sync()` treats `volume <= 0` as `stop()` (no context created). `music.ts` gains `setMusicBoardFocus(on)` / `isMusicBoardFocused()`; `runBed()` skips the battle pulse timer while focused. `BoardAudioBridge` sets it from `active` and clears it on unmount.

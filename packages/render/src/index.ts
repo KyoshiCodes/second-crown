@@ -874,10 +874,7 @@ export async function createMapRenderer(canvas: HTMLCanvasElement): Promise<MapR
               selectedProvinceId = p.id;
               selectedProvinceCoord = { bx: p.x, by: p.y };
               renderBoardSelection(lastState);
-              if (p.id === lastState.board?.homeProvinceId) {
-                // Clicking home province snaps back to Hold band
-                setBand("hold");
-              } else if (provinceClickCb) {
+              if (provinceClickCb) {
                 provinceClickCb(p.id);
               }
             }

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-28 — Floating board overlay cleanup & strictly button-only view switching (presentation only)
+
+- **Floating translucent board overlay cleanup (`packages/app/src/hud/board-floating-cleanup.css`, `BoardLiving.tsx`):** Added isolated CSS hiding remaining floating 560×360 translucent washes (`.sc-board-season-wash-ambient`, `.sc-board-day-night-wash`, `.sc-board-music-ambient`, `.sc-board-music-halo`), flat diamond ghost tile grids drawn over raised terrain (`.sc-board-season-wash-tile`, `.sc-board-day-night-tile`, `.sc-board-living-terrain-shading`), and static sky/perimeter-mist blobs (`.sc-board-living-sky-light`, `.sc-bwenv-mist`), with `pointer-events: none !important;` and `@media (prefers-reduced-motion: reduce)`. Real terrain, buildings, keeps, lanterns, marches, fog, selection rims, and Route B slices 0–3 remain visible.
+- **Strictly button-only Hold/Board view switching (`packages/render/src/index.ts`, `packages/render/src/camera.ts`, `packages/app/src/game/useGameEngine.ts`):** Removed the implicit home-province click `setBand("hold")` fallback in both render and app click handlers, complementing `e4c25e4`'s `clampZoomForBand` fix so neither zoom, pan, nor tile clicks force a switch between Board and Hold—only Hold/Board buttons call `setBand`.
+- **Untouched:** Audio (`BoardAmbientAudio.tsx`, `music.ts`), `2.5D / 3D` toggle, lighting tint, terrain depth, weather particles, 3D building shapes, `packages/sim`, `packages/shared`, `server/`.
+- **Tests:** Added `packages/app/src/hud/BoardFloatingCleanup.test.tsx` (3 tests). Now: sim **1103**, app **1797**, server **158** (1 skipped on Windows), app build clean.
+
 ## 2026-11-28 — Board hum, floating overlay & zoom band fixes (presentation only)
 
 - **Hum (`packages/app/src/hud/BoardAmbientAudio.tsx`, `music.ts`):** `AMBIENT_MASTER_CEILING` 0.025 → 0.01, `AMBIENT_BED_GAIN` 0.18 → 0.12. `sync()` with volume 0 now stops the graph like a null snapshot (no oscillators running). Weather noise still starts only on non-`clear` weather; 2 s fade-in unchanged and covered by a test. `BoardAudioBridge` calls new `setMusicBoardFocus(active)`; while the board is focused the synth bed skips its low battle drone (70 Hz sawtooth pulse).

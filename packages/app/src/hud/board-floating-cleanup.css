@@ -1,0 +1,36 @@
+/* --- Floating Semi-Transparent Board Overlay Cleanup (isolated CSS) ---
+ * Loaded from BoardLiving.tsx. Never modifies theme.css, board-living.css,
+ * board-season-wash.css, board-day-night.css, or board-music-lighting.css.
+ * Hides semi-transparent floating 560x360 wash boxes, flat ghost tile-grid
+ * overlays, and static sky/mist blobs sitting over the Pixi 2.5D board while
+ * preserving real terrain, buildings, keeps, marches, fog, selection rims,
+ * and Route B slices 0-3 across Dusk, Night, and Parchment.
+ */
+
+.sc-board-living .sc-board-season-wash-ambient,
+.sc-board-living .sc-board-day-night-wash,
+.sc-board-living .sc-board-music-ambient,
+.sc-board-living .sc-board-music-halo,
+.sc-board-living .sc-board-season-wash-tile,
+.sc-board-living .sc-board-day-night-tile,
+.sc-board-living .sc-board-living-terrain-shading,
+.sc-board-living .sc-board-living-sky-light,
+.sc-board-living .sc-bwenv-mist {
+  opacity: 0 !important;
+  animation: none !important;
+  pointer-events: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-board-living .sc-board-season-wash-ambient,
+  .sc-board-living .sc-board-day-night-wash,
+  .sc-board-living .sc-board-music-ambient,
+  .sc-board-living .sc-board-music-halo,
+  .sc-board-living .sc-board-season-wash-tile,
+  .sc-board-living .sc-board-day-night-tile,
+  .sc-board-living .sc-board-living-terrain-shading,
+  .sc-board-living .sc-board-living-sky-light,
+  .sc-board-living .sc-bwenv-mist {
+    animation: none !important;
+  }
+}

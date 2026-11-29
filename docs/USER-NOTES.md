@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-28 — Cleaner board view & button-only Hold/Board switching
+
+- **No floating see-through layers or flat ghost grids.** Removed the remaining translucent tint rectangles, flat diamond overlays, and perimeter mist blobs sitting over the 2D/2.5D board so real terrain, buildings, keeps, marches, fog, and selection stand out clearly.
+- **Only the Hold / Board buttons switch views.** Zooming, dragging, and even clicking your home hold tile on the map no longer jump you out of Board view.
+- **Unchanged:** audio, `2.5D / 3D` toggle, 3D buildings, lighting tint, terrain depth, rain/mist effects, economy, flags, and saves.
+
 ## 2026-11-28 — Map fixes: no hum, no ghost board, zoom stays put
 
 - **No more hum on the map.** The map's background sound is now barely there and stops completely when map sound is off. Built-in battle drums no longer drone under the map while you're looking at it.

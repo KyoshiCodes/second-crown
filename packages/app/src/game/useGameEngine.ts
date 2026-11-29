@@ -286,10 +286,6 @@ export function useGameEngine() {
               ? `${dest.node !== "none" ? dest.node : dest.terrain} (${dest.x}, ${dest.y})`
               : provinceId;
             setStatus(provinceId === st.board.homeProvinceId ? `Your hold — ${label}.` : `Inspecting ${label}.`);
-            if (provinceId === st.board.homeProvinceId) {
-              mapRef.current?.setBand("hold");
-              setCameraBand("hold");
-            }
           });
           map.onBandChange((newBand) => {
             setCameraBand(newBand);

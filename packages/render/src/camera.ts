@@ -46,8 +46,8 @@ export function bandForZoom(zoom: number): CameraBand {
 export const HOLD_MIN_ZOOM = ZOOM_THRESHOLD + 0.02;
 
 /**
- * Zoom range per band. Zoom and pan never change the band: only an explicit
- * setBand (Hold / Board buttons, home-province click) does.
+ * Zoom range per band. Zoom and pan never change the band: only the explicit
+ * Hold / Board buttons (`setBand`) switch views.
  */
 export function clampZoomForBand(zoom: number, band: CameraBand): number {
   const min = band === "hold" ? HOLD_MIN_ZOOM : MIN_CAMERA_ZOOM;
