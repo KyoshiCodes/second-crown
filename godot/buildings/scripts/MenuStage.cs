@@ -27,6 +27,8 @@ public partial class MenuStage : Node3D
     private float _zoom = 1f;
     private Unit _unit;
     private string _pose = "idle";
+    private string _currentKind;
+    private bool _currentIsUnit;
     private float _attackTimer;
 
     public bool IsModel { get; private set; }
@@ -89,7 +91,7 @@ public partial class MenuStage : Node3D
 
     // ---------------------------------------------------------------- modes
 
-    private void Reset()
+    private void Reset(bool preserveCamera = false)
     {
         _content?.QueueFree();
         _ambient?.QueueFree();
@@ -98,12 +100,17 @@ public partial class MenuStage : Node3D
         _ambient = new Ambient { Name = "Ambient" };
         AddChild(_ambient);
         _unit = null;
-        _zoom = 1f;
+        if (!preserveCamera)
+        {
+            _zoom = 1f;
+            _holdSpin = 0f;
+        }
     }
 
     /// <summary>A 3x3 golden-hour vignette of the hold for the title screen.</summary>
     public void ShowDiorama()
     {
+        _currentKind = null;
         Reset();
         IsModel = false;
         _orbit = true;
@@ -115,7 +122,10 @@ public partial class MenuStage : Node3D
         _camera.VOffset = 0f;
         _env.FogDensity = 0.012f;
         _env.BackgroundMode = Godot.Environment.BGMode.Sky;
+        DayCycle.Time = 2f;
         DayCycle.Darkness = 0.4f; // lanterns and windows glow a little at golden hour
+        Palette.Get("window").EmissionEnergyMultiplier = 1.25f;
+        Palette.Get("flame").EmissionEnergyMultiplier = 2.1f;
 
         const float t = 2f;
         var layout = new[,]
@@ -166,15 +176,21 @@ public partial class MenuStage : Node3D
     /// <summary>One building (or unit) on a plinth, framed to fit, in the given wear stage.</summary>
     public void ShowModel(string kind, bool isUnit, WearStage stage)
     {
-        Reset();
+        bool sameModel = kind == _currentKind && isUnit == _currentIsUnit;
+        _currentKind = kind;
+        _currentIsUnit = isUnit;
+        Reset(preserveCamera: sameModel);
         IsModel = true;
         _orbit = true;
         _spin = 14f;
-        _pitch = isUnit ? -14f : -24f;
+        if (!sameModel) _pitch = isUnit ? -14f : -24f;
         _env.FogDensity = 0.0f;
+        DayCycle.Time = 1f;
         DayCycle.Darkness = 0.15f;
+        Palette.Get("window").EmissionEnergyMultiplier = 0.25f;
+        Palette.Get("flame").EmissionEnergyMultiplier = 1.6f;
 
-        float plinthR = isUnit ? 0.42f : 1.35f;
+        float plinthR = isUnit ? (kind == "Catapult" || UnitFactory.Mounted(kind) ? 0.62f : 0.42f) : 1.35f;
         _content.AddChild(new MeshInstance3D
         {
             Name = "Plinth",
@@ -186,6 +202,14 @@ public partial class MenuStage : Node3D
             Name = "PlinthTop",
             Mesh = new CylinderMesh { TopRadius = plinthR * 0.94f, BottomRadius = plinthR * 0.94f, Height = 0.02f, RadialSegments = 40, Material = Palette.Get("grass") },
             Position = new Vector3(0f, 0.0f, 0f),
+        });
+        _content.AddChild(new MeshInstance3D
+        {
+            Name = "PlinthRim",
+            Mesh = new TorusMesh { InnerRadius = plinthR * 0.98f, OuterRadius = plinthR * 1.02f, Rings = 40, RingSegments = 6, Material = Palette.Get("keep_gold") },
+            Scale = new Vector3(1f, 0.35f, 1f),
+            Position = new Vector3(0f, 0.004f, 0f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
 
         Node3D model;
@@ -234,6 +258,15 @@ public partial class MenuStage : Node3D
     }
 
     public void Zoom(float factor) => _zoom = Mathf.Clamp(_zoom * factor, 0.45f, 2.2f);
+
+    /// <summary>Restore default gallery orbit and zoom.</summary>
+    public void ResetView()
+    {
+        _zoom = 1f;
+        _holdSpin = 0f;
+        _yaw = 30f;
+        _pitch = IsModel ? (_unit != null ? -14f : -24f) : -24f;
+    }
 
     private float _holdSpin;
 

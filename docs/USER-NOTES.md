@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Building test bench: polished menu, gallery & cleaner board cards (not in the game yet)
+
+- **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), the title screen now features the heraldic crest, a subtle gold divider, a highlighted **Play** button, and a shortcut hint in the bottom-right corner, with smooth dark-walnut fades when entering or leaving the board.
+- **Gallery:** mounted units and the catapult now sit on a wider, gold-rimmed turntable plinth; switching between clean, worn, and damaged (**1 / 2 / 3**) keeps your camera angle; **W / S** or arrow keys scroll the list automatically; and **R** or right-click resets the view.
+- **On the board:** the **Command**, **Selected**, and **Encounter** cards now share the same gold-headed card frame and subtle borders across day and snowy night, the top strip adds a time-of-day dot and cleaner dividers around resources, the 8-fighter skirmish table fits more compactly clear of the Watchtower, and opening **Keys** (**F1**) dims the entire board and corner cards cleanly behind the shortcut panel.
+
 ## 2026-11-29 — Building test bench: a title screen, a model gallery and a cleaner board interface (not in the game yet)
 
 - **Nothing changes in the game.** The separate Godot test bench (`godot/buildings/`) now opens on a title screen with a small living hold turning in the background. Pick **Play** to open the 6×6 board, **Gallery** to look at every building and unit up close, or **Quit**.

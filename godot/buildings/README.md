@@ -229,39 +229,37 @@ If Godot says the C# project is missing, use **Project → Tools → C# → Crea
 
 ## Main menu
 
-The project starts on `scenes/menu.tscn`: the title "Second Crown", a short subtitle and three buttons over a small
-golden-hour hold that slowly turns in the background.
+The project starts on `scenes/menu.tscn`: the heraldic crest, title "Second Crown", a short subtitle, a gold rule,
+and three buttons (with **Play** highlighted) over a small golden-hour hold that slowly turns in the background.
 
 | Button | Key | What it does |
 |---|---|---|
-| **Play** | Enter | Shows "Raising the hold…" and opens the 6x6 board (`scenes/main.tscn`) |
+| **Play** | Enter | Fades through "Raising the hold…" and opens the 6x6 board (`scenes/main.tscn`) |
 | **Gallery** | G | Opens the model gallery (below) |
 | **Quit** | Esc | Closes the prototype |
 
-Arrow keys move between the buttons. On the board, the **Menu** button (top right) brings you back here.
+Arrow keys move between the buttons. On the board, the **Menu** button (top right) fades back here.
 
 **Gallery.** Every exported model, built by the same code that writes the `.glb` files:
 
-- **Buildings (21)** / **Units (20)** tabs and a list on the left (Tab swaps the list, Up / Down step through it).
-- The picked model turns on a plinth on the right. Drag with the left mouse button to spin it, wheel to zoom.
-- **Clean / Worn / Damaged** switch the wear stage. Units also get **Idle / Walk / Ready / Attack** (attack repeats,
-  with its real sparks or projectile).
-- The name plate shows the matching export file (for example `Keep_worn.glb`) and whether it is already in `exports/`.
-- **Back** or Esc returns to the title.
+- **Buildings (21)** / **Units (20)** tabs and a scrollable list on the left (`Tab` swaps the list; **Up / Down** or **W / S** step through it and keep the active row in view).
+- The picked model turns on a gold-rimmed plinth on the right (wider plinth for cavalry and the catapult). Drag with the left mouse button to spin it, wheel to zoom, **R** or **right-click** to reset the view.
+- **Clean / Worn / Damaged** (**1 / 2 / 3**) switch the wear stage while keeping your camera angle on the same model. Units also get **Idle / Walk / Ready / Attack** (attack repeats with its real sparks or projectile).
+- The name plate shows the index (`5/21`), category, wear stage, matching export file (for example `Keep_worn.glb`), and whether it is already in `exports/`.
+- **Back**, **Esc**, or **Backspace** returns to the title.
 
 ## Board interface
 
-- **Top strip:** crest and name, sample resources (Gold, Food, Wood, Stone, Folk — placeholder numbers that tick up,
-  not game data), the time of day and weather, **Keys** (shortcut list, same as F1) and **Menu** (back to the title).
-- **Command dock (bottom left):** four tabs. Hover any button to see its key.
+- **Top strip (36 px):** shared crest and name, "The Old Hold", sample resources (Gold, Food, Wood, Stone, Folk — placeholder numbers that tick up, not game data) framed by vertical dividers, a phase-tinted dot + time of day and weather, **Keys** (toggleable shortcut list, same as F1), and **Menu** (back to the title).
+- **Command dock (bottom left):** matching serif-gold header + hairline divider and four tabs. Hover any button to see its key.
   - **World:** time of day (next), play / pause the cycle, day ↔ night; weather cycle plus Clear / Rain / Snow;
     fireflies & leaves.
-  - **Board:** previous / next building, wear on the selected building, wear on all, fire, omen, pause animations.
+  - **Board:** previous / next building, wear on the selected building and wear on all side by side, fire, omen, pause animations.
   - **Units:** start / stop / clear skirmish, previous / next unit, combat stance, clash, unit wear, unit omen.
   - **Tools:** march the scout, turn / reset the camera, ortho ↔ perspective, export buildings / units, save PNG.
   - The footer shows the scout's state and the last export or screenshot message. **H** hides the dock.
-- **Selected** (bottom right) and **Encounter** (top right, under the strip) cards: same dark cards and gold edges as
-  the dock. All panels darken to night slate with a brighter gold rim as night falls, so they read at any time of day.
+- **Selected** (bottom right) and **Encounter** (top right, under the strip) cards: shared `HudPanel` header bar + divider, same dark cards and gold edges as the dock, and compact layout so the 8-unit skirmish table clears the Watchtower. All panels, buttons, tooltips, and dividers shift smoothly from walnut to night slate with a brighter gold rim as night falls.
+- **Keys modal (`F1` / Keys):** centered modal over a dimming scrim (rendered above the corner cards), with a **Close** button; `F1`, `Esc`, or clicking outside the card closes it.
 - The board is a diamond, so the interface only uses the four screen corners and the thin top strip: nothing covers
   the 6x6 board at the default view.
 
@@ -298,7 +296,7 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 | Middle mouse drag | Pan the camera (the board follows the mouse) |
 | **Home** | Reset the view: whole 6x6 board (`Size 13.2`), default zoom and facing |
 | **H** | Hide / show the command dock (bottom left) |
-| **F1** | Show / hide the key list (Esc or a click also closes it) |
+| **F1** | Show / hide the key list (Esc, Close button, or clicking outside also closes it) |
 | **F8** | Export each unit to its own `.glb` (`idle`, `walk`, `ready`, `attack` clips, current unit wear stage) plus the two encounter team rings |
 | **F9** | Export each building to its own `.glb` (current wear stage) |
 | **F10** | Save the current view as a PNG (interface and selection rings hidden) |

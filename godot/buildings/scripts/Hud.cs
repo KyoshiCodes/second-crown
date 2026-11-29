@@ -19,15 +19,44 @@ public sealed class HudPanel
     public RichTextLabel Body { get; }
     private readonly Corner _corner;
     private readonly float _width;
+    private readonly Label _title;
+    private readonly RichTextLabel _meta;
 
-    public HudPanel(CanvasLayer layer, string name, Corner corner, float width = 250f)
+    public HudPanel(Node parent, string name, Corner corner, string title, float width = 250f)
     {
         _corner = corner;
         _width = width;
 
         Panel = new PanelContainer { Name = name, MouseFilter = Control.MouseFilterEnum.Ignore, Theme = UiTheme.Theme };
         Panel.AddThemeStyleboxOverride("panel", UiTheme.Card);
-        layer.AddChild(Panel);
+        parent.AddChild(Panel);
+
+        var col = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(width, 0f) };
+        col.AddThemeConstantOverride("separation", 4);
+        Panel.AddChild(col);
+
+        var head = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        head.AddThemeConstantOverride("separation", 6);
+        col.AddChild(head);
+
+        _title = UiTheme.Heading(title, 15);
+        head.AddChild(_title);
+        head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
+
+        _meta = new RichTextLabel
+        {
+            BbcodeEnabled = true,
+            FitContent = true,
+            ScrollActive = false,
+            AutowrapMode = TextServer.AutowrapMode.Off,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false,
+        };
+        _meta.AddThemeFontSizeOverride("normal_font_size", UiTheme.Small);
+        _meta.AddThemeFontSizeOverride("bold_font_size", UiTheme.Small);
+        head.AddChild(_meta);
+
+        col.AddChild(new HSeparator { MouseFilter = Control.MouseFilterEnum.Ignore });
 
         Body = new RichTextLabel
         {
@@ -39,7 +68,8 @@ public sealed class HudPanel
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         Body.AddThemeConstantOverride("table_h_separation", 8);
-        Panel.AddChild(Body);
+        Body.AddThemeConstantOverride("table_v_separation", 1);
+        col.AddChild(Body);
     }
 
     public bool Visible
@@ -48,11 +78,28 @@ public sealed class HudPanel
         set => Panel.Visible = value;
     }
 
+    public void SetHeader(string title, string metaBbcode = "")
+    {
+        bool changed = false;
+        if (_title.Text != title) { _title.Text = title; changed = true; }
+        if (_meta.Text != metaBbcode)
+        {
+            _meta.Text = metaBbcode;
+            _meta.Visible = !string.IsNullOrEmpty(metaBbcode);
+            changed = true;
+        }
+        if (changed)
+        {
+            Panel.Size = new Vector2(_width + 2 * UiTheme.Pad, 0f);
+            Panel.ResetSize();
+        }
+    }
+
     public void SetText(string bbcode)
     {
         if (Body.Text == bbcode) return;
         Body.Text = bbcode;
-        Panel.Size = new Vector2(_width + 18f, 0f);
+        Panel.Size = new Vector2(_width + 2 * UiTheme.Pad, 0f);
         Panel.ResetSize(); // shrink back when the text gets shorter
     }
 

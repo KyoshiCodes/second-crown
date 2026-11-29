@@ -24,9 +24,10 @@ public partial class MainMenu : Control
     private SubViewportContainer _view;
     private MenuStage _stage;
     private Control _title, _gallery;
-    private Label _loading;
+    private ColorRect _transitionOverlay;
+    private ScrollContainer _scroll;
     private VBoxContainer _list;
-    private Label _modelName, _modelInfo;
+    private Label _modelName, _modelInfo, _poseHeader;
     private HBoxContainer _poseRow;
     private Button _buildingsTab, _unitsTab, _playButton;
     private Button[] _wearButtons, _poseButtons;
@@ -34,7 +35,7 @@ public partial class MainMenu : Control
     private int _index;
     private WearStage _wear = WearStage.Clean;
     private string _pose = "idle";
-    private bool _dragging;
+    private bool _dragging, _leaving;
 
     public override void _Ready()
     {
@@ -48,6 +49,10 @@ public partial class MainMenu : Control
         }
         BuildScreens();
         ShowTitle();
+        var veil = UiTheme.FadeVeil(this, 1f);
+        var fade = CreateTween();
+        fade.TweenProperty(veil, "color:a", 0f, 0.22);
+        fade.TweenCallback(Callable.From(veil.QueueFree));
     }
 
     private void BuildScreens()
@@ -55,6 +60,7 @@ public partial class MainMenu : Control
         // The board may have left the shared materials tinted for rain / snow and the cards in their night tint.
         Palette.Init();
         Palette.ApplyWeather(Weather.Clear);
+        WeatherFx.Apply(GetTree(), Weather.Clear, instant: true);
         UiTheme.SetDarkness(0f);
 
         Theme = UiTheme.Theme;
@@ -82,12 +88,35 @@ public partial class MainMenu : Control
         BuildTitle();
         BuildGallery();
 
-        _loading = UiTheme.Heading("Raising the hold…", 22);
-        _loading.SetAnchorsPreset(LayoutPreset.Center);
-        _loading.GrowHorizontal = GrowDirection.Both;
-        _loading.GrowVertical = GrowDirection.Both;
-        _loading.Visible = false;
-        AddChild(_loading);
+        _transitionOverlay = new ColorRect
+        {
+            Name = "TransitionOverlay",
+            Color = new Color(0.05f, 0.048f, 0.045f, 0.92f),
+            MouseFilter = MouseFilterEnum.Stop,
+            Visible = false,
+            Modulate = new Color(1f, 1f, 1f, 0f),
+        };
+        _transitionOverlay.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(_transitionOverlay);
+
+        var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
+        center.SetAnchorsPreset(LayoutPreset.FullRect);
+        _transitionOverlay.AddChild(center);
+
+        var loadCard = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
+        loadCard.AddThemeStyleboxOverride("panel", UiTheme.ModalCard);
+        center.AddChild(loadCard);
+
+        var loadCol = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Center };
+        loadCol.AddThemeConstantOverride("separation", 6);
+        loadCard.AddChild(loadCol);
+        loadCol.AddChild(UiTheme.Crest(24, 30));
+        var loadHeading = UiTheme.Heading("Raising the hold…", 22);
+        loadHeading.HorizontalAlignment = HorizontalAlignment.Center;
+        loadCol.AddChild(loadHeading);
+        var loadSub = UiTheme.Caption("Preparing the 6×6 board");
+        loadSub.HorizontalAlignment = HorizontalAlignment.Center;
+        loadCol.AddChild(loadSub);
     }
 
     // ---------------------------------------------------------------- title
@@ -125,14 +154,20 @@ public partial class MainMenu : Control
         col.AnchorTop = 0.5f;
         col.AnchorBottom = 0.5f;
         col.OffsetLeft = 84f;
-        col.OffsetTop = -190f;
-        col.OffsetBottom = 190f;
-        col.OffsetRight = 520f;
+        col.OffsetTop = -205f;
+        col.OffsetBottom = 205f;
+        col.OffsetRight = 540f;
         _title.AddChild(col);
 
+        var kickerRow = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        kickerRow.AddThemeConstantOverride("separation", 8);
+        col.AddChild(kickerRow);
+        kickerRow.AddChild(UiTheme.Crest(18, 22));
         var kicker = UiTheme.Caption("A KINGDOM-BUILDER OF HOLDS AND WARS", 12);
+        kicker.VerticalAlignment = VerticalAlignment.Center;
         kicker.AddThemeColorOverride("font_color", UiTheme.GoldDeep);
-        col.AddChild(kicker);
+        kickerRow.AddChild(kicker);
+
         var title = UiTheme.Heading("Second Crown", 56);
         title.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.6f));
         title.AddThemeConstantOverride("shadow_offset_y", 3);
@@ -141,9 +176,12 @@ public partial class MainMenu : Control
         sub.AddThemeFontSizeOverride("font_size", 16);
         sub.AddThemeColorOverride("font_color", new Color(UiTheme.Text, 0.9f));
         col.AddChild(sub);
-        col.AddChild(new Control { CustomMinimumSize = new Vector2(0f, 14f), MouseFilter = MouseFilterEnum.Ignore });
 
-        _playButton = UiTheme.MenuButton(col, "Play", Play);
+        col.AddChild(new Control { CustomMinimumSize = new Vector2(0f, 4f), MouseFilter = MouseFilterEnum.Ignore });
+        col.AddChild(UiTheme.GoldRule(160f));
+        col.AddChild(new Control { CustomMinimumSize = new Vector2(0f, 6f), MouseFilter = MouseFilterEnum.Ignore });
+
+        _playButton = UiTheme.MenuButton(col, "Play", Play, primary: true);
         _playButton.TooltipText = "Open the 6×6 board  (Enter)";
         UiTheme.MenuButton(col, "Gallery", ShowGallery).TooltipText = "Every building and unit model  (G)";
         UiTheme.MenuButton(col, "Quit", () => GetTree().Quit()).TooltipText = "Close the prototype  (Esc)";
@@ -155,6 +193,17 @@ public partial class MainMenu : Control
         foot.OffsetTop = -40f;
         foot.OffsetRight = 700f;
         _title.AddChild(foot);
+
+        var keysFoot = UiTheme.Caption("Enter Play · G Gallery · Esc Quit");
+        keysFoot.AnchorLeft = 1f;
+        keysFoot.AnchorRight = 1f;
+        keysFoot.AnchorTop = 1f;
+        keysFoot.AnchorBottom = 1f;
+        keysFoot.OffsetLeft = -360f;
+        keysFoot.OffsetRight = -40f;
+        keysFoot.OffsetTop = -40f;
+        keysFoot.HorizontalAlignment = HorizontalAlignment.Right;
+        _title.AddChild(keysFoot);
     }
 
     private void ShowTitle()
@@ -168,15 +217,20 @@ public partial class MainMenu : Control
 
     private void Play()
     {
+        if (_leaving) return;
+        _leaving = true;
         _title.Visible = false;
         _gallery.Visible = false;
-        _loading.Visible = true;
+        _transitionOverlay.Visible = true;
         CallDeferred(MethodName.GoToBoardSoon);
     }
 
     private async void GoToBoardSoon()
     {
-        // Two frames so "Raising the hold…" is on screen while the board builds.
+        var tween = CreateTween();
+        tween.TweenProperty(_transitionOverlay, "modulate:a", 1f, 0.18);
+        await ToSignal(tween, Tween.SignalName.Finished);
+        // Two frames so the card sits cleanly before the scene load hitches.
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         GoToBoard();
@@ -192,6 +246,29 @@ public partial class MainMenu : Control
         _gallery.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(_gallery);
 
+        // Soft edge shadow where the sidebar meets the 3D viewport.
+        var edgeShadow = new TextureRect
+        {
+            Texture = new GradientTexture2D
+            {
+                Gradient = new Gradient
+                {
+                    Offsets = new[] { 0f, 1f },
+                    Colors = new[] { new Color(0.03f, 0.028f, 0.025f, 0.55f), new Color(0f, 0f, 0f, 0f) },
+                },
+                FillFrom = new Vector2(0f, 0f),
+                FillTo = new Vector2(1f, 0f),
+                Width = 32,
+                Height = 4,
+            },
+            StretchMode = TextureRect.StretchModeEnum.Scale,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        edgeShadow.AnchorBottom = 1f;
+        edgeShadow.OffsetLeft = GalleryWidth;
+        edgeShadow.OffsetRight = GalleryWidth + 24f;
+        _gallery.AddChild(edgeShadow);
+
         var card = new PanelContainer { Name = "GalleryCard" };
         card.AddThemeStyleboxOverride("panel", UiTheme.Card);
         card.AnchorBottom = 1f;
@@ -206,14 +283,14 @@ public partial class MainMenu : Control
         card.AddChild(col);
 
         col.AddChild(UiTheme.Heading("Gallery", 22));
-        col.AddChild(UiTheme.Caption("The models behind the .glb exports. Drag to turn, wheel to zoom."));
+        col.AddChild(UiTheme.Caption("The models behind the .glb exports."));
 
         var tabs = new HBoxContainer();
         tabs.AddThemeConstantOverride("separation", 4);
         col.AddChild(tabs);
         var group = new ButtonGroup();
-        _buildingsTab = UiTheme.Button(tabs, $"Buildings ({MenuStage.Buildings.Count})", () => SetCategory(false), fill: true);
-        _unitsTab = UiTheme.Button(tabs, $"Units ({MenuStage.Units.Count})", () => SetCategory(true), fill: true);
+        _buildingsTab = UiTheme.Button(tabs, $"Buildings ({MenuStage.Buildings.Count})", () => SetCategory(false), "Tab", fill: true);
+        _unitsTab = UiTheme.Button(tabs, $"Units ({MenuStage.Units.Count})", () => SetCategory(true), "Tab", fill: true);
         foreach (var b in new[] { _buildingsTab, _unitsTab })
         {
             b.ToggleMode = true;
@@ -221,21 +298,21 @@ public partial class MainMenu : Control
             b.Alignment = HorizontalAlignment.Center;
         }
 
-        var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        col.AddChild(scroll);
+        _scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        col.AddChild(_scroll);
         _list = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _list.AddThemeConstantOverride("separation", 2);
-        scroll.AddChild(_list);
+        _scroll.AddChild(_list);
 
         col.AddChild(new HSeparator());
-        col.AddChild(UiTheme.Caption("Wear stage"));
+        col.AddChild(UiTheme.Caption("Wear stage (1 / 2 / 3)"));
         var wearRow = new HBoxContainer();
         wearRow.AddThemeConstantOverride("separation", 4);
         col.AddChild(wearRow);
         var wearGroup = new ButtonGroup();
-        _wearButtons = new[] { WearStage.Clean, WearStage.Worn, WearStage.Damaged }.Select(s =>
+        _wearButtons = new[] { WearStage.Clean, WearStage.Worn, WearStage.Damaged }.Select((s, i) =>
         {
-            var b = UiTheme.Button(wearRow, s.ToString(), () => { _wear = s; ShowCurrent(); }, fill: true);
+            var b = UiTheme.Button(wearRow, s.ToString(), () => { _wear = s; ShowCurrent(); }, $"{i + 1}", fill: true);
             b.ToggleMode = true;
             b.ButtonGroup = wearGroup;
             b.Alignment = HorizontalAlignment.Center;
@@ -243,6 +320,8 @@ public partial class MainMenu : Control
         }).ToArray();
         _wearButtons[0].ButtonPressed = true;
 
+        _poseHeader = UiTheme.Caption("Unit pose");
+        col.AddChild(_poseHeader);
         _poseRow = new HBoxContainer();
         _poseRow.AddThemeConstantOverride("separation", 4);
         col.AddChild(_poseRow);
@@ -258,7 +337,14 @@ public partial class MainMenu : Control
         _poseButtons[0].ButtonPressed = true;
 
         col.AddChild(new HSeparator());
-        UiTheme.MenuButton(col, "Back", ShowTitle, width: 0f).CustomMinimumSize = new Vector2(0f, 36f);
+        var backBtn = UiTheme.MenuButton(col, "Back", ShowTitle, width: 0f);
+        backBtn.CustomMinimumSize = new Vector2(0f, 36f);
+        backBtn.FocusMode = FocusModeEnum.None;
+        backBtn.TooltipText = "Back to title  (Esc / Backspace)";
+
+        var galleryHint = UiTheme.Caption("Drag spin · Wheel zoom · R / right-click reset");
+        galleryHint.HorizontalAlignment = HorizontalAlignment.Center;
+        col.AddChild(galleryHint);
 
         // Name plate over the model (bottom centre of the viewport area).
         var plate = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -267,19 +353,21 @@ public partial class MainMenu : Control
         plate.AnchorRight = 1f;
         plate.AnchorTop = 1f;
         plate.AnchorBottom = 1f;
-        plate.OffsetLeft = GalleryWidth + 120f;
-        plate.OffsetRight = -120f;
-        plate.OffsetTop = -84f;
+        plate.OffsetLeft = GalleryWidth + 48f;
+        plate.OffsetRight = -48f;
+        plate.OffsetTop = -78f;
         plate.OffsetBottom = -UiTheme.Margin - 6f;
         _gallery.AddChild(plate);
         var plateCol = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Center };
-        plateCol.AddThemeConstantOverride("separation", 0);
+        plateCol.AddThemeConstantOverride("separation", 2);
         plate.AddChild(plateCol);
         _modelName = UiTheme.Heading("", 20);
         _modelName.HorizontalAlignment = HorizontalAlignment.Center;
         plateCol.AddChild(_modelName);
         _modelInfo = UiTheme.Caption();
         _modelInfo.HorizontalAlignment = HorizontalAlignment.Center;
+        _modelInfo.ClipText = true;
+        _modelInfo.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         plateCol.AddChild(_modelInfo);
     }
 
@@ -290,6 +378,7 @@ public partial class MainMenu : Control
         _title.Visible = false;
         _gallery.Visible = true;
         _view.OffsetLeft = GalleryWidth; // the model centres in the space right of the list
+        GetViewport().GuiReleaseFocus();
         SetCategory(_showUnits);
     }
 
@@ -297,6 +386,7 @@ public partial class MainMenu : Control
     {
         _showUnits = units;
         (units ? _unitsTab : _buildingsTab).ButtonPressed = true;
+        _poseHeader.Visible = units;
         _poseRow.Visible = units;
         foreach (var c in _list.GetChildren())
         {
@@ -320,7 +410,11 @@ public partial class MainMenu : Control
     {
         var kinds = _showUnits ? MenuStage.Units : MenuStage.Buildings;
         _index = Mathf.PosMod(index, kinds.Count);
-        if (_list.GetChildCount() > _index && _list.GetChild(_index) is Button b) b.ButtonPressed = true;
+        if (_list.GetChildCount() > _index && _list.GetChild(_index) is Button b)
+        {
+            b.ButtonPressed = true;
+            _scroll.CallDeferred(ScrollContainer.MethodName.EnsureControlVisible, b);
+        }
         ShowCurrent();
     }
 
@@ -336,7 +430,7 @@ public partial class MainMenu : Control
         bool exported = File.Exists(ProjectSettings.GlobalizePath($"res://exports/{file}"));
         _modelName.Text = _showUnits ? UnitFactory.Display(kind) : BuildingFactory.Display(kind);
         string what = _showUnits ? (UnitFactory.Mounted(kind) ? "mounted unit" : kind == "Catapult" ? "siege engine" : "foot unit") : "building";
-        _modelInfo.Text = $"{what}  ·  {_wear.ToString().ToLower()}  ·  {file}{(exported ? "  ✓ in exports/" : "  (not exported yet: F8 / F9 on the board)")}";
+        _modelInfo.Text = $"{_index + 1}/{kinds.Count}  ·  {what}  ·  {_wear.ToString().ToLower()}  ·  {file}  {(exported ? "✓ exported" : "not exported (F8 / F9)")}";
     }
 
     private void OnStageInput(InputEvent e)
@@ -345,6 +439,7 @@ public partial class MainMenu : Control
         if (e is InputEventMouseButton mb)
         {
             if (mb.ButtonIndex == MouseButton.Left) _dragging = mb.Pressed;
+            else if (mb.Pressed && mb.ButtonIndex == MouseButton.Right) _stage.ResetView();
             else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelUp) _stage.Zoom(0.9f);
             else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelDown) _stage.Zoom(1.1f);
         }
@@ -357,7 +452,7 @@ public partial class MainMenu : Control
     public override void _UnhandledInput(InputEvent e)
     {
         if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
-        if (_loading.Visible) return;
+        if (_leaving) return;
         if (_gallery.Visible)
         {
             switch (key.Keycode)
@@ -366,6 +461,10 @@ public partial class MainMenu : Control
                 case Key.Down or Key.S: Pick(_index + 1); break;
                 case Key.Up or Key.W: Pick(_index - 1); break;
                 case Key.Tab: SetCategory(!_showUnits); break;
+                case Key.Key1: SetGalleryWear(WearStage.Clean, 0); break;
+                case Key.Key2: SetGalleryWear(WearStage.Worn, 1); break;
+                case Key.Key3: SetGalleryWear(WearStage.Damaged, 2); break;
+                case Key.R: _stage.ResetView(); break;
                 default: return;
             }
         }
@@ -380,6 +479,13 @@ public partial class MainMenu : Control
             }
         }
         GetViewport().SetInputAsHandled();
+    }
+
+    private void SetGalleryWear(WearStage stage, int buttonIndex)
+    {
+        _wear = stage;
+        _wearButtons[buttonIndex].ButtonPressed = true;
+        ShowCurrent();
     }
 
     // ---------------------------------------------------------------- batch

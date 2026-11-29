@@ -17,18 +17,22 @@ namespace SecondCrownBuildings;
 /// </summary>
 public sealed class GameHud
 {
-    public const float StripHeight = 34f;
+    public const float StripHeight = 36f;
     public const float DockWidth = 292f;
 
     public Control Root { get; }
+    public Control PanelRoot { get; }
     public PanelContainer Dock { get; }
     public Label Status { get; }
     public Label ScoutStatus { get; }
-    public bool HelpOpen => _help.Visible;
+    public bool HelpOpen => _helpOverlay.Visible;
 
     private readonly PanelContainer _strip;
+    private readonly ColorRect _helpOverlay;
     private readonly PanelContainer _help;
     private readonly Label _clock;
+    private readonly StyleBoxFlat _phaseDotStyle;
+    private readonly Button _keysButton;
     private readonly HBoxContainer _tabBar;
     private readonly VBoxContainer _pages;
     private readonly ButtonGroup _tabGroup = new();
@@ -56,28 +60,43 @@ public sealed class GameHud
         Root.AddChild(_strip);
 
         var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 14);
+        row.AddThemeConstantOverride("separation", 10);
         _strip.AddChild(row);
 
-        row.AddChild(Crest());
+        row.AddChild(UiTheme.Crest());
         row.AddChild(UiTheme.Heading("Second Crown", 16));
-        var hold = UiTheme.Caption("The Old Hold · prototype board");
+        var hold = UiTheme.Caption("The Old Hold");
         hold.VerticalAlignment = VerticalAlignment.Center;
+        hold.MouseFilter = Control.MouseFilterEnum.Pass;
+        hold.TooltipText = "Prototype board — resource counters are display-only placeholders";
         row.AddChild(hold);
-        row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
-
-        AddResource(row, "Gold", new Color(1f, 0.82f, 0.32f), 1240, 2.4, 0);
-        AddResource(row, "Food", new Color(0.62f, 0.85f, 0.38f), 860, 1.6, 0);
-        AddResource(row, "Wood", new Color(0.78f, 0.56f, 0.34f), 540, 1.1, 0);
-        AddResource(row, "Stone", new Color(0.72f, 0.74f, 0.78f), 410, 0.7, 0);
-        AddResource(row, "Folk", new Color(0.92f, 0.70f, 0.62f), 38, 0.02, 50);
 
         row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
+        row.AddChild(new VSeparator());
+
+        var resRow = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        resRow.AddThemeConstantOverride("separation", 12);
+        row.AddChild(resRow);
+        AddResource(resRow, "Gold", new Color(1f, 0.82f, 0.32f), 1240, 2.4, 0);
+        AddResource(resRow, "Food", new Color(0.62f, 0.85f, 0.38f), 860, 1.6, 0);
+        AddResource(resRow, "Wood", new Color(0.78f, 0.56f, 0.34f), 540, 1.1, 0);
+        AddResource(resRow, "Stone", new Color(0.72f, 0.74f, 0.78f), 410, 0.7, 0);
+        AddResource(resRow, "Folk", new Color(0.92f, 0.70f, 0.62f), 38, 0.02, 50);
+
+        row.AddChild(new VSeparator());
+        row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
+
+        var clockBox = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        clockBox.AddThemeConstantOverride("separation", 6);
+        row.AddChild(clockBox);
+        clockBox.AddChild(MakePhaseDot(out _phaseDotStyle));
         _clock = new Label { VerticalAlignment = VerticalAlignment.Center };
         _clock.AddThemeColorOverride("font_color", UiTheme.Gold);
-        row.AddChild(_clock);
-        var keys = UiTheme.Button(row, "Keys", ToggleHelp, "F1");
-        keys.Alignment = HorizontalAlignment.Center;
+        clockBox.AddChild(_clock);
+
+        _keysButton = UiTheme.Button(row, "Keys", ToggleHelp, "F1");
+        _keysButton.ToggleMode = true;
+        _keysButton.Alignment = HorizontalAlignment.Center;
         var menu = UiTheme.Button(row, "Menu", onMenu);
         menu.Alignment = HorizontalAlignment.Center;
         menu.TooltipText = "Back to the main menu";
@@ -87,7 +106,7 @@ public sealed class GameHud
         Dock.AddThemeStyleboxOverride("panel", UiTheme.Card);
         Root.AddChild(Dock);
         var col = new VBoxContainer { CustomMinimumSize = new Vector2(DockWidth - 2 * UiTheme.Pad, 0f) };
-        col.AddThemeConstantOverride("separation", UiTheme.Gap);
+        col.AddThemeConstantOverride("separation", 5);
         Dock.AddChild(col);
 
         var head = new HBoxContainer();
@@ -97,6 +116,7 @@ public sealed class GameHud
         var hint = UiTheme.Caption("H hide · F1 keys");
         hint.VerticalAlignment = VerticalAlignment.Center;
         head.AddChild(hint);
+        col.AddChild(new HSeparator());
 
         _tabBar = new HBoxContainer();
         _tabBar.AddThemeConstantOverride("separation", 3);
@@ -112,10 +132,28 @@ public sealed class GameHud
         Status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         col.AddChild(Status);
 
+        PanelRoot = new Control { Name = "Panels", MouseFilter = Control.MouseFilterEnum.Ignore };
+        PanelRoot.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        Root.AddChild(PanelRoot);
+
         // ---------------------------------------------------------------- key help
+        _helpOverlay = new ColorRect
+        {
+            Name = "KeyHelpOverlay",
+            Color = new Color(0.03f, 0.03f, 0.04f, 0.48f),
+            MouseFilter = Control.MouseFilterEnum.Stop,
+            ZIndex = 10,
+            Visible = false,
+        };
+        _helpOverlay.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        _helpOverlay.GuiInput += e =>
+        {
+            if (e is InputEventMouseButton { Pressed: true }) CloseHelp();
+        };
+        Root.AddChild(_helpOverlay);
+
         _help = BuildHelp();
-        Root.AddChild(_help);
-        _help.Visible = false;
+        _helpOverlay.AddChild(_help);
     }
 
     /// <summary>Height the top strip takes (cards in the top-right corner start below it).</summary>
@@ -172,6 +210,13 @@ public sealed class GameHud
             r.Label.Text = r.Cap > 0 ? $"{(int)r.Value}/{(int)r.Cap}" : $"{(int)r.Value:N0}";
         }
         _clock.Text = clock;
+        _phaseDotStyle.BgColor = DayCycle.Phase switch
+        {
+            DayPhase.Dawn => new Color(1.00f, 0.72f, 0.50f),
+            DayPhase.Dusk => new Color(0.95f, 0.56f, 0.34f),
+            DayPhase.Night => new Color(0.55f, 0.74f, 1.00f),
+            _ => UiTheme.Gold,
+        };
         Status.Visible = Status.Text != "";
 
         Dock.ResetSize();
@@ -182,11 +227,31 @@ public sealed class GameHud
 
     public void ToggleDock() => Dock.Visible = !Dock.Visible;
 
-    public void ToggleHelp() => _help.Visible = !_help.Visible;
+    public void ToggleHelp()
+    {
+        _helpOverlay.Visible = !_helpOverlay.Visible;
+        _keysButton.SetPressedNoSignal(_helpOverlay.Visible);
+    }
 
-    public void CloseHelp() => _help.Visible = false;
+    public void CloseHelp()
+    {
+        _helpOverlay.Visible = false;
+        _keysButton.SetPressedNoSignal(false);
+    }
 
     // ---------------------------------------------------------------- builders
+
+    private static Control MakePhaseDot(out StyleBoxFlat style)
+    {
+        var holder = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        var dot = new Panel { CustomMinimumSize = new Vector2(8f, 8f), MouseFilter = Control.MouseFilterEnum.Ignore };
+        style = new StyleBoxFlat { BgColor = UiTheme.Gold, BorderColor = new Color(0f, 0f, 0f, 0.45f) };
+        style.SetBorderWidthAll(1);
+        style.SetCornerRadiusAll(4);
+        dot.AddThemeStyleboxOverride("panel", style);
+        holder.AddChild(dot);
+        return holder;
+    }
 
     private void AddResource(HBoxContainer row, string name, Color color, double start, double perSecond, double cap)
     {
@@ -215,24 +280,6 @@ public sealed class GameHud
         return holder;
     }
 
-    /// <summary>A tiny gold crest: a shield shape built from two styled panels.</summary>
-    private static Control Crest()
-    {
-        var holder = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        var shield = new Panel { CustomMinimumSize = new Vector2(16f, 20f), MouseFilter = Control.MouseFilterEnum.Ignore };
-        var s = new StyleBoxFlat { BgColor = new Color(0.36f, 0.12f, 0.12f), BorderColor = UiTheme.Gold };
-        s.SetBorderWidthAll(2);
-        s.CornerRadiusTopLeft = 2;
-        s.CornerRadiusTopRight = 2;
-        s.CornerRadiusBottomLeft = 8;
-        s.CornerRadiusBottomRight = 8;
-        shield.AddThemeStyleboxOverride("panel", s);
-        var bar = new ColorRect { Color = UiTheme.Gold, Position = new Vector2(7f, 4f), Size = new Vector2(2f, 11f), MouseFilter = Control.MouseFilterEnum.Ignore };
-        shield.AddChild(bar);
-        holder.AddChild(shield);
-        return holder;
-    }
-
     private static readonly (string Group, (string Keys, string What)[] Rows)[] HelpRows =
     {
         ("World", new[]
@@ -245,8 +292,8 @@ public sealed class GameHud
         }),
         ("Board", new[]
         {
-            ("Tab / Shift+Tab", "next / previous building"),
-            ("G / Shift+G", "wear on selected / all buildings"),
+            ("Tab / Shift+Tab · click", "next / previous building"),
+            ("G / Shift+G", "cycle wear (selected / all)"),
             ("F / Shift+F", "fire on selected / put out all"),
             ("O", "omen over the selected tile"),
             ("M", "march the scout"),
@@ -266,7 +313,7 @@ public sealed class GameHud
             ("Wheel · P", "zoom · ortho / perspective"),
             ("Arrows · middle-drag", "pan"),
             ("Home", "reset view"),
-            ("H", "hide / show the command dock"),
+            ("H · F1", "hide dock · key help"),
             ("F8 · F9 · F10", "export units · buildings · PNG"),
         }),
     };
@@ -274,15 +321,18 @@ public sealed class GameHud
     private PanelContainer BuildHelp()
     {
         var card = new PanelContainer { Name = "KeyHelp", MouseFilter = Control.MouseFilterEnum.Stop };
-        card.AddThemeStyleboxOverride("panel", UiTheme.Card);
-        card.GuiInput += e =>
-        {
-            if (e is InputEventMouseButton { Pressed: true }) CloseHelp();
-        };
+        card.AddThemeStyleboxOverride("panel", UiTheme.ModalCard);
         var col = new VBoxContainer();
         col.AddThemeConstantOverride("separation", UiTheme.Gap);
         card.AddChild(col);
-        col.AddChild(UiTheme.Heading("Keys", 20));
+
+        var helpHead = new HBoxContainer();
+        col.AddChild(helpHead);
+        helpHead.AddChild(UiTheme.Heading("Keys", 20));
+        helpHead.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
+        var closeBtn = UiTheme.Button(helpHead, "Close", CloseHelp, "Esc / F1");
+        closeBtn.Alignment = HorizontalAlignment.Center;
+        col.AddChild(new HSeparator());
 
         var grid = new GridContainer { Columns = 2 };
         grid.AddThemeConstantOverride("h_separation", 28);
@@ -300,11 +350,12 @@ public sealed class GameHud
                 FitContent = true,
                 ScrollActive = false,
                 Text = text.ToString(),
-                CustomMinimumSize = new Vector2(330f, 0f),
+                CustomMinimumSize = new Vector2(340f, 0f),
                 MouseFilter = Control.MouseFilterEnum.Ignore,
             });
         }
-        col.AddChild(UiTheme.Caption("F1, Esc or click to close.  Menu button (top right) returns to the title screen."));
+        col.AddChild(new HSeparator());
+        col.AddChild(UiTheme.Caption("F1, Esc or click outside to close.  Menu button (top right) returns to the title screen."));
         return card;
     }
 }

@@ -78,6 +78,7 @@ public partial class Main : Node3D
     private Node3D _unitMarker;
     private HudPanel _selectionPanel, _encounterPanel;
     private float _hudTimer;
+    private bool _leaving;
 
     public override void _Ready()
     {
@@ -121,25 +122,33 @@ public partial class Main : Node3D
         _march.Changed += RefreshUi;
         RefreshUi();
 
+        var args = OS.GetCmdlineUserArgs();
         // Batch mode: `Godot --path godot/buildings -- --export` writes every building and every unit
         // in all three wear stages, then quits.
-        if (OS.GetCmdlineUserArgs().Contains("--export"))
+        if (args.Contains("--export"))
             CallDeferred(MethodName.BatchExport);
         // `Godot --path godot/buildings -- --shots` saves one PNG per time of day (dawn, day, dusk, night), then quits.
-        else if (OS.GetCmdlineUserArgs().Contains("--shots"))
+        else if (args.Contains("--shots"))
             CallDeferred(MethodName.BatchShots);
         // `Godot --path godot/buildings -- --skirmish` plays two encounters (clear day, snowy night) and saves
         // skirmish_*.png with the panels showing, then quits.
-        else if (OS.GetCmdlineUserArgs().Contains("--skirmish"))
+        else if (args.Contains("--skirmish"))
             CallDeferred(MethodName.BatchSkirmish);
         // `Godot --path godot/buildings -- --gallery` saves a close-up of every building kind in each wear stage and a
         // line-up of every unit kind (at ease, ready, mid-attack) as gallery_*.png, then quits.
-        else if (OS.GetCmdlineUserArgs().Contains("--gallery"))
+        else if (args.Contains("--gallery"))
             CallDeferred(MethodName.BatchGallery);
         // `-- --ui` (started from the menu, which saves ui_menu.png / ui_gallery_*.png first) saves the board
         // interface at day and at night with a skirmish and the key help open, then quits.
-        else if (OS.GetCmdlineUserArgs().Contains("--ui"))
+        else if (args.Contains("--ui"))
             CallDeferred(MethodName.BatchUi);
+        else
+        {
+            var veil = UiTheme.FadeVeil(_hud.Root, 1f);
+            var fade = CreateTween();
+            fade.TweenProperty(veil, "color:a", 0f, 0.24);
+            fade.TweenCallback(Callable.From(veil.QueueFree));
+        }
     }
 
     private async void BatchUi()
@@ -174,7 +183,16 @@ public partial class Main : Node3D
     }
 
     /// <summary>Back to the title screen (the Menu button on the top strip).</summary>
-    private void GoToMenu() => GetTree().ChangeSceneToFile(MainMenu.MenuScene);
+    private async void GoToMenu()
+    {
+        if (_leaving) return;
+        _leaving = true;
+        var veil = UiTheme.FadeVeil(_hud.Root, 0f);
+        var fade = CreateTween();
+        fade.TweenProperty(veil, "color:a", 1f, 0.16);
+        await ToSignal(fade, Tween.SignalName.Finished);
+        GetTree().ChangeSceneToFile(MainMenu.MenuScene);
+    }
 
     private async void BatchGallery()
     {
@@ -898,8 +916,11 @@ public partial class Main : Node3D
         var selRow = GameHud.Row(board);
         Btn(selRow, () => SelectNext(-1), "Shift+Tab", "◂ Prev").SizeFlagsStretchRatio = 0.45f;
         Btn(selRow, () => SelectNext(1), "Tab", "Next building ▸");
-        _wearButton = Btn(board, CycleWearSelected, "G");
-        _wearAllButton = Btn(board, CycleWearAll, "Shift+G", "Cycle wear on all buildings");
+        var wearRow = GameHud.Row(board);
+        _wearButton = Btn(wearRow, CycleWearSelected, "G");
+        _wearButton.SizeFlagsStretchRatio = 0.62f;
+        _wearAllButton = Btn(wearRow, CycleWearAll, "Shift+G", "All wear ▸");
+        _wearAllButton.SizeFlagsStretchRatio = 0.38f;
         _fireButton = Btn(board, ToggleFire, "F (Shift+F puts out all)");
         _omenButton = Btn(board, ToggleTileOmen, "O");
         _pauseButton = Btn(board, () => { _ambient.Paused = !_ambient.Paused; RefreshUi(); }, "Space");
@@ -929,8 +950,8 @@ public partial class Main : Node3D
         Btn(exportRow, ExportUnits, "F8", "Export units");
         Btn(tools, SaveScreenshot, "F10", "Save PNG of the board");
 
-        _selectionPanel = new HudPanel(layer, "SelectionPanel", HudPanel.Corner.BottomRight, 244f);
-        _encounterPanel = new HudPanel(layer, "EncounterPanel", HudPanel.Corner.TopRight, 258f);
+        _selectionPanel = new HudPanel(_hud.PanelRoot, "SelectionPanel", HudPanel.Corner.BottomRight, "Selected", 244f);
+        _encounterPanel = new HudPanel(_hud.PanelRoot, "EncounterPanel", HudPanel.Corner.TopRight, "Encounter", 258f);
     }
 
     /// <summary>A dock button: fills its row, clips long text, keeps keyboard focus off (so the board keys keep working).</summary>
@@ -954,7 +975,7 @@ public partial class Main : Node3D
         for (int i = 0; i < _weatherButtons.Length; i++) _weatherButtons[i].SetPressedNoSignal((int)_sky.Weather == i);
         var sel = SelectedBuilding;
         string selName = SelectedName;
-        _wearButton.Text = $"{selName}: {(sel == null ? "-" : Wear.Get(sel).ToString().ToLower())} — cycle wear";
+        _wearButton.Text = $"Wear: {(sel == null ? "-" : Wear.Get(sel).ToString().ToLower())} ▸";
         _pauseButton.Text = _ambient.Paused ? "Resume building animations" : "Pause building animations";
         _readyButton.Text = $"Stance: {(_combatReady ? "ready" : "at ease")} — toggle";
         _unitWearButton.Text = $"Unit wear: {_unitWear.ToString().ToLower()}";
@@ -977,14 +998,17 @@ public partial class Main : Node3D
     {
         if (_selectionPanel == null) return;
         // Arrow keys pan the camera across the board (speed scales with zoom).
-        var pan = new Vector2(
-            (Input.IsKeyPressed(Key.Right) ? 1f : 0f) - (Input.IsKeyPressed(Key.Left) ? 1f : 0f),
-            (Input.IsKeyPressed(Key.Up) ? 1f : 0f) - (Input.IsKeyPressed(Key.Down) ? 1f : 0f));
-        if (pan != Vector2.Zero)
+        if (!_hud.HelpOpen)
         {
-            pan = pan.Normalized();
-            pan.Y /= Mathf.Sin(Mathf.DegToRad(35.264f));
-            _camera.Pan(pan, (float)delta * (_camera.IsOrthographic ? _camera.Size : 12f) * 0.55f);
+            var pan = new Vector2(
+                (Input.IsKeyPressed(Key.Right) ? 1f : 0f) - (Input.IsKeyPressed(Key.Left) ? 1f : 0f),
+                (Input.IsKeyPressed(Key.Up) ? 1f : 0f) - (Input.IsKeyPressed(Key.Down) ? 1f : 0f));
+            if (pan != Vector2.Zero)
+            {
+                pan = pan.Normalized();
+                pan.Y /= Mathf.Sin(Mathf.DegToRad(35.264f));
+                _camera.Pan(pan, (float)delta * (_camera.IsOrthographic ? _camera.Size : 12f) * 0.55f);
+            }
         }
         // The selected-unit marker follows its unit; a freed unit (dismissed encounter) drops the selection.
         if (_unitSelected && (_selUnit == null || !IsInstanceValid(_selUnit))) ClearUnitSelection();
@@ -1049,7 +1073,7 @@ public partial class Main : Node3D
         StrikeKind.Arrow => $"bow, range {u.Range:0.00}",
         StrikeKind.Javelin => $"javelin, range {u.Range:0.00}",
         StrikeKind.Stone => $"stone, range {u.Range:0.00}",
-        _ => $"melee, reach {Encounter.MeleeReach:0.00}",
+        _ => $"melee, reach {(UnitFactory.Mounted(u.Kind) ? Encounter.MountedMeleeReach : Encounter.MeleeReach):0.00}",
     };
 
     private static string TeamHex(Team t) => HudPanel.Hex(t == Team.Player ? Encounter.PlayerColor : Encounter.HostileColor);
@@ -1072,10 +1096,10 @@ public partial class Main : Node3D
             string state = c != null
                 ? $"HP [color=#{TeamHex(c.Team)}]{Encounter.PipText(c.Down ? 0 : c.Hp, c.MaxHp)}[/color]  {c.Action}"
                 : $"Stance: {(u.Attacking ? "attacking" : u.CombatReady ? "ready" : "at ease")}{(u.Walking ? ", walking" : "")}";
+            _selectionPanel.SetHeader("Selected", $"[color=#{dim}]Esc building[/color]");
             sel = $"[b][color=#{gold}]{UnitFactory.Display(u.Kind)}[/color][/b]  {side}\n" +
-                  $"Wear: {Wear.Get(u).ToString().ToLower()}\n" +
+                  $"Wear: {Wear.Get(u).ToString().ToLower()}  ·  Speed: {speed:0.00}{slowed}\n" +
                   $"Attack: {AttackText(u)}\n" +
-                  $"Speed: {speed:0.00}{slowed}\n" +
                   state;
         }
         else
@@ -1088,26 +1112,28 @@ public partial class Main : Node3D
             if (b != null && _fires.ContainsKey(b)) flags.Add("[color=#ff9a55]on fire[/color]");
             if (b != null && _tileOmens.ContainsKey(b)) flags.Add("[color=#c9a2ff]omen overhead[/color]");
             bool machines = Machines.Contains(kind);
+            _selectionPanel.SetHeader("Selected", $"[color=#{dim}]Tab · V · click[/color]");
             sel = $"[b][color=#{gold}]{name}[/color][/b]  [color=#{dim}]building[/color]\n" +
-                  $"Wear: {stage.ToString().ToLower()}\n" +
-                  $"Condition: {Condition(stage)}{(machines && stage == WearStage.Damaged ? $" [color=#{dim}](machines stopped)[/color]" : "")}\n" +
+                  $"Wear: {stage.ToString().ToLower()}  ·  {Condition(stage)}{(machines && stage == WearStage.Damaged ? $" [color=#{dim}](machines stopped)[/color]" : "")}\n" +
                   BuildingRole.GetValueOrDefault(kind, "") +
                   (flags.Count > 0 ? "\n" + string.Join(", ", flags) : "");
         }
-        _selectionPanel.SetText($"[color=#{dim}]SELECTED  ·  Tab · V · click[/color]\n{sel}");
+        _selectionPanel.SetText(sel);
 
         // ---- encounter
         if (enc == null)
         {
-            _encounterPanel.SetText($"[color=#{dim}]ENCOUNTER[/color]\n[color=#{dim}]Press [color=#{gold}]K[/color] to start skirmish[/color]");
+            _encounterPanel.SetHeader("Encounter", $"[color=#{dim}]K start[/color]");
+            _encounterPanel.SetText($"[color=#{dim}]Press [color=#{gold}]K[/color] to start a 4 v 4 skirmish.[/color]");
             return;
         }
         int pAlive = enc.Combatants.Count(c => c.Team == Team.Player && !c.Down);
         int hAlive = enc.Combatants.Count(c => c.Team == Team.Hostile && !c.Down);
         string pCol = TeamHex(Team.Player), hCol = TeamHex(Team.Hostile);
         string statusCol = enc.State == EncounterState.Over && enc.Winner is Team w ? TeamHex(w) : gold;
+        _encounterPanel.SetHeader($"Encounter #{enc.Number}", $"[b][color=#{pCol}]{pAlive}[/color][/b] [color=#{dim}]vs[/color] [b][color=#{hCol}]{hAlive}[/color][/b]");
         var sb = new System.Text.StringBuilder();
-        sb.Append($"[color=#{dim}]ENCOUNTER #{enc.Number}[/color]   [b][color=#{pCol}]{pAlive}[/color][/b][color=#{dim}] vs [/color][b][color=#{hCol}]{hAlive}[/color][/b]\n[b][color=#{statusCol}]{enc.StatusText}[/color][/b]\n");
+        sb.Append($"[b][color=#{statusCol}]{enc.StatusText}[/color][/b]\n");
         sb.Append("[table=3]");
         foreach (var c in enc.Combatants)
         {

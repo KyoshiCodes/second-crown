@@ -142,6 +142,8 @@ public partial class SkyController : Node3D
         ApplyWeather();
         _shown = LookAt(_t, Weather);
         ApplyLook(_shown);
+        DayCycle.Time = _t;
+        DayCycle.Darkness = _shown.Darkness;
     }
 
     // ---------------------------------------------------------------- time of day

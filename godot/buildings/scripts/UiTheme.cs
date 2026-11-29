@@ -15,14 +15,23 @@ public static class UiTheme
 {
     // ---- colours
     public static readonly Color Text = new(0.97f, 0.94f, 0.88f);
-    public static readonly Color Dim = new(0.68f, 0.66f, 0.61f);
+    public static readonly Color Dim = new(0.74f, 0.71f, 0.66f);
     public static readonly Color Gold = new(1f, 0.86f, 0.46f);
     public static readonly Color GoldDeep = new(0.78f, 0.62f, 0.28f);
 
-    private static readonly Color CardDay = new(0.07f, 0.065f, 0.06f, 0.90f);
-    private static readonly Color CardNight = new(0.09f, 0.11f, 0.16f, 0.92f);
-    private static readonly Color RimDay = new(0.92f, 0.78f, 0.42f, 0.56f);
-    private static readonly Color RimNight = new(1f, 0.86f, 0.48f, 0.76f);
+    private static readonly Color CardDay = new(0.07f, 0.065f, 0.06f, 0.91f);
+    private static readonly Color CardNight = new(0.09f, 0.11f, 0.16f, 0.93f);
+    private static readonly Color RimDay = new(0.90f, 0.76f, 0.42f, 0.52f);
+    private static readonly Color RimNight = new(1.00f, 0.87f, 0.50f, 0.78f);
+
+    private static readonly Color BtnDay = new(0.17f, 0.15f, 0.12f, 0.92f);
+    private static readonly Color BtnNight = new(0.15f, 0.18f, 0.25f, 0.94f);
+    private static readonly Color BtnHoverDay = new(0.24f, 0.20f, 0.14f, 0.96f);
+    private static readonly Color BtnHoverNight = new(0.21f, 0.24f, 0.33f, 0.98f);
+    private static readonly Color BtnPressDay = new(0.36f, 0.28f, 0.14f, 1f);
+    private static readonly Color BtnPressNight = new(0.27f, 0.30f, 0.40f, 1f);
+    private static readonly Color BtnHoverPressDay = new(0.40f, 0.31f, 0.16f, 1f);
+    private static readonly Color BtnHoverPressNight = new(0.31f, 0.34f, 0.45f, 1f);
 
     // ---- spacing (px)
     public const int Gap = 6;
@@ -34,8 +43,20 @@ public static class UiTheme
 
     /// <summary>Card behind the info panels and the command dock.</summary>
     public static StyleBoxFlat Card { get; } = MakeCard(radius: Radius, leftRim: 2);
+    /// <summary>Richer card for modal overlays (key help, transition loading).</summary>
+    public static StyleBoxFlat ModalCard { get; } = MakeModalCard();
     /// <summary>Full-width strip at the top of the board (square corners, rim only on the bottom edge).</summary>
     public static StyleBoxFlat Strip { get; } = MakeStrip();
+
+    private static readonly StyleBoxFlat _btnNormal = ButtonBox(BtnDay, new Color(Gold, 0.24f));
+    private static readonly StyleBoxFlat _btnHover = ButtonBox(BtnHoverDay, new Color(Gold, 0.72f));
+    private static readonly StyleBoxFlat _btnPressed = ButtonBox(BtnPressDay, Gold);
+    private static readonly StyleBoxFlat _btnHoverPressed = ButtonBox(BtnHoverPressDay, Gold);
+    private static readonly StyleBoxFlat _primaryNormal = ButtonBox(new Color(0.26f, 0.20f, 0.11f, 0.96f), new Color(Gold, 0.72f));
+    private static readonly StyleBoxFlat _primaryHover = ButtonBox(new Color(0.35f, 0.27f, 0.14f, 1f), Gold);
+    private static readonly StyleBoxFlat _tooltip = MakeTooltip();
+    private static readonly StyleBoxLine _hSep = new() { Color = new Color(Gold, 0.24f), Thickness = 1 };
+    private static readonly StyleBoxLine _vSep = new() { Color = new Color(Gold, 0.24f), Thickness = 1, Vertical = true };
 
     private static Theme _theme;
     private static Font _serif;
@@ -49,13 +70,34 @@ public static class UiTheme
     /// <summary>Shared theme for buttons, labels and scroll bars. Assign it to the root Control of a screen.</summary>
     public static Theme Theme => _theme ??= BuildTheme();
 
-    /// <summary>0 = noon, 1 = deep night (pass <see cref="DayCycle.Darkness"/>). Restyles every shared card.</summary>
+    /// <summary>0 = noon, 1 = deep night (pass <see cref="DayCycle.Darkness"/>). Restyles every shared card and control.</summary>
     public static void SetDarkness(float darkness)
     {
-        Card.BgColor = CardDay.Lerp(CardNight, darkness);
-        Card.BorderColor = RimDay.Lerp(RimNight, darkness);
-        Strip.BgColor = new Color(CardDay.Lerp(CardNight, darkness), 0.88f);
-        Strip.BorderColor = RimDay.Lerp(RimNight, darkness);
+        Color bg = CardDay.Lerp(CardNight, darkness);
+        Color rim = RimDay.Lerp(RimNight, darkness);
+
+        Card.BgColor = bg;
+        Card.BorderColor = rim;
+        ModalCard.BgColor = new Color(bg, 0.95f);
+        ModalCard.BorderColor = rim;
+        Strip.BgColor = new Color(bg, 0.90f);
+        Strip.BorderColor = rim;
+
+        _btnNormal.BgColor = BtnDay.Lerp(BtnNight, darkness);
+        _btnNormal.BorderColor = new Color(Gold, Mathf.Lerp(0.24f, 0.34f, darkness));
+        _btnHover.BgColor = BtnHoverDay.Lerp(BtnHoverNight, darkness);
+        _btnHover.BorderColor = new Color(Gold, Mathf.Lerp(0.72f, 0.86f, darkness));
+        _btnPressed.BgColor = BtnPressDay.Lerp(BtnPressNight, darkness);
+        _btnPressed.BorderColor = rim;
+        _btnHoverPressed.BgColor = BtnHoverPressDay.Lerp(BtnHoverPressNight, darkness);
+        _btnHoverPressed.BorderColor = Gold;
+
+        _tooltip.BgColor = new Color(bg, 0.97f);
+        _tooltip.BorderColor = rim;
+
+        var sepCol = new Color(Gold, Mathf.Lerp(0.24f, 0.36f, darkness));
+        _hSep.Color = sepCol;
+        _vSep.Color = sepCol;
     }
 
     public static string Hex(Color c) => c.ToHtml(false);
@@ -81,16 +123,42 @@ public static class UiTheme
         return s;
     }
 
+    private static StyleBoxFlat MakeModalCard()
+    {
+        var s = new StyleBoxFlat
+        {
+            BgColor = new Color(CardDay, 0.95f),
+            BorderColor = RimDay,
+            ContentMarginLeft = 14f,
+            ContentMarginRight = 14f,
+            ContentMarginTop = 12f,
+            ContentMarginBottom = 14f,
+            ShadowSize = 8,
+            ShadowColor = new Color(0f, 0f, 0f, 0.52f),
+        };
+        s.SetBorderWidthAll(1);
+        s.BorderWidthTop = 2;
+        s.SetCornerRadiusAll(7);
+        return s;
+    }
+
+    private static StyleBoxFlat MakeTooltip()
+    {
+        var s = MakeCard(radius: 4, leftRim: 1);
+        s.BgColor = new Color(CardDay, 0.97f);
+        return s;
+    }
+
     private static StyleBoxFlat MakeStrip()
     {
         var s = new StyleBoxFlat
         {
-            BgColor = new Color(CardDay, 0.88f),
+            BgColor = new Color(CardDay, 0.90f),
             BorderColor = RimDay,
             ContentMarginLeft = 12f,
             ContentMarginRight = 8f,
-            ContentMarginTop = 3f,
-            ContentMarginBottom = 3f,
+            ContentMarginTop = 4f,
+            ContentMarginBottom = 4f,
             ShadowSize = 3,
             ShadowColor = new Color(0f, 0f, 0f, 0.3f),
         };
@@ -118,10 +186,10 @@ public static class UiTheme
     {
         var t = new Theme { DefaultFontSize = Body };
 
-        t.SetStylebox("normal", "Button", ButtonBox(new Color(0.17f, 0.15f, 0.12f, 0.92f), new Color(Gold, 0.22f)));
-        t.SetStylebox("hover", "Button", ButtonBox(new Color(0.24f, 0.20f, 0.14f, 0.96f), new Color(Gold, 0.70f)));
-        t.SetStylebox("pressed", "Button", ButtonBox(new Color(0.36f, 0.28f, 0.14f, 1f), Gold));
-        t.SetStylebox("hover_pressed", "Button", ButtonBox(new Color(0.40f, 0.31f, 0.16f, 1f), Gold));
+        t.SetStylebox("normal", "Button", _btnNormal);
+        t.SetStylebox("hover", "Button", _btnHover);
+        t.SetStylebox("pressed", "Button", _btnPressed);
+        t.SetStylebox("hover_pressed", "Button", _btnHoverPressed);
         t.SetStylebox("disabled", "Button", ButtonBox(new Color(0.12f, 0.11f, 0.10f, 0.7f), new Color(Dim, 0.15f)));
         t.SetStylebox("focus", "Button", ButtonBox(new Color(0f, 0f, 0f, 0f), new Color(Gold, 0.9f)));
         t.SetColor("font_color", "Button", Text);
@@ -139,15 +207,16 @@ public static class UiTheme
         t.SetFontSize("font_size", "Label", Body);
 
         t.SetColor("default_color", "RichTextLabel", Text);
+        t.SetColor("font_shadow_color", "RichTextLabel", new Color(0f, 0f, 0f, 0.40f));
+        t.SetConstant("shadow_offset_x", "RichTextLabel", 0);
+        t.SetConstant("shadow_offset_y", "RichTextLabel", 1);
         t.SetFontSize("normal_font_size", "RichTextLabel", Body);
         t.SetFontSize("bold_font_size", "RichTextLabel", Body + 1);
 
         t.SetStylebox("panel", "PanelContainer", Card);
 
         // Tooltips match the cards.
-        var tip = MakeCard(radius: 4, leftRim: 1);
-        tip.BgColor = new Color(0.07f, 0.065f, 0.06f, 0.97f);
-        t.SetStylebox("panel", "TooltipPanel", tip);
+        t.SetStylebox("panel", "TooltipPanel", _tooltip);
         t.SetColor("font_color", "TooltipLabel", Text);
         t.SetFontSize("font_size", "TooltipLabel", Small);
 
@@ -163,8 +232,10 @@ public static class UiTheme
         t.SetStylebox("grabber_highlight", "VScrollBar", grabberHi);
         t.SetStylebox("grabber_pressed", "VScrollBar", grabberHi);
 
-        t.SetStylebox("separator", "HSeparator", new StyleBoxLine { Color = new Color(Gold, 0.25f), Thickness = 1 });
+        t.SetStylebox("separator", "HSeparator", _hSep);
         t.SetConstant("separation", "HSeparator", 6);
+        t.SetStylebox("separator", "VSeparator", _vSep);
+        t.SetConstant("separation", "VSeparator", 6);
         return t;
     }
 
@@ -189,6 +260,58 @@ public static class UiTheme
         return l;
     }
 
+    /// <summary>A tiny gold heraldic shield emblem shared by the title screen and top strip.</summary>
+    public static Control Crest(int width = 16, int height = 20)
+    {
+        var holder = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        var shield = new Panel { CustomMinimumSize = new Vector2(width, height), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var s = new StyleBoxFlat { BgColor = new Color(0.36f, 0.12f, 0.12f), BorderColor = Gold };
+        s.SetBorderWidthAll(2);
+        s.CornerRadiusTopLeft = 2;
+        s.CornerRadiusTopRight = 2;
+        s.CornerRadiusBottomLeft = Mathf.Max(4, width / 2);
+        s.CornerRadiusBottomRight = Mathf.Max(4, width / 2);
+        shield.AddThemeStyleboxOverride("panel", s);
+        float barW = Mathf.Max(2f, width * 0.125f);
+        var bar = new ColorRect
+        {
+            Color = Gold,
+            Position = new Vector2((width - barW) * 0.5f, height * 0.2f),
+            Size = new Vector2(barW, height * 0.55f),
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        shield.AddChild(bar);
+        holder.AddChild(shield);
+        return holder;
+    }
+
+    /// <summary>A calm gold hairline accent rule.</summary>
+    public static Control GoldRule(float width = 0f)
+    {
+        var rule = new ColorRect
+        {
+            Color = new Color(Gold, 0.42f),
+            CustomMinimumSize = new Vector2(width, 1f),
+            SizeFlagsHorizontal = width > 0f ? Control.SizeFlags.ShrinkBegin : Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        return rule;
+    }
+
+    /// <summary>Full-rect walnut fade veil for smooth scene transitions.</summary>
+    public static ColorRect FadeVeil(Control parent, float startAlpha)
+    {
+        var veil = new ColorRect
+        {
+            Name = "FadeVeil",
+            Color = new Color(0.06f, 0.055f, 0.05f, startAlpha),
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        veil.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        parent.AddChild(veil);
+        return veil;
+    }
+
     /// <summary>
     /// A themed button that never takes keyboard focus (so Tab, Space and the other board keys keep working after a
     /// click). The shortcut goes in the tooltip.
@@ -209,7 +332,7 @@ public static class UiTheme
     }
 
     /// <summary>A large menu button (main menu, gallery back button): serif, centred, generous padding.</summary>
-    public static Button MenuButton(Container parent, string text, System.Action onPressed, float width = 260f)
+    public static Button MenuButton(Container parent, string text, System.Action onPressed, float width = 260f, bool primary = false)
     {
         var b = new Button
         {
@@ -220,6 +343,12 @@ public static class UiTheme
         };
         b.AddThemeFontOverride("font", Serif);
         b.AddThemeFontSizeOverride("font_size", 18);
+        if (primary)
+        {
+            b.AddThemeStyleboxOverride("normal", _primaryNormal);
+            b.AddThemeStyleboxOverride("hover", _primaryHover);
+            b.AddThemeColorOverride("font_color", Gold);
+        }
         b.Pressed += onPressed;
         parent.AddChild(b);
         return b;
