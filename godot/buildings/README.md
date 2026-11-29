@@ -223,8 +223,47 @@ more wind. Clear: the snow melts and the puddles dry up.
    `godot/buildings/project.godot`, then **Import & Edit**.
 3. Press **F5** (or the ▶ Play button). The first run builds the C# code,
    which takes a few seconds.
+4. The **title screen** opens. Click **Play** (or press **Enter**) to open the 6x6 board.
 
 If Godot says the C# project is missing, use **Project → Tools → C# → Create C# solution**, then press F5 again.
+
+## Main menu
+
+The project starts on `scenes/menu.tscn`: the title "Second Crown", a short subtitle and three buttons over a small
+golden-hour hold that slowly turns in the background.
+
+| Button | Key | What it does |
+|---|---|---|
+| **Play** | Enter | Shows "Raising the hold…" and opens the 6x6 board (`scenes/main.tscn`) |
+| **Gallery** | G | Opens the model gallery (below) |
+| **Quit** | Esc | Closes the prototype |
+
+Arrow keys move between the buttons. On the board, the **Menu** button (top right) brings you back here.
+
+**Gallery.** Every exported model, built by the same code that writes the `.glb` files:
+
+- **Buildings (21)** / **Units (20)** tabs and a list on the left (Tab swaps the list, Up / Down step through it).
+- The picked model turns on a plinth on the right. Drag with the left mouse button to spin it, wheel to zoom.
+- **Clean / Worn / Damaged** switch the wear stage. Units also get **Idle / Walk / Ready / Attack** (attack repeats,
+  with its real sparks or projectile).
+- The name plate shows the matching export file (for example `Keep_worn.glb`) and whether it is already in `exports/`.
+- **Back** or Esc returns to the title.
+
+## Board interface
+
+- **Top strip:** crest and name, sample resources (Gold, Food, Wood, Stone, Folk — placeholder numbers that tick up,
+  not game data), the time of day and weather, **Keys** (shortcut list, same as F1) and **Menu** (back to the title).
+- **Command dock (bottom left):** four tabs. Hover any button to see its key.
+  - **World:** time of day (next), play / pause the cycle, day ↔ night; weather cycle plus Clear / Rain / Snow;
+    fireflies & leaves.
+  - **Board:** previous / next building, wear on the selected building, wear on all, fire, omen, pause animations.
+  - **Units:** start / stop / clear skirmish, previous / next unit, combat stance, clash, unit wear, unit omen.
+  - **Tools:** march the scout, turn / reset the camera, ortho ↔ perspective, export buildings / units, save PNG.
+  - The footer shows the scout's state and the last export or screenshot message. **H** hides the dock.
+- **Selected** (bottom right) and **Encounter** (top right, under the strip) cards: same dark cards and gold edges as
+  the dock. All panels darken to night slate with a brighter gold rim as night falls, so they read at any time of day.
+- The board is a diamond, so the interface only uses the four screen corners and the thin top strip: nothing covers
+  the 6x6 board at the default view.
 
 ## Controls
 
@@ -246,7 +285,7 @@ If Godot says the C# project is missing, use **Project → Tools → C# → Crea
 | **K** | Start a skirmish encounter / stop it / clear it after it ends |
 | **V** / **Shift+V** | Select next / previous unit (gold ring; shown in the Selected panel) |
 | Left click | Select the unit under the cursor, or the building on the clicked tile |
-| **Esc** | Drop the unit selection (Selected panel shows the Tab building again) |
+| **Esc** | Close the key list, else drop the unit selection (Selected panel shows the Tab building again) |
 | **F** | Set / put out a fire on the selected building |
 | **Shift+F** | Put out all fires |
 | **O** | Show / clear an omen over the selected building's tile |
@@ -258,17 +297,17 @@ If Godot says the C# project is missing, use **Project → Tools → C# → Crea
 | **Arrow keys** | Pan the camera across the board (hold) |
 | Middle mouse drag | Pan the camera (the board follows the mouse) |
 | **Home** | Reset the view: whole 6x6 board (`Size 13.2`), default zoom and facing |
-| **H** | Hide / show the control panel (top left) so the west of the board is clear |
+| **H** | Hide / show the command dock (bottom left) |
+| **F1** | Show / hide the key list (Esc or a click also closes it) |
 | **F8** | Export each unit to its own `.glb` (`idle`, `walk`, `ready`, `attack` clips, current unit wear stage) plus the two encounter team rings |
 | **F9** | Export each building to its own `.glb` (current wear stage) |
-| **F10** | Save the current view as a PNG (control panel, info panels and selection rings hidden) |
+| **F10** | Save the current view as a PNG (interface and selection rings hidden) |
 
-The on-screen panel (top-left) has buttons for all of these and shows the scout's state. The first row is
-time of day (current phase / next, play-pause, day-night flip); the second is weather and fireflies. It also
-has **Start / Stop / Clear skirmish [K]** and **Select next unit [V]** buttons. The Selected and Encounter
-panels sit on the right.
+The command dock (bottom left) has buttons for all of these, split over the World / Board / Units / Tools tabs, and
+shows the scout's state. Clicking a button never steals the keyboard, so the keys keep working.
 Tab picks the building that **F** and **O** act on. CLI flags `-- --export`, `-- --shots` and `-- --skirmish`
-batch-export models, phase screenshots and skirmish previews; `-- --gallery` saves model close-ups (see Exporting below).
+batch-export models, phase screenshots and skirmish previews; `-- --gallery` saves model close-ups and `-- --ui`
+saves interface screenshots (see Exporting below). Batch flags skip the title screen.
 
 Weather changes fog colour and density, tints the shared materials (wet and
 darker in rain, frosted in snow), turns on rain or snow particles, and grows or
@@ -308,6 +347,11 @@ removes snow caps and puddles.
 - **Model gallery:** same exe with `-- --gallery` saves `gallery_<Building>_<clean|worn|damaged>.png` (a close-up of
   every building kind in each stage) and `gallery_units<1-4>_<idle|ready|attack>.png` (all 20 unit kinds in four
   groups: at ease, combat stance, mid-attack), then closes. Needs a window.
+- **Interface previews:** same exe with `-- --ui` saves `ui_menu.png`, `ui_gallery_building.png`,
+  `ui_gallery_unit.png` (from the menu), then `ui_board_day.png`, `ui_board_night_skirmish.png` (snowy night,
+  skirmish running, a unit selected) and `ui_board_keys.png` (key list open), then closes. Needs a window.
+- The Godot exe does not rebuild the C# code from the command line: after changing a script, run
+  `dotnet build godot/buildings/SecondCrownBuildings.csproj` (or press F5 once in the editor) before a batch run.
 - Props (well, stall, campfire, banners) are not exported yet; they are board dressing for now.
 - **F10** saves a PNG into the same folder. Use Q/E for the four facings
   if you want sprite sheets.
@@ -318,12 +362,18 @@ removes snow caps and puddles.
 ```
 project.godot                Godot project settings (main scene, C# assembly name)
 SecondCrownBuildings.csproj  C# project (Godot.NET.Sdk 4.7.2, net8.0)
-scenes/main.tscn             Main scene: one Node3D with Main.cs
+scenes/menu.tscn             Start scene: one Control with MainMenu.cs
+scenes/main.tscn             Board scene: one Node3D with Main.cs (opened by Play)
+scripts/MainMenu.cs          Title screen (Play / Gallery / Quit), gallery list + wear / pose buttons, scene switch,
+                             batch flags pass straight to the board; --ui menu shots
+scripts/MenuStage.cs         3D stage in its own SubViewport: orbiting diorama, gallery model on a plinth, drag / zoom
+scripts/GameHud.cs           Board interface: top status strip (placeholder resources), tabbed command dock, key help
+scripts/UiTheme.cs           Shared look: colours, spacing, serif headings, button theme, day/night card tint
 scripts/Main.cs              6x6 board layout, props, units, combat / event / time keys, unit selection + picking,
-                             camera pan keys, UI and info panel text, glTF/PNG export,
-                             --export / --shots / --skirmish / --gallery batch modes
+                             camera pan keys, dock buttons and info panel text, glTF/PNG export,
+                             --export / --shots / --skirmish / --gallery / --ui batch modes
 scripts/Encounter.cs         Skirmish (K): spawns both squads, advance / attack / hit / fall loop, outcome, team rings
-scripts/Hud.cs               HudPanel: dark corner card with BBCode text (Selected, Encounter panels)
+scripts/Hud.cs               HudPanel: corner card with BBCode text (Selected, Encounter), shared UiTheme card
 scripts/BuildingFactory.cs   Kinds list, Create, the first five buildings + trees: detail, wear props, snow caps, puddles
 scripts/BuildingFactoryHold.cs  The other 16 buildings + the Field tile; Hall / HallWear / Flag / Torch helpers
 scripts/PropFactory.cs       Tile props: well, market stall, campfire, boundary banner
@@ -366,3 +416,8 @@ To add a unit: write a method in `UnitFactoryHold.cs` using `Humanoid(...)` (or 
 `SwingPoses`; mounted: `LancePoses`, `CavalrySwingPoses`, `HorseShootPoses`), pass all four to `AddPlayer`, set
 `StrikeNode` / `Strike` / `Range` on the unit, and add its name to `UnitFactory.Kinds` and `Create` (and to
 `UnitFactory.Mounted` if it rides). Every clip of one unit must animate the same nodes.
+
+To add a dock button: in `Main.BuildUi`, call `Btn(page, action, "Key", "Label")` on the right tab page (`world`,
+`board`, `units`, `tools`), or `GameHud.Row(page)` first for buttons side by side. To add a tab: `_hud.AddTab("Name")`.
+Keep the dock about 290 px wide so it stays clear of the board. New panels should use `UiTheme.Card` (or a
+`HudPanel`) so they follow the day/night tint.

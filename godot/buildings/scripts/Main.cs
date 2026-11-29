@@ -10,8 +10,9 @@ namespace SecondCrownBuildings;
 /// units for scale,
 /// a marching scout, combat poses and clash effects, fire / omen world events, tile props (well, market stall,
 /// campfire, boundary banners), a dawn → day → dusk → night cycle, fireflies / leaves, an isometric camera,
-/// the sky/weather controller, a short skirmish encounter (K), unit selection (V / click), a control panel and two
-/// info panels (selection, encounter).
+/// the sky/weather controller, a short skirmish encounter (K), unit selection (V / click), and the board interface
+/// (<see cref="GameHud"/>: top status strip, tabbed command dock, key help) plus two info cards (selection, encounter).
+/// Opened from the main menu (scenes/menu.tscn); the Menu button goes back.
 /// Everything is built in code so the .tscn stays tiny and merge-friendly.
 /// </summary>
 public partial class Main : Node3D
@@ -62,11 +63,11 @@ public partial class Main : Node3D
 
     private Button _dayNightButton, _weatherButton, _wearButton, _wearAllButton;
     private Button _readyButton, _unitWearButton, _fireButton, _omenButton, _unitOmenButton;
-    private Button _phaseButton, _playButton, _motesButton;
+    private Button _phaseButton, _playButton, _motesButton, _pauseButton, _viewButton;
     private Button _encounterButton;
-    private Label _status, _marchStatus;
+    private Button[] _weatherButtons;
     private CanvasLayer _ui;
-    private PanelContainer _controlPanel; // H hides it so the west of the board is clear
+    private GameHud _hud; // top strip + command dock (H hides the dock) + key help (F1)
 
     // Encounter (K) and the selection / encounter info panels.
     private Encounter _encounter;
@@ -135,7 +136,45 @@ public partial class Main : Node3D
         // line-up of every unit kind (at ease, ready, mid-attack) as gallery_*.png, then quits.
         else if (OS.GetCmdlineUserArgs().Contains("--gallery"))
             CallDeferred(MethodName.BatchGallery);
+        // `-- --ui` (started from the menu, which saves ui_menu.png / ui_gallery_*.png first) saves the board
+        // interface at day and at night with a skirmish and the key help open, then quits.
+        else if (OS.GetCmdlineUserArgs().Contains("--ui"))
+            CallDeferred(MethodName.BatchUi);
     }
+
+    private async void BatchUi()
+    {
+        string dir = ExportDir();
+        async Task Frames(int n)
+        {
+            for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        async Task Shot(string name)
+        {
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            string path = $"{dir}/ui_{name}.png";
+            GetViewport().GetTexture().GetImage().SavePng(path);
+            GD.Print($"Saved {path}");
+        }
+        _sky.JumpTo(DayPhase.Day);
+        await Frames(60);
+        await Shot("board_day");
+        _hud.ShowTab(2);
+        _sky.JumpTo(DayPhase.Night);
+        _sky.SetWeather(Weather.Snow);
+        ToggleEncounter();
+        await Frames(240);
+        SelectUnit(_encounter.Combatants[0].Unit);
+        await Frames(20);
+        await Shot("board_night_skirmish");
+        _hud.ToggleHelp();
+        await Frames(5);
+        await Shot("board_keys");
+        GetTree().Quit();
+    }
+
+    /// <summary>Back to the title screen (the Menu button on the top strip).</summary>
+    private void GoToMenu() => GetTree().ChangeSceneToFile(MainMenu.MenuScene);
 
     private async void BatchGallery()
     {
@@ -319,7 +358,9 @@ public partial class Main : Node3D
                 case Key.E: _camera.SnapRotate(1); break;
                 case Key.P: _camera.ToggleProjection(); RefreshUi(); break;
                 case Key.Home: _camera.ResetView(); break;
-                case Key.H: _controlPanel.Visible = !_controlPanel.Visible; break;
+                case Key.H: _hud.ToggleDock(); break;
+                case Key.F1: _hud.ToggleHelp(); break;
+                case Key.Escape when _hud.HelpOpen: _hud.CloseHelp(); break;
                 case Key.Up or Key.Down or Key.Left or Key.Right: break; // held keys pan in _Process
                 case Key.Tab: SelectNext(key.ShiftPressed ? -1 : 1); break;
                 case Key.Escape when _unitSelected: ClearUnitSelection(); break;
@@ -829,98 +870,106 @@ public partial class Main : Node3D
         var layer = _ui = new CanvasLayer { Name = "UI" };
         AddChild(layer);
 
-        var panel = _controlPanel = new PanelContainer { Position = new Vector2(12f, 12f) };
-        layer.AddChild(panel);
+        _hud = new GameHud(layer, GoToMenu);
 
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 2);
-        panel.AddChild(box);
-
-        var title = new Label { Text = "Second Crown — building & unit prototypes" };
-        title.AddThemeFontSizeOverride("font_size", 13);
-        box.AddChild(title);
-        // Time of day on one row: phase step, play / pause, quick day-night flip.
-        var timeRow = new HBoxContainer();
-        box.AddChild(timeRow);
-        _phaseButton = AddButton(timeRow, () => _sky.StepPhase(1));
-        _playButton = AddButton(timeRow, () => _sky.TogglePlay());
-        _dayNightButton = AddButton(timeRow, () => _sky.ToggleDayNight());
-        var weatherRow = new HBoxContainer();
-        box.AddChild(weatherRow);
-        _weatherButton = AddButton(weatherRow, () => _sky.CycleWeather());
-        _motesButton = AddButton(weatherRow, ToggleMotes);
-        AddButton(box, () => SelectNext(1)).Text = "Select next building  [Tab]";
-        _wearButton = AddButton(box, CycleWearSelected);
-        _wearAllButton = AddButton(box, CycleWearAll);
-        AddButton(box, () => _march.MarchNext()).Text = "March scout to next stop  [M]";
-        _readyButton = AddButton(box, ToggleReady);
-        AddButton(box, Clash).Text = "Clash: every unit attacks  [C]";
-        _encounterButton = AddButton(box, ToggleEncounter);
-        AddButton(box, () => SelectNextUnit(1)).Text = "Select next unit  [V]   (or click a unit)";
-        _unitWearButton = AddButton(box, CycleUnitWear);
-        _fireButton = AddButton(box, ToggleFire);
-        _omenButton = AddButton(box, ToggleTileOmen);
-        _unitOmenButton = AddButton(box, NextUnitOmen);
-        AddButton(box, ExportGltf).Text = "Export buildings glTF  [F9]";
-        AddButton(box, ExportUnits).Text = "Export units glTF  [F8]";
-        AddButton(box, SaveScreenshot).Text = "Save PNG  [F10]";
-        var hint = new Label
+        // World: time of day, weather, fireflies.
+        var world = _hud.AddTab("World");
+        var timeRow = GameHud.Row(world);
+        _phaseButton = Btn(timeRow, () => _sky.StepPhase(1), "T (Shift+T back)");
+        _playButton = Btn(timeRow, () => _sky.TogglePlay(), "Y");
+        _dayNightButton = Btn(timeRow, () => _sky.ToggleDayNight(), "N");
+        _weatherButton = Btn(world, () => _sky.CycleWeather(), "W");
+        var weatherRow = GameHud.Row(world);
+        _weatherButtons = new[]
         {
-            Text = "Q / E rotate 90°   Wheel zoom   P ortho / persp\nArrows / middle-drag pan   Home reset view   H hide panel\n1 2 3 weather   Shift+T previous time of day\nShift+Tab / Shift+V select previous   Esc unselect unit\nShift+F put out all fires   Space pause building animations",
-            Modulate = new Color(1f, 1f, 1f, 0.75f),
+            Btn(weatherRow, () => _sky.SetWeather(Weather.Clear), "1", "Clear"),
+            Btn(weatherRow, () => _sky.SetWeather(Weather.Rain), "2", "Rain"),
+            Btn(weatherRow, () => _sky.SetWeather(Weather.Snow), "3", "Snow"),
         };
-        hint.AddThemeFontSizeOverride("font_size", 12);
-        box.AddChild(hint);
+        foreach (var b in _weatherButtons)
+        {
+            b.ToggleMode = true;
+            b.Alignment = HorizontalAlignment.Center;
+        }
+        _motesButton = Btn(world, ToggleMotes, "L");
 
-        _marchStatus = new Label { Modulate = new Color(1f, 0.92f, 0.7f) };
-        _marchStatus.AddThemeFontSizeOverride("font_size", 12);
-        box.AddChild(_marchStatus);
-        _status = new Label { Modulate = new Color(1f, 1f, 1f, 0.75f) };
-        _status.AddThemeFontSizeOverride("font_size", 12);
-        box.AddChild(_status);
+        // Board: building selection, wear, events, animations.
+        var board = _hud.AddTab("Board");
+        var selRow = GameHud.Row(board);
+        Btn(selRow, () => SelectNext(-1), "Shift+Tab", "◂ Prev").SizeFlagsStretchRatio = 0.45f;
+        Btn(selRow, () => SelectNext(1), "Tab", "Next building ▸");
+        _wearButton = Btn(board, CycleWearSelected, "G");
+        _wearAllButton = Btn(board, CycleWearAll, "Shift+G", "Cycle wear on all buildings");
+        _fireButton = Btn(board, ToggleFire, "F (Shift+F puts out all)");
+        _omenButton = Btn(board, ToggleTileOmen, "O");
+        _pauseButton = Btn(board, () => { _ambient.Paused = !_ambient.Paused; RefreshUi(); }, "Space");
+
+        // Units: skirmish first, then selection, stance, wear, omen.
+        var units = _hud.AddTab("Units");
+        _encounterButton = Btn(units, ToggleEncounter, "K");
+        var unitRow = GameHud.Row(units);
+        Btn(unitRow, () => SelectNextUnit(-1), "Shift+V", "◂ Prev").SizeFlagsStretchRatio = 0.45f;
+        Btn(unitRow, () => SelectNextUnit(1), "V (or click a unit)", "Next unit ▸");
+        _readyButton = Btn(units, ToggleReady, "R");
+        var fightRow = GameHud.Row(units);
+        Btn(fightRow, Clash, "C", "Clash").SizeFlagsStretchRatio = 0.6f;
+        _unitWearButton = Btn(fightRow, CycleUnitWear, "U");
+        _unitOmenButton = Btn(units, NextUnitOmen, "Shift+O");
+
+        // Tools: scout, camera, export.
+        var tools = _hud.AddTab("Tools");
+        Btn(tools, () => _march.MarchNext(), "M", "March scout to next stop");
+        var camRow = GameHud.Row(tools);
+        Btn(camRow, () => _camera.SnapRotate(-1), "Q", "◂ Turn");
+        Btn(camRow, () => _camera.SnapRotate(1), "E", "Turn ▸");
+        Btn(camRow, () => _camera.ResetView(), "Home", "Reset");
+        _viewButton = Btn(tools, () => { _camera.ToggleProjection(); RefreshUi(); }, "P");
+        var exportRow = GameHud.Row(tools);
+        Btn(exportRow, ExportGltf, "F9", "Export buildings");
+        Btn(exportRow, ExportUnits, "F8", "Export units");
+        Btn(tools, SaveScreenshot, "F10", "Save PNG of the board");
 
         _selectionPanel = new HudPanel(layer, "SelectionPanel", HudPanel.Corner.BottomRight, 244f);
         _encounterPanel = new HudPanel(layer, "EncounterPanel", HudPanel.Corner.TopRight, 258f);
     }
 
-    private static Button AddButton(Container parent, System.Action onPressed)
+    /// <summary>A dock button: fills its row, clips long text, keeps keyboard focus off (so the board keys keep working).</summary>
+    private static Button Btn(Container parent, System.Action onPressed, string shortcut, string text = "")
     {
-        // FocusMode None keeps keyboard shortcuts (incl. Tab) working after a click.
-        var b = new Button { FocusMode = Control.FocusModeEnum.None, Alignment = HorizontalAlignment.Left };
-        b.AddThemeFontSizeOverride("font_size", 13);
-        b.Pressed += onPressed;
-        parent.AddChild(b);
+        var b = UiTheme.Button(parent, text, onPressed, shortcut, fill: true);
+        b.ClipText = true;
+        b.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         return b;
     }
 
     private void RefreshUi()
     {
         if (_dayNightButton == null) return;
-        _phaseButton.Text = $"Time: {_sky.Phase} — next  [T]";
-        _playButton.Text = _sky.Playing ? "Pause cycle  [Y]" : "Play cycle  [Y]";
-        _dayNightButton.Text = _sky.IsNight ? "Day  [N]" : "Night  [N]";
-        _motesButton.Text = $"Fireflies & leaves: {(_motes.Enabled ? "on" : "off")}  [L]";
-        string walk = _sky.Weather switch { Weather.Snow => " (units slowed)", Weather.Rain => " (units slowed a bit)", _ => "" };
-        _weatherButton.Text = $"Weather: {_sky.Weather}{walk} — cycle  [W]";
+        _phaseButton.Text = $"{_sky.Phase} ▸";
+        _playButton.Text = _sky.Playing ? "Pause" : "Play";
+        _dayNightButton.Text = _sky.IsNight ? "Day" : "Night";
+        _motesButton.Text = $"Fireflies & leaves: {(_motes.Enabled ? "on" : "off")}";
+        string walk = _sky.Weather switch { Weather.Snow => " · units slowed", Weather.Rain => " · units a bit slower", _ => "" };
+        _weatherButton.Text = $"Weather: {_sky.Weather}{walk}  ▸";
+        for (int i = 0; i < _weatherButtons.Length; i++) _weatherButtons[i].SetPressedNoSignal((int)_sky.Weather == i);
         var sel = SelectedBuilding;
         string selName = SelectedName;
-        _wearButton.Text = $"{selName}: {(sel == null ? "-" : Wear.Get(sel).ToString().ToLower())} — cycle wear  [G]";
-        _wearAllButton.Text = "Cycle wear on all buildings  [Shift+G]";
-        _readyButton.Text = $"Combat stance: {(_combatReady ? "ready" : "at ease")} — toggle  [R]";
-        _unitWearButton.Text = $"Units: {_unitWear.ToString().ToLower()} — cycle unit wear  [U]";
-        _encounterButton.Text = _encounter == null ? "Start skirmish  [K]" : _encounter.State == EncounterState.Over ? "Clear skirmish  [K]" : "Stop skirmish  [K]";
+        _wearButton.Text = $"{selName}: {(sel == null ? "-" : Wear.Get(sel).ToString().ToLower())} — cycle wear";
+        _pauseButton.Text = _ambient.Paused ? "Resume building animations" : "Pause building animations";
+        _readyButton.Text = $"Stance: {(_combatReady ? "ready" : "at ease")} — toggle";
+        _unitWearButton.Text = $"Unit wear: {_unitWear.ToString().ToLower()}";
+        _encounterButton.Text = _encounter == null ? "Start skirmish" : _encounter.State == EncounterState.Over ? "Clear skirmish" : "Stop skirmish";
         bool burning = sel != null && _fires.ContainsKey(sel);
-        _fireButton.Text = $"{(burning ? "Put out" : "Set")} fire on {selName}  [F]{(_fires.Count > 0 ? $"  ({_fires.Count} burning)" : "")}";
+        _fireButton.Text = $"{(burning ? "Put out" : "Set")} fire: {selName}{(_fires.Count > 0 ? $"  ({_fires.Count} burning)" : "")}";
         bool omened = sel != null && _tileOmens.ContainsKey(sel);
-        _omenButton.Text = $"{(omened ? "Clear" : "Show")} omen over {selName}  [O]";
+        _omenButton.Text = $"{(omened ? "Clear" : "Show")} omen: {selName}";
         _unitOmenButton.Text = _omenUnit >= 0 && _omenUnit < _units.Count
-            ? $"Omen on {UnitFactory.Display(_units[_omenUnit].Kind)} ({_omenUnit + 1}/{_units.Count}) — next  [Shift+O]"
-            : "Omen over a unit — next  [Shift+O]";
+            ? $"Unit omen: {UnitFactory.Display(_units[_omenUnit].Kind)} ({_omenUnit + 1}/{_units.Count}) ▸"
+            : "Omen over a unit ▸";
+        _viewButton.Text = $"View: {(_camera.IsOrthographic ? "orthographic" : "low perspective")} — switch";
         if (_march != null)
-            _marchStatus.Text = $"Scout: {_march.Current}{(string.IsNullOrEmpty(_march.Destination) ? "" : $" → {_march.Destination}")}" +
-                                (_ambient.Paused ? "\nBuilding animations paused" : "");
-        if (string.IsNullOrEmpty(_status.Text) || _status.Text.StartsWith("View:"))
-            _status.Text = $"View: {(_camera.IsOrthographic ? "orthographic" : "low perspective")}";
+            _hud.ScoutStatus.Text = $"Scout: {_march.Current}{(string.IsNullOrEmpty(_march.Destination) ? "" : $" → {_march.Destination}")}" +
+                                    (_ambient.Paused ? "  ·  animations paused" : "");
         RefreshPanels();
     }
 
@@ -949,18 +998,17 @@ public partial class Main : Node3D
             _unitMarker.Scale = new Vector3(pulse, 1f, pulse);
         }
 
-        // Live numbers (speed under weather, hit points) and panel day/night border contrast refresh cleanly.
-        _selectionPanel.UpdateTheme(DayCycle.Darkness);
-        _encounterPanel.UpdateTheme(DayCycle.Darkness);
+        // Live numbers (speed under weather, hit points); the HUD applies the day/night card tint for every panel.
+        var vp = GetViewport().GetVisibleRect().Size;
+        _hud.Update(delta, vp, $"{_sky.Phase}{(_sky.Playing ? " ▸" : "")}  ·  {_sky.Weather}");
         _hudTimer -= (float)delta;
         if (_hudTimer <= 0f)
         {
             _hudTimer = 0.2f;
             RefreshPanels();
         }
-        var vp = GetViewport().GetVisibleRect().Size;
         _selectionPanel.Place(vp);
-        _encounterPanel.Place(vp);
+        _encounterPanel.Place(vp, _hud.TopInset);
     }
 
     // ---------------------------------------------------------------- info panels
@@ -1114,8 +1162,8 @@ public partial class Main : Node3D
             if (WriteGlb(copy, $"{dir}/{building.Name}{suffix}.glb")) written++;
         }
         _sky.ReapplyMaterials();
-        _status.Text = $"Exported {written}/{kinds} building .glb to\n{dir}";
-        GD.Print(_status.Text);
+        _hud.Status.Text = $"Exported {written}/{kinds} building .glb to\n{dir}";
+        GD.Print(_hud.Status.Text);
     }
 
     /// <summary>
@@ -1145,8 +1193,8 @@ public partial class Main : Node3D
             if (WriteGlb(holder, $"{dir}/TeamRing_{team}.glb")) rings++;
         }
         _sky.ReapplyMaterials();
-        _status.Text = $"Exported {written}/{UnitFactory.Kinds.Length} unit .glb ({stage}; idle, walk, ready, attack) + {rings} team rings to\n{dir}";
-        GD.Print(_status.Text);
+        _hud.Status.Text = $"Exported {written}/{UnitFactory.Kinds.Length} unit .glb ({stage}; idle, walk, ready, attack) + {rings} team rings to\n{dir}";
+        GD.Print(_hud.Status.Text);
     }
 
     private bool WriteGlb(Node3D node, string path)
@@ -1190,7 +1238,7 @@ public partial class Main : Node3D
         var err = GetViewport().GetTexture().GetImage().SavePng(path);
         _ui.Visible = true;
         _selectRing.Visible = true;
-        _status.Text = err == Error.Ok ? $"Saved {path}" : $"PNG save failed: {err}";
-        GD.Print(_status.Text);
+        _hud.Status.Text = err == Error.Ok ? $"Saved {path}" : $"PNG save failed: {err}";
+        GD.Print(_hud.Status.Text);
     }
 }

@@ -2,6 +2,14 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Building test bench: a title screen, a model gallery and a cleaner board interface (not in the game yet)
+
+- **Nothing changes in the game.** The separate Godot test bench (`godot/buildings/`) now opens on a title screen with a small living hold turning in the background. Pick **Play** to open the 6×6 board, **Gallery** to look at every building and unit up close, or **Quit**.
+- **Gallery:** click any of the 21 buildings or 20 units to see it turn on a stand. Switch it between clean, worn and damaged, and make units idle, walk, take their battle stance or attack. Drag to spin it, scroll to zoom.
+- **On the board:** a bar across the top shows the hold's name, sample resources (gold, food, wood, stone, folk — just for show for now), the time of day and weather, plus **Keys** (a list of every shortcut, also on F1) and **Menu** (back to the title screen).
+- The old crowded button list is now a small **Command** box in the bottom-left corner with four tabs: World (time and weather), Board (buildings), Units (skirmish and units) and Tools (camera and exports). Hover a button to see its key. **H** still hides it. All the old keys work as before.
+- The Selected and Encounter boxes now match the rest: same dark cards, gold edges and lettering, readable by day and at night, and nothing sits on top of the board.
+
 ## 2026-11-29 — Building test bench: polished 6x6 hold, buildings, units & 4v4 skirmish (not in the game yet)
 
 - **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), the starting camera frames the full 6×6 hold cleanly between the side panels, arrow-key panning matches middle-drag speed vertically, and the left control panel fits inside 720p without clipping.
