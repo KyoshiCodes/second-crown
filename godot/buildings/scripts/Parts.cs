@@ -80,25 +80,25 @@ public static class Parts
     // ---------------------------------------------------------------- weather props (never exported)
 
     /// <summary>Snow cap on a Prism roof (in the prism's frame). Shares the roof slope and grows down from the ridge.</summary>
-    public static Node3D SnowPrism(Node3D frame, string name, Vector3 prism, float cover = 0.62f)
+    public static Node3D SnowPrism(Node3D frame, string name, Vector3 prism, float cover = 0.74f)
     {
-        var apex = Group(frame, name, new Vector3(0f, prism.Y / 2f + 0.016f, 0f));
+        var apex = Group(frame, name, new Vector3(0f, prism.Y / 2f + 0.022f, 0f));
         float k = cover * 1.06f;
         Prism(apex, "Cap", new Vector3(prism.X * k, prism.Y * k, prism.Z + 0.03f), new Vector3(0f, -prism.Y * k / 2f, 0f), "snow");
         return MarkWeather(apex, SnowGroup, "xy");
     }
 
     /// <summary>Snow cap on a cone whose tip is at <paramref name="tip"/>. Grows out from the tip.</summary>
-    public static Node3D SnowCone(Node3D parent, string name, Vector3 tip, float radius, float height, float cover = 0.55f)
+    public static Node3D SnowCone(Node3D parent, string name, Vector3 tip, float radius, float height, float cover = 0.68f)
     {
-        var apex = Group(parent, name, tip + new Vector3(0f, 0.012f, 0f));
+        var apex = Group(parent, name, tip + new Vector3(0f, 0.015f, 0f));
         float k = cover * 1.1f;
         Cyl(apex, "Cap", 0f, radius * k, height * k, new Vector3(0f, -height * k / 2f, 0f), "snow", 8);
         return MarkWeather(apex, SnowGroup, "xyz");
     }
 
     /// <summary>Flat snow layer whose underside sits at <paramref name="top"/>. Grows upward.</summary>
-    public static Node3D SnowSlab(Node3D parent, string name, Vector3 top, Vector2 sizeXZ, float thickness = 0.03f, Vector3 rotDeg = default)
+    public static Node3D SnowSlab(Node3D parent, string name, Vector3 top, Vector2 sizeXZ, float thickness = 0.046f, Vector3 rotDeg = default)
     {
         var root = Group(parent, name, top, rotDeg);
         Box(root, "Layer", new Vector3(sizeXZ.X, thickness, sizeXZ.Y), new Vector3(0f, thickness / 2f, 0f), "snow");
@@ -109,7 +109,7 @@ public static class Parts
     public static Node3D SnowDome(Node3D parent, string name, Vector3 top, float radius)
     {
         var root = Group(parent, name, top);
-        Lump(root, "Dome", radius, new Vector3(0f, -radius * 0.25f, 0f), new Vector3(1f, 0.45f, 1f), "snow");
+        Lump(root, "Dome", radius, new Vector3(0f, -radius * 0.22f, 0f), new Vector3(1f, 0.58f, 1f), "snow");
         return MarkWeather(root, SnowGroup, "xyz");
     }
 
@@ -124,7 +124,7 @@ public static class Parts
     }
 
     /// <summary>Soft rising smoke puff stream (chimneys, fires).</summary>
-    public static CpuParticles3D Smoke(Node3D parent, string name, Vector3 pos, Color color, float size = 1f, int amount = 14)
+    public static CpuParticles3D Smoke(Node3D parent, string name, Vector3 pos, Color color, float size = 1f, int amount = 18)
     {
         var mat = new StandardMaterial3D
         {
@@ -132,16 +132,16 @@ public static class Parts
             VertexColorUseAsAlbedo = true,
             Roughness = 1f,
         };
-        var mesh = new SphereMesh { Radius = 0.05f, Height = 0.1f, RadialSegments = 6, Rings = 3, Material = mat };
+        var mesh = new SphereMesh { Radius = 0.062f, Height = 0.124f, RadialSegments = 6, Rings = 3, Material = mat };
 
         var scale = new Curve();
-        scale.AddPoint(new Vector2(0f, 0.3f));
-        scale.AddPoint(new Vector2(1f, 1f));
+        scale.AddPoint(new Vector2(0f, 0.35f));
+        scale.AddPoint(new Vector2(1f, 1.05f));
 
         var ramp = new Gradient
         {
             Offsets = new[] { 0f, 0.15f, 1f },
-            Colors = new[] { new Color(color, 0f), new Color(color, 0.55f), new Color(color, 0f) },
+            Colors = new[] { new Color(color, 0f), new Color(color, 0.72f), new Color(color, 0f) },
         };
 
         var p = new CpuParticles3D
@@ -149,18 +149,18 @@ public static class Parts
             Name = name,
             Position = pos,
             Amount = amount,
-            Lifetime = 2.8,
-            Preprocess = 2.8,
+            Lifetime = 3.2,
+            Preprocess = 3.2,
             Mesh = mesh,
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Sphere,
-            EmissionSphereRadius = 0.02f,
+            EmissionSphereRadius = 0.024f,
             Direction = Vector3.Up,
-            Spread = 10f,
-            Gravity = new Vector3(0.12f, 0.05f, 0.04f),
-            InitialVelocityMin = 0.12f,
-            InitialVelocityMax = 0.2f,
-            ScaleAmountMin = 1.2f * size,
-            ScaleAmountMax = 1.7f * size,
+            Spread = 12f,
+            Gravity = new Vector3(0.14f, 0.08f, 0.05f),
+            InitialVelocityMin = 0.18f,
+            InitialVelocityMax = 0.28f,
+            ScaleAmountMin = 1.25f * size,
+            ScaleAmountMax = 1.75f * size,
             ScaleAmountCurve = scale,
             ColorRamp = ramp,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,

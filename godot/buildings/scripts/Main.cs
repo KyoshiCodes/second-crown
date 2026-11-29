@@ -184,6 +184,7 @@ public partial class Main : Node3D
             u.Position = at;
             u.RotationDegrees = new Vector3(0f, yawDeg, 0f);
             units.AddChild(u);
+            u.Player?.Advance(_units.Count * 0.53);
             _units.Add(u);
             return u;
         }
@@ -192,7 +193,7 @@ public partial class Main : Node3D
         Place("Spearman", new Vector3(-0.31f, 0f, 0.86f), 0f);
         Place("Spearman", new Vector3(0.31f, 0f, 0.86f), 0f);
         Place("Archer", new Vector3(-0.36f, 0.35f, 0.63f), 0f);
-        Place("Archer", new Vector3(-0.42f, 0f, 2.45f), 200f);
+        Place("Archer", new Vector3(-0.42f, 0f, 2.45f), 35f);
         // A militiaman waits at the cottage door; another patrols between the Farm and the Keep.
         Place("Militia", new Vector3(0.24f, 0f, -1.5f), 15f);
         var patroller = Place("Militia", new Vector3(-2.7f, 0f, -1.0f), 90f);

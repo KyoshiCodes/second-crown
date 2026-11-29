@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-28 — Godot prototype polish: weathering patina, unit/building motion, weather response & framing (asset work only)
+
+- **Materials & weathering (`Palette.cs`, `Wear.cs`, `BuildingFactory.cs`):** Added procedural 64×64 triplanar mottled overlays in `Wear.cs` (warm dusty patina for `Worn`, dark soot/char for `Damaged`), added `dirt_stain`, `fade_warm`, and `fade_cool` surface-variation keys plus richer `moss`, crisper `crack`, and sky-reflective `puddle` materials, and added camera-facing (`+X`/`+Z`) moss, cracks, faded paint, dirt splashes, scorch marks, and damaged Farm barn smoke across all five buildings without high-poly geometry.
+- **Animations (`Parts.cs`, `Ambient.cs`, `BuildingFactory.cs`, `UnitFactory.cs`, `Main.cs`):** Boosted unit `idle` (weight shift, torso breathing, head glances, horse neck/tail motion) and `walk` (deeper stride, arm swing, hip bob/sway) amplitudes with staggered starting phases; strengthened building motions (wind-gust banner roll/flutter, wind-leaning torches, spinning quarry `WinchDrumPivot` and deeper hoist travel, brisker sawmill blade/log/waterwheel, stronger weathervane hunt, fuller smoke plumes).
+- **Weather response & composition (`Palette.cs`, `WeatherFx.cs`, `SkyController.cs`, `Unit.cs`, `IsoCamera.cs`):** Added stronger wet darkening/sheen in Rain and thicker snow caps in Snow while protecting `LightTint` keys (skin, steel, gold, tunics, banner) so silhouettes stay crisp; added wind-slanted rain, ground `RainSplash` particles, rain-beaten smoke gravity, and `fx`-tagged unit `StepFx` footstep splashes/snow kicks; widened `IsoCamera.OrthoSize` to `8.0` (perspective distance `25`) and faced the meadow Archer toward the camera.
+- **Untouched & verified:** `packages/*`, `server/` untouched. `dotnet build godot/buildings/SecondCrownBuildings.csproj` succeeded (0 warnings, 0 errors); headless Godot 4.7.2 `-- --export` wrote all 15 building + 4 unit `.glb` files cleanly.
+
 ## 2026-11-28 — Godot prototype: building detail, wear stages, units, march path, weather response (asset work only)
 
 - **Buildings (`BuildingFactory.cs`, `Parts.cs`):** More low-poly detail on Farm, Cottage, Lumber camp, Quarry and Keep (trim, braces, shutters, fences, props, gatehouse, crenellations, water wheel, crane winch, etc.).

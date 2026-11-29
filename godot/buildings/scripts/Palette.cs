@@ -14,6 +14,15 @@ public static class Palette
     private sealed record Entry(StandardMaterial3D Mat, Color Base, float BaseRoughness, bool CatchesSnow);
 
     private static readonly Dictionary<string, Entry> Entries = new();
+    private static readonly HashSet<string> LightTint = new()
+    {
+        "skin", "keep_gold", "keep_banner",
+        "cloth_militia", "cloth_spear", "cloth_archer", "cloth_scout", "steel",
+    };
+    private static readonly HashSet<string> SkipTint = new()
+    {
+        "window", "flame", "march", "march_posted", "snow", "puddle",
+    };
 
     public static void Init()
     {
@@ -79,17 +88,20 @@ public static class Palette
         Add("water", new Color(0.24f, 0.44f, 0.58f), roughness: 0.12f);
 
         // Wear props
-        Add("moss", new Color(0.34f, 0.44f, 0.20f));
-        Add("crack", new Color(0.20f, 0.17f, 0.14f));
+        Add("moss", new Color(0.30f, 0.48f, 0.18f));
+        Add("crack", new Color(0.14f, 0.12f, 0.10f));
         Add("plank_new", new Color(0.74f, 0.60f, 0.40f));
         Add("scorch", new Color(0.09f, 0.08f, 0.08f));
         Add("hole", new Color(0.05f, 0.04f, 0.04f));
         Add("rubble", new Color(0.46f, 0.43f, 0.39f), snow: true);
+        Add("dirt_stain", new Color(0.30f, 0.23f, 0.15f));
+        Add("fade_warm", new Color(0.72f, 0.58f, 0.44f));
+        Add("fade_cool", new Color(0.55f, 0.57f, 0.53f));
 
         // Weather props (only visible in their weather)
         Add("snow", new Color(0.95f, 0.97f, 1.0f), snow: true, roughness: 0.85f);
-        Add("puddle", new Color(0.16f, 0.21f, 0.27f), roughness: 0.04f);
-        Get("puddle").Metallic = 0.35f;
+        Add("puddle", new Color(0.22f, 0.30f, 0.40f), roughness: 0.03f);
+        Get("puddle").Metallic = 0.45f;
 
         // Units
         Add("skin", new Color(0.85f, 0.66f, 0.50f));
@@ -138,22 +150,28 @@ public static class Palette
     {
         var rainTint = new Color(0.22f, 0.31f, 0.44f);
         var snowWhite = new Color(0.95f, 0.97f, 1.0f);
-        var snowFrost = new Color(0.76f, 0.86f, 0.98f);
-        foreach (var e in Entries.Values)
+        var snowFrost = new Color(0.80f, 0.89f, 0.99f);
+        foreach (var (key, e) in Entries)
         {
             Color c = e.Base;
             float rough = e.BaseRoughness;
-            switch (weather)
+            if (!SkipTint.Contains(key))
             {
-                case Weather.Rain:
-                    c = c.Darkened(0.22f).Lerp(rainTint, 0.24f); // cool, wet surfaces
-                    rough = Mathf.Min(rough, 0.30f);             // slick rain sheen
-                    break;
-                case Weather.Snow:
-                    // Roofs only frost partly: the real accumulation is the snow-cap meshes (WeatherFx).
-                    c = e.CatchesSnow ? c.Lerp(snowWhite, 0.6f) : c.Lerp(snowFrost, 0.22f);
-                    rough = Mathf.Min(rough, 0.78f);
-                    break;
+                bool light = LightTint.Contains(key);
+                switch (weather)
+                {
+                    case Weather.Rain:
+                        c = light
+                            ? c.Darkened(0.16f).Lerp(rainTint, 0.16f)
+                            : c.Darkened(0.28f).Lerp(rainTint, 0.28f);
+                        rough = Mathf.Min(rough, light ? 0.26f : 0.22f);
+                        break;
+                    case Weather.Snow:
+                        // Roofs and ground frost cleanly while snow-cap meshes carry full buildup.
+                        c = e.CatchesSnow ? c.Lerp(snowWhite, 0.68f) : c.Lerp(snowFrost, light ? 0.14f : 0.24f);
+                        rough = Mathf.Min(rough, 0.76f);
+                        break;
+                }
             }
             e.Mat.AlbedoColor = c;
             e.Mat.Roughness = rough;

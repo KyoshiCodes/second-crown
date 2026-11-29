@@ -1,3 +1,10 @@
+## 2026-11-28 — godot / living-world polish (weathering patina, animations, weather interaction, framing)
+
+- **Procedural wear patina (`Wear.cs`, `Palette.cs`):** Replaced flat-alpha `MaterialOverlay` with a cached 64×64 deterministic value-noise RGBA8 `ImageTexture` (`Uv1Triplanar = true`, `Uv1Scale = 1.8`, `Metallic = 0f`), keeping `NoGrime` clear of moss/cracks/stains/faded-paint props so surface details pop over the grime/char patina.
+- **Selective weather tinting (`Palette.cs`):** Split `LightTint` (`skin`, `keep_gold`, `keep_banner`, unit cloths, `steel`) and `SkipTint` (`window`, `flame`, `march`, `march_posted`, `snow`, `puddle`) so buildings darken/gloss aggressively in rain (`rough <= 0.22`) while unit faces, tunics, and gold remain readable.
+- **Animation & particle hygiene (`UnitFactory.cs`, `Unit.cs`, `SkyController.cs`, `WeatherFx.cs`, `Ambient.cs`):** Kept identical track sets across `idle` and `walk` clips (including `Scout` `head` and `b.ArmR`) while scaling amplitudes; added `StepFx` (`SetMeta("fx", true)`) on `Unit` driven by `Walking && WeatherFx.Current != Weather.Clear` so it never leaks into `F8` glTF exports; added `RainSplash` particles and wind-slanted rain/snow in `SkyController.cs`.
+- **Verification:** `dotnet build godot/buildings/SecondCrownBuildings.csproj` passed (0 warnings, 0 errors); headless Godot 4.7.2 `-- --export` wrote 15 building + 4 unit `.glb` files with zero leaks or script errors. `packages/*` and `server/` untouched.
+
 ## 2026-11-28 — godot / building detail, wear stages, units, march path, weather response
 
 - **Layout:** New `Parts.cs` (primitive helpers moved out of `BuildingFactory`, plus `SlopePatch` for prism roofs, `SnowPrism/SnowCone/SnowSlab/SnowDome`, `Puddle`, `Smoke`, `Spin/Wave` animation tags), `Wear.cs`, `Ambient.cs`, `WeatherFx.cs`, `UnitFactory.cs`, `Unit.cs` (+ `ClipBuilder`), `Patrol.cs`, `MarchPath.cs`.

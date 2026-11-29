@@ -42,7 +42,7 @@ public static class UnitFactory
         var u = NewUnit("Militia", 0.3f);
         var b = Humanoid(u, "cloth_militia", "trousers");
         Cyl(b.Head, "Cap", 0.034f, 0.04f, 0.022f, new Vector3(0f, b.HeadTop - TorsoH - 0.008f, -0.004f), "leather", 7);
-        SnowSlab(b.Head, "SnowHead", new Vector3(0f, b.HeadTop - TorsoH + 0.004f, -0.004f), new Vector2(0.06f, 0.06f), 0.014f);
+        SnowSlab(b.Head, "SnowHead", new Vector3(0f, b.HeadTop - TorsoH + 0.004f, -0.004f), new Vector2(0.064f, 0.064f), 0.022f);
         Box(b.Torso, "Apron", new Vector3(0.07f, 0.07f, 0.008f), new Vector3(0f, 0.04f, 0.033f), "fence");
 
         // Pitchfork held upright in the right hand
@@ -53,7 +53,7 @@ public static class UnitFactory
             Box(fork, $"Tine{i}", new Vector3(0.005f, 0.05f, 0.005f), new Vector3(-0.018f + i * 0.018f, 0.28f, 0f), "metal");
 
         b.ArmR.RotationDegrees = new Vector3(-12f, 0f, 4f);
-        HumanClips(u, b, armSwingL: 22f, armSwingR: 6f);
+        HumanClips(u, b, armSwingL: 34f, armSwingR: 16f);
         return u;
     }
 
@@ -79,7 +79,7 @@ public static class UnitFactory
 
         b.ArmR.RotationDegrees = new Vector3(-18f, 0f, 3f);
         b.ArmL.RotationDegrees = new Vector3(-20f, 0f, -6f);
-        HumanClips(u, b, armSwingL: 8f, armSwingR: 5f);
+        HumanClips(u, b, armSwingL: 16f, armSwingR: 14f);
         return u;
     }
 
@@ -92,7 +92,7 @@ public static class UnitFactory
         Sphere(b.Head, "Hood", HeadR * 1.12f, new Vector3(0f, top - HeadR - 0.002f, -0.008f), "cloth_archer");
         Cyl(b.Head, "HoodPoint", 0f, 0.02f, 0.04f, new Vector3(0f, top - 0.02f, -0.03f), "cloth_archer", 5, new Vector3(-55f, 0f, 0f));
         Box(b.Head, "Face", new Vector3(0.04f, 0.035f, 0.01f), new Vector3(0f, top - HeadR - 0.004f, 0.032f), "skin");
-        SnowSlab(b.Head, "SnowHood", new Vector3(0f, top - 0.004f, -0.006f), new Vector2(0.055f, 0.06f), 0.012f);
+        SnowSlab(b.Head, "SnowHood", new Vector3(0f, top - 0.004f, -0.006f), new Vector2(0.06f, 0.065f), 0.022f);
         Box(b.Torso, "Strap", new Vector3(0.012f, 0.13f, 0.065f), new Vector3(0f, 0.06f, 0f), "leather", new Vector3(0f, 0f, 38f));
 
         // Quiver on the back with fletchings
@@ -109,7 +109,7 @@ public static class UnitFactory
         Box(bow, "String", new Vector3(0.003f, 0.27f, 0.003f), new Vector3(0f, 0f, -0.004f), "farm_trim");
 
         b.ArmL.RotationDegrees = new Vector3(-14f, 0f, -5f);
-        HumanClips(u, b, armSwingL: 10f, armSwingR: 22f);
+        HumanClips(u, b, armSwingL: 18f, armSwingR: 34f);
         return u;
     }
 
@@ -125,7 +125,7 @@ public static class UnitFactory
         Box(horse, "Chest", new Vector3(0.08f, 0.07f, 0.05f), new Vector3(0f, bodyY + 0.005f, 0.13f), "horse");
         Box(horse, "Saddle", new Vector3(0.095f, 0.02f, 0.08f), new Vector3(0f, bodyY + 0.05f, -0.005f), "leather");
         Box(horse, "Blanket", new Vector3(0.1f, 0.06f, 0.1f), new Vector3(0f, bodyY + 0.025f, -0.005f), "cloth_scout");
-        SnowSlab(horse, "SnowRump", new Vector3(0f, bodyY + 0.043f, -0.085f), new Vector2(0.08f, 0.07f), 0.014f);
+        SnowSlab(horse, "SnowRump", new Vector3(0f, bodyY + 0.043f, -0.085f), new Vector2(0.084f, 0.075f), 0.022f);
 
         var legs = new Node3D[4];
         int li = 0;
@@ -140,6 +140,7 @@ public static class UnitFactory
         var neck = Group(horse, "Neck", new Vector3(0f, bodyY + 0.02f, 0.125f), new Vector3(35f, 0f, 0f));
         Box(neck, "NeckMesh", new Vector3(0.042f, 0.12f, 0.05f), new Vector3(0f, 0.05f, 0f), "horse");
         Box(neck, "Mane", new Vector3(0.012f, 0.12f, 0.02f), new Vector3(0f, 0.055f, -0.03f), "horse_mane");
+        SnowSlab(neck, "SnowNeck", new Vector3(0f, 0.055f, -0.032f), new Vector2(0.036f, 0.032f), 0.02f);
         var head = Group(neck, "HorseHead", new Vector3(0f, 0.1f, 0f), new Vector3(20f, 0f, 0f));
         Box(head, "Skull", new Vector3(0.04f, 0.045f, 0.1f), new Vector3(0f, 0.0f, 0.035f), "horse");
         Box(head, "Muzzle", new Vector3(0.034f, 0.035f, 0.03f), new Vector3(0f, -0.005f, 0.09f), "horse_mane");
@@ -157,7 +158,7 @@ public static class UnitFactory
         float top = b.HeadTop - TorsoH;
         Cyl(b.Head, "Helm", 0.03f, 0.038f, 0.03f, new Vector3(0f, top - 0.014f, 0f), "steel", 7);
         Box(b.Head, "Plume", new Vector3(0.008f, 0.03f, 0.05f), new Vector3(0f, top + 0.012f, -0.01f), "cloth_scout");
-        SnowSlab(b.Head, "SnowHelm", new Vector3(0f, top + 0.001f, 0f), new Vector2(0.055f, 0.055f), 0.012f);
+        SnowSlab(b.Head, "SnowHelm", new Vector3(0f, top + 0.001f, 0f), new Vector2(0.06f, 0.06f), 0.022f);
         Box(b.Torso, "Cloak", new Vector3(0.09f, 0.12f, 0.01f), new Vector3(0f, 0.04f, -0.036f), "cloth_scout", new Vector3(-10f, 0f, 0f));
 
         // Lance with a pennant
@@ -167,24 +168,28 @@ public static class UnitFactory
         Box(lance, "Pennant", new Vector3(0.006f, 0.04f, 0.07f), new Vector3(0f, 0.36f, -0.035f), "cloth_scout");
 
         // --- Clips: diagonal-pair walk (FL+BR, FR+BL), nodding neck, swishing tail
-        var walk = new ClipBuilder(u, 0.9f);
-        walk.Pos(rig, p => new Vector3(0f, 0.006f * Mathf.Abs(Mathf.Cos(p)), 0f));
-        walk.Rot(legs[0], p => new Vector3(26f * Mathf.Sin(p), 0f, 0f));
-        walk.Rot(legs[3], p => new Vector3(26f * Mathf.Sin(p), 0f, 0f));
-        walk.Rot(legs[1], p => new Vector3(-26f * Mathf.Sin(p), 0f, 0f));
-        walk.Rot(legs[2], p => new Vector3(-26f * Mathf.Sin(p), 0f, 0f));
-        walk.Rot(neck, p => new Vector3(5f * Mathf.Sin(2f * p), 0f, 0f));
-        walk.Rot(tail, p => new Vector3(0f, 0f, 8f * Mathf.Sin(p)));
-        walk.Rot(b.Torso, p => new Vector3(3f * Mathf.Sin(2f * p), 0f, 0f));
-        walk.Rot(b.Head, p => Vector3.Zero);
+        var walk = new ClipBuilder(u, 0.72f);
+        walk.Pos(rig, p => new Vector3(0f, 0.016f * Mathf.Abs(Mathf.Cos(p)), 0f));
+        walk.Rot(legs[0], p => new Vector3(38f * Mathf.Sin(p), 0f, 0f));
+        walk.Rot(legs[3], p => new Vector3(38f * Mathf.Sin(p), 0f, 0f));
+        walk.Rot(legs[1], p => new Vector3(-38f * Mathf.Sin(p), 0f, 0f));
+        walk.Rot(legs[2], p => new Vector3(-38f * Mathf.Sin(p), 0f, 0f));
+        walk.Rot(neck, p => new Vector3(11f * Mathf.Sin(2f * p), 0f, 0f));
+        walk.Rot(head, p => new Vector3(-7f * Mathf.Sin(2f * p), 0f, 0f));
+        walk.Rot(tail, p => new Vector3(4f * Mathf.Sin(2f * p), 0f, 16f * Mathf.Sin(p)));
+        walk.Rot(b.Torso, p => new Vector3(6f * Mathf.Sin(2f * p), 4f * Mathf.Sin(p), 2.5f * Mathf.Sin(p)));
+        walk.Rot(b.ArmR, p => new Vector3(6f * Mathf.Sin(2f * p), 0f, 0f));
+        walk.Rot(b.Head, p => new Vector3(-3f * Mathf.Sin(2f * p), 0f, 0f));
 
-        var idle = new ClipBuilder(u, 3.2f);
-        idle.Pos(rig, p => new Vector3(0f, 0.002f * Mathf.Sin(p), 0f));
+        var idle = new ClipBuilder(u, 3.0f);
+        idle.Pos(rig, p => new Vector3(0f, 0.005f * Mathf.Sin(2f * p), 0f));
         foreach (var leg in legs) idle.Rot(leg, p => Vector3.Zero);
-        idle.Rot(neck, p => new Vector3(10f * Mathf.Max(0f, Mathf.Sin(p)), 0f, 0f)); // lowers its head now and then
-        idle.Rot(tail, p => new Vector3(0f, 0f, 14f * Mathf.Sin(2f * p)));
-        idle.Rot(b.Torso, p => new Vector3(1.5f * Mathf.Sin(p), 0f, 0f));
-        idle.Rot(b.Head, p => new Vector3(0f, 25f * Mathf.Sin(p), 0f));
+        idle.Rot(neck, p => new Vector3(18f * Mathf.Max(0f, Mathf.Sin(p)), 6f * Mathf.Sin(p * 0.5f + 0.4f), 0f)); // lowers head now and then
+        idle.Rot(head, p => new Vector3(8f * Mathf.Max(0f, Mathf.Sin(p)), 0f, 0f));
+        idle.Rot(tail, p => new Vector3(0f, 0f, 24f * Mathf.Sin(2f * p)));
+        idle.Rot(b.Torso, p => new Vector3(3f * Mathf.Sin(2f * p), 5f * Mathf.Sin(p), 0f));
+        idle.Rot(b.ArmR, p => new Vector3(5f * Mathf.Sin(2f * p), 0f, 0f));
+        idle.Rot(b.Head, p => new Vector3(0f, 36f * Mathf.Sin(p), 0f));
 
         AddPlayer(u, idle.Animation, walk.Animation);
         return u;
@@ -226,30 +231,30 @@ public static class UnitFactory
         }
 
         if (snowShoulders)
-            SnowSlab(b.Torso, "SnowShoulders", new Vector3(0f, TorsoH, 0f), new Vector2(0.12f, 0.062f), 0.016f);
+            SnowSlab(b.Torso, "SnowShoulders", new Vector3(0f, TorsoH, 0f), new Vector2(0.13f, 0.068f), 0.022f);
         return b;
     }
 
     /// <summary>Standard human idle (breathing, looking around) and walk (legs, opposite arms, bob, sway).</summary>
     private static void HumanClips(Unit u, Body b, float armSwingL, float armSwingR)
     {
-        var walk = new ClipBuilder(u, 0.8f);
-        walk.Pos(b.Rig, p => new Vector3(0f, 0.008f * Mathf.Abs(Mathf.Cos(p)), 0f));
-        walk.Rot(b.LegL, p => new Vector3(28f * Mathf.Sin(p), 0f, 0f));
-        walk.Rot(b.LegR, p => new Vector3(-28f * Mathf.Sin(p), 0f, 0f));
+        var walk = new ClipBuilder(u, 0.68f);
+        walk.Pos(b.Rig, p => new Vector3(0.004f * Mathf.Sin(p), 0.018f * Mathf.Abs(Mathf.Cos(p)), 0f));
+        walk.Rot(b.LegL, p => new Vector3(40f * Mathf.Sin(p), 0f, 0f));
+        walk.Rot(b.LegR, p => new Vector3(-40f * Mathf.Sin(p), 0f, 0f));
         walk.Rot(b.ArmL, p => new Vector3(-armSwingL * Mathf.Sin(p), 0f, 0f));
         walk.Rot(b.ArmR, p => new Vector3(armSwingR * Mathf.Sin(p), 0f, 0f));
-        walk.Rot(b.Torso, p => new Vector3(4f, 6f * Mathf.Sin(p), 0f)); // lean in, shoulders counter-rotate
-        walk.Rot(b.Head, p => new Vector3(-3f, -4f * Mathf.Sin(p), 0f));
+        walk.Rot(b.Torso, p => new Vector3(7f + 3f * Mathf.Cos(2f * p), 11f * Mathf.Sin(p), 4.5f * Mathf.Sin(p)));
+        walk.Rot(b.Head, p => new Vector3(-4f + 2f * Mathf.Cos(2f * p), -7f * Mathf.Sin(p), 0f));
 
-        var idle = new ClipBuilder(u, 3.0f);
-        idle.Pos(b.Rig, p => new Vector3(0f, 0.0015f * Mathf.Sin(2f * p), 0f));
+        var idle = new ClipBuilder(u, 2.6f);
+        idle.Pos(b.Rig, p => new Vector3(0.005f * Mathf.Sin(p), 0.006f * (0.5f + 0.5f * Mathf.Sin(2f * p)), 0f));
         idle.Rot(b.LegL, p => Vector3.Zero);
         idle.Rot(b.LegR, p => Vector3.Zero);
-        idle.Rot(b.ArmL, p => new Vector3(2.5f * Mathf.Sin(p), 0f, 0f));
-        idle.Rot(b.ArmR, p => new Vector3(-2.5f * Mathf.Sin(p + 0.6f), 0f, 0f));
-        idle.Rot(b.Torso, p => new Vector3(1.5f * Mathf.Sin(2f * p), 0f, 0f)); // breathing
-        idle.Rot(b.Head, p => new Vector3(0f, 22f * Mathf.Sin(p) * Mathf.Abs(Mathf.Sin(p)), 0f)); // glance left / right
+        idle.Rot(b.ArmL, p => new Vector3(7f * Mathf.Sin(2f * p), 0f, -3f * Mathf.Sin(p)));
+        idle.Rot(b.ArmR, p => new Vector3(-7f * Mathf.Sin(2f * p + 0.5f), 0f, 3f * Mathf.Sin(p)));
+        idle.Rot(b.Torso, p => new Vector3(4.5f * Mathf.Sin(2f * p), 7f * Mathf.Sin(p), 2.5f * Mathf.Sin(p)));
+        idle.Rot(b.Head, p => new Vector3(4f * Mathf.Sin(2f * p), 34f * Mathf.Sin(p) * Mathf.Abs(Mathf.Sin(p)), 0f));
 
         AddPlayer(u, idle.Animation, walk.Animation);
     }

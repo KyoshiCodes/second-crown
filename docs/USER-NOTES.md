@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-28 — Building test bench: richer weathering, livelier motion, clearer weather (not in the game yet)
+
+- **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), worn and damaged buildings now show mottled grime and scorch patina alongside visible moss, cracks, faded paint, and dirt splashes.
+- Soldiers and the mounted scout move more clearly when standing guard or marching, kicking up water splashes in rain and snow puffs in snow while keeping their colors easy to read.
+- Flags ripple in wind gusts, torches lean in the breeze, smoke rises thicker from chimneys and breaches, the quarry winch drum turns, and rain now splashes across the tiles and puddles.
+
 ## 2026-11-28 — Building test bench: wear, units, marching (not in the game yet)
 
 - **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), buildings are more detailed and can be shown clean, worn or damaged (**Tab** picks a building, **G** changes it, **Shift+G** changes all).

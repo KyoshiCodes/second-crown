@@ -57,7 +57,7 @@ public static class BuildingFactory
 
         // Weathervane on the ridge
         Cyl(root, "VanePole", 0.008f, 0.008f, 0.14f, new Vector3(-0.45f, 1.02f, 0.25f), "metal", 5);
-        var vane = Wave(Group(root, "Vane", new Vector3(-0.45f, 1.08f, 0.25f)), "vane", 40f, 0.35f);
+        var vane = Wave(Group(root, "Vane", new Vector3(-0.45f, 1.08f, 0.25f)), "vane", 52f, 0.75f);
         Box(vane, "Arrow", new Vector3(0.012f, 0.012f, 0.13f), Vector3.Zero, "metal");
         Box(vane, "Fin", new Vector3(0.006f, 0.045f, 0.04f), new Vector3(0f, 0f, -0.055f), "metal");
         Cyl(vane, "Tip", 0f, 0.012f, 0.03f, new Vector3(0f, 0f, 0.075f), "metal", 4, new Vector3(90f, 0f, 0f));
@@ -82,6 +82,7 @@ public static class BuildingFactory
         Box(root, "Field", new Vector3(0.75f, 0.04f, 1.5f), new Vector3(0.42f, 0.02f, 0f), "soil");
         for (int i = 0; i < 5; i++)
             Box(root, $"CropRow{i}", new Vector3(0.1f, 0.1f, 1.36f), new Vector3(0.14f + i * 0.14f, 0.09f, 0f), i % 2 == 0 ? "crop" : "wheat");
+        SnowSlab(root, "SnowField", new Vector3(0.42f, 0.14f, 0f), new Vector2(0.68f, 1.32f), 0.025f);
 
         var fence = Group(root, "Fence");
         for (int i = 0; i < 7; i++)
@@ -100,9 +101,11 @@ public static class BuildingFactory
         Box(crow, "Shirt", new Vector3(0.08f, 0.1f, 0.04f), new Vector3(0f, 0.22f, 0f), "cloth_militia");
         Sphere(crow, "Head", 0.035f, new Vector3(0f, 0.31f, 0f), "wheat");
         Cyl(crow, "Hat", 0f, 0.05f, 0.05f, new Vector3(0f, 0.36f, 0f), "farm_roof", 6);
+        SnowCone(crow, "SnowHat", new Vector3(0f, 0.385f, 0f), 0.05f, 0.05f, 0.65f);
 
         Puddle(root, "PuddleYard", new Vector3(-0.05f, 0f, 0.55f), 0.08f, 0.05f, 20f);
         Puddle(root, "PuddleRow", new Vector3(0.6f, 0f, 0.5f), 0.06f, 0.1f);
+        Puddle(root, "PuddleGate", new Vector3(-0.45f, 0f, 0.78f), 0.09f, 0.06f, -15f);
 
         // --- Wear: worn
         var worn = Wear.Group(root, WearStage.Worn);
@@ -110,8 +113,14 @@ public static class BuildingFactory
         SlopePatch(wornRoof, "MossA", roofSize, 1, 0.25f, 0.2f, new Vector2(0.18f, 0.22f), "moss");
         SlopePatch(wornRoof, "MossB", roofSize, -1, 0.15f, -0.25f, new Vector2(0.14f, 0.2f), "moss");
         SlopePatch(wornRoof, "MossC", roofSize, 1, 0.6f, -0.3f, new Vector2(0.1f, 0.12f), "moss");
+        SlopePatch(wornRoof, "FadeRoof", roofSize, 1, 0.35f, -0.18f, new Vector2(0.16f, 0.22f), "fade_cool");
         Box(worn, "WallPatch", new Vector3(0.14f, 0.1f, 0.012f), new Vector3(-0.6f, 0.2f, 0.405f), "plank_new");
+        Box(worn, "FadeWallE", new Vector3(0.012f, 0.16f, 0.22f), new Vector3(-0.095f, 0.36f, 0.18f), "fade_warm");
         Box(worn, "WallStain", new Vector3(0.012f, 0.12f, 0.2f), new Vector3(-0.807f, 0.12f, 0.1f), "crack");
+        Box(worn, "DirtFootS", new Vector3(0.66f, 0.09f, 0.008f), new Vector3(-0.45f, 0.045f, 0.422f), "dirt_stain");
+        Box(worn, "DirtFootE", new Vector3(0.008f, 0.09f, 0.76f), new Vector3(-0.078f, 0.045f, 0f), "dirt_stain");
+        Box(worn, "MossFooting", new Vector3(0.24f, 0.04f, 0.01f), new Vector3(-0.56f, 0.03f, 0.425f), "moss");
+        Box(worn, "SiloCrack", new Vector3(0.012f, 0.34f, 0.012f), new Vector3(-0.47f, 0.48f, -0.48f), "crack", new Vector3(0f, 0f, 10f));
         Box(worn, "LeaningPost", new Vector3(0.03f, 0.16f, 0.03f), new Vector3(0.84f, 0.07f, 0.88f), "fence", new Vector3(0f, 0f, 25f));
         Box(worn, "SaggingRail", new Vector3(0.8f, 0.02f, 0.015f), new Vector3(0.45f, 0.08f, 0.8f), "fence", new Vector3(0f, 0f, -6f));
         Box(worn, "SaggingRail2", new Vector3(0.8f, 0.02f, 0.015f), new Vector3(0.45f, 0.14f, 0.8f), "fence", new Vector3(0f, 0f, 3f));
@@ -122,8 +131,11 @@ public static class BuildingFactory
         var dmg = Wear.Group(root, WearStage.Damaged);
         var dmgRoof = Group(dmg, "RoofFrame", roof.Position);
         SlopePatch(dmgRoof, "RoofHole", roofSize, 1, 0.45f, -0.05f, new Vector2(0.22f, 0.3f), "hole", 0.004f);
+        SlopePatch(dmgRoof, "RoofSoot", roofSize, 1, 0.48f, -0.05f, new Vector2(0.32f, 0.40f), "scorch", 0.002f);
         SlopePatch(dmgRoof, "Rafter1", roofSize, 1, 0.45f, -0.1f, new Vector2(0.26f, 0.02f), "lumber_post", 0.012f);
         SlopePatch(dmgRoof, "Rafter2", roofSize, 1, 0.45f, 0.04f, new Vector2(0.26f, 0.02f), "lumber_post", 0.012f);
+        Box(dmg, "ScorchBarnE", new Vector3(0.012f, 0.24f, 0.28f), new Vector3(-0.093f, 0.30f, -0.14f), "scorch");
+        Smoke(dmg, "BarnSmoke", new Vector3(-0.32f, 0.85f, -0.05f), new Color(0.24f, 0.22f, 0.20f), 1.0f, 12);
         Cyl(dmg, "FallenSiloCap", 0f, 0.18f, 0.18f, new Vector3(-0.32f, 0.11f, -0.62f), "farm_roof", 8, new Vector3(20f, 30f, 105f));
         Box(dmg, "ScorchRowA", new Vector3(0.1f, 0.012f, 0.42f), new Vector3(0.56f, 0.146f, 0.35f), "scorch", new Vector3(0f, 6f, 0f));
         Box(dmg, "ScorchRowB", new Vector3(0.1f, 0.012f, 0.26f), new Vector3(0.7f, 0.146f, 0.48f), "scorch", new Vector3(0f, -8f, 0f));
@@ -165,7 +177,7 @@ public static class BuildingFactory
         Box(chimney, "Chimney", new Vector3(0.12f, 0.5f, 0.12f), new Vector3(0.25f, 0.8f, -0.12f), "cottage_chimney");
         Box(chimney, "ChimneyCap", new Vector3(0.15f, 0.03f, 0.15f), new Vector3(0.25f, 1.06f, -0.12f), "stone");
         SnowSlab(chimney, "SnowChimney", new Vector3(0.25f, 1.075f, -0.12f), new Vector2(0.14f, 0.14f), 0.025f);
-        Smoke(chimney, "ChimneySmoke", new Vector3(0.25f, 1.1f, -0.12f), new Color(0.82f, 0.82f, 0.84f));
+        Smoke(chimney, "ChimneySmoke", new Vector3(0.25f, 1.1f, -0.12f), new Color(0.88f, 0.87f, 0.84f), 1.05f, 18);
 
         // Front: door, step, windows with sills and shutters, lantern
         Box(root, "Door", new Vector3(0.18f, 0.3f, 0.02f), new Vector3(0f, 0.15f, 0.31f), "cottage_door");
@@ -214,8 +226,14 @@ public static class BuildingFactory
         var worn = Wear.Group(root, WearStage.Worn);
         var wornRoof = Group(worn, "RoofFrame", roof.Position, roofRot);
         SlopePatch(wornRoof, "MossA", roofSize, 1, 0.2f, 0.25f, new Vector2(0.16f, 0.2f), "moss");
-        SlopePatch(wornRoof, "MossB", roofSize, -1, 0.3f, -0.2f, new Vector2(0.14f, 0.18f), "moss");
+        SlopePatch(wornRoof, "MossB", roofSize, -1, 0.3f, -0.2f, new Vector2(0.16f, 0.22f), "moss");
+        SlopePatch(wornRoof, "MossSouth", roofSize, -1, 0.18f, 0.2f, new Vector2(0.2f, 0.24f), "moss");
         SlopePatch(wornRoof, "MissingTile", roofSize, 1, 0.55f, -0.2f, new Vector2(0.06f, 0.08f), "hole");
+        SlopePatch(wornRoof, "MissingTileS", roofSize, -1, 0.5f, 0.12f, new Vector2(0.07f, 0.09f), "hole");
+        Box(worn, "FadePlasterS", new Vector3(0.24f, 0.16f, 0.008f), new Vector3(-0.16f, 0.22f, 0.303f), "fade_warm");
+        Box(worn, "FadePlasterE", new Vector3(0.008f, 0.18f, 0.22f), new Vector3(0.403f, 0.32f, 0.12f), "fade_warm");
+        Box(worn, "DirtSplashS", new Vector3(0.76f, 0.08f, 0.008f), new Vector3(0f, 0.045f, 0.332f), "dirt_stain");
+        Box(worn, "DirtSplashE", new Vector3(0.008f, 0.08f, 0.58f), new Vector3(0.432f, 0.045f, 0f), "dirt_stain");
         Box(worn, "CrackA", new Vector3(0.012f, 0.1f, 0.004f), new Vector3(-0.12f, 0.33f, 0.302f), "crack", new Vector3(0f, 0f, 20f));
         Box(worn, "CrackB", new Vector3(0.008f, 0.07f, 0.004f), new Vector3(0.33f, 0.14f, 0.302f), "crack", new Vector3(0f, 0f, -15f));
         Box(worn, "CrookedShutter", new Vector3(0.05f, 0.13f, 0.012f), new Vector3(-0.35f, 0.28f, 0.32f), "cottage_shutter", new Vector3(0f, 0f, 18f));
@@ -235,6 +253,8 @@ public static class BuildingFactory
             Box(dmg, $"Board{x:0.00}a", new Vector3(0.18f, 0.025f, 0.01f), new Vector3(x, 0.3f, 0.326f), "plank_new", new Vector3(0f, 0f, 28f));
             Box(dmg, $"Board{x:0.00}b", new Vector3(0.18f, 0.025f, 0.01f), new Vector3(x, 0.3f, 0.328f), "plank_new", new Vector3(0f, 0f, -28f));
         }
+        Box(dmg, "ScorchFront", new Vector3(0.22f, 0.20f, 0.006f), new Vector3(-0.18f, 0.34f, 0.306f), "scorch");
+        Box(dmg, "ScorchEast", new Vector3(0.006f, 0.22f, 0.24f), new Vector3(0.406f, 0.36f, -0.12f), "scorch");
         Box(dmg, "ScorchWall", new Vector3(0.3f, 0.22f, 0.006f), new Vector3(-0.2f, 0.38f, -0.304f), "scorch");
         Box(dmg, "FallenRail", new Vector3(0.46f, 0.02f, 0.015f), new Vector3(0.5f, 0.01f, 0.86f), "fence", new Vector3(90f, 12f, 0f));
         return root;
@@ -266,15 +286,15 @@ public static class BuildingFactory
         Box(root, "SawBench", new Vector3(0.5f, 0.12f, 0.2f), new Vector3(-0.4f, 0.18f, -0.42f), "lumber_wood");
         foreach (float x in new[] { -0.6f, -0.2f })
             Box(root, $"BenchLeg{x:0.0}", new Vector3(0.04f, 0.12f, 0.16f), new Vector3(x, 0.06f, -0.42f), "lumber_post");
-        var saw = Spin(Group(root, "SawPivot", new Vector3(-0.4f, 0.3f, -0.42f)), Vector3.Back, 9f);
+        var saw = Spin(Group(root, "SawPivot", new Vector3(-0.4f, 0.3f, -0.42f)), Vector3.Back, 12f);
         Cyl(saw, "SawBlade", 0.12f, 0.12f, 0.02f, Vector3.Zero, "metal", 10, new Vector3(90f, 0f, 0f));
         for (int i = 0; i < 6; i++)
         {
             float a = i * Mathf.Tau / 6f;
-            Box(saw, $"Tooth{i}", new Vector3(0.025f, 0.025f, 0.022f), new Vector3(Mathf.Cos(a) * 0.125f, Mathf.Sin(a) * 0.125f, 0f), "metal", new Vector3(0f, 0f, Mathf.RadToDeg(a) + 45f));
+            Box(saw, $"Tooth{i}", new Vector3(0.03f, 0.03f, 0.022f), new Vector3(Mathf.Cos(a) * 0.125f, Mathf.Sin(a) * 0.125f, 0f), "metal", new Vector3(0f, 0f, Mathf.RadToDeg(a) + 45f));
         }
         Cyl(saw, "Hub", 0.025f, 0.025f, 0.03f, Vector3.Zero, "lumber_post", 6, new Vector3(90f, 0f, 0f));
-        var benchLog = Wave(Group(root, "BenchLogSlide", new Vector3(-0.4f, 0.3f, -0.3f)), "slide", 0.08f, 1.4f, 0f, Vector3.Right, stopWhenDamaged: true);
+        var benchLog = Wave(Group(root, "BenchLogSlide", new Vector3(-0.4f, 0.3f, -0.3f)), "slide", 0.13f, 1.8f, 0f, Vector3.Right, stopWhenDamaged: true);
         Cyl(benchLog, "BenchLog", 0.06f, 0.06f, 0.6f, Vector3.Zero, "log", 6, new Vector3(0f, 0f, 90f));
         Lump(root, "Sawdust", 0.12f, new Vector3(-0.3f, 0.0f, -0.18f), new Vector3(1.1f, 0.25f, 0.8f), "sawdust");
 
@@ -283,7 +303,7 @@ public static class BuildingFactory
         Box(root, "BankW", new Vector3(0.03f, 0.04f, 1.9f), new Vector3(0.705f, 0.02f, 0f), "dirt");
         Box(root, "Axle", new Vector3(0.82f, 0.024f, 0.024f), new Vector3(0.36f, 0.2f, -0.42f), "metal");
         Box(root, "AxleBearing", new Vector3(0.05f, 0.2f, 0.05f), new Vector3(0.68f, 0.1f, -0.42f), "lumber_post");
-        var wheel = Spin(Group(root, "WaterWheel", new Vector3(0.84f, 0.2f, -0.42f)), Vector3.Right, -1.6f);
+        var wheel = Spin(Group(root, "WaterWheel", new Vector3(0.84f, 0.2f, -0.42f)), Vector3.Right, -2.3f);
         Cyl(wheel, "WheelHub", 0.04f, 0.04f, 0.09f, Vector3.Zero, "lumber_post", 6, new Vector3(0f, 0f, 90f));
         for (int i = 0; i < 8; i++)
         {
@@ -339,18 +359,24 @@ public static class BuildingFactory
         var wornShed = Group(worn, "ShedRoofFrame", shedRoof.Position, shedRoof.RotationDegrees);
         Box(wornShed, "MossA", new Vector3(0.24f, 0.012f, 0.2f), new Vector3(-0.22f, 0.031f, 0.15f), "moss");
         Box(wornShed, "MossB", new Vector3(0.16f, 0.012f, 0.14f), new Vector3(0.25f, 0.031f, -0.18f), "moss");
+        Box(wornShed, "FadeRoof", new Vector3(0.22f, 0.01f, 0.24f), new Vector3(0.18f, 0.03f, 0.12f), "fade_cool");
         Lump(worn, "SawdustMore", 0.1f, new Vector3(-0.55f, 0f, -0.05f), new Vector3(1.2f, 0.3f, 1f), "sawdust");
+        Box(worn, "MudSplash", new Vector3(0.28f, 0.008f, 0.32f), new Vector3(-0.22f, 0.004f, -0.08f), "dirt_stain");
+        Box(worn, "BankMud", new Vector3(0.06f, 0.008f, 0.65f), new Vector3(0.67f, 0.004f, 0.2f), "dirt_stain");
         Box(worn, "CrackedPlank", new Vector3(0.18f, 0.012f, 0.004f), new Vector3(-0.5f, 0.12f, -0.656f), "crack", new Vector3(0f, 0f, 10f));
         Lump(worn, "Weeds", 0.04f, new Vector3(-0.78f, 0.03f, -0.1f), new Vector3(1f, 0.8f, 1f), "leaf");
+        Lump(worn, "MossLogs", 0.045f, new Vector3(0.62f, 0.18f, 0.44f), new Vector3(1f, 0.6f, 1.3f), "moss");
         Lump(worn, "Bark", 0.03f, new Vector3(0.0f, 0.01f, 0.2f), new Vector3(1.5f, 0.4f, 1f), "log");
 
         // --- Wear: damaged
         var dmg = Wear.Group(root, WearStage.Damaged);
         Box(dmg, "CollapsedRoof", new Vector3(0.86f, 0.05f, 0.66f), new Vector3(-0.32f, 0.24f, -0.4f), "lumber_roof", new Vector3(8f, 0f, -32f));
+        Box(dmg, "CrackRoof", new Vector3(0.32f, 0.012f, 0.06f), new Vector3(-0.30f, 0.27f, -0.35f), "hole", new Vector3(8f, 18f, -32f));
         Box(dmg, "PostStub", new Vector3(0.06f, 0.18f, 0.06f), new Vector3(-0.05f, 0.09f, -0.15f), "lumber_post");
         Box(dmg, "FallenPost", new Vector3(0.06f, 0.34f, 0.06f), new Vector3(0.1f, 0.03f, -0.05f), "lumber_post", new Vector3(0f, 40f, 90f));
         Cyl(dmg, "RolledLog", r, r, 0.7f, new Vector3(0.25f, r, 0.82f), "log", 6, new Vector3(0f, -8f, 90f));
         Box(dmg, "LoosePaddleA", new Vector3(0.09f, 0.06f, 0.012f), new Vector3(0.6f, 0.01f, 0.3f), "lumber_wood", new Vector3(90f, 20f, 0f));
+        Box(dmg, "ScorchBench", new Vector3(0.22f, 0.01f, 0.14f), new Vector3(-0.35f, 0.242f, -0.42f), "scorch");
         Box(dmg, "ScorchGround", new Vector3(0.4f, 0.008f, 0.3f), new Vector3(-0.4f, 0.004f, 0.05f), "scorch");
         Lump(dmg, "Splinters", 0.05f, new Vector3(-0.2f, 0.02f, -0.05f), new Vector3(1.4f, 0.4f, 1f), "lumber_wood", 25f);
         return root;
@@ -406,17 +432,19 @@ public static class BuildingFactory
         // Wooden crane with base, brace, winch drum and counterweight; rope and load go up and down
         Box(root, "CraneBase", new Vector3(0.18f, 0.05f, 0.18f), new Vector3(0.6f, 0.025f, -0.4f), "quarry_crane");
         Box(root, "CraneMast", new Vector3(0.05f, 0.8f, 0.05f), new Vector3(0.6f, 0.4f, -0.4f), "quarry_crane");
-        Cyl(root, "WinchDrum", 0.04f, 0.04f, 0.1f, new Vector3(0.6f, 0.22f, -0.32f), "lumber_wood", 6, new Vector3(0f, 0f, 90f));
-        Box(root, "WinchCrank", new Vector3(0.012f, 0.06f, 0.012f), new Vector3(0.66f, 0.2f, -0.32f), "metal");
+        var drum = Spin(Group(root, "WinchDrumPivot", new Vector3(0.6f, 0.22f, -0.32f)), Vector3.Right, 1.8f);
+        Cyl(drum, "WinchDrum", 0.04f, 0.04f, 0.1f, Vector3.Zero, "lumber_wood", 6, new Vector3(0f, 0f, 90f));
+        Box(drum, "WinchCrank", new Vector3(0.012f, 0.06f, 0.012f), new Vector3(0.06f, -0.02f, 0f), "metal");
         var boom = Wear.IntactOnly(Group(root, "BoomGroup"));
         Box(boom, "CraneBoom", new Vector3(0.6f, 0.04f, 0.04f), new Vector3(0.42f, 0.78f, -0.4f), "quarry_crane");
+        SnowSlab(boom, "SnowBoom", new Vector3(0.42f, 0.80f, -0.4f), new Vector2(0.56f, 0.04f), 0.02f);
         Box(boom, "CraneBrace", new Vector3(0.03f, 0.3f, 0.03f), new Vector3(0.5f, 0.68f, -0.4f), "quarry_crane", new Vector3(0f, 0f, -42f));
         Box(boom, "Counterweight", new Vector3(0.09f, 0.09f, 0.09f), new Vector3(0.71f, 0.74f, -0.4f), "quarry_dark");
-        var winch = Wave(Group(boom, "Winch", new Vector3(0.2f, 0.76f, -0.4f)), "winch", 0.035f, 0.9f, 0f, default, stopWhenDamaged: true);
+        var winch = Wave(Group(boom, "Winch", new Vector3(0.2f, 0.76f, -0.4f)), "winch", 0.095f, 1.1f, 0f, default, stopWhenDamaged: true);
         var rope = Group(winch, "Rope");
-        rope.Scale = new Vector3(1f, 0.06f, 1f); // rope length; Ambient scales this
+        rope.Scale = new Vector3(1f, 0.12f, 1f); // rope length; Ambient scales this
         Box(rope, "RopeMesh", new Vector3(0.01f, 1f, 0.01f), new Vector3(0f, -0.5f, 0f), "quarry_rope");
-        var load = Group(winch, "Load", new Vector3(0f, -0.06f, 0f));
+        var load = Group(winch, "Load", new Vector3(0f, -0.12f, 0f));
         Box(load, "Hook", new Vector3(0.03f, 0.02f, 0.03f), new Vector3(0f, -0.01f, 0f), "metal");
         Box(load, "CraneLoad", new Vector3(0.14f, 0.14f, 0.14f), new Vector3(0f, -0.09f, 0f), "quarry_block");
 
@@ -427,12 +455,18 @@ public static class BuildingFactory
         var worn = Wear.Group(root, WearStage.Worn);
         Box(worn, "MossTop", new Vector3(0.3f, 0.012f, 0.2f), new Vector3(-0.5f, 0.686f, -0.62f), "moss");
         Box(worn, "MossBack", new Vector3(0.22f, 0.012f, 0.16f), new Vector3(0.15f, 0.506f, -0.5f), "moss");
+        Box(worn, "MossStep", new Vector3(0.35f, 0.012f, 0.12f), new Vector3(-0.42f, 0.256f, 0.08f), "moss");
+        Box(worn, "FadeRock", new Vector3(0.28f, 0.18f, 0.008f), new Vector3(0.08f, 0.34f, -0.197f), "fade_cool");
+        Box(worn, "MudGravel", new Vector3(0.55f, 0.008f, 0.28f), new Vector3(-0.22f, 0.024f, 0.60f), "dirt_stain");
         Box(worn, "CrackBlock", new Vector3(0.005f, 0.14f, 0.012f), new Vector3(0.45f, 0.1f, 0.766f), "crack", new Vector3(0f, 0f, 15f));
+        Box(worn, "CrackBlockE", new Vector3(0.006f, 0.12f, 0.012f), new Vector3(0.864f, 0.11f, 0.56f), "crack", new Vector3(14f, 0f, 0f));
         Box(worn, "CrackFace", new Vector3(0.012f, 0.2f, 0.005f), new Vector3(-0.5f, 0.3f, -0.197f), "crack", new Vector3(0f, 0f, -12f));
         Lump(worn, "Scree", 0.08f, new Vector3(0.25f, 0.02f, 0.2f), new Vector3(1.3f, 0.35f, 1f), "quarry_rock");
 
         // --- Wear: damaged
         var dmg = Wear.Group(root, WearStage.Damaged);
+        Box(dmg, "CrackBack", new Vector3(0.035f, 0.44f, 0.012f), new Vector3(-0.18f, 0.36f, -0.196f), "hole", new Vector3(0f, 0f, -14f));
+        Box(dmg, "ScorchCrane", new Vector3(0.28f, 0.008f, 0.28f), new Vector3(0.58f, 0.004f, -0.35f), "scorch");
         Box(dmg, "BrokenBoom", new Vector3(0.6f, 0.04f, 0.04f), new Vector3(0.25f, 0.06f, -0.08f), "quarry_crane", new Vector3(0f, 32f, 8f));
         Box(dmg, "FallenWeight", new Vector3(0.09f, 0.09f, 0.09f), new Vector3(0.62f, 0.045f, -0.12f), "quarry_dark", new Vector3(0f, 25f, 0f));
         Box(dmg, "FallenLoadA", new Vector3(0.08f, 0.14f, 0.14f), new Vector3(0.0f, 0.07f, 0.55f), "quarry_block", new Vector3(0f, 20f, 8f));
@@ -492,7 +526,7 @@ public static class BuildingFactory
         {
             string tag = x < 0 ? "W" : "E";
             Box(root, $"TorchBracket{tag}", new Vector3(0.015f, 0.06f, 0.04f), new Vector3(x, 0.27f, 0.72f), "metal");
-            var flame = Wave(Group(root, $"Torch{tag}", new Vector3(x, 0.31f, 0.735f)), "flicker", 0.22f, 7f + x * 3f, x * 5f);
+            var flame = Wave(Group(root, $"Torch{tag}", new Vector3(x, 0.31f, 0.735f)), "flicker", 0.32f, 7f + x * 3f, x * 5f);
             Box(flame, "Flame", new Vector3(0.025f, 0.05f, 0.025f), new Vector3(0f, 0.02f, 0f), "flame");
         }
 
@@ -537,6 +571,7 @@ public static class BuildingFactory
         // Courtyard: well and barrels
         Cyl(root, "Well", 0.06f, 0.06f, 0.07f, new Vector3(0.38f, 0.035f, 0.38f), "keep_stone", 8);
         Cyl(root, "WellWater", 0.045f, 0.045f, 0.005f, new Vector3(0.38f, 0.07f, 0.38f), "water", 8);
+        SnowSlab(root, "SnowWell", new Vector3(0.38f, 0.07f, 0.38f), new Vector2(0.08f, 0.08f), 0.02f);
         foreach (float x in new[] { -0.44f, -0.36f })
             Cyl(root, $"Barrel{x:0.00}", 0.035f, 0.035f, 0.08f, new Vector3(x, 0.04f, 0.42f), "lumber_wood", 8);
 
@@ -546,7 +581,7 @@ public static class BuildingFactory
         Node3D seg = Group(root, "Flag", new Vector3(0.01f, 1.47f, zc));
         for (int i = 0; i < 4; i++)
         {
-            var next = Wave(Group(seg, $"FlagSeg{i}", new Vector3(i == 0 ? 0f : 0.065f, 0f, 0f)), "flutter", 9f + i * 3f, 6f, -i * 0.9f);
+            var next = Wave(Group(seg, $"FlagSeg{i}", new Vector3(i == 0 ? 0f : 0.065f, 0f, 0f)), "flutter", 12f + i * 5f, 5.5f, -i * 1.05f);
             var cloth = Box(next, "Cloth", new Vector3(0.065f, 0.15f - i * 0.012f, 0.008f), new Vector3(0.0325f, 0f, 0f), i == 1 ? "keep_gold" : "keep_banner");
             if (i == 3) Wear.IntactOnly(cloth);
             seg = next;
@@ -554,13 +589,20 @@ public static class BuildingFactory
 
         Puddle(root, "PuddleGate", new Vector3(0.05f, 0f, 0.85f), 0.1f, 0.05f);
         Puddle(root, "PuddleYard", new Vector3(-0.3f, 0.01f, 0.25f), 0.07f, 0.06f);
+        Puddle(root, "PuddleEast", new Vector3(0.82f, 0f, -0.15f), 0.08f, 0.05f, 25f);
 
         // --- Wear: worn
         var worn = Wear.Group(root, WearStage.Worn);
         Box(worn, "MossWallS", new Vector3(0.3f, 0.06f, 0.006f), new Vector3(-0.42f, 0.03f, 0.703f), "moss");
+        Box(worn, "MossWallE", new Vector3(0.006f, 0.08f, 0.34f), new Vector3(0.703f, 0.04f, 0.12f), "moss");
         Box(worn, "MossWallW", new Vector3(0.006f, 0.08f, 0.4f), new Vector3(-0.703f, 0.04f, -0.2f), "moss");
         Box(worn, "MossTower", new Vector3(0.2f, 0.05f, 0.006f), new Vector3(0.12f, 0.1f, zc + 0.278f), "moss");
+        Box(worn, "MossTowerE", new Vector3(0.006f, 0.12f, 0.24f), new Vector3(0.278f, 0.18f, zc - 0.06f), "moss");
+        Box(worn, "FadeTowerS", new Vector3(0.18f, 0.22f, 0.006f), new Vector3(-0.12f, 0.52f, zc + 0.277f), "fade_cool");
+        Box(worn, "FadeTowerE", new Vector3(0.006f, 0.24f, 0.2f), new Vector3(0.277f, 0.56f, zc + 0.08f), "fade_cool");
+        Box(worn, "DirtGate", new Vector3(0.46f, 0.07f, 0.008f), new Vector3(0f, 0.035f, 0.762f), "dirt_stain");
         Box(worn, "CrackTower", new Vector3(0.01f, 0.22f, 0.004f), new Vector3(-0.15f, 0.65f, zc + 0.277f), "crack", new Vector3(0f, 0f, 12f));
+        Box(worn, "CrackTowerE", new Vector3(0.004f, 0.24f, 0.01f), new Vector3(0.277f, 0.64f, zc - 0.12f), "crack", new Vector3(14f, 0f, 0f));
         Box(worn, "CrackWall", new Vector3(0.006f, 0.16f, 0.004f), new Vector3(0.45f, 0.18f, 0.702f), "crack", new Vector3(0f, 0f, -20f));
         Box(worn, "StainWallN", new Vector3(0.2f, 0.14f, 0.004f), new Vector3(0.3f, 0.2f, -0.702f), "crack");
 
@@ -577,6 +619,8 @@ public static class BuildingFactory
         Box(dmg, "BentBarA", new Vector3(0.012f, 0.22f, 0.012f), new Vector3(-0.06f, 0.15f, 0.74f), "metal", new Vector3(0f, 0f, 14f));
         Box(dmg, "BentBarB", new Vector3(0.012f, 0.16f, 0.012f), new Vector3(0.07f, 0.2f, 0.74f), "metal", new Vector3(0f, 0f, -8f));
         Box(dmg, "ScorchTower", new Vector3(0.24f, 0.3f, 0.004f), new Vector3(0.08f, 0.85f, zc + 0.277f), "scorch");
+        Box(dmg, "ScorchTowerE", new Vector3(0.004f, 0.34f, 0.24f), new Vector3(0.278f, 0.72f, zc + 0.04f), "scorch");
+        Box(dmg, "ScorchYard", new Vector3(0.36f, 0.006f, 0.3f), new Vector3(0.32f, 0.012f, 0.12f), "scorch");
         Cyl(dmg, "FallenRoofSE", 0f, 0.17f, 0.3f, new Vector3(0.88f, 0.1f, 0.84f), "keep_roof", 8, new Vector3(15f, 20f, 100f));
         Cyl(dmg, "TowerStubSE", 0.13f, 0.15f, 0.06f, new Vector3(0.65f, 0.58f, 0.65f), "rubble", 6);
         Smoke(dmg, "BreachSmoke", new Vector3(0.62f, 0.2f, 0.05f), new Color(0.22f, 0.21f, 0.2f), 1.4f, 18);
@@ -617,8 +661,9 @@ public static class BuildingFactory
         parent.AddChild(tree);
         Cyl(tree, "Trunk", 0.04f, 0.05f, 0.2f, new Vector3(0f, 0.1f, 0f), "trunk", 6);
         Cyl(tree, "Lower", 0f, 0.22f, 0.4f, new Vector3(0f, 0.38f, 0f), "pine", 6);
+        SnowCone(tree, "SnowLower", new Vector3(0f, 0.58f, 0f), 0.22f, 0.4f, 0.45f);
         Cyl(tree, "Upper", 0f, 0.16f, 0.32f, new Vector3(0f, 0.6f, 0f), "pine", 6);
-        SnowCone(tree, "SnowUpper", new Vector3(0f, 0.76f, 0f), 0.16f, 0.32f, 0.5f);
+        SnowCone(tree, "SnowUpper", new Vector3(0f, 0.76f, 0f), 0.16f, 0.32f, 0.58f);
     }
 
     private static void RoundTree(Node3D parent, string name, Vector3 at, float scale)

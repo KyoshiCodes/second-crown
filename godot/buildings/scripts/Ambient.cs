@@ -84,8 +84,9 @@ public partial class Ambient : Node
 
                 case "flutter": // chained flag segments: each yaws relative to the previous one
                 {
-                    float a = Mathf.DegToRad(e.Amp) * Mathf.Min(wind, 1.6f) * Mathf.Sin(e.Phase + _time * e.Speed * wind);
-                    e.Node.Transform = e.Rest * new Transform3D(new Basis(Vector3.Up, a), Vector3.Zero);
+                    float gust = 0.85f + 0.25f * Mathf.Sin(_time * 1.7f + e.Phase * 0.4f);
+                    float a = Mathf.DegToRad(e.Amp) * Mathf.Min(wind, 1.6f) * gust * Mathf.Sin(e.Phase + _time * e.Speed * wind);
+                    e.Node.Transform = e.Rest * new Transform3D(new Basis(Vector3.Up, a) * new Basis(Vector3.Back, a * 0.15f), Vector3.Zero);
                     break;
                 }
 
@@ -104,7 +105,9 @@ public partial class Ambient : Node
                 case "flicker": // torch flames
                 {
                     float k = 1f + e.Amp * Mathf.Sin(s * 2.3f) * Mathf.Sin(s * 0.7f + 1.3f);
-                    e.Node.Transform = e.Rest.ScaledLocal(new Vector3(1f / Mathf.Sqrt(k), k, 1f / Mathf.Sqrt(k)));
+                    float lean = Mathf.DegToRad(8f * (wind - 0.7f));
+                    e.Node.Transform = (e.Rest * new Transform3D(new Basis(Vector3.Back, lean), Vector3.Zero))
+                        .ScaledLocal(new Vector3(1f / Mathf.Sqrt(k), k, 1f / Mathf.Sqrt(k)));
                     break;
                 }
 

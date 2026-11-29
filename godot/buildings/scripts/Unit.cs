@@ -21,9 +21,38 @@ public partial class Unit : Node3D
     public bool Walking { get; private set; }
 
     private bool _started;
+    private CpuParticles3D _stepFx;
+    private StandardMaterial3D _stepMat;
+    private Weather _stepWeather = Weather.Clear;
 
     public override void _Ready()
     {
+        _stepMat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            AlbedoColor = new Color(0.95f, 0.98f, 1.0f, 0.85f),
+        };
+        _stepFx = new CpuParticles3D
+        {
+            Name = "StepFx",
+            Position = new Vector3(0f, 0.02f, 0f),
+            Emitting = false,
+            Amount = 8,
+            Lifetime = 0.35,
+            Mesh = new BoxMesh { Size = new Vector3(0.018f, 0.018f, 0.018f), Material = _stepMat },
+            EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
+            EmissionBoxExtents = new Vector3(0.04f, 0.005f, 0.04f),
+            Direction = new Vector3(0f, 1f, -0.5f),
+            Spread = 45f,
+            Gravity = new Vector3(0f, -3.5f, 0f),
+            InitialVelocityMin = 0.25f,
+            InitialVelocityMax = 0.45f,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        _stepFx.SetMeta("fx", true);
+        AddChild(_stepFx);
+
         if (!_started) SetWalking(false);
     }
 
@@ -39,6 +68,19 @@ public partial class Unit : Node3D
     {
         // Snow and rain slow the walk cycle by the same factor as the movement, so feet don't skate.
         if (Player != null) Player.SpeedScale = Walking ? WeatherFx.WalkSpeed : 1f;
+
+        if (_stepFx != null)
+        {
+            var w = WeatherFx.Current;
+            _stepFx.Emitting = Walking && w != Weather.Clear;
+            if (w != _stepWeather)
+            {
+                _stepWeather = w;
+                _stepMat.AlbedoColor = w == Weather.Snow
+                    ? new Color(0.95f, 0.98f, 1.0f, 0.85f)
+                    : new Color(0.70f, 0.84f, 1.0f, 0.65f);
+            }
+        }
     }
 
     /// <summary>Turn smoothly to face along <paramref name="dir"/> (XZ plane).</summary>

@@ -20,6 +20,7 @@ public partial class SkyController : Node3D
     private DirectionalLight3D _fill;
     private Godot.Environment _env;
     private CpuParticles3D _rain;
+    private CpuParticles3D _rainSplash;
     private CpuParticles3D _snow;
     private Tween _tween;
 
@@ -59,8 +60,10 @@ public partial class SkyController : Node3D
         AddChild(new WorldEnvironment { Name = "WorldEnvironment", Environment = _env });
 
         _rain = MakeRain();
+        _rainSplash = MakeRainSplash();
         _snow = MakeSnow();
         AddChild(_rain);
+        AddChild(_rainSplash);
         AddChild(_snow);
 
         Apply(instant: true);
@@ -87,6 +90,7 @@ public partial class SkyController : Node3D
     {
         Palette.ApplyWeather(Weather);
         _rain.Emitting = Weather == Weather.Rain;
+        _rainSplash.Emitting = Weather == Weather.Rain;
         _snow.Emitting = Weather == Weather.Snow;
 
         var look = ComputeLook(IsNight, Weather);
@@ -187,11 +191,44 @@ public partial class SkyController : Node3D
             Mesh = drop,
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
             EmissionBoxExtents = new Vector3(4f, 0.2f, 4f),
-            Direction = Vector3.Down,
+            Direction = new Vector3(0.18f, -1f, 0.06f).Normalized(),
             Spread = 3f,
-            Gravity = new Vector3(0f, -9.8f, 0f),
+            Gravity = new Vector3(1.6f, -9.8f, 0.5f),
             InitialVelocityMin = 7f,
             InitialVelocityMax = 9f,
+            ParticleFlagAlignY = true,
+        };
+    }
+
+    private static CpuParticles3D MakeRainSplash()
+    {
+        var splash = new BoxMesh
+        {
+            Size = new Vector3(0.025f, 0.025f, 0.025f),
+            Material = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                AlbedoColor = new Color(0.76f, 0.88f, 1.0f, 0.65f),
+            },
+        };
+        return new CpuParticles3D
+        {
+            Name = "RainSplash",
+            Position = new Vector3(0f, 0.06f, 0f),
+            Emitting = false,
+            Amount = 220,
+            Lifetime = 0.28,
+            Preprocess = 0.28,
+            Mesh = splash,
+            EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
+            EmissionBoxExtents = new Vector3(3.0f, 0.18f, 3.0f),
+            Direction = Vector3.Up,
+            Spread = 55f,
+            Gravity = new Vector3(0f, -4.5f, 0f),
+            InitialVelocityMin = 0.5f,
+            InitialVelocityMax = 1.1f,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
     }
 
@@ -214,15 +251,15 @@ public partial class SkyController : Node3D
             Name = "Snow",
             Position = new Vector3(0f, 6f, 0f),
             Emitting = false,
-            Amount = 550,
+            Amount = 620,
             Lifetime = 6.0,
             Preprocess = 6.0,
             Mesh = flake,
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
             EmissionBoxExtents = new Vector3(4f, 0.2f, 4f),
             Direction = Vector3.Down,
-            Spread = 25f,
-            Gravity = new Vector3(0f, -0.6f, 0f),
+            Spread = 32f,
+            Gravity = new Vector3(0.28f, -0.55f, 0.10f),
             InitialVelocityMin = 0.4f,
             InitialVelocityMax = 0.8f,
         };
