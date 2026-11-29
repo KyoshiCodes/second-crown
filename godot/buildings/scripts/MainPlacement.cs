@@ -17,26 +17,26 @@ public partial class Main
     /// <summary>What build mode can place: every building kind except the one-off Keep and the rim Walls / Gate.</summary>
     private static readonly string[] BuildKinds = BuildingFactory.Kinds.Where(k => k is not ("Keep" or "Walls" or "Gate")).ToArray();
 
-    private static readonly Color GhostOk = new(0.45f, 0.95f, 0.55f);
-    private static readonly Color GhostBlocked = new(1f, 0.38f, 0.32f);
+    private static readonly Color GhostOk = new(0.42f, 0.96f, 0.58f);
+    private static readonly Color GhostBlocked = new(1f, 0.43f, 0.36f);
 
     /// <summary>One building placed in build mode, newest last (Backspace removes the newest).</summary>
-    private readonly record struct BuiltRecord(Node3D Node, int Row, int Col, double At, int Number);
+    private readonly record struct BuiltRecord(Node3D Node, int Row, int Col, double FinishedAt);
 
     private bool _placing;
     private int _buildKind;                 // index into BuildKinds
     private Node3D _ghost, _ghostFrame;
     private string _ghostKind;
-    private StandardMaterial3D _ghostMat, _ghostFrameMat;
+    private StandardMaterial3D _ghostMat, _ghostFrameMat, _ghostFillMat;
     private (int Row, int Col)? _hover;
     private string _hoverBlock;
     private string _buildNote = "";
-    private int _builtCount;
     private readonly List<BuiltRecord> _built = new();
     private readonly Dictionary<Node3D, ConstructionSite> _sites = new();
     private readonly Dictionary<(int, int), Node3D> _hiddenScenery = new();
-    private Button _placeButton, _buildKindButton, _undoBuildButton;
-    private Label _buildInfo;
+    private Control _buildPage;
+    private Button _placeButton, _undoBuildButton;
+    private Label _buildKindLabel, _buildStatus, _buildHint;
     private Vector2? _mouseOverride;        // batch preview only: a fixed hover point instead of the real mouse
 
     private string BuildKind => BuildKinds[_buildKind];
@@ -46,38 +46,65 @@ public partial class Main
     private void BuildBuildTab()
     {
         var build = _hud.AddTab("Build");
-        _placeButton = Btn(build, TogglePlacing, "A (Esc / right-click exits)");
-        _placeButton.ToggleMode = true;
+        _buildPage = build;
         var kindRow = GameHud.Row(build);
-        Btn(kindRow, () => CycleBuildKind(-1), "[", "◂").SizeFlagsStretchRatio = 0.2f;
-        _buildKindButton = Btn(kindRow, () => CycleBuildKind(1), "] (next building)");
-        _buildKindButton.Alignment = HorizontalAlignment.Center;
-        Btn(kindRow, () => CycleBuildKind(1), "]", "▸").SizeFlagsStretchRatio = 0.2f;
-        _undoBuildButton = Btn(build, RemoveLastPlaced, "Backspace");
-        _buildInfo = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(0f, 34f) };
-        _buildInfo.AddThemeColorOverride("font_color", HudPanel.Dim);
-        build.AddChild(_buildInfo);
+        var previous = UiTheme.Button(kindRow, "◂", () => CycleBuildKind(-1), "[ (previous building)");
+        _buildKindLabel = new Label
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+        };
+        kindRow.AddChild(_buildKindLabel);
+        var next = UiTheme.Button(kindRow, "▸", () => CycleBuildKind(1), "] (next building)");
+        foreach (var arrow in new[] { previous, next })
+        {
+            arrow.CustomMinimumSize = new Vector2(34f, 0f);
+            arrow.Alignment = HorizontalAlignment.Center;
+        }
+
+        var actions = GameHud.Row(build);
+        _placeButton = Btn(actions, TogglePlacing, "A (Esc / right-click exits)");
+        _placeButton.ToggleMode = true;
+        _undoBuildButton = Btn(actions, RemoveLastPlaced, "Backspace", "Undo last");
+        _placeButton.Alignment = _undoBuildButton.Alignment = HorizontalAlignment.Center;
+
+        _buildStatus = UiTheme.Caption();
+        _buildHint = UiTheme.Caption();
+        _buildHint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _buildHint.CustomMinimumSize = new Vector2(0f, 30f);
+        build.AddChild(_buildStatus);
+        build.AddChild(_buildHint);
     }
 
     private void RefreshBuildUi()
     {
         if (_placeButton == null) return;
-        _placeButton.Text = _placing ? $"Placing: {BuildingFactory.Display(BuildKind)} — stop" : "Start placing ▸";
+        _placeButton.Text = _placing ? "Stop placing" : "Start placing";
         _placeButton.SetPressedNoSignal(_placing);
-        _buildKindButton.Text = $"{BuildingFactory.Display(BuildKind)}  ({_buildKind + 1}/{BuildKinds.Length})";
-        _undoBuildButton.Text = _built.Count == 0 ? "Remove last placed (none yet)"
-            : $"Remove last placed: {BuildingFactory.Display(_built[^1].Node.Name)} {TileName(_built[^1].Row, _built[^1].Col)}";
-        _buildInfo.Text = BuildInfoText();
+        _buildKindLabel.Text = BuildingFactory.Display(BuildKind);
+        _undoBuildButton.Disabled = _built.Count == 0;
+        _undoBuildButton.TooltipText = _built.Count == 0 ? "No placed buildings to undo"
+            : $"Backspace · Remove {BuildingFactory.Display(_built[^1].Node.Name)} from {TileName(_built[^1].Row, _built[^1].Col)}";
+        RefreshBuildStatus();
     }
 
-    private string BuildInfoText()
+    private void RefreshBuildStatus()
     {
-        if (_buildNote != "") return _buildNote;
-        if (!_placing) return $"A or Start placing, then click a free tile. Built so far: {_built.Count}.";
-        if (_hover is not (int r, int c)) return "Move the mouse over the board. Click to build, Esc / right-click to stop.";
-        return _hoverBlock == null
-            ? $"{TileName(r, c)} is free — click to build {BuildingFactory.Display(BuildKind)}."
-            : $"{TileName(r, c)}: {_hoverBlock}.";
+        if (_placing && _hover is (int row, int col))
+        {
+            bool free = _hoverBlock == null;
+            _buildStatus.Text = $"{TileName(row, col)} · {(free ? "Free tile" : "Blocked")}";
+            _buildStatus.AddThemeColorOverride("font_color", free ? GhostOk : GhostBlocked.Lightened(0.2f));
+            _buildHint.Text = free ? "Left-click to build." : _hoverBlock + ".";
+            return;
+        }
+
+        _buildStatus.Text = _placing ? "Choose a tile" : "Placement off";
+        _buildStatus.AddThemeColorOverride("font_color", _placing ? UiTheme.Gold : UiTheme.Dim);
+        _buildHint.Text = _buildNote != "" ? _buildNote
+            : _placing ? "Move the pointer onto the board. Esc stops placing."
+            : "A to start · [ / ] to choose a building";
     }
 
     // ---------------------------------------------------------------- mode
@@ -92,6 +119,7 @@ public partial class Main
     {
         _placing = true;
         _buildNote = "";
+        _hud.ShowTab(_buildPage);
         EnsureGhost();
         RefreshUi();
     }
@@ -100,7 +128,6 @@ public partial class Main
     {
         _placing = false;
         _hover = null;
-        _buildNote = "";
         HideGhost();
         RefreshUi();
     }
@@ -125,41 +152,64 @@ public partial class Main
     /// <summary>(Re)builds the ghost for the chosen kind: the real model, clean, with every mesh in one see-through colour.</summary>
     private void EnsureGhost()
     {
-        // Lit (so roofs and walls still read as shapes) with a strong glow of the ghost colour.
+        // Keep the model lit for readable roofs and walls, and give it enough emission to read at night.
         _ghostMat ??= new StandardMaterial3D
         {
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
             DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Always, // only the front faces show: one clean see-through shape
-            AlbedoColor = new Color(GhostOk, 0.5f),
+            AlbedoColor = new Color(GhostOk, 0.64f),
             EmissionEnabled = true,
             Emission = GhostOk,
-            EmissionEnergyMultiplier = 0.45f,
+            EmissionEnergyMultiplier = 0.48f,
             Roughness = 1f,
         };
         _ghostFrameMat ??= new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoColor = GhostOk,
+        };
+        _ghostFillMat ??= new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            AlbedoColor = new Color(GhostOk, 0.85f),
+            AlbedoColor = new Color(GhostOk, 0.12f),
         };
         if (_ghostFrame == null)
         {
             _ghostFrame = new Node3D { Name = "GhostFrame", Visible = false };
             _ghostFrame.SetMeta("fx", true);
             AddChild(_ghostFrame);
-            foreach (var (size, pos) in new[]
-                     {
-                         (new Vector3(1.86f, 0.03f, 0.06f), new Vector3(0f, 0.02f, -0.93f)),
-                         (new Vector3(1.86f, 0.03f, 0.06f), new Vector3(0f, 0.02f, 0.93f)),
-                         (new Vector3(0.06f, 0.03f, 1.86f), new Vector3(-0.93f, 0.02f, 0f)),
-                         (new Vector3(0.06f, 0.03f, 1.86f), new Vector3(0.93f, 0.02f, 0f)),
-                     })
-                _ghostFrame.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size, Material = _ghostFrameMat }, Position = pos, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            const float rim = TileSize / 2f - 0.10f;
+            var backing = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                AlbedoColor = new Color(0.07f, 0.09f, 0.08f),
+            };
+            void FramePart(Vector3 size, Vector3 pos, Material mat) =>
+                _ghostFrame.AddChild(new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = size, Material = mat },
+                    Position = pos,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                });
+
+            foreach (float edge in new[] { -rim, rim })
+            {
+                FramePart(new Vector3(2f * rim, 0.032f, 0.095f), new Vector3(0f, 0.024f, edge), backing);
+                FramePart(new Vector3(0.095f, 0.032f, 2f * rim), new Vector3(edge, 0.024f, 0f), backing);
+                FramePart(new Vector3(2f * rim, 0.014f, 0.052f), new Vector3(0f, 0.045f, edge), _ghostFrameMat);
+                FramePart(new Vector3(0.052f, 0.014f, 2f * rim), new Vector3(edge, 0.045f, 0f), _ghostFrameMat);
+                foreach (float corner in new[] { -rim, rim })
+                {
+                    FramePart(new Vector3(0.095f, 0.115f, 0.095f), new Vector3(edge, 0.06f, corner), backing);
+                    FramePart(new Vector3(0.071f, 0.04f, 0.071f), new Vector3(edge, 0.125f, corner), _ghostFrameMat);
+                }
+            }
             _ghostFrame.AddChild(new MeshInstance3D
             {
                 Name = "Fill",
-                Mesh = new PlaneMesh { Size = new Vector2(1.8f, 1.8f), Material = _ghostMat },
-                Position = new Vector3(0f, 0.008f, 0f),
+                Mesh = new PlaneMesh { Size = Vector2.One * (2f * rim), Material = _ghostFillMat },
+                Position = new Vector3(0f, 0.01f, 0f),
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             });
         }
@@ -201,29 +251,41 @@ public partial class Main
     {
         if (!_placing || _ghost == null) return;
         var mouse = _mouseOverride ?? GetViewport().GetMousePosition();
-        bool overUi = _hud.HelpOpen || mouse.Y < _hud.TopInset || (_hud.Dock.Visible && _hud.Dock.GetGlobalRect().HasPoint(mouse));
-        (int, int)? hover = !overUi && _ui.Visible && TileAt(mouse, out int r, out int c) ? (r, c) : null;
-        string block = hover is (int hr, int hc) ? BlockReason(hr, hc) : null;
+        (int, int)? hover = PlacementTileAt(mouse, out int r, out int c) ? (r, c) : null;
+        bool constructing = false;
+        string block = hover != null ? BlockReason(r, c, out constructing) : null;
         if (hover != _hover || block != _hoverBlock)
         {
             _hover = hover;
             _hoverBlock = block;
-            if (hover != null) _buildNote = "";
-            _buildInfo.Text = BuildInfoText();
+            RefreshBuildStatus();
         }
         bool show = hover != null;
-        _ghost.Visible = _ghostFrame.Visible = show;
+        _ghostFrame.Visible = show;
+        _ghost.Visible = show && !constructing;
         if (!show) return;
 
         var (row, col) = hover.Value;
-        float wave = Mathf.Sin(Time.GetTicksMsec() * 0.006f);
-        var color = block == null ? GhostOk : GhostBlocked;
-        _ghostMat.AlbedoColor = new Color(color, 0.5f + 0.08f * wave);
+        bool free = block == null;
+        var color = free ? GhostOk : GhostBlocked;
+        _ghostMat.AlbedoColor = new Color(color, free ? 0.64f : 0.48f);
         _ghostMat.Emission = color;
-        _ghostFrameMat.AlbedoColor = new Color(color, 0.75f + 0.2f * wave);
-        var at = TileCenter(row, col);
-        _ghostFrame.Position = at;
-        _ghost.Position = at + new Vector3(0f, 0.02f + 0.015f * (wave + 1f), 0f);
+        _ghostMat.EmissionEnergyMultiplier = Mathf.Lerp(0.28f, 0.60f, DayCycle.Darkness);
+        _ghostFrameMat.AlbedoColor = color;
+        _ghostFillMat.AlbedoColor = new Color(color, free ? 0.12f : 0.18f);
+        _ghost.Position = _ghostFrame.Position = TileCenter(row, col);
+    }
+
+    /// <summary>Preview and click use the same board area, excluding the HUD cards.</summary>
+    private bool PlacementTileAt(Vector2 screen, out int row, out int col)
+    {
+        row = col = -1;
+        if (!_ui.Visible || _hud.HelpOpen || screen.Y < _hud.TopInset || !GetViewport().GetVisibleRect().HasPoint(screen))
+            return false;
+        bool Covers(Control card) => card.IsVisibleInTree() && card.GetGlobalRect().HasPoint(screen);
+        if (Covers(_hud.Dock) || Covers(_selectionPanel.Panel) || Covers(_encounterPanel.Panel))
+            return false;
+        return TileAt(screen, out row, out col);
     }
 
     /// <summary>The board tile under a screen point (ray to the ground plane), or false off the board.</summary>
@@ -234,19 +296,23 @@ public partial class Main
         var dir = _camera.ProjectRayNormal(screen);
         if (Mathf.Abs(dir.Y) < 1e-4f) return false;
         var hit = origin + dir * (-origin.Y / dir.Y);
-        col = Mathf.RoundToInt(hit.X / TileSize) + OriginCol;
-        row = Mathf.RoundToInt(hit.Z / TileSize) + OriginRow;
+        col = Mathf.FloorToInt(hit.X / TileSize + 0.5f) + OriginCol;
+        row = Mathf.FloorToInt(hit.Z / TileSize + 0.5f) + OriginRow;
         return row >= 0 && row < Rows && col >= 0 && col < Cols;
     }
 
     /// <summary>Why a tile cannot take a building (null when it is free): a building, a prop, or a unit stands there.</summary>
-    private string BlockReason(int row, int col)
+    private string BlockReason(int row, int col) => BlockReason(row, col, out _);
+
+    private string BlockReason(int row, int col, out bool constructing)
     {
+        constructing = false;
         int idx = _placed.FindIndex(p => p.Row == row && p.Col == col);
         if (idx >= 0)
         {
             var b = _placed[idx].Node;
-            return _sites.ContainsKey(b) ? $"{BuildingFactory.Display(b.Name)} is going up here" : $"{BuildingFactory.Display(b.Name)} stands here";
+            constructing = _sites.ContainsKey(b);
+            return constructing ? $"{BuildingFactory.Display(b.Name)} is going up here" : $"{BuildingFactory.Display(b.Name)} stands here";
         }
         var center = TileCenter(row, col);
         bool Inside(Vector3 p) => Mathf.Abs(p.X - center.X) < 0.85f && Mathf.Abs(p.Z - center.Z) < 0.85f;
@@ -274,12 +340,13 @@ public partial class Main
     /// <summary>Left click while placing: build on the tile under the mouse, or say why not.</summary>
     private void TryPlaceAt(Vector2 screen)
     {
-        if (!TileAt(screen, out int row, out int col)) return;
+        if (!PlacementTileAt(screen, out int row, out int col)) return;
         string block = BlockReason(row, col);
         if (block != null)
         {
-            _buildNote = $"Can't build on {TileName(row, col)}: {block}.";
-            RefreshUi();
+            _hover = (row, col);
+            _hoverBlock = block;
+            RefreshBuildStatus();
             return;
         }
         PlaceBuilding(BuildKind, row, col);
@@ -302,7 +369,7 @@ public partial class Main
         WeatherFx.ApplyTo(b);
         _buildings.Add(b);
         _placed.Add(new Placed(b, row, col));
-        _built.Add(new BuiltRecord(b, row, col, Time.GetTicksMsec() / 1000.0, ++_builtCount));
+        _built.Add(new BuiltRecord(b, row, col, 0));
 
         if (kind == "Market") _marketOpenShown = null; // the copy follows market hours too
         var site = new ConstructionSite { Name = "Construction", Building = b, Bounds = LocalBounds(b) };
@@ -314,7 +381,8 @@ public partial class Main
         _selected = _placed.Count - 1;
         _unitSelected = false;
         MoveSelectRing();
-        _buildNote = $"Building {BuildingFactory.Display(kind)} on {TileName(row, col)}…";
+        _buildNote = $"Placed {BuildingFactory.Display(kind)} on {TileName(row, col)}.";
+        UpdatePlacement();
         RefreshUi();
     }
 
@@ -324,8 +392,8 @@ public partial class Main
         _sites.Remove(b);
         if (!IsInstanceValid(b)) return;
         _ambient.Register(b); // machines, bells, lights and activity start only once it is finished
-        var rec = _built.FirstOrDefault(x => x.Node == b);
-        if (_buildNote.StartsWith("Building ")) _buildNote = $"{BuildingFactory.Display(b.Name)} finished on {TileName(rec.Row, rec.Col)}.";
+        int index = _built.FindIndex(x => x.Node == b);
+        if (index >= 0) _built[index] = _built[index] with { FinishedAt = Time.GetTicksMsec() / 1000.0 };
         RefreshUi();
     }
 
@@ -344,6 +412,7 @@ public partial class Main
         if (_sites.Remove(b, out var site) && IsInstanceValid(site))
         {
             site.Finished -= OnConstructionFinished;
+            site.SetProcess(false);
             site.QueueFree();
         }
         _fires.Remove(b); // the fire is a child of the building and goes with it
@@ -353,7 +422,12 @@ public partial class Main
         if (idx >= 0)
         {
             _placed.RemoveAt(idx);
-            if (_selected == idx) _selected = Mathf.Max(0, _placed.FindIndex(p => p.Node.Name == "Keep"));
+            if (_selected == idx)
+            {
+                _selected = Mathf.Max(0, _placed.FindIndex(p => p.Node.Name == "Keep"));
+                if (!_unitSelected) MoveSelectRing();
+                else _selectRing.Position = TileCenter(_placed[_selected].Row, _placed[_selected].Col);
+            }
             else if (_selected > idx) _selected--;
         }
         _buildings.Remove(b);
@@ -361,7 +435,7 @@ public partial class Main
         Effects.Clash(TileCenter(rec.Row, rec.Col) + new Vector3(0f, 0.04f, 0f), 1f, sparks: false);
         _buildNote = $"Removed {BuildingFactory.Display(b.Name)} from {TileName(rec.Row, rec.Col)}.";
         b.QueueFree();
-        MoveSelectRing();
+        UpdatePlacement();
         RefreshUi();
     }
 
@@ -375,29 +449,34 @@ public partial class Main
         var rec = _built[i];
         if (_sites.TryGetValue(b, out var site) && IsInstanceValid(site))
         {
-            int pct = Mathf.RoundToInt(site.Progress * 100f);
-            int filled = Mathf.Clamp(pct / 12, 0, 8);
-            string bar = new string('▰', filled) + new string('▱', 8 - filled);
+            int pct = Mathf.Min(99, Mathf.FloorToInt(site.Progress * 100f));
+            int filled = pct * 8 / 100;
             yield return $"[color=#{gold}]Under construction[/color]  {pct}%";
-            yield return $"{bar}  [color=#{dim}]{site.Step}[/color]";
+            yield return $"[color=#{gold}]{new string('■', filled)}[/color][color=#{dim}]{new string('□', 8 - filled)}  {site.Step}[/color]";
         }
         else
         {
-            double age = Time.GetTicksMsec() / 1000.0 - rec.At;
-            string ago = age < 60 ? $"{age:0}s ago" : $"{age / 60:0} min ago";
-            yield return $"[color=#8fd18a]Newly built[/color]  [color=#{dim}]#{rec.Number} · {ago}[/color]";
+            int age = (int)(Time.GetTicksMsec() / 1000.0 - rec.FinishedAt);
+            string ago = age < 5 ? "just now" : age < 60 ? $"{age}s ago" : $"{age / 60} min ago";
+            yield return $"[color=#8fd18a]Built[/color]  [color=#{dim}]{ago}[/color]";
         }
     }
 
     // ---------------------------------------------------------------- batch preview
 
     /// <summary>
-    /// `-- --build`: enters build mode, saves the ghost on a free tile and on a blocked one, places two buildings, saves one
-    /// mid-construction and finished (with the Selected panel), checks the undo, then quits. Needs a window.
+    /// `-- --build`: previews placement by day and snowy night, then checks the controls, fit and construction lifecycle.
     /// </summary>
     private async void BatchBuild()
     {
         string dir = ExportDir();
+        bool passed = true;
+        void Check(bool condition, string description)
+        {
+            if (condition) return;
+            GD.PushError($"Build check failed: {description}");
+            passed = false;
+        }
         async Task Seconds(float s)
         {
             for (float t = 0f; t < s; t += (float)GetProcessDeltaTime()) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -406,42 +485,91 @@ public partial class Main
         {
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             string path = $"{dir}/build_{name}.png";
-            GetViewport().GetTexture().GetImage().SavePng(path);
-            GD.Print($"Saved {path}");
+            var error = GetViewport().GetTexture().GetImage().SavePng(path);
+            Check(error == Error.Ok, $"save {path}: {error}");
+            if (error == Error.Ok) GD.Print($"Saved {path}");
         }
-        void Hover(int row, int col) => _mouseOverride = _camera.UnprojectPosition(TileCenter(row, col));
+        void KeyPress(Key key)
+        {
+            GetViewport().PushInput(new InputEventKey { Keycode = key, Pressed = true });
+            GetViewport().PushInput(new InputEventKey { Keycode = key, Pressed = false });
+        }
+        void Click(Vector2 screen, MouseButton button = MouseButton.Left)
+        {
+            GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = button, Position = screen, Pressed = true });
+            GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = button, Position = screen, Pressed = false });
+        }
+        Vector2 ScreenTile(int row, int col) => _camera.UnprojectPosition(TileCenter(row, col));
+        void Hover(int row, int col) => _mouseOverride = ScreenTile(row, col);
 
         _sky.JumpTo(DayPhase.Day);
-        _hud.ShowTab(5);
-        await Seconds(1f);
         _buildKind = System.Array.IndexOf(BuildKinds, "Chapel");
-        StartPlacing();
+        KeyPress(Key.A);
+        Check(_placing && _buildPage.Visible, "A enters placement and opens Build");
+        KeyPress(Key.Bracketright);
+        Check(BuildKind == "Infirmary", "] advances the building choice");
+        KeyPress(Key.Bracketleft);
+        Check(BuildKind == "Chapel", "[ returns to the previous building");
         Hover(3, 3);
         await Seconds(0.5f);
+        foreach (var (row, col) in new[] { (3, 3), (3, 4), (5, 0), (5, 2), (5, 3), (5, 4) })
+            Check(PlacementTileAt(ScreenTile(row, col), out int r, out int c) && (r, c) == (row, col)
+                  && BlockReason(row, col) == null, $"free tile {TileName(row, col)} is reachable at home");
+        Check(_ghost.Visible && _ghost.Position.IsEqualApprox(TileCenter(3, 3)), "the free ghost is seated on D4");
+        var previewTransform = _ghost.GlobalTransform;
         await Shot("ghost_free");
         Hover(2, 3);
-        await Seconds(0.5f);
+        await Seconds(0.2f);
+        Click(_mouseOverride.Value);
+        Check(_hoverBlock?.Contains("Barracks") == true && _built.Count == 0, "clicking the Barracks tile is blocked");
         await Shot("ghost_blocked");
-        GD.Print($"Blocked reason on D3: {BlockReason(2, 3)}; on B4: {BlockReason(3, 1)}");
+        Check(BlockReason(3, 1)?.Contains("Catapult") == true, "an occupied unit tile is blocked");
+        Check(BlockReason(3, 2)?.Contains("Well") == true, "a prop tile is blocked");
+        Check(!PlacementTileAt(_selectionPanel.Panel.GetGlobalRect().GetCenter(), out _, out _), "the Selected card blocks placement");
 
-        PlaceBuilding("Chapel", 3, 3);
-        await Seconds(1.4f);
+        Hover(3, 3);
+        Click(_mouseOverride.Value);
+        var chapel = SelectedBuilding;
+        Check(_sites.ContainsKey(chapel) && chapel.Name == "Chapel", "placement selects the new Chapel immediately");
+        await Seconds(1.65f);
+        Check(_selectionPanel.Body.Text.Contains("Raising building") && !_ghost.Visible && _ghostFrame.Visible,
+            "Selected shows progress and the scaffold is visible through the placement marker");
         await Shot("construct");
-        _buildKind = System.Array.IndexOf(BuildKinds, "Mint");
-        EnsureGhost();
-        PlaceBuilding("Mint", 5, 3);
-        await Seconds(4f);
-        _selected = _placed.FindIndex(p => p.Node == _built[0].Node);
-        MoveSelectRing();
-        RefreshUi();
-        StopPlacing();
-        await Seconds(0.3f);
+        await Seconds(1.9f);
+        Check(chapel.GlobalTransform.IsEqualApprox(previewTransform), "the finished Chapel matches the preview height and scale");
+        Check(!_sites.ContainsKey(chapel) && _ambient.HasMotion(chapel), "the finished Chapel's bell is registered");
+        Check(_selectionPanel.Body.Text.Contains("just now") && !_selectionPanel.Body.Text.Contains("Under construction"),
+            "Selected switches to the completion state");
+        KeyPress(Key.Escape);
+        Check(!_placing && !_ghost.Visible, "Esc stops placement");
         await Shot("done");
+
+        KeyPress(Key.N);
+        KeyPress(Key.Key3);
+        _buildKind = System.Array.IndexOf(BuildKinds, "Mint");
+        KeyPress(Key.A);
+        Hover(5, 2);
+        await Seconds(2.8f);
+        Check(DayCycle.Phase == DayPhase.Night && WeatherFx.Current == Weather.Snow, "N and 3 switch to snowy night");
+        await Shot("night_ghost_free");
+        Hover(2, 3);
+        await Seconds(0.2f);
+        await Shot("night_ghost_blocked");
+
+        Hover(5, 3);
+        Click(_mouseOverride.Value);
+        await Seconds(1.45f);
+        await Shot("night_construct");
+        KeyPress(Key.Backspace);
+        Check(_built.Count == 1 && BlockReason(5, 3) == null && _sites.Count == 0
+            && !_hiddenScenery.ContainsKey((5, 3)), "Backspace undoes an active site and restores its tile");
+        Click(_hud.Dock.GetGlobalRect().GetCenter(), MouseButton.Right);
+        Check(!_placing, "right-click over the dock stops placement");
         _mouseOverride = null;
-        int before = _placed.Count;
-        RemoveLastPlaced();
-        await Seconds(0.3f);
-        GD.Print($"Undo: {before} → {_placed.Count} buildings; Mint tile free again: {BlockReason(5, 3) == null}");
-        GetTree().Quit();
+        KeyPress(Key.Backspace);
+        Check(_built.Count == 0 && BlockReason(3, 3) == null && !_ambient.HasMotion(chapel)
+            && _undoBuildButton.Disabled, "undo also removes a finished building while placement is off");
+        if (passed) GD.Print("Build checks passed: controls, six free tiles, construction and undo.");
+        GetTree().Quit(passed ? 0 : 1);
     }
 }

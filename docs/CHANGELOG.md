@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-11-29 — Godot prototype polish for placement and construction
+
+- The placement ghost sits at finished height and scale. A dark-backed green or red frame with raised corners and a faint fill reads by day and on snowy nights. The preview clears over HUD cards, and an active site keeps its blocked frame while the duplicate model clears away.
+- Braced timber scaffold reads from all four camera angles. The building rises steadily over the existing 3.4-second sequence, with a brief gold ring on completion. **Selected** shows progress and the current step up front, then shows elapsed time from completion and restores the building details.
+- **A** opens the compact **Build** tab. Its model picker, **Start/Stop placing**, **Undo last** and tile readout fit the 292 px dock. **Backspace** works with placement off, and right-click stops placement over the dock as well as the board.
+- The Encounter card uses a tighter roster and keeps the **K** action in its header, leaving more room above the Watchtower during snowy skirmishes.
+- Extended the windowed `-- --build` batch with day and snowy-night captures and checks for the six default free tiles, preview-to-building alignment, and undo during and after construction. Updated the README and Obsidian prototype note.
+
 ## 2026-11-29 — Godot prototype: build mode — placement & construction (asset work only)
 
 - **Placement mode (`MainPlacement.cs`, new partial of `Main`):** **A** or the new **Build** dock tab enters build mode. A see-through ghost of the chosen building (the real model, lit, one colour) and a tile frame follow the tile under the mouse: green where the tile is free, red where a building, a prop or a unit stands (the dock says why, e.g. "D3: Barracks stands here."). Left click places a copy; the tile's grove / meadow / field scenery gives way. **[ / ]** pick the building (18 kinds; the Keep, Walls and Gate are left out), **Backspace** removes the last placed building and brings the scenery back, **Esc** / right-click / **A** leave build mode. Build mode stays on after a placement so you can place several.

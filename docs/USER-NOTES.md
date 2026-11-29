@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Clearer building placement in the Godot test bench
+
+- Press **A** to open **Build** and start placing. The ghost snaps to the ground, and the green or red outline stays clear in daylight and snowy night. The dock names the tile and tells you what is in the way.
+- Use **[** and **]** or the arrow buttons to choose a building. Left-click a free tile to place it. **Esc**, **right-click** or **A** stops placing. **Backspace** or **Undo last** takes back your latest building and restores the scenery, even after you leave placement mode.
+- The timber scaffold is easier to see as the building rises. The **Selected** card shows progress as soon as you place it and updates when the building is ready.
+
 ## 2026-11-29 — Building test bench: place your own buildings and watch them go up (not in the game yet)
 
 - **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), there is a new **Build** tab. Press **A** (or **Start placing**) and a see-through copy of a building follows your mouse over the board: green means you can build there, red means something is already on that tile. Click to place it.

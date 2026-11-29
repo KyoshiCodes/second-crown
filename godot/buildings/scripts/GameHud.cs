@@ -6,8 +6,8 @@ namespace SecondCrownBuildings;
 /// <summary>
 /// The board's permanent interface, laid out so the 6x6 diamond stays clear (the board's corners point up, down, left
 /// and right, so the screen corners are free):
-///   Top strip     full width, 34 px: crest + hold name, placeholder resources, time / weather readout, Keys and Menu.
-///   Command dock  bottom-left card with tabs (World · Board · Units · Tools) holding every board control, plus a
+///   Top strip     full width, 36 px: crest + hold name, placeholder resources, time / weather readout, Keys and Menu.
+///   Command dock  bottom-left card with tabs (World · Board · Units · Life · Tools · Build), plus a
 ///                 two-line status footer (scout, view, last export). H hides it.
 ///   Key help      centred card listing every shortcut (F1 or the Keys button; Esc / F1 closes it).
 /// The Selected (bottom-right) and Encounter (top-right, under the strip) cards are <see cref="HudPanel"/>s that Main
@@ -192,6 +192,8 @@ public sealed class GameHud
         Dock.ResetSize();
     }
 
+    public void ShowTab(Control page) => ShowTab(_tabs.FindIndex(tab => tab.Page == page));
+
     /// <summary>A row inside a page, for two or three buttons side by side.</summary>
     public static HBoxContainer Row(Container page)
     {
@@ -320,10 +322,11 @@ public sealed class GameHud
         }),
         ("Build", new[]
         {
-            ("A · Esc / right-click", "build mode on · off"),
+            ("A", "open Build and toggle placement"),
             ("[ / ]", "previous / next building to place"),
-            ("Click", "place on a free (green) tile"),
+            ("Left click", "place on a free tile"),
             ("Backspace", "remove the last placed building"),
+            ("Esc / right-click", "stop placing"),
         }),
         ("Camera & tools", new[]
         {
@@ -369,7 +372,7 @@ public sealed class GameHud
             var text = new System.Text.StringBuilder($"[color=#{gold}][b]{group}[/b][/color]\n[table=2]");
             foreach (var (k, w) in rows) text.Append($"[cell][color=#{gold}]{k}[/color]   [/cell][cell]{w}[/cell]");
             text.Append("[/table]");
-            var target = group is "World" or "Units" or "Life" ? leftCol : rightCol;
+            var target = group is "World" or "Units" or "Camera & tools" ? leftCol : rightCol;
             target.AddChild(new RichTextLabel
             {
                 BbcodeEnabled = true,

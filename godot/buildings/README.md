@@ -228,23 +228,22 @@ the board plays out the same way every run.
   building. Worn buildings (78%) and rain/snow (88% / 68%) slow machines naturally; damaged machines stay stopped and
   **Space** (pause) still freezes everything.
 
-**Build mode (Build tab).** Place copies of buildings on free tiles and watch them go up. Prototype only: free,
-instant to place, not saved, no link to the game's rules.
-- **A** (or **Start placing** on the Build tab) turns build mode on. A see-through **ghost** of the chosen building and a
-  tile frame follow the mouse tile by tile: **green** on a free tile, **red** where something already stands (a building, a
-  prop such as the Well or the campfire, or a unit). The dock says why a tile is blocked ("D3: Barracks stands here.").
-- **Left click** places the building. The tile's grove trees / meadow / field rows make way. Build mode stays on, so you can
-  place several in a row. **[** / **]** (or the ◂ ▸ buttons) choose the building: 18 kinds, every building except the Keep,
-  the Walls and the Gate.
-- **Construction:** for about 3.4 seconds a dirt pad with a timber pile and stones appears, scaffolding (poles, ledgers,
-  walk boards, braces, a ladder) rises around the tile, the building grows up inside it with puffs of dust, then the
-  scaffolding comes down with a gold pop and the clean building is left. Its lights and smoke stay off until it is done;
-  then its machines, bell and lights start like any other building.
-- **Selected panel:** the new building is selected straight away and shows **Under construction NN%** with a bar and the
-  current step, then **Newly built #n · Ns ago**, along with its usual wear, role, activity and units on the tile. A second
-  copy of a kind is numbered (`Chapel 2/2`). Wear (G), fire (F), omen (O), bustle (J) and focus (Z) work on placed buildings.
-- **Backspace** removes the last building you placed (even mid-construction) and brings the scenery back.
-  **Esc**, a **right-click** or **A** again leaves build mode. Every other key works as before.
+**Build mode (Build tab).** Place copies of buildings on free tiles. Placement is free and lasts for the current session.
+
+- **A** opens the **Build** tab and starts placing. You can also click **Start placing** there. Use **[** / **]** or the
+  **◂** / **▸** buttons to choose among 18 buildings. The Keep, Walls and Gate belong to the starting board.
+- The ghost sits at the same height and scale as the finished model. A dark-edged tile frame marks the target in clear
+  day and snowy night. **Green** means free, **red** means blocked. The dock names the tile and the building, prop or
+  unit blocking it. Pointing at a HUD card or opening **Keys** clears the preview.
+- **Left-click** a free tile to place the building and clear its scenery. Build mode stays on so you can place again.
+  **Esc**, **right-click**, **A** again or **Stop placing** exits placement.
+- The site runs for about **3.4 seconds**. The dirt pad and braced timber scaffold appear first, the building rises
+  from the pad with a few dust puffs, and the scaffold comes down with a brief gold ring. The building's ambient
+  machines, bell and lights begin when the site finishes.
+- **Selected** immediately shows the new building, tile, percentage and current step. Completion shows **Built just now**
+  and brings back the normal building details. Repeated kinds still use labels such as `Chapel 2/2`.
+- **Backspace** or **Undo last** removes your latest building, during construction or after it finishes, and restores
+  its scenery. You can undo with placement off.
 - Free tiles on the default board: D4, E4 (field), A6, C6, E6 (grove), D6 (field). The meadow (C4), the west groves (B3,
   B4) and the south meadow (B6) hold the well, the campfire, the catapult and the market stall.
 
@@ -312,10 +311,12 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
     building + **Busy all ▸** on one row, **Market hours** (auto / open / closed), **Focus camera** / **Focused** /
     **Following** on the selection.
   - **Tools:** march the scout, turn / reset the camera, ortho ↔ perspective, export buildings / units, save PNG.
-  - **Build:** **Start placing** / **Placing: … — stop** (A), ◂ *building (n/18)* ▸ ([ / ]), **Remove last placed**
-    (Backspace), and a line telling you whether the tile under the mouse is free or what is on it.
+  - **Build:** ◂ *building* ▸ ([ / ]), **Start placing** / **Stop placing** (A), **Undo last** (Backspace), and a tile
+    readout that names the blocker when placement is unavailable.
   - The footer shows the scout's state and the last export or screenshot message. **H** hides the dock.
-- **Selected** (bottom right) and **Encounter** (top right, under the strip) cards: shared `HudPanel` header bar + divider, same dark cards and gold edges as the dock, and compact layout so the 8-unit skirmish table clears the Watchtower. All panels, buttons, tooltips, and dividers shift smoothly from walnut to night slate with a brighter gold rim as night falls.
+- **Selected** (bottom right) and **Encounter** (top right, under the strip) share the dock's dark cards and gold edges.
+  The Encounter header keeps the **K** action by the standing counts, with a compact eight-unit roster below.
+  Panels, buttons, tooltips and dividers shift from walnut to night slate with a brighter gold rim as night falls.
 - **Keys modal (`F1` / Keys):** balanced two-column modal over a dimming scrim (rendered above the corner cards), with a **Close** button; `F1`, `Esc`, or clicking outside the card closes it.
 - The board is a diamond, so the interface only uses the four screen corners and the thin top strip: nothing covers
   the 6x6 board at the default view.
@@ -350,10 +351,10 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 | **X** | Ambient walkers (villager, gate guard, porter, woodcutter) on / off |
 | **B** | Ring the Chapel bell now |
 | **J** / **Shift+J** | Bustle: the selected building / every building is busy for 8 s |
-| **A** | Build mode on / off (ghost follows the mouse; green = free tile, red = blocked) |
-| Left click (build mode) | Place the chosen building on the tile under the mouse |
+| **A** | Open Build and start placing, or stop if placement is active |
+| Left click (build mode) | Place the chosen building on a free tile |
 | **[** / **]** | Previous / next building to place |
-| **Backspace** | Remove the last placed building (scenery comes back) |
+| **Backspace** | Undo the last placement and restore scenery, even with placement off |
 | **Esc** / right click (build mode) | Leave build mode |
 | **Q / E** | Rotate camera 90° left / right |
 | Mouse wheel | Zoom |
@@ -415,10 +416,11 @@ removes snow caps and puddles.
   `ui_gallery_unit.png` (from the menu), then `ui_board_day.png`, `ui_board_life_focus.png` (Life tab, Chapel focused
   and ringing), `ui_board_life_walker.png` (camera following the woodcutter), `ui_board_night_skirmish.png` (snowy night,
   skirmish running, a unit selected) and `ui_board_keys.png` (key list open), then closes. Needs a window.
-- **Build mode preview:** same exe with `-- --build` enters build mode and saves `build_ghost_free.png` (Chapel ghost on
-  D4), `build_ghost_blocked.png` (red ghost on the Barracks), `build_construct.png` (Chapel mid-construction, Selected
-  panel showing progress) and `build_done.png` (finished Chapel and Mint, "Newly built"), then removes the Mint with the
-  undo, prints the result, and closes. Needs a window.
+- **Build mode preview:** same exe with `-- --build` saves `build_ghost_free.png`, `build_ghost_blocked.png`,
+  `build_construct.png`, `build_done.png`, and the snowy-night `build_night_ghost_free.png`,
+  `build_night_ghost_blocked.png` and `build_night_construct.png`. It checks that all six free tiles are reachable
+  at the default view, the finished building matches the preview transform, and undo works during and after
+  construction. Needs a window.
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run
   `dotnet build godot/buildings/SecondCrownBuildings.csproj` (or press F5 once in the editor) before a batch run.
 - Props (well, stall, campfire, banners) are not exported yet; they are board dressing for now.

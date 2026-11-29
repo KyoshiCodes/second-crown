@@ -401,6 +401,15 @@ public partial class Main : Node3D
         GetTree().Quit();
     }
 
+    public override void _Input(InputEvent e)
+    {
+        if (_placing && !_hud.HelpOpen && e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
+        {
+            StopPlacing();
+            GetViewport().SetInputAsHandled();
+        }
+    }
+
     public override void _UnhandledInput(InputEvent e)
     {
         if (e is InputEventKey { Pressed: true, Echo: false } key)
@@ -461,7 +470,6 @@ public partial class Main : Node3D
             else if (mb.ButtonIndex == MouseButton.WheelDown) _camera.ZoomBy(1.1f);
             else if (mb.ButtonIndex == MouseButton.Left && _placing) TryPlaceAt(mb.Position);
             else if (mb.ButtonIndex == MouseButton.Left) PickAt(mb.Position);
-            else if (mb.ButtonIndex == MouseButton.Right && _placing) StopPlacing();
         }
         else if (e is InputEventMouseMotion motion && (motion.ButtonMask & MouseButtonMask.Middle) != 0)
         {
@@ -1270,6 +1278,9 @@ public partial class Main : Node3D
 
         _selectionPanel = new HudPanel(_hud.PanelRoot, "SelectionPanel", HudPanel.Corner.BottomRight, "Selected", 244f);
         _encounterPanel = new HudPanel(_hud.PanelRoot, "EncounterPanel", HudPanel.Corner.TopRight, "Encounter", 258f);
+        _encounterPanel.Body.AddThemeFontSizeOverride("normal_font_size", UiTheme.Small);
+        _encounterPanel.Body.AddThemeConstantOverride("table_v_separation", 0);
+        _encounterPanel.Body.AddThemeConstantOverride("line_separation", -1);
     }
 
     /// <summary>A dock button: fills its row, clips long text, keeps keyboard focus off (so the board keys keep working).</summary>
@@ -1342,6 +1353,7 @@ public partial class Main : Node3D
         }
         // The selected-unit marker follows its unit; a freed unit (dismissed encounter) drops the selection.
         if (_unitSelected && (_selUnit == null || !IsInstanceValid(_selUnit))) ClearUnitSelection();
+        UpdatePlacement();
         float dt = (float)delta;
         float wave = Mathf.Sin(Time.GetTicksMsec() * 0.006f);
         _selectFlash = Mathf.MoveToward(_selectFlash, 0f, dt * 2.5f);
@@ -1361,11 +1373,14 @@ public partial class Main : Node3D
             ? new Color(1f, 0.72f, 0.12f)
             : new Color(1f, 0.85f, 0.35f).Lerp(new Color(1f, 0.92f, 0.50f), DayCycle.Darkness);
         bool unitSel = _unitMarker.Visible;
+        var selectedTile = _placed[_selected];
+        bool previewOverSelection = _hover == (selectedTile.Row, selectedTile.Col);
         _unitMarkerMat.AlbedoColor = new Color(selGold, 0.88f);
-        _selectMat.AlbedoColor = new Color(selGold, unitSel ? 0.3f : Mathf.Clamp(0.68f + 0.22f * wave + 0.3f * _selectFlash, 0f, 1f));
-        _tileFillMat.AlbedoColor = new Color(selGold, unitSel ? 0f : 0.08f + 0.05f * wave + 0.15f * _selectFlash);
+        _selectMat.AlbedoColor = new Color(selGold, previewOverSelection ? 0f
+            : unitSel ? 0.3f : Mathf.Clamp(0.68f + 0.22f * wave + 0.3f * _selectFlash, 0f, 1f));
+        _tileFillMat.AlbedoColor = new Color(selGold, unitSel || previewOverSelection ? 0f : 0.08f + 0.05f * wave + 0.15f * _selectFlash);
         _focusMarkerMat.AlbedoColor = new Color(selGold, 0.96f);
-        _focusMarker.Visible = _ui.Visible && (unitSel || (!_unitSelected && SelectedBuilding != null));
+        _focusMarker.Visible = _ui.Visible && (unitSel || (!_unitSelected && !previewOverSelection && SelectedBuilding != null));
         if (_focusMarker.Visible)
         {
             Vector3 basePos = unitSel ? _selUnit.GlobalPosition : _selectRing.GlobalPosition;
@@ -1394,7 +1409,6 @@ public partial class Main : Node3D
             RefreshUi();
         }
         ApplyMarket();
-        UpdatePlacement();
 
         // Live numbers (speed under weather, hit points); the HUD applies the day/night card tint for every panel.
         var vp = GetViewport().GetVisibleRect().Size;
@@ -1515,18 +1529,19 @@ public partial class Main : Node3D
             var b = SelectedBuilding;
             string kind = b?.Name ?? "";
             string name = SelectedName;
+            bool constructing = b != null && _sites.ContainsKey(b);
             var stage = b == null ? WearStage.Clean : Wear.Get(b);
             var flags = new List<string>();
             if (b != null && _fires.ContainsKey(b)) flags.Add("[color=#ff9a55]on fire[/color]");
             if (b != null && _tileOmens.ContainsKey(b)) flags.Add("[color=#c9a2ff]omen overhead[/color]");
             bool machines = Machines.Contains(kind);
-            var lines = new List<string>
+            var lines = b == null ? new List<string>() : BuildPanelLines(b, gold, dim).ToList();
+            if (!constructing)
             {
-                $"Wear: {stage.ToString().ToLower()}  ·  {Condition(stage)}{(machines && stage == WearStage.Damaged ? $" [color=#{dim}](machines stopped)[/color]" : "")}",
-                BuildingRole.GetValueOrDefault(kind, ""),
-            };
-            if (b != null) lines.AddRange(BuildPanelLines(b, gold, dim));
-            if (b != null)
+                lines.Add($"Wear: {stage.ToString().ToLower()}  ·  {Condition(stage)}{(machines && stage == WearStage.Damaged ? $" [color=#{dim}](machines stopped)[/color]" : "")}");
+                lines.Add(BuildingRole.GetValueOrDefault(kind, ""));
+            }
+            if (b != null && !constructing)
             {
                 // Activity: moving parts running / busy / stopped / paused, and whether its lights are lit.
                 var bits = new List<string>();
@@ -1550,7 +1565,7 @@ public partial class Main : Node3D
                 }
                 if (_ambient.HasLights(b)) bits.Add(DayCycle.Darkness > 0.35f ? "lights lit" : "lights dim by day");
                 if (bits.Count > 0) lines.Add($"Activity: {string.Join(" · ", bits)}");
-                if (kind == "Chapel" && !_sites.ContainsKey(b))
+                if (kind == "Chapel")
                     lines.Add(stage == WearStage.Damaged ? $"Bell: [color=#{dim}]silent (damaged)[/color]"
                         : _ambient.Paused ? $"Bell: [color=#{dim}]paused[/color]"
                         : _ambient.BellRinging(b, out float next) ? $"Bell: [color=#{gold}]ringing[/color]"
@@ -1588,7 +1603,8 @@ public partial class Main : Node3D
         int hAlive = enc.Combatants.Count(c => c.Team == Team.Hostile && !c.Down);
         string pCol = TeamHex(Team.Player), hCol = TeamHex(Team.Hostile);
         string statusCol = enc.State == EncounterState.Over && enc.Winner is Team w ? TeamHex(w) : gold;
-        _encounterPanel.SetHeader($"Encounter #{enc.Number}", $"[b][color=#{pCol}]{pAlive}[/color][/b] [color=#{dim}]vs[/color] [b][color=#{hCol}]{hAlive}[/color][/b]");
+        string encounterKey = enc.State == EncounterState.Over ? "K clear" : "K stop";
+        _encounterPanel.SetHeader($"Encounter #{enc.Number}", $"[color=#{dim}]{encounterKey} · [/color][b][color=#{pCol}]{pAlive}[/color][/b] [color=#{dim}]vs[/color] [b][color=#{hCol}]{hAlive}[/color][/b]");
         var sb = new System.Text.StringBuilder();
         sb.Append($"[b][color=#{statusCol}]{enc.StatusText}[/color][/b]\n");
         sb.Append("[table=3]");
@@ -1606,8 +1622,9 @@ public partial class Main : Node3D
         }
         sb.Append("[/table]\n");
         if (WeatherFx.Current != Weather.Clear)
-            sb.Append($"[color=#{dim}]{WeatherFx.Current}: {WeatherFx.WalkSpeed * 100f:0}% speed · {Encounter.RangedHitChance * 100f:0}% ranged hit[/color]\n");
-        sb.Append($"[color=#{dim}]K {(enc.State == EncounterState.Over ? "clear" : "stop")} · V / click inspect[/color]");
+            sb.Append($"[color=#{dim}]{WeatherFx.Current}: {WeatherFx.WalkSpeed * 100f:0}% speed · {Encounter.RangedHitChance * 100f:0}% ranged hit[/color]");
+        else
+            sb.Append($"[color=#{dim}]V / click inspect[/color]");
         _encounterPanel.SetText(sb.ToString());
     }
 

@@ -25,14 +25,16 @@ public partial class ConstructionSite : Node3D
     public float Progress => Mathf.Clamp(_t / Duration, 0f, 1f);
 
     /// <summary>What the panel shows for the current step.</summary>
-    public string Step => Progress < 0.14f ? "laying out the site"
-        : Progress < 0.86f ? "raising the walls"
-        : "striking the scaffolding";
+    public string Step => Progress < ScaffoldUp ? "Preparing site"
+        : Progress < ScaffoldDown ? "Raising building"
+        : "Removing scaffold";
 
     /// <summary>Raised once, when the scaffolding is gone and the building is at full size.</summary>
     public event System.Action<ConstructionSite> Finished;
 
+    private const float ScaffoldUp = 0.18f, ScaffoldDown = 0.82f;
     private float _t;
+    private Vector3 _fullScale;
     private Node3D _scaffold, _pad;
     private float _nextDust = 0.35f;
     private int _dustCorner;
@@ -44,7 +46,8 @@ public partial class ConstructionSite : Node3D
     {
         SetMeta("fx", true);
         Mute(Building);
-        Building.Scale = new Vector3(1f, 0.02f, 1f);
+        _fullScale = Building.Scale;
+        Building.Scale = _fullScale * new Vector3(1f, 0.02f, 1f);
 
         // Footprint of the building, padded a little, kept inside the tile.
         const float pad = 0.07f, lim = 0.9f;
@@ -55,7 +58,9 @@ public partial class ConstructionSite : Node3D
 
         BuildPad(x0, x1, z0, z1);
         BuildScaffold(x0, x1, z0, z1, h);
-        Effects.Clash(GlobalPosition + new Vector3(0f, 0.04f, 0f), 1.1f, sparks: false);
+        _pad.Scale = new Vector3(1f, 0.001f, 1f);
+        _scaffold.Scale = new Vector3(1f, 0.001f, 1f);
+        Effects.Clash(GlobalPosition + new Vector3(0f, 0.04f, 0f), 0.85f, sparks: false);
     }
 
     public override void _Process(double delta)
@@ -66,19 +71,17 @@ public partial class ConstructionSite : Node3D
         float p = Progress;
 
         // Scaffolding goes up first, the building grows inside it, then the scaffolding drops away.
-        float up = Mathf.SmoothStep(0f, 1f, Mathf.Clamp(p / 0.14f, 0f, 1f));
-        float down = Mathf.SmoothStep(0f, 1f, Mathf.Clamp((p - 0.86f) / 0.14f, 0f, 1f));
+        float up = Mathf.SmoothStep(0f, ScaffoldUp, p);
+        float down = Mathf.SmoothStep(ScaffoldDown, 1f, p);
         _scaffold.Scale = new Vector3(1f, Mathf.Max(0.001f, up * (1f - down)), 1f);
-        _pad.Scale = Vector3.One * Mathf.Max(0.001f, Mathf.Min(1f, p / 0.08f) * (1f - down * 0.9f));
+        _pad.Scale = new Vector3(1f, Mathf.Max(0.001f, Mathf.SmoothStep(0f, 0.08f, p) * (1f - down)), 1f);
 
-        float grow = Mathf.SmoothStep(0f, 1f, Mathf.Clamp((p - 0.1f) / 0.74f, 0f, 1f));
-        // A small hammer-blow judder on the way up, settling as it nears full height.
-        float judder = 0.025f * (1f - grow) * Mathf.Abs(Mathf.Sin(_t * 15f));
-        Building.Scale = new Vector3(1f, Mathf.Max(0.02f, grow - judder), 1f);
+        float grow = Mathf.SmoothStep(ScaffoldUp, ScaffoldDown, p);
+        Building.Scale = _fullScale * new Vector3(1f, Mathf.Lerp(0.02f, 1f, grow), 1f);
 
         // Dust kicks up at each corner in turn while the walls rise.
         _nextDust -= dt;
-        if (_nextDust <= 0f && p > 0.1f && p < 0.86f && _corners.Length > 0)
+        if (_nextDust <= 0f && p > ScaffoldUp && p < ScaffoldDown)
         {
             _nextDust = 0.42f;
             var c = _corners[_dustCorner++ % _corners.Length];
@@ -90,11 +93,10 @@ public partial class ConstructionSite : Node3D
 
     private void Finish()
     {
-        Building.Scale = Vector3.One;
+        Building.Scale = _fullScale;
         foreach (var (fx, was) in _particles) if (IsInstanceValid(fx)) fx.Emitting = was;
         foreach (var (light, was) in _lights) if (IsInstanceValid(light)) light.Visible = was;
         FxStyle.Pop(GetParent<Node3D>(), new Vector3(0f, 0.06f, 0f), new Color(1f, 0.85f, 0.4f), 2.4f);
-        Effects.Clash(GlobalPosition + new Vector3(0f, 0.04f, 0f), 1.2f, sparks: false);
         Finished?.Invoke(this);
         Finished = null;
         SetProcess(false);
@@ -138,29 +140,44 @@ public partial class ConstructionSite : Node3D
         var poles = new List<Vector2> { new(x0, z0), new(x1, z0), new(x0, z1), new(x1, z1) };
         if (x1 - x0 > 1.0f) { poles.Add(new((x0 + x1) * 0.5f, z0)); poles.Add(new((x0 + x1) * 0.5f, z1)); }
         if (z1 - z0 > 1.0f) { poles.Add(new(x0, (z0 + z1) * 0.5f)); poles.Add(new(x1, (z0 + z1) * 0.5f)); }
+        // A little warm emission on the joinery keeps the silhouette visible on an unlit tile.
+        var joinery = (StandardMaterial3D)Palette.Get("plank_new").Duplicate();
+        joinery.EmissionEnabled = true;
+        joinery.Emission = new Color(0.55f, 0.34f, 0.15f);
+        joinery.EmissionEnergyMultiplier = 0.52f;
+        void Beam(string name, Vector3 size, Vector3 pos, Vector3 rotation = default) =>
+            Parts.Box(_scaffold, name, size, pos, "plank_new", rotation).MaterialOverride = joinery;
         int n = 0;
         foreach (var p in poles)
-            Parts.Cyl(_scaffold, $"Pole{n++}", 0.016f, 0.018f, h + 0.06f, new Vector3(p.X, (h + 0.06f) * 0.5f, p.Y), "lumber_post", 6);
+        {
+            Parts.Cyl(_scaffold, $"Pole{n}", 0.025f, 0.028f, h + 0.06f, new Vector3(p.X, (h + 0.06f) * 0.5f, p.Y), "lumber_post", 6);
+            Beam($"Binding{n++}", new Vector3(0.068f, 0.046f, 0.068f), new Vector3(p.X, h + 0.015f, p.Y));
+        }
 
         // Ledgers round all four sides at three heights, a walk board on the top level.
         float w = x1 - x0, d = z1 - z0, cx = (x0 + x1) * 0.5f, cz = (z0 + z1) * 0.5f;
         for (int i = 1; i <= 3; i++)
         {
             float y = h * i / 3f;
-            Parts.Box(_scaffold, $"LedgerN{i}", new Vector3(w, 0.022f, 0.026f), new Vector3(cx, y, z0), "plank_new");
-            Parts.Box(_scaffold, $"LedgerS{i}", new Vector3(w, 0.022f, 0.026f), new Vector3(cx, y, z1), "plank_new");
-            Parts.Box(_scaffold, $"LedgerW{i}", new Vector3(0.026f, 0.022f, d), new Vector3(x0, y, cz), "plank_new");
-            Parts.Box(_scaffold, $"LedgerE{i}", new Vector3(0.026f, 0.022f, d), new Vector3(x1, y, cz), "plank_new");
+            Beam($"LedgerN{i}", new Vector3(w, 0.022f, 0.026f), new Vector3(cx, y, z0));
+            Beam($"LedgerS{i}", new Vector3(w, 0.022f, 0.026f), new Vector3(cx, y, z1));
+            Beam($"LedgerW{i}", new Vector3(0.026f, 0.022f, d), new Vector3(x0, y, cz));
+            Beam($"LedgerE{i}", new Vector3(0.026f, 0.022f, d), new Vector3(x1, y, cz));
         }
         Parts.Box(_scaffold, "WalkS", new Vector3(w, 0.014f, 0.09f), new Vector3(cx, h * 2f / 3f + 0.018f, z1 + 0.035f), "lumber_wood");
         Parts.Box(_scaffold, "WalkE", new Vector3(0.09f, 0.014f, d), new Vector3(x1 + 0.035f, h * 2f / 3f + 0.018f, cz), "lumber_wood");
 
-        // Cross braces on the two sides that face the default camera (south and east).
+        // One diagonal per side keeps the timber frame legible from every camera rotation.
         float spanS = Mathf.Sqrt(w * w + h * h), spanE = Mathf.Sqrt(d * d + h * h);
-        Parts.Box(_scaffold, "BraceS", new Vector3(spanS, 0.016f, 0.016f), new Vector3(cx, h * 0.5f, z1 + 0.012f), "lumber_post",
-            new Vector3(0f, 0f, Mathf.RadToDeg(Mathf.Atan2(h, w))));
-        Parts.Box(_scaffold, "BraceE", new Vector3(0.016f, 0.016f, spanE), new Vector3(x1 + 0.012f, h * 0.5f, cz), "lumber_post",
-            new Vector3(Mathf.RadToDeg(Mathf.Atan2(h, d)), 0f, 0f));
+        float slopeS = Mathf.RadToDeg(Mathf.Atan2(h, w)), slopeE = Mathf.RadToDeg(Mathf.Atan2(h, d));
+        Beam("BraceS", new Vector3(spanS, 0.031f, 0.023f), new Vector3(cx, h * 0.5f, z1 + 0.018f),
+            new Vector3(0f, 0f, slopeS));
+        Beam("BraceN", new Vector3(spanS, 0.031f, 0.023f), new Vector3(cx, h * 0.5f, z0 - 0.018f),
+            new Vector3(0f, 0f, -slopeS));
+        Beam("BraceE", new Vector3(0.023f, 0.031f, spanE), new Vector3(x1 + 0.018f, h * 0.5f, cz),
+            new Vector3(-slopeE, 0f, 0f));
+        Beam("BraceW", new Vector3(0.023f, 0.031f, spanE), new Vector3(x0 - 0.018f, h * 0.5f, cz),
+            new Vector3(slopeE, 0f, 0f));
 
         // A ladder up the front.
         var ladder = Parts.Group(_scaffold, "Ladder", new Vector3(x0 + Mathf.Min(0.18f, w * 0.25f), 0f, z1 + 0.05f), new Vector3(-8f, 0f, 0f));
