@@ -318,6 +318,13 @@ public sealed class GameHud
             ("B", "ring the Chapel bell"),
             ("J / Shift+J", "bustle: selected building / all"),
         }),
+        ("Build", new[]
+        {
+            ("A · Esc / right-click", "build mode on · off"),
+            ("[ / ]", "previous / next building to place"),
+            ("Click", "place on a free (green) tile"),
+            ("Backspace", "remove the last placed building"),
+        }),
         ("Camera & tools", new[]
         {
             ("Q / E", "rotate 90°"),

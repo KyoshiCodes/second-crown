@@ -161,6 +161,9 @@ public partial class Main : Node3D
         // interface at day and at night with a skirmish and the key help open, then quits.
         else if (args.Contains("--ui"))
             CallDeferred(MethodName.BatchUi);
+        // `-- --build` shows build mode: ghost on a free / blocked tile, construction, finished building; then quits.
+        else if (args.Contains("--build"))
+            CallDeferred(MethodName.BatchBuild);
         else
         {
             var veil = UiTheme.FadeVeil(_hud.Root, 1f);
@@ -419,6 +422,11 @@ public partial class Main : Node3D
                 case Key.H: _hud.ToggleDock(); break;
                 case Key.F1: _hud.ToggleHelp(); break;
                 case Key.Escape when _hud.HelpOpen: _hud.CloseHelp(); break;
+                case Key.Escape when _placing: StopPlacing(); break;
+                case Key.A: TogglePlacing(); break;
+                case Key.Bracketleft: CycleBuildKind(-1); break;
+                case Key.Bracketright: CycleBuildKind(1); break;
+                case Key.Backspace: RemoveLastPlaced(); break;
                 case Key.Up or Key.Down or Key.Left or Key.Right: break; // held keys pan in _Process
                 case Key.Tab: SelectNext(key.ShiftPressed ? -1 : 1); break;
                 case Key.Escape when _unitSelected: ClearUnitSelection(); break;
@@ -451,7 +459,9 @@ public partial class Main : Node3D
         {
             if (mb.ButtonIndex == MouseButton.WheelUp) _camera.ZoomBy(0.9f);
             else if (mb.ButtonIndex == MouseButton.WheelDown) _camera.ZoomBy(1.1f);
+            else if (mb.ButtonIndex == MouseButton.Left && _placing) TryPlaceAt(mb.Position);
             else if (mb.ButtonIndex == MouseButton.Left) PickAt(mb.Position);
+            else if (mb.ButtonIndex == MouseButton.Right && _placing) StopPlacing();
         }
         else if (e is InputEventMouseMotion motion && (motion.ButtonMask & MouseButtonMask.Middle) != 0)
         {
@@ -753,13 +763,16 @@ public partial class Main : Node3D
 
     private void ApplyMarket()
     {
-        var m = Building("Market");
-        if (m == null) return;
+        if (Building("Market") == null) return;
         bool open = MarketOpenNow;
         if (_marketOpenShown == open) return;
         _marketOpenShown = open;
-        m.GetNode<Node3D>("MarketOpen").Visible = open;
-        m.GetNode<Node3D>("MarketClosed").Visible = !open;
+        // Every Market follows the same hours (build mode can place more than one).
+        foreach (var p in _placed.Where(p => p.Node.Name == "Market"))
+        {
+            p.Node.GetNode<Node3D>("MarketOpen").Visible = open;
+            p.Node.GetNode<Node3D>("MarketClosed").Visible = !open;
+        }
         RefreshUi();
     }
 
@@ -1252,6 +1265,9 @@ public partial class Main : Node3D
         Btn(exportRow, ExportUnits, "F8", "Export units");
         Btn(tools, SaveScreenshot, "F10", "Save PNG of the board");
 
+        // Build: placement mode (ghost, click to place, construction), building choice, undo.
+        BuildBuildTab();
+
         _selectionPanel = new HudPanel(_hud.PanelRoot, "SelectionPanel", HudPanel.Corner.BottomRight, "Selected", 244f);
         _encounterPanel = new HudPanel(_hud.PanelRoot, "EncounterPanel", HudPanel.Corner.TopRight, "Encounter", 258f);
     }
@@ -1304,6 +1320,7 @@ public partial class Main : Node3D
         if (_march != null)
             _hud.ScoutStatus.Text = $"Scout: {_march.Current}{(string.IsNullOrEmpty(_march.Destination) ? "" : $" → {_march.Destination}")}" +
                                     (_ambient.Paused ? "  ·  animations paused" : "");
+        RefreshBuildUi();
         RefreshPanels();
     }
 
@@ -1377,6 +1394,7 @@ public partial class Main : Node3D
             RefreshUi();
         }
         ApplyMarket();
+        UpdatePlacement();
 
         // Live numbers (speed under weather, hit points); the HUD applies the day/night card tint for every panel.
         var vp = GetViewport().GetVisibleRect().Size;
@@ -1507,6 +1525,7 @@ public partial class Main : Node3D
                 $"Wear: {stage.ToString().ToLower()}  ·  {Condition(stage)}{(machines && stage == WearStage.Damaged ? $" [color=#{dim}](machines stopped)[/color]" : "")}",
                 BuildingRole.GetValueOrDefault(kind, ""),
             };
+            if (b != null) lines.AddRange(BuildPanelLines(b, gold, dim));
             if (b != null)
             {
                 // Activity: moving parts running / busy / stopped / paused, and whether its lights are lit.
@@ -1531,7 +1550,7 @@ public partial class Main : Node3D
                 }
                 if (_ambient.HasLights(b)) bits.Add(DayCycle.Darkness > 0.35f ? "lights lit" : "lights dim by day");
                 if (bits.Count > 0) lines.Add($"Activity: {string.Join(" · ", bits)}");
-                if (kind == "Chapel")
+                if (kind == "Chapel" && !_sites.ContainsKey(b))
                     lines.Add(stage == WearStage.Damaged ? $"Bell: [color=#{dim}]silent (damaged)[/color]"
                         : _ambient.Paused ? $"Bell: [color=#{dim}]paused[/color]"
                         : _ambient.BellRinging(b, out float next) ? $"Bell: [color=#{gold}]ringing[/color]"
@@ -1552,7 +1571,7 @@ public partial class Main : Node3D
             }
             if (flags.Count > 0) lines.Add(string.Join(", ", flags));
             string tileName = b == null ? "" : TileName(_placed[_selected].Row, _placed[_selected].Col);
-            _selectionPanel.SetHeader("Selected", $"[color=#{dim}]{(_camera.Focused ? "focused · " : "")}Tab · V · Z focus[/color]");
+            _selectionPanel.SetHeader("Selected", $"[color=#{dim}]{(_placing ? "placing · A / Esc stop" : $"{(_camera.Focused ? "focused · " : "")}Tab · V · Z focus")}[/color]");
             sel = $"[b][color=#{gold}]{name}[/color][/b]  [color=#{dim}]building · tile {tileName}[/color]\n" +
                   string.Join("\n", lines.Where(l => l != ""));
         }
@@ -1698,6 +1717,7 @@ public partial class Main : Node3D
         _ui.Visible = false;
         _selectRing.Visible = false;
         _unitMarker.Visible = false;
+        HideGhost();
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         var err = GetViewport().GetTexture().GetImage().SavePng(path);
         _ui.Visible = true;

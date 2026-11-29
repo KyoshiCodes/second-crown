@@ -111,6 +111,19 @@ public partial class Ambient : Node
 
     public void Register(Node3D building) => Scan(building, building);
 
+    /// <summary>Forgets a building before it is freed (build mode's undo removes placed buildings).</summary>
+    public void Unregister(Node3D building)
+    {
+        _entries.RemoveAll(e => e.Building == building);
+        _lights.RemoveAll(l => !IsInstanceValid(l.Light) || building.IsAncestorOf(l.Light));
+        _activity.RemoveAll(a => a.Building == building);
+        _moving.Remove(building);
+        _lit.Remove(building);
+        _bells.Remove(building);
+        _boost.Remove(building);
+        _boostEnv.Remove(building);
+    }
+
     private void Scan(Node node, Node3D building)
     {
         foreach (var child in node.GetChildren())

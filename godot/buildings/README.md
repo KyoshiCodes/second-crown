@@ -228,6 +228,26 @@ the board plays out the same way every run.
   building. Worn buildings (78%) and rain/snow (88% / 68%) slow machines naturally; damaged machines stay stopped and
   **Space** (pause) still freezes everything.
 
+**Build mode (Build tab).** Place copies of buildings on free tiles and watch them go up. Prototype only: free,
+instant to place, not saved, no link to the game's rules.
+- **A** (or **Start placing** on the Build tab) turns build mode on. A see-through **ghost** of the chosen building and a
+  tile frame follow the mouse tile by tile: **green** on a free tile, **red** where something already stands (a building, a
+  prop such as the Well or the campfire, or a unit). The dock says why a tile is blocked ("D3: Barracks stands here.").
+- **Left click** places the building. The tile's grove trees / meadow / field rows make way. Build mode stays on, so you can
+  place several in a row. **[** / **]** (or the ◂ ▸ buttons) choose the building: 18 kinds, every building except the Keep,
+  the Walls and the Gate.
+- **Construction:** for about 3.4 seconds a dirt pad with a timber pile and stones appears, scaffolding (poles, ledgers,
+  walk boards, braces, a ladder) rises around the tile, the building grows up inside it with puffs of dust, then the
+  scaffolding comes down with a gold pop and the clean building is left. Its lights and smoke stay off until it is done;
+  then its machines, bell and lights start like any other building.
+- **Selected panel:** the new building is selected straight away and shows **Under construction NN%** with a bar and the
+  current step, then **Newly built #n · Ns ago**, along with its usual wear, role, activity and units on the tile. A second
+  copy of a kind is numbered (`Chapel 2/2`). Wear (G), fire (F), omen (O), bustle (J) and focus (Z) work on placed buildings.
+- **Backspace** removes the last building you placed (even mid-construction) and brings the scenery back.
+  **Esc**, a **right-click** or **A** again leaves build mode. Every other key works as before.
+- Free tiles on the default board: D4, E4 (field), A6, C6, E6 (grove), D6 (field). The meadow (C4), the west groves (B3,
+  B4) and the south meadow (B6) hold the well, the campfire, the catapult and the market stall.
+
 **Selection & focus.** The selected building's tile has a pulsing gold ring with corner posts and a faint gold wash;
 a small gold marker with a dark bronze collar floats over the selected building or unit (shifting to deeper amber on
 daytime snow for contrast) and drops in each time you pick something new (the tile ring dims while a unit is the
@@ -283,7 +303,7 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 ## Board interface
 
 - **Top strip (36 px):** shared crest and name, "The Old Hold", sample resources (Gold, Food, Wood, Stone, Folk — placeholder numbers that tick up, not game data) framed by vertical dividers, a phase-tinted dot + time of day and weather, **Keys** (toggleable shortcut list, same as F1), and **Menu** (back to the title).
-- **Command dock (bottom left):** matching serif-gold header + hairline divider and five tabs. Hover any button to see its key.
+- **Command dock (bottom left):** matching serif-gold header + hairline divider and six tabs. Hover any button to see its key.
   - **World:** time of day (next), play / pause the cycle, day ↔ night; weather cycle plus Clear / Rain / Snow;
     fireflies & leaves.
   - **Board:** previous / next building + **Focus**, wear on the selected building and wear on all side by side, fire, omen, pause animations.
@@ -292,6 +312,8 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
     building + **Busy all ▸** on one row, **Market hours** (auto / open / closed), **Focus camera** / **Focused** /
     **Following** on the selection.
   - **Tools:** march the scout, turn / reset the camera, ortho ↔ perspective, export buildings / units, save PNG.
+  - **Build:** **Start placing** / **Placing: … — stop** (A), ◂ *building (n/18)* ▸ ([ / ]), **Remove last placed**
+    (Backspace), and a line telling you whether the tile under the mouse is free or what is on it.
   - The footer shows the scout's state and the last export or screenshot message. **H** hides the dock.
 - **Selected** (bottom right) and **Encounter** (top right, under the strip) cards: shared `HudPanel` header bar + divider, same dark cards and gold edges as the dock, and compact layout so the 8-unit skirmish table clears the Watchtower. All panels, buttons, tooltips, and dividers shift smoothly from walnut to night slate with a brighter gold rim as night falls.
 - **Keys modal (`F1` / Keys):** balanced two-column modal over a dimming scrim (rendered above the corner cards), with a **Close** button; `F1`, `Esc`, or clicking outside the card closes it.
@@ -318,7 +340,7 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 | **K** | Start a skirmish encounter / stop it / clear it after it ends |
 | **V** / **Shift+V** | Select next / previous unit (gold ring; shown in the Selected panel) |
 | Left click | Select the unit under the cursor, or the building on the clicked tile |
-| **Esc** | Close the key list, else drop the unit selection (Selected panel shows the Tab building again) |
+| **Esc** | Close the key list, else leave build mode, else drop the unit selection (Selected panel shows the Tab building again) |
 | **F** | Set / put out a fire on the selected building |
 | **Shift+F** | Put out all fires |
 | **O** | Show / clear an omen over the selected building's tile |
@@ -328,6 +350,11 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 | **X** | Ambient walkers (villager, gate guard, porter, woodcutter) on / off |
 | **B** | Ring the Chapel bell now |
 | **J** / **Shift+J** | Bustle: the selected building / every building is busy for 8 s |
+| **A** | Build mode on / off (ghost follows the mouse; green = free tile, red = blocked) |
+| Left click (build mode) | Place the chosen building on the tile under the mouse |
+| **[** / **]** | Previous / next building to place |
+| **Backspace** | Remove the last placed building (scenery comes back) |
+| **Esc** / right click (build mode) | Leave build mode |
 | **Q / E** | Rotate camera 90° left / right |
 | Mouse wheel | Zoom |
 | **P** | Switch orthographic ↔ low-perspective camera |
@@ -340,11 +367,11 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 | **F9** | Export each building to its own `.glb` (current wear stage) |
 | **F10** | Save the current view as a PNG (interface and selection rings hidden) |
 
-The command dock (bottom left) has buttons for all of these, split over the World / Board / Units / Life / Tools tabs, and
+The command dock (bottom left) has buttons for all of these, split over the World / Board / Units / Life / Tools / Build tabs, and
 shows the scout's state. **Sawmill rush** and **Market hours** are buttons only (Life tab). Clicking a button never steals the keyboard, so the keys keep working.
 Tab picks the building that **F** and **O** act on. CLI flags `-- --export`, `-- --shots` and `-- --skirmish`
 batch-export models, phase screenshots and skirmish previews; `-- --gallery` saves model close-ups and `-- --ui`
-saves interface screenshots (see Exporting below). Batch flags skip the title screen.
+saves interface screenshots, `-- --build` checks build mode (see Exporting below). Batch flags skip the title screen.
 
 Weather changes fog colour and density, tints the shared materials (wet and
 darker in rain, frosted in snow), turns on rain or snow particles, and grows or
@@ -388,6 +415,10 @@ removes snow caps and puddles.
   `ui_gallery_unit.png` (from the menu), then `ui_board_day.png`, `ui_board_life_focus.png` (Life tab, Chapel focused
   and ringing), `ui_board_life_walker.png` (camera following the woodcutter), `ui_board_night_skirmish.png` (snowy night,
   skirmish running, a unit selected) and `ui_board_keys.png` (key list open), then closes. Needs a window.
+- **Build mode preview:** same exe with `-- --build` enters build mode and saves `build_ghost_free.png` (Chapel ghost on
+  D4), `build_ghost_blocked.png` (red ghost on the Barracks), `build_construct.png` (Chapel mid-construction, Selected
+  panel showing progress) and `build_done.png` (finished Chapel and Mint, "Newly built"), then removes the Mint with the
+  undo, prints the result, and closes. Needs a window.
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run
   `dotnet build godot/buildings/SecondCrownBuildings.csproj` (or press F5 once in the editor) before a batch run.
 - Props (well, stall, campfire, banners) are not exported yet; they are board dressing for now.
@@ -409,7 +440,10 @@ scripts/GameHud.cs           Board interface: top status strip (placeholder reso
 scripts/UiTheme.cs           Shared look: colours, spacing, serif headings, button theme, day/night card tint
 scripts/Main.cs              6x6 board layout, props, units, combat / event / time keys, unit selection + picking,
                              camera pan keys, dock buttons and info panel text, glTF/PNG export,
-                             --export / --shots / --skirmish / --gallery / --ui batch modes
+                             --export / --shots / --skirmish / --gallery / --ui batch modes (--build in MainPlacement.cs)
+scripts/MainPlacement.cs     Build mode (partial Main): ghost, free / blocked tiles, place, undo, Build tab, panel lines,
+                             --build batch preview
+scripts/ConstructionSite.cs  Construction state for a placed building: pad, scaffolding, rise animation, dust, pop
 scripts/Encounter.cs         Skirmish (K): spawns both squads, advance / attack / hit / fall loop, outcome, team rings
 scripts/Hud.cs               HudPanel: corner card with BBCode text (Selected, Encounter), shared UiTheme card
 scripts/BuildingFactory.cs   Kinds list, Create, the first five buildings + trees: detail, wear props, snow caps, puddles
@@ -421,7 +455,7 @@ scripts/FxStyle.cs           Shared particle look: hot ramp, soft ramp, glow/sof
 scripts/Parts.cs             Primitive helpers, roof patches, snow/ice/puddle/smoke props, night lights, animation tags
 scripts/Wear.cs              Clean / worn / damaged stages and grime overlay
 scripts/Ambient.cs           Animations (wheel, saw, flag, winch, torches, vane, ripple, sway, bell, chime) + night
-                             lights + activity particles; Boost (bustle) per building
+                             lights + activity particles; Boost (bustle) per building; Unregister (build-mode undo)
 scripts/WeatherFx.cs         Snow caps, puddles, wind and unit walk speed per weather (ApplyTo for late-spawned units)
 scripts/UnitFactory.cs       Kinds list, Create, the first seven unit rigs, wear props, idle/walk/ready/attack clips
 scripts/UnitFactoryHold.cs   The other 13 units; SwingPoses, CavalrySwingPoses, HorseShootPoses, AddFlutter
@@ -464,7 +498,11 @@ A new townsfolk look goes in `UnitFactoryLife.cs` (`CreateLife` + `LifeKinds`). 
 `Main.OnWalkerArrived`. To make a building part join the bell schedule use `Wave(..., "bell", ...)`; a particle
 emitter tagged `SetMeta("activity", true)` (and `"fx"`) runs only while its building is intact.
 
+To make a building placeable or not in build mode: `BuildKinds` in `MainPlacement.cs` is `BuildingFactory.Kinds` minus
+the Keep, Walls and Gate; a new kind in `Kinds` is placeable automatically. A tile is free when `BlockReason` finds no
+building, prop or unit on it.
+
 To add a dock button: in `Main.BuildUi`, call `Btn(page, action, "Key", "Label")` on the right tab page (`world`,
-`board`, `units`, `life`, `tools`), or `GameHud.Row(page)` first for buttons side by side. To add a tab: `_hud.AddTab("Name")`.
+`board`, `units`, `life`, `tools`; the Build tab is filled by `BuildBuildTab` in `MainPlacement.cs`), or `GameHud.Row(page)` first for buttons side by side. To add a tab: `_hud.AddTab("Name")`.
 Keep the dock about 290 px wide so it stays clear of the board. New panels should use `UiTheme.Card` (or a
 `HudPanel`) so they follow the day/night tint.

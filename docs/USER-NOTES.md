@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Building test bench: place your own buildings and watch them go up (not in the game yet)
+
+- **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), there is a new **Build** tab. Press **A** (or **Start placing**) and a see-through copy of a building follows your mouse over the board: green means you can build there, red means something is already on that tile. Click to place it.
+- **Watch it go up:** scaffolding rises around the tile, the building grows inside it with puffs of dust, then the scaffolding comes down and the finished building is left. The Selected box shows how far along it is, then that it is newly built.
+- **Controls:** **[** and **]** choose which building to place, **Backspace** takes back the last one, **Esc** or a right-click stops building. All the old keys work as before. Placed buildings are not saved and cost nothing; this is only for trying out layouts.
+
 ## 2026-11-29 — Building test bench: smoother living hold, snow/damage reactions & cleaner Life tab (not in the game yet)
 
 - **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), the townsfolk walkers now ease smoothly into and out of their stops, turn gently around corners, slow down further in heavy snow, and pause if a building on their route is damaged (the gate guard stands at the ready on alert, and the porter rests at the Cottage while the Market is closed).
