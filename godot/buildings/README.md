@@ -62,10 +62,10 @@ clear, splashes in rain, snow puffs in snow. Units stop walking while they attac
 
 **World events.**
 - **Fire** on a building: blocky flames, embers, a smoke plume and a flickering orange light.
-  Rain damps it to a smoulder (30%, no embers) and the smoke turns to pale steam; snow shrinks it (70%).
+  Rain damps it to a smoulder (22%, no embers) and the smoke turns to pale steam; snow shrinks it (65%).
   Wind leans the flames.
 - **Omen** over a tile or a unit: a slowly turning violet crystal with a tilted halo, a pulsing ring on
-  the ground, rising motes and a soft light. Snow fades it to 35%, rain dims it to 65% and the motes
+  the ground, rising motes and a soft light. Snow fades it to 28%, rain dims it to 62% and the motes
   drift down. Both fade in when started and fade out when stopped.
 
 **Unit wear.** Units use the same clean / worn / damaged stages as buildings (**U**). Worn: mud on
@@ -86,13 +86,14 @@ about 0.32 tall):
   a bucket that swings on its rope, a spare bucket and a trough. Ripples spread across the water, faster
   in rain; in snow the water freezes over (ice disc, no ripples) and the roof gets a snow cap.
 - **Market stall** (south-east grove): counter with apples, cabbages, loaves and a cloth bolt, crates and a
-  sack behind, a basket in front, a red-and-cream striped awning whose front flaps sway in the wind, and a
-  hanging sign. Snow settles on the awning.
+  sack behind, a basket in front, a red-and-cream striped awning whose front flaps sway in the wind, a
+  hanging sign, and a warm evening lantern. Snow settles on the awning.
 - **Campfire** (open corner of the west grove): ash bed, stone ring, log teepee, cooking tripod with a pot,
-  two log seats and firewood. Flickering mesh flames plus flame and ember particles, smoke and a warm light.
-  Rain damps it to a smoulder with paler smoke, snow lowers it; its light is faint by day and strong at night.
-- **Boundary banners** (two, on the meadow's south corners): pointed stake on a rock cairn with a
-  three-segment red-and-gold banner that flutters like the Keep's, harder in rain.
+  two log seats and firewood. Flickering mesh flames, pulsing ember core, flame and ember particles, smoke
+  and a warm light. Rain damps it to a smoulder with pale billowing steam, snow lowers it; its light is
+  faint by day and warm across the camp at night.
+- **Boundary banners** (two, on the meadow's south corners): pointed stake on a rock cairn with a gold
+  finial and a three-segment red-and-gold banner that flutters like the Keep's, harder in rain.
 
 **Time of day.** The sky runs **dawn → day → dusk → night**. Dawn: low peach sun from the east, pink sky,
 windows still faintly lit. Day: high warm sun. Dusk: low orange sun from the west, violet shade, windows
@@ -155,17 +156,18 @@ If Godot says the C# project is missing, use **Project → Tools → C# → Crea
 | **Shift+F** | Put out all fires |
 | **O** | Show / clear an omen over the selected building's tile |
 | **Shift+O** | Move the unit omen to the next unit (after the last unit it goes away) |
-| **Space** | Pause / resume building animations |
+| **Space** | Pause / resume building and prop animations (night lights still follow time of day) |
 | **Q / E** | Rotate camera 90° left / right |
 | Mouse wheel | Zoom |
 | **P** | Switch orthographic ↔ low-perspective camera |
-| **F8** | Export each unit to its own `.glb` (with idle + walk animations) |
+| **F8** | Export each unit to its own `.glb` (`idle`, `walk`, `ready`, `attack` clips, current unit wear stage) |
 | **F9** | Export each building to its own `.glb` (current wear stage) |
 | **F10** | Save the current view as a PNG (control panel hidden) |
 
 The on-screen panel (top-left) has buttons for all of these and shows the scout's state. The first row is
 time of day (current phase / next, play-pause, day-night flip); the second is weather and fireflies.
-Tab picks the building that **F** and **O** act on.
+Tab picks the building that **F** and **O** act on. CLI flags `-- --export` and `-- --shots` batch-export
+models and phase screenshots (see Exporting below).
 
 Weather changes fog colour and density, tints the shared materials (wet and
 darker in rain, frosted in snow), turns on rain or snow particles, and grows or

@@ -25,31 +25,32 @@ public partial class AmbientMotes : Node3D
         _fireflies = new CpuParticles3D
         {
             Name = "Fireflies",
-            Position = new Vector3(0f, 0.3f, 0f),
-            Amount = 46,
+            Position = new Vector3(0f, 0.36f, 0f),
+            Amount = 58,
             Lifetime = 5.0,
             Preprocess = 5.0,
-            Mesh = new SphereMesh { Radius = 0.011f, Height = 0.022f, RadialSegments = 6, Rings = 3, Material = _flyMat },
+            Mesh = new SphereMesh { Radius = 0.018f, Height = 0.036f, RadialSegments = 6, Rings = 3, Material = _flyMat },
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
-            EmissionBoxExtents = new Vector3(2.9f, 0.2f, 2.9f),
+            EmissionBoxExtents = new Vector3(2.95f, 0.28f, 2.95f),
             Direction = Vector3.Up,
             Spread = 180f,
             Gravity = new Vector3(0f, 0.008f, 0f),
             InitialVelocityMin = 0.03f,
-            InitialVelocityMax = 0.1f,
+            InitialVelocityMax = 0.11f,
             TangentialAccelMin = -0.03f,
             TangentialAccelMax = 0.03f,
-            ScaleAmountMin = 0.7f,
-            ScaleAmountMax = 1.3f,
+            ScaleAmountMin = 0.85f,
+            ScaleAmountMax = 1.45f,
+            ScaleAmountCurve = FxStyle.Swell(),
             // Each firefly blinks twice over its life.
             ColorRamp = new Gradient
             {
                 Offsets = new[] { 0f, 0.12f, 0.28f, 0.45f, 0.62f, 0.8f, 1f },
                 Colors = new[]
                 {
-                    new Color(0.85f, 1f, 0.45f, 0f), new Color(0.9f, 1f, 0.5f, 1f), new Color(0.85f, 1f, 0.45f, 0.1f),
-                    new Color(0.85f, 1f, 0.45f, 0.05f), new Color(0.95f, 1f, 0.55f, 1f), new Color(0.85f, 1f, 0.45f, 0.15f),
-                    new Color(0.85f, 1f, 0.45f, 0f),
+                    new Color(0.90f, 1f, 0.45f, 0f), new Color(0.96f, 1f, 0.48f, 1f), new Color(0.90f, 1f, 0.45f, 0.12f),
+                    new Color(0.90f, 1f, 0.45f, 0.08f), new Color(1f, 0.96f, 0.46f, 1f), new Color(0.90f, 1f, 0.45f, 0.18f),
+                    new Color(0.90f, 1f, 0.45f, 0f),
                 },
             },
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
@@ -61,10 +62,10 @@ public partial class AmbientMotes : Node3D
         {
             Name = "Leaves",
             Position = new Vector3(0f, 1.9f, 0f),
-            Amount = 34,
+            Amount = 44,
             Lifetime = 7.0,
             Preprocess = 7.0,
-            Mesh = new BoxMesh { Size = new Vector3(0.032f, 0.003f, 0.022f), Material = _leafMat },
+            Mesh = new BoxMesh { Size = new Vector3(0.048f, 0.005f, 0.034f), Material = _leafMat },
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
             EmissionBoxExtents = new Vector3(3f, 0.15f, 3f),
             Direction = Vector3.Down,
@@ -77,8 +78,9 @@ public partial class AmbientMotes : Node3D
             AngularVelocityMin = -160f,
             AngularVelocityMax = 160f,
             ParticleFlagRotateY = true,
-            ScaleAmountMin = 0.8f,
-            ScaleAmountMax = 1.3f,
+            ScaleAmountMin = 0.85f,
+            ScaleAmountMax = 1.35f,
+            ScaleAmountCurve = FxStyle.Swell(),
             ColorRamp = FxStyle.SoftRamp(Colors.White),
             ColorInitialRamp = new Gradient
             {
@@ -103,9 +105,11 @@ public partial class AmbientMotes : Node3D
         _leafK = Mathf.MoveToward(_leafK, leafTarget, dt * 0.6f);
 
         // Vertex colour × albedo: the albedo alpha fades the whole swarm.
-        _flyMat.AlbedoColor = new Color(1f, 1f, 1f, _flyK);
+        float glowBoost = 0.85f + 0.15f * Mathf.Clamp(d, 0f, 1f);
+        _flyMat.AlbedoColor = new Color(glowBoost, glowBoost, glowBoost, _flyK);
         _fireflies.Emitting = _flyK > 0.01f;
-        _leafMat.AlbedoColor = new Color(1f, 1f, 1f, _leafK);
+        var leafTint = Colors.White.Lerp(new Color(1f, 0.92f, 0.80f), Mathf.Clamp(d * 1.4f, 0f, 1f));
+        _leafMat.AlbedoColor = new Color(leafTint, _leafK);
         _leaves.Emitting = _leafK > 0.01f;
 
         float wind = WeatherFx.Wind;

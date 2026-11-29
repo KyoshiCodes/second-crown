@@ -4,9 +4,9 @@ namespace SecondCrownBuildings;
 
 /// <summary>
 /// An omen: a slowly turning glowing crystal with a tilted halo, a pulsing ring on the ground,
-/// rising motes and a soft violet light. Clear: full glow. Rain: dimmer (65%), motes drift down.
-/// Snow: faint (35%), fewer, smaller motes. Time of day: dim in daylight, strongest at night (light, crystal,
-/// beam and ground ring all scale with DayCycle.Darkness). Arrives with the shared FxStyle pop ring.
+/// rising motes and a soft violet light. Clear: full glow. Rain: dimmer (62%), motes drift down.
+/// Snow: faint (28%), fewer, smaller motes. Time of day: dim in daylight, strongest at night (light, crystal,
+/// aura, halos, beam and ground ring all scale with DayCycle.Darkness). Arrives with the shared FxStyle pop ring.
 /// </summary>
 public partial class OmenEvent : WorldEvent
 {
@@ -162,11 +162,12 @@ public partial class OmenEvent : WorldEvent
         _halo2.Rotation = new Vector3(Mathf.DegToRad(-55f), _spinPhase * 0.95f, 0f);
         _halo2.Scale = Vector3.One * (0.55f + 0.45f * k);
 
+        float haloNight = Mathf.Lerp(0.82f, 1.25f, d);
         _crystalMat.Emission = tint;
         _crystalMat.EmissionEnergyMultiplier = 3.2f * k * pulse * night;
         _crystalMat.AlbedoColor = new Color(0.88f, 0.78f, 1f, 0.9f * Mathf.Clamp(k * 2f, 0f, 1f));
-        _auraMat.AlbedoColor = new Color(tint, 0.30f * k * k * pulse);
-        _haloMat.AlbedoColor = new Color(tint, 0.85f * k * pulse);
+        _auraMat.AlbedoColor = new Color(tint, Mathf.Min(0.55f, 0.30f * k * k * pulse * haloNight));
+        _haloMat.AlbedoColor = new Color(tint, Mathf.Min(1f, 0.85f * k * pulse * haloNight));
         _ringMat.AlbedoColor = new Color(tint, Mathf.Min(1f, 0.70f * k * night * (0.65f + 0.35f * Mathf.Sin(Time * 3.4f))));
         _beamMat.AlbedoColor = new Color(tint, 0.20f * k * k * pulse * night);
         _beam.Visible = k > 0.04f;

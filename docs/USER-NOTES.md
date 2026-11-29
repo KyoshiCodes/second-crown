@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Building test bench: polished props, fireflies, particles & dawn transition (not in the game yet)
+
+- **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), the well, market stall, campfire, and boundary banners are slightly larger and easier to spot, with livelier bucket, awning, sign, and banner motion plus a warm evening lantern on the market stall.
+- The campfire now glows with an ember core and turns its smoke into pale rain steam like building fires, while rain, snow, combat bursts, fireflies, and falling leaves fade in and out cleanly together.
+- Stepping or playing from night into dawn now rotates the sun smoothly without jumping, and omens, torches, lanterns, and windows all respond evenly across dawn, day, dusk, and night.
+- Updated `godot/buildings/README.md` so all controls and weather notes match the test bench.
+
 ## 2026-11-29 — Building test bench: well, market stall, campfire, banners and a day cycle (not in the game yet)
 
 - **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`) there are four new small props: a village well with rippling water and a swinging bucket, a market stall with a striped awning, a campfire with smoke and embers, and two boundary banners on the meadow corners.

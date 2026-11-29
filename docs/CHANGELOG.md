@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-29 — Godot prototype polish: props, particle consistency, day-cycle yaw wrap & docs (asset work only)
+
+- **Props & campfire (`PropFactory.cs`, `CampfireFx.cs`, `Ambient.cs`, `Palette.cs`, `BuildingFactory.cs`):** Bumped tile prop scale ~15% for clean readability alongside units (`OrthoSize = 8.0`), brightened well `ripple` color and smoothed ring fade-out, added a well rope coil and stronger bucket/flap/sign/banner motion, added a `NightLight` lantern to `MarketStall`, strengthened Cottage lantern / Keep gate torch lights, and added an additive `EmberCore`, rain steam-color ramp lerp, and rain-damped mesh flames (`rain_damp`) on `Campfire` / `CampfireFx`.
+- **Particles & motes (`FxStyle.cs`, `Effects.cs`, `AmbientMotes.cs`, `SkyController.cs`):** Made `FxStyle.Pop` snow-safe (`Mix` blend in snow), unified `Effects.Burst` onto `FxStyle` materials/curves/ramps, added `SoftRamp` + scale fade to rain and snow particles, and made `AmbientMotes` fireflies (`Radius = 0.018`, `58`) and leaves (`0.048 × 0.005 × 0.034`, `44`) clearer with `FxStyle.Swell()` and warm dusk leaf tinting.
+- **Day progression (`SkyController.cs`, `OmenEvent.cs`):** Fixed the night → dawn `SunYaw` wrap snap in `Look.Lerp` via shortest-angle degree interpolation (`LerpAngleDeg`), tuned Dawn/Dusk/Night window glow contrast (`1.6` / `2.7` / `3.6`), and extended time-of-day scaling cleanly across `OmenEvent` aura and halos.
+- **Docs (`godot/buildings/README.md`, `docs/obsidian/08 Godot prototype.md`):** Synced **F8** control text (`idle`, `walk`, `ready`, `attack` + unit wear stage), Fire/Omen weather percentages (`22%/65%`, `62%/28%`), `Space` night-light behavior, CLI `-- --export` / `-- --shots` notes, and script/verification inventory. `packages/*` and `server/` untouched.
+
 ## 2026-11-29 — Godot prototype: tile props, particle polish & day cycle (asset work only)
 
 - **Props (`PropFactory.cs`, `CampfireFx.cs`, `Main.cs`):** Well (stone ring, roofed winch, swinging bucket, ripples that speed up in rain and freeze in snow), Market stall (goods, striped awning with swaying flaps, hanging sign), Campfire (teepee, tripod and pot, log seats; flame / ember / smoke particles and a light that smoulders in rain), two Boundary banners (fluttering flags on cairn stakes). Placed in the meadow and groves at building / unit scale. New `Ambient` animation kinds `ripple` and `sway`; new `Parts.SnowDisc`; palette keys `ripple`, `awning`, `ash`.

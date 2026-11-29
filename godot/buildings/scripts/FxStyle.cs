@@ -86,12 +86,13 @@ public static class FxStyle
         root.SetMeta("fx", true);
         parent.AddChild(root);
 
+        bool snow = WeatherFx.Current == Weather.Snow;
         var ringMat = new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
-            AlbedoColor = new Color(color, 0.85f),
+            BlendMode = snow ? BaseMaterial3D.BlendModeEnum.Mix : BaseMaterial3D.BlendModeEnum.Add,
+            AlbedoColor = new Color(color, snow ? 0.88f : 0.85f),
         };
         var ring = new MeshInstance3D
         {

@@ -21,7 +21,7 @@ public partial class Ambient : Node
         public Transform3D Rest;
         public Vector3 Axis;
         public float Speed, Amp, Phase, Angle;
-        public bool StopDamaged;
+        public bool StopDamaged, RainDamp;
         public Node3D Rope, Load;
         public Transform3D RopeRest, LoadRest;
     }
@@ -56,6 +56,7 @@ public partial class Ambient : Node
                     Amp = n.HasMeta("amp") ? n.GetMeta("amp").AsSingle() : 0f,
                     Phase = n.HasMeta("phase") ? n.GetMeta("phase").AsSingle() : 0f,
                     StopDamaged = n.HasMeta("stop_damaged") && n.GetMeta("stop_damaged").AsBool(),
+                    RainDamp = n.HasMeta("rain_damp") && n.GetMeta("rain_damp").AsBool(),
                 };
                 n.SetMeta("rest", e.Rest);
                 if (e.Kind == "winch")
@@ -116,12 +117,16 @@ public partial class Ambient : Node
                     e.Node.Transform = e.Rest.Translated(e.Axis * e.Amp * Mathf.Sin(s));
                     break;
 
-                case "flicker": // torch flames
+                case "flicker": // torch and campfire flames
                 {
+                    float damp = e.RainDamp
+                        ? WeatherFx.Current switch { Weather.Rain => 0.38f, Weather.Snow => 0.72f, _ => 1f }
+                        : 1f;
                     float k = 1f + e.Amp * Mathf.Sin(s * 2.3f) * Mathf.Sin(s * 0.7f + 1.3f);
                     float lean = Mathf.DegToRad(8f * (wind - 0.7f));
+                    float xz = Mathf.Sqrt(damp) / Mathf.Sqrt(k);
                     e.Node.Transform = (e.Rest * new Transform3D(new Basis(Vector3.Back, lean), Vector3.Zero))
-                        .ScaledLocal(new Vector3(1f / Mathf.Sqrt(k), k, 1f / Mathf.Sqrt(k)));
+                        .ScaledLocal(new Vector3(xz, k * damp, xz));
                     break;
                 }
 
@@ -137,9 +142,10 @@ public partial class Ambient : Node
                     var w = WeatherFx.Current;
                     e.Angle = Mathf.PosMod(e.Angle + dt * e.Speed * (w == Weather.Rain ? 1.9f : 1f), 1f);
                     float f = Mathf.PosMod(e.Angle + e.Phase, 1f);
-                    float r = Mathf.Lerp(0.2f, 1f, f);
-                    e.Node.Visible = w != Weather.Snow && f < 0.9f;
-                    e.Node.Transform = e.Rest.ScaledLocal(new Vector3(r, 1f, r));
+                    float r = Mathf.Lerp(0.18f, 1f, f);
+                    float thick = f < 0.78f ? 1f : Mathf.Lerp(1f, 0.08f, (f - 0.78f) / 0.22f);
+                    e.Node.Visible = w != Weather.Snow && f < 0.97f;
+                    e.Node.Transform = e.Rest.ScaledLocal(new Vector3(r, thick, r));
                     break;
                 }
 

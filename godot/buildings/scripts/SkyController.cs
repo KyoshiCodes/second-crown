@@ -64,15 +64,18 @@ public partial class SkyController : Node3D
     {
         public static Look Lerp(Look a, Look b, float t) => new(
             a.SunColor.Lerp(b.SunColor, t), Mathf.Lerp(a.SunEnergy, b.SunEnergy, t),
-            Mathf.Lerp(a.SunPitch, b.SunPitch, t), Mathf.Lerp(a.SunYaw, b.SunYaw, t),
+            Mathf.Lerp(a.SunPitch, b.SunPitch, t), LerpAngleDeg(a.SunYaw, b.SunYaw, t),
             a.FillColor.Lerp(b.FillColor, t), Mathf.Lerp(a.FillEnergy, b.FillEnergy, t),
             a.Ambient.Lerp(b.Ambient, t), Mathf.Lerp(a.AmbientEnergy, b.AmbientEnergy, t),
             a.Background.Lerp(b.Background, t), a.Fog.Lerp(b.Fog, t), Mathf.Lerp(a.FogDensity, b.FogDensity, t),
             Mathf.Lerp(a.WindowGlow, b.WindowGlow, t), Mathf.Lerp(a.Darkness, b.Darkness, t));
+
+        private static float LerpAngleDeg(float a, float b, float t) =>
+            Mathf.RadToDeg(Mathf.LerpAngle(Mathf.DegToRad(a), Mathf.DegToRad(b), t));
     }
 
     // Clear-weather look for each phase. The sun travels east (dawn) → high (day) → west (dusk);
-    // at night the "sun" is a pale blue moon. Yaw only ever increases, so the light never swings back.
+    // at night the "sun" is a pale blue moon. Shortest-angle lerp keeps night → dawn continuous.
     private static readonly Look[] Phases =
     {
         // Dawn: low warm peach sun from the east, pink sky, lamps still lit.
@@ -80,7 +83,7 @@ public partial class SkyController : Node3D
             new Color(0.60f, 0.62f, 0.90f), 0.32f,
             new Color(0.66f, 0.58f, 0.62f), 0.36f,
             new Color(0.93f, 0.70f, 0.60f), new Color(0.90f, 0.74f, 0.68f), 0.0028f,
-            1.4f, 0.40f),
+            1.6f, 0.42f),
         // Day
         new(new Color(1.00f, 0.91f, 0.74f), 1.45f, -48f, -35f,
             new Color(0.68f, 0.82f, 1.00f), 0.38f,
@@ -92,13 +95,13 @@ public partial class SkyController : Node3D
             new Color(0.48f, 0.42f, 0.78f), 0.32f,
             new Color(0.58f, 0.44f, 0.50f), 0.34f,
             new Color(0.80f, 0.46f, 0.42f), new Color(0.74f, 0.50f, 0.48f), 0.0032f,
-            2.6f, 0.60f),
+            2.7f, 0.62f),
         // Night: moonlight.
         new(new Color(0.38f, 0.56f, 0.95f), 0.48f, -55f, 110f,
             new Color(0.24f, 0.40f, 0.72f), 0.28f,
             new Color(0.10f, 0.15f, 0.30f), 0.28f,
             new Color(0.03f, 0.05f, 0.11f), new Color(0.05f, 0.09f, 0.19f), 0.004f,
-            3.4f, 1f),
+            3.6f, 1f),
     };
 
     public override void _Ready()
@@ -248,7 +251,6 @@ public partial class SkyController : Node3D
         f = f * f * (3f - 2f * f); // dwell a little at each phase while playing
         var a = WithWeather(Phases[i], weather);
         var b = WithWeather(Phases[(i + 1) % 4], weather);
-        if (i == 3) b = b with { SunYaw = b.SunYaw + 360f }; // night → dawn keeps turning the same way
         return Look.Lerp(a, b, f);
     }
 
@@ -314,6 +316,7 @@ public partial class SkyController : Node3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            VertexColorUseAsAlbedo = true,
             AlbedoColor = new Color(0.70f, 0.84f, 1.0f, 0.62f),
         };
         return new CpuParticles3D
@@ -334,6 +337,8 @@ public partial class SkyController : Node3D
             InitialVelocityMax = 9f,
             ScaleAmountMin = 0.7f, // mixed drop lengths read as depth
             ScaleAmountMax = 1.2f,
+            ScaleAmountCurve = FxStyle.Life(0.85f, 1.05f),
+            ColorRamp = FxStyle.SoftRamp(Colors.White, 1f),
             ParticleFlagAlignY = true,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
@@ -373,6 +378,8 @@ public partial class SkyController : Node3D
         mat = new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            VertexColorUseAsAlbedo = true,
             AlbedoColor = new Color(0.96f, 0.99f, 1.0f),
         };
         return new CpuParticles3D
@@ -393,6 +400,8 @@ public partial class SkyController : Node3D
             InitialVelocityMax = 0.8f,
             ScaleAmountMin = 0.55f, // big near flakes and small far ones
             ScaleAmountMax = 1.3f,
+            ScaleAmountCurve = FxStyle.Swell(),
+            ColorRamp = FxStyle.SoftRamp(Colors.White, 0.95f),
             TangentialAccelMin = 0.02f, // a slow swirl instead of a straight drop
             TangentialAccelMax = 0.10f,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,

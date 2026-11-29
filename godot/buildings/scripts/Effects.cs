@@ -283,22 +283,10 @@ public static class Effects
     private static CpuParticles3D Burst(string name, int amount, double lifetime, Vector3 size, Color[] ramp,
         (float min, float max) velocity, float spread, Vector3 gravity, bool alignToVelocity, bool glow, bool sphere = false)
     {
-        var mat = new StandardMaterial3D
-        {
-            ShadingMode = glow ? BaseMaterial3D.ShadingModeEnum.Unshaded : BaseMaterial3D.ShadingModeEnum.PerPixel,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = glow ? BaseMaterial3D.BlendModeEnum.Add : BaseMaterial3D.BlendModeEnum.Mix,
-            VertexColorUseAsAlbedo = true,
-            Roughness = 1f,
-        };
+        var mat = glow ? FxStyle.Glow() : FxStyle.Soft();
         PrimitiveMesh mesh = sphere
             ? new SphereMesh { Radius = size.X, Height = size.X * 2f, RadialSegments = 6, Rings = 3, Material = mat }
             : new BoxMesh { Size = size, Material = mat };
-
-        var curve = new Curve();
-        curve.AddPoint(new Vector2(0f, 1f));
-        curve.AddPoint(new Vector2(1f, sphere ? 1.8f : 0.2f));
-        curve.MaxValue = 2f;
 
         var p = new CpuParticles3D
         {
@@ -314,8 +302,8 @@ public static class Effects
             Gravity = gravity,
             InitialVelocityMin = velocity.min,
             InitialVelocityMax = velocity.max,
-            ScaleAmountCurve = curve,
-            ColorRamp = new Gradient { Offsets = new[] { 0f, 0.4f, 1f }, Colors = ramp },
+            ScaleAmountCurve = sphere ? FxStyle.Life(1f, 1.8f) : FxStyle.Life(1f, 0.15f),
+            ColorRamp = ramp.Length == 3 ? FxStyle.Ramp(ramp[0], ramp[1], ramp[2]) : new Gradient { Colors = ramp },
             ParticleFlagAlignY = alignToVelocity,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             Emitting = true,
