@@ -64,29 +64,29 @@ clear, splashes in rain, snow puffs in snow. Units stop walking while they attac
 appear with a pop: a **player** squad (two spearmen and an archer, blue rings) forms up just east of the Keep
 gate, and a **hostile** group (two militia and a skirmisher, red rings) stands at the east edge. After a
 second both sides take their combat stance and advance. Each unit walks to the nearest enemy until it is in
-reach (melee, 0.30) or in range (archer / skirmisher use their projectile range), turns to face it and attacks
-on a cooldown with its normal **attack** clip, so you get the usual clash sparks, arrows and javelins. Hits
-show **-1** and a flinch, misses show **miss**; hit points are pips above each unit (spearmen 3, archer 2,
-militia 3 and 2, skirmisher 2). A unit at 0 topples over. When one side has nobody standing, the other side
+reach (melee, 0.34) or in range (archer / skirmisher advance onto the clearing and use their projectile range),
+turns to face it and attacks on a cooldown with its normal **attack** clip, so you get the usual clash sparks,
+targeted arrows and javelins, and a compact impact spark + shock ring when blows land (missed shots stick wide
+in the ground). Team rings pulse brightly on swings and hits, hits show **-1** and a flinch, misses show **miss**;
+hit points are pips above each unit (spearmen 3, archer 2, militia 3 and 2, skirmisher 2). A unit at 0 topples over. When one side has nobody standing, the other side
 **wins**: survivors relax and get a gold pop. It takes roughly 10–20 seconds and 15–30 attacks. Press **K**
 again to stop it at any time, or to clear the board after it ends. The outcome is seeded by the encounter
 number (encounter #1 always plays out the same way).
 - **Weather:** units walk at the weather speed (60% in snow, 85% in rain), arrive with snow caps in snow and
-  kick up splashes / snow; rain and snow drop ranged hit chance from 65% to 50% / 45% (melee stays 75%).
-- **Time of day:** team rings glow a little stronger as it gets dark; flashes and pops already follow the night.
+  kick up night-dimmed splashes / snow; rain and snow drop ranged hit chance from 65% to 50% / 45% (melee stays 75%).
+- **Time of day:** team rings stay legible in snow and strengthen at night; impact sparks, flashes and pops already follow the night.
 - The board's own units are not part of it (R and C still act on them only); U wear applies to both.
 
-**Info panels.** Two small dark cards on the right side of the screen, readable at noon and at night, and
-clicks pass through them:
+**Info panels.** Two compact cards tucked into the right corners, clear of the board and adaptive across day, snow and night (clicks pass through them):
 - **Selected** (bottom right): the selected building (name, wear stage, condition 100 / 70 / 35%, its role,
   and whether it is burning or has an omen) or the selected unit (kind, board unit or player / hostile, wear
   stage, attack type and reach or range, walk speed with the weather slow-down, and stance or hit points and
-  what it is doing). **Tab** picks a building, **V** / **Shift+V** a unit (a gold ring follows it), a
+  what it is doing). **Tab** picks a building, **V** / **Shift+V** a unit (a pulsing gold ring follows it), a
   **left click** picks the nearest unit under the cursor or the building whose tile you clicked, **Esc** goes
   back to the building. Roles and condition are display placeholders, not game numbers.
-- **Encounter** (top right): "No skirmish" until you press K; then the encounter number, its status
+- **Encounter** (top right): a compact "Press K to start skirmish" prompt until you press K; then the encounter number, live standing count, its status
   (Mustering, Advancing, Fighting — N exchanges, *Side* wins after N exchanges), every unit with its side
-  colour, hit-point pips and action (advancing, fighting, shooting, down, victorious), and a weather note.
+  colour, `▸` selection highlight, hit-point pips and action (advancing, fighting, shooting, down, victorious), and a weather impact note.
 
 **World events.**
 - **Fire** on a building: blocky flames, embers, a smoke plume and a flickering orange light.
@@ -200,8 +200,8 @@ The on-screen panel (top-left) has buttons for all of these and shows the scout'
 time of day (current phase / next, play-pause, day-night flip); the second is weather and fireflies. It also
 has **Start / Stop / Clear skirmish [K]** and **Select next unit [V]** buttons. The Selected and Encounter
 panels sit on the right.
-Tab picks the building that **F** and **O** act on. CLI flags `-- --export` and `-- --shots` batch-export
-models and phase screenshots (see Exporting below).
+Tab picks the building that **F** and **O** act on. CLI flags `-- --export`, `-- --shots` and `-- --skirmish`
+batch-export models, phase screenshots and skirmish previews (see Exporting below).
 
 Weather changes fog colour and density, tints the shared materials (wet and
 darker in rain, frosted in snow), turns on rain or snow particles, and grows or

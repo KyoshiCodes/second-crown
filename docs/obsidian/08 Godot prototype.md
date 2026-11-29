@@ -19,8 +19,8 @@ Full key list and file map: `godot/buildings/README.md`.
 - **Props:** well (rippling water, swinging bucket, rope coil, freezes in snow), market stall (striped awning, swaying flaps/sign, warm night lantern), campfire (ember core, flames, embers, smoke/rain steam, light), two boundary banners (gold finials, fluttering cloth).
 - **Units:** militia, spearman, archer, scout, skirmisher, knight, catapult. Idle, walk, battle stance (R), strike (C). Same three wear stages (U). The scout rides a march loop (M).
 - **Events & combat:** fire on a building (F, Shift+F), omen over a tile (O) or unit (Shift+O), clash sparks/flash/ring (`C`), shared `FxStyle` ramps & snow-safe `Mix` blending.
-- **Skirmish encounter (K):** 2 spearmen + archer (blue rings) vs 2 militia + skirmisher (red rings). Advance to reach / range, attack with existing clips and effects, HP pips, `-1` / `miss` text, falls, one side wins in ~10–20 s. K stops it or clears it. Seeded per encounter number. Weather slows units and cuts ranged hit chance (65 / 50 / 45%). Prototype only — not a combat system, no link to `packages/sim`.
-- **Info panels:** **Selected** (bottom right): building name, wear, condition, role, fire/omen, or unit kind, side, wear, attack, speed, stance / HP. **Encounter** (top right): status and each unit's side, HP, action. Pick units with V / Shift+V / left click, Esc back to the Tab building.
+- **Skirmish encounter (K):** 2 spearmen + archer (blue rings) vs 2 militia + skirmisher (red rings). Advance to reach (`0.34`) / clearing range, attack with existing clips and effects (targeted arrows/javelins + `HitSpark` impact bursts + pulsing team rings), outlined HP pips, popping `-1` / `miss` text, falls, one side wins in ~10–20 s. K stops it or clears it. Seeded per encounter number. Weather slows units, keeps step splashes night-dimmed, and cuts ranged hit chance (65 / 50 / 45%). Prototype only — not a combat system, no link to `packages/sim`.
+- **Info panels:** **Selected** (bottom right, 244 px wide): building name, wear, condition, role, fire/omen, or unit kind, side, wear, attack, speed, stance / HP. **Encounter** (top right, 258 px wide): compact prompt when idle; live standing count, status, `▸`-marked selected unit, side, HP, and action during combat. Adaptive day/night card tint & gold borders, opaque warm-grey `Dim` color, `WordSmart` wrapping. Pick units with V / Shift+V / left click (pulsing gold marker), Esc back to the Tab building.
 - **Weather:** clear / rain / snow (W or 1/2/3): snow caps, puddles, wind, slower units, smooth fading drops/flakes.
 - **Time of day:** dawn → day → dusk → night. T steps, Shift+T steps back, Y plays (about 40 s a day), N flips day ↔ night. Shortest-angle sun yaw wraps night → dawn smoothly; windows, torches, lanterns, campfire, fireflies/leaves, and omens respond to time of day.
 - **Fireflies & leaves:** L toggles. Fireflies swell and blink at dusk/night, leaves drift down by day (thinned in rain, hidden in snow).
@@ -36,7 +36,7 @@ Full key list and file map: `godot/buildings/README.md`.
 
 ## State for the next agent (2026-11-29)
 
-- Done: encounter, two info panels, unit selection, team-ring export, `-- --skirmish` check. All verified in Godot 4.7.2 (build clean, export clean, both encounters reach a result).
+- Done: encounter, targeted ranged shots + `HitSpark` clash bursts, two day/night-adaptive right-corner info panels, unit selection, team-ring export, `-- --skirmish` check, all polish passes synced. All verified in Godot 4.7.2 (`dotnet build`, `-- --export`, `-- --skirmish`).
 - Not done / ideas: props still not exported; encounter positions are fixed (east of the Keep, along the Quarry's south edge); the scout's march route crosses that strip; building roles in the Selected panel are placeholders.
 
 ## Exports

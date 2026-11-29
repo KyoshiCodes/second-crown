@@ -728,8 +728,8 @@ public partial class Main : Node3D
         _status = new Label { Modulate = new Color(1f, 1f, 1f, 0.75f) };
         box.AddChild(_status);
 
-        _selectionPanel = new HudPanel(layer, "SelectionPanel", HudPanel.Corner.BottomRight, 250f);
-        _encounterPanel = new HudPanel(layer, "EncounterPanel", HudPanel.Corner.TopRight, 270f);
+        _selectionPanel = new HudPanel(layer, "SelectionPanel", HudPanel.Corner.BottomRight, 244f);
+        _encounterPanel = new HudPanel(layer, "EncounterPanel", HudPanel.Corner.TopRight, 258f);
     }
 
     private static Button AddButton(Container parent, System.Action onPressed)
@@ -782,9 +782,13 @@ public partial class Main : Node3D
         {
             var p = _selUnit.GlobalPosition;
             _unitMarker.GlobalPosition = new Vector3(p.X, Mathf.Max(p.Y, 0f), p.Z);
+            float pulse = 1f + 0.08f * Mathf.Sin(Time.GetTicksMsec() * 0.006f);
+            _unitMarker.Scale = new Vector3(pulse, 1f, pulse);
         }
 
-        // Live numbers (speed under weather, hit points) refresh a few times a second.
+        // Live numbers (speed under weather, hit points) and panel day/night border contrast refresh cleanly.
+        _selectionPanel.UpdateTheme(DayCycle.Darkness);
+        _encounterPanel.UpdateTheme(DayCycle.Darkness);
         _hudTimer -= (float)delta;
         if (_hudTimer <= 0f)
         {
@@ -859,31 +863,36 @@ public partial class Main : Node3D
                   BuildingRole.GetValueOrDefault(name, "") +
                   (flags.Count > 0 ? "\n" + string.Join(", ", flags) : "");
         }
-        _selectionPanel.SetText($"[color=#{dim}]SELECTED   Tab building · V / click unit[/color]\n{sel}");
+        _selectionPanel.SetText($"[color=#{dim}]SELECTED  ·  Tab · V · click[/color]\n{sel}");
 
         // ---- encounter
         if (enc == null)
         {
-            _encounterPanel.SetText($"[color=#{dim}]ENCOUNTER[/color]\nNo skirmish on the board.\n[color=#{dim}]Press K to start one.[/color]");
+            _encounterPanel.SetText($"[color=#{dim}]ENCOUNTER[/color]\n[color=#{dim}]Press [color=#{gold}]K[/color] to start skirmish[/color]");
             return;
         }
+        int pAlive = enc.Combatants.Count(c => c.Team == Team.Player && !c.Down);
+        int hAlive = enc.Combatants.Count(c => c.Team == Team.Hostile && !c.Down);
+        string pCol = TeamHex(Team.Player), hCol = TeamHex(Team.Hostile);
         string statusCol = enc.State == EncounterState.Over && enc.Winner is Team w ? TeamHex(w) : gold;
         var sb = new System.Text.StringBuilder();
-        sb.Append($"[color=#{dim}]ENCOUNTER #{enc.Number}[/color]\n[b][color=#{statusCol}]{enc.StatusText}[/color][/b]\n");
+        sb.Append($"[color=#{dim}]ENCOUNTER #{enc.Number}[/color]   [b][color=#{pCol}]{pAlive}[/color][/b][color=#{dim}] vs [/color][b][color=#{hCol}]{hAlive}[/color][/b]\n[b][color=#{statusCol}]{enc.StatusText}[/color][/b]\n");
         sb.Append("[table=3]");
         foreach (var c in enc.Combatants)
         {
             string col = TeamHex(c.Team);
-            string name = c.Down ? $"[color=#{dim}]{c.Unit.Kind}[/color]" : $"[color=#{col}]{c.Unit.Kind}[/color]";
-            if (c.Unit == _selUnit) name = $"[u]{name}[/u]";
+            bool picked = c.Unit == _selUnit;
+            string mark = picked ? "▸ " : "";
+            string name = c.Down ? $"[color=#{dim}]{mark}{c.Unit.Kind}[/color]" : $"[color=#{col}]{mark}{c.Unit.Kind}[/color]";
+            if (picked) name = $"[u]{name}[/u]";
             string hp = $"[color=#{col}]{Encounter.PipText(c.Down ? 0 : c.Hp, c.MaxHp)}[/color]";
             string act = c.Down ? $"[color=#{dim}]down[/color]" : c.Action;
             sb.Append($"[cell]{name}[/cell][cell]{hp}[/cell][cell]{act}[/cell]");
         }
         sb.Append("[/table]\n");
         if (WeatherFx.Current != Weather.Clear)
-            sb.Append($"[color=#{dim}]{WeatherFx.Current}: ranged hits {Encounter.RangedHitChance * 100f:0}%, units slowed[/color]\n");
-        sb.Append($"[color=#{dim}]K {(enc.State == EncounterState.Over ? "clear" : "stop")} · V / click to inspect[/color]");
+            sb.Append($"[color=#{dim}]{WeatherFx.Current}: {WeatherFx.WalkSpeed * 100f:0}% speed · {Encounter.RangedHitChance * 100f:0}% ranged hit[/color]\n");
+        sb.Append($"[color=#{dim}]K {(enc.State == EncounterState.Over ? "clear" : "stop")} · V / click inspect[/color]");
         _encounterPanel.SetText(sb.ToString());
     }
 

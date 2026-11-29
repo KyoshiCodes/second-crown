@@ -40,31 +40,50 @@ public static class Effects
         {
             int count = w == Weather.Rain ? 14 : w == Weather.Snow ? 16 : 18;
             float speedScale = w == Weather.Rain ? 0.85f : 1f;
-            Color[] ramp = w switch
-            {
-                Weather.Rain => new[] { new Color(1f, 0.96f, 0.78f, 1f), new Color(1f, 0.76f, 0.35f, 1f), new Color(0.75f, 0.45f, 0.25f, 0f) },
-                Weather.Snow => new[] { new Color(1f, 0.90f, 0.45f, 1f), new Color(1f, 0.48f, 0.08f, 1f), new Color(0.8f, 0.18f, 0.04f, 0f) },
-                _ => new[] { new Color(FxStyle.HotWhite, 1f), new Color(FxStyle.HotAmber, 1f), new Color(FxStyle.HotRed, 0f) }, // shared with fire / campfire
-            };
             // ParticleFlagAlignY aligns local +Y with velocity, so sparks are elongated along Y.
             root.AddChild(Burst("Sparks", amount: count, lifetime: w == Weather.Rain ? 0.38 : 0.48,
                 size: new Vector3(0.012f, 0.075f, 0.012f) * scale * speedScale,
-                ramp: ramp,
+                ramp: SparkRamp(w),
                 velocity: (0.8f * scale * speedScale, 1.75f * scale * speedScale), spread: 72f,
                 gravity: new Vector3(0f, -4.5f, 0f), alignToVelocity: true, glow: w != Weather.Snow));
             Flash(root, scale, w);
 
             if (w == Weather.Rain)
-            {
-                // Quick steam hiss where hot sparks meet wet rain.
-                root.AddChild(Burst("SteamHiss", amount: 6, lifetime: 0.45, size: Vector3.One * 0.032f * scale,
-                    ramp: new[] { new Color(0.84f, 0.90f, 0.96f, 0.55f), new Color(0.80f, 0.86f, 0.94f, 0.28f), new Color(0.78f, 0.85f, 0.94f, 0f) },
-                    velocity: (0.25f * scale, 0.55f * scale), spread: 40f,
-                    gravity: new Vector3(0.18f, 0.55f, 0.06f), alignToVelocity: false, glow: false, sphere: true));
-            }
+                AddSteamHiss(root, 6, scale);
         }
         Dust(root, 0.75f * scale, 12);
     }
+
+    /// <summary>Compact impact spark + shock ring when a skirmish blow lands (works cleanly in clear, rain, snow and night).</summary>
+    public static void HitSpark(Vector3 pos, float scale = 0.72f)
+    {
+        var w = WeatherFx.Current;
+        bool snow = w == Weather.Snow;
+        var root = NewRoot("HitSpark", pos, 0.9);
+        int count = w == Weather.Rain ? 7 : 9;
+        float speedScale = w == Weather.Rain ? 0.85f : 1f;
+        root.AddChild(Burst("Sparks", amount: count, lifetime: 0.34,
+            size: new Vector3(0.011f, 0.068f, 0.011f) * scale,
+            ramp: SparkRamp(w),
+            velocity: (0.65f * scale * speedScale, 1.35f * scale * speedScale), spread: 64f,
+            gravity: new Vector3(0f, -4.2f, 0f), alignToVelocity: true, glow: !snow));
+        FxStyle.Pop(root, Vector3.Zero, snow ? new Color(1f, 0.66f, 0.20f) : FxStyle.HotAmber, 0.58f * scale);
+        if (w == Weather.Rain)
+            AddSteamHiss(root, 4, 0.75f * scale);
+    }
+
+    private static Color[] SparkRamp(Weather w) => w switch
+    {
+        Weather.Rain => new[] { new Color(1f, 0.96f, 0.78f, 1f), new Color(1f, 0.76f, 0.35f, 1f), new Color(0.75f, 0.45f, 0.25f, 0f) },
+        Weather.Snow => new[] { new Color(1f, 0.90f, 0.45f, 1f), new Color(1f, 0.48f, 0.08f, 1f), new Color(0.8f, 0.18f, 0.04f, 0f) },
+        _ => new[] { new Color(FxStyle.HotWhite, 1f), new Color(FxStyle.HotAmber, 1f), new Color(FxStyle.HotRed, 0f) }, // shared with fire / campfire
+    };
+
+    private static void AddSteamHiss(Node3D root, int amount, float scale) =>
+        root.AddChild(Burst("SteamHiss", amount: amount, lifetime: 0.45, size: Vector3.One * 0.032f * scale,
+            ramp: new[] { new Color(0.84f, 0.90f, 0.96f, 0.55f), new Color(0.80f, 0.86f, 0.94f, 0.28f), new Color(0.78f, 0.85f, 0.94f, 0f) },
+            velocity: (0.25f * scale, 0.55f * scale), spread: 40f,
+            gravity: new Vector3(0.18f, 0.55f, 0.06f), alignToVelocity: false, glow: false, sphere: true));
 
     /// <summary>A short light pop, expanding flash ball, and flat shock ring.</summary>
     private static void Flash(Node3D root, float scale, Weather weather)
@@ -151,20 +170,46 @@ public static class Effects
 
     // ---------------------------------------------------------------- projectiles
 
+    public static float FlightTime(StrikeKind kind, float dist) => kind switch
+    {
+        StrikeKind.Arrow => Mathf.Clamp(dist / 3.4f, 0.22f, 0.55f),
+        StrikeKind.Javelin => Mathf.Clamp(dist / 2.2f, 0.28f, 0.75f),
+        StrikeKind.Stone => 1.1f,
+        _ => 0f,
+    };
+
     private static void Launch(Unit u, Vector3 start)
     {
-        var fwd = u.GlobalBasis.Z;
-        fwd.Y = 0f;
-        fwd = fwd.Normalized();
-        var target = start + fwd * u.Range;
-        target = new Vector3(Mathf.Clamp(target.X, -BoardEdge, BoardEdge), 0.01f, Mathf.Clamp(target.Z, -BoardEdge, BoardEdge));
+        var aim = u.AimTarget;
+        bool aimHit = u.AimHit;
+        u.AimTarget = null;
+        u.AimHit = false;
 
-        var (mesh, time, arc) = u.Strike switch
+        Vector3 target;
+        if (aim is Vector3 a)
         {
-            StrikeKind.Stone => (StoneMesh(), 1.1, 0.75f),
-            StrikeKind.Javelin => (ShaftMesh(0.34f, 0.0065f, fletched: false), 0.7, 0.32f),
-            _ => (ShaftMesh(0.16f, 0.0045f, fletched: true), 0.5, 0.18f),
+            target = new Vector3(Mathf.Clamp(a.X, -BoardEdge, BoardEdge), a.Y, Mathf.Clamp(a.Z, -BoardEdge, BoardEdge));
+        }
+        else
+        {
+            var fwd = u.GlobalBasis.Z;
+            fwd.Y = 0f;
+            fwd = fwd.Normalized();
+            target = start + fwd * u.Range;
+            target = new Vector3(Mathf.Clamp(target.X, -BoardEdge, BoardEdge), 0.01f, Mathf.Clamp(target.Z, -BoardEdge, BoardEdge));
+        }
+
+        float dist = start.DistanceTo(target);
+        float arcScale = aim.HasValue ? Mathf.Clamp(dist / Mathf.Max(u.Range, 0.5f), 0.35f, 1.0f) : 1f;
+        var (mesh, arc) = u.Strike switch
+        {
+            StrikeKind.Stone => (StoneMesh(), 0.75f),
+            StrikeKind.Javelin => (ShaftMesh(0.34f, 0.0065f, fletched: false), 0.32f * arcScale),
+            _ => (ShaftMesh(0.16f, 0.0045f, fletched: true), 0.18f * arcScale),
         };
+        double time = aim.HasValue
+            ? FlightTime(u.Strike, dist)
+            : u.Strike switch { StrikeKind.Stone => 1.1, StrikeKind.Javelin => 0.7, _ => 0.5 };
         var kind = u.Strike;
         var root = NewRoot("Projectile", start, time + 2.0);
         root.AddChild(mesh);
@@ -213,6 +258,10 @@ public static class Effects
                 var rt = stoneDust.CreateTween().SetParallel();
                 rt.TweenProperty(ring, "scale", new Vector3(2.4f, 0.2f, 2.4f), 0.35);
                 rt.TweenProperty(ringMat, "albedo_color:a", 0f, 0.35);
+                mesh.QueueFree();
+            }
+            else if (aimHit)
+            {
                 mesh.QueueFree();
             }
             else

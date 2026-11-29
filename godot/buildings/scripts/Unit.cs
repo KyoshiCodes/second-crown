@@ -42,6 +42,10 @@ public partial class Unit : Node3D
     public float ClashScale { get; set; } = 1f;
     /// <summary>Footprint box extents for weather step splashes / snow kicks.</summary>
     public Vector3 StepExtents { get; set; } = new(0.04f, 0.005f, 0.04f);
+    /// <summary>Optional world-space aim point for the next projectile (cleared on launch).</summary>
+    public Vector3? AimTarget { get; set; }
+    /// <summary>Whether the aimed projectile is a hit (frees cleanly on impact instead of leaving a ground puff).</summary>
+    public bool AimHit { get; set; }
 
     private bool _started;
     private float _strikeLeft = -1f;
@@ -117,6 +121,8 @@ public partial class Unit : Node3D
     {
         if ((string)name != "attack") return;
         Attacking = false;
+        AimTarget = null;
+        AimHit = false;
         if (Ammo != null) Ammo.Visible = true;
         PlayBase();
     }
@@ -139,13 +145,15 @@ public partial class Unit : Node3D
         if (_stepFx != null)
         {
             var w = WeatherFx.Current;
-            _stepFx.Emitting = Walking && !Attacking && w != Weather.Clear;
-            if (w != _stepWeather)
+            bool active = Walking && !Attacking && w != Weather.Clear;
+            _stepFx.Emitting = active;
+            if (active || w != _stepWeather)
             {
                 _stepWeather = w;
+                float d = DayCycle.Darkness;
                 _stepMat.AlbedoColor = w == Weather.Snow
-                    ? new Color(0.95f, 0.98f, 1.0f, 0.85f)
-                    : new Color(0.70f, 0.84f, 1.0f, 0.65f);
+                    ? new Color(0.95f, 0.98f, 1.0f, 0.85f).Lerp(new Color(0.50f, 0.58f, 0.76f, 0.72f), d)
+                    : new Color(0.70f, 0.84f, 1.0f, 0.65f).Lerp(new Color(0.36f, 0.46f, 0.66f, 0.48f), d);
             }
         }
     }

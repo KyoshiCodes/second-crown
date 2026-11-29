@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Building test bench: clearer skirmishes & day/night corner panels (not in the game yet)
+
+- **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), skirmish fighters spread out slightly better onto the clearing, arrows and javelins aim straight at their target (missing wide on a miss), landed blows throw crisp impact sparks, and team rings flash briefly on every swing and hit.
+- Hit-point pips and floating `-1` / `miss` text stand out cleanly in snow, rain, and at night, and marching step puffs no longer glow bright white after dark.
+- The **Selected** and **Encounter** panels on the right stay compact and clear of the board, show live team counts and a `▸` mark on the inspected fighter, and adjust their borders and contrast cleanly between sunny noon and dark night.
+- Updated `godot/buildings/README.md` with the latest encounter, panel, and batch preview notes.
+
 ## 2026-11-29 — Building test bench: a small skirmish and info panels (not in the game yet)
 
 - **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`) you can press **K** to start a short skirmish: two spearmen and an archer (blue rings) against two militia and a javelin skirmisher (red rings). They march in, fight with their usual attacks and sparks, show hit-point dots, fall over when beaten, and one side wins after about 10–20 seconds. Press **K** again to stop or clear it.

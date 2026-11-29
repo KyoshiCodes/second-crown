@@ -16,6 +16,7 @@ public sealed class Combatant
     public int Hp, MaxHp;
     public bool Down;
     public float Cooldown;
+    public float SwingGlow, HitGlow;
     public string Action = "mustering";
     public Label3D Pips;
     public MeshInstance3D Ring;
@@ -39,10 +40,10 @@ public sealed class Combatant
 /// </summary>
 public partial class Encounter : Node3D
 {
-    public static readonly Color PlayerColor = new(0.42f, 0.66f, 1f);
-    public static readonly Color HostileColor = new(1f, 0.38f, 0.30f);
+    public static readonly Color PlayerColor = new(0.32f, 0.62f, 1f);
+    public static readonly Color HostileColor = new(1f, 0.34f, 0.26f);
 
-    public const float MeleeReach = 0.30f;
+    public const float MeleeReach = 0.34f;
     public const float MeleeHitChance = 0.75f;
 
     public EncounterState State { get; private set; } = EncounterState.Mustering;
@@ -83,12 +84,12 @@ public partial class Encounter : Node3D
     public override void _Ready()
     {
         // Player squad forms up just east of the Keep gate, facing east; hostiles enter from the east edge.
-        Spawn("Spearman", Team.Player, new Vector3(0.78f, 0f, 0.98f), 3, new Vector3(0f, 0f, -0.07f));
-        Spawn("Spearman", Team.Player, new Vector3(0.78f, 0f, 1.38f), 3, new Vector3(0f, 0f, 0.07f));
+        Spawn("Spearman", Team.Player, new Vector3(0.78f, 0f, 0.98f), 3, new Vector3(0f, 0f, -0.11f));
+        Spawn("Spearman", Team.Player, new Vector3(0.78f, 0f, 1.38f), 3, new Vector3(0f, 0f, 0.11f));
         Spawn("Archer", Team.Player, new Vector3(0.42f, 0f, 1.18f), 2, Vector3.Zero);
-        Spawn("Militia", Team.Hostile, new Vector3(2.92f, 0f, 0.96f), 3, new Vector3(0f, 0f, -0.07f));
-        Spawn("Militia", Team.Hostile, new Vector3(2.92f, 0f, 1.40f), 2, new Vector3(0f, 0f, 0.07f));
-        Spawn("Skirmisher", Team.Hostile, new Vector3(3.02f, 0f, 1.18f), 2, Vector3.Zero);
+        Spawn("Militia", Team.Hostile, new Vector3(2.76f, 0f, 0.96f), 3, new Vector3(0f, 0f, -0.11f));
+        Spawn("Militia", Team.Hostile, new Vector3(2.76f, 0f, 1.40f), 2, new Vector3(0f, 0f, 0.11f));
+        Spawn("Skirmisher", Team.Hostile, new Vector3(2.86f, 0f, 1.18f), 2, Vector3.Zero);
         Changed?.Invoke();
     }
 
@@ -112,9 +113,9 @@ public partial class Encounter : Node3D
             Name = "HpPips",
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             NoDepthTest = true,
-            FontSize = 30,
-            OutlineSize = 8,
-            OutlineModulate = new Color(0.05f, 0.04f, 0.03f, 0.9f),
+            FontSize = 32,
+            OutlineSize = 10,
+            OutlineModulate = new Color(0.04f, 0.03f, 0.03f, 0.96f),
             PixelSize = 0.0022f,
             Modulate = team == Team.Player ? PlayerColor : HostileColor,
             Position = new Vector3(0f, 0.52f, 0f),
@@ -179,10 +180,21 @@ public partial class Encounter : Node3D
         float dt = (float)delta;
         Elapsed += dt;
 
-        // Team rings glow a little stronger as the light goes.
-        float ringA = Mathf.Lerp(0.7f, 0.95f, DayCycle.Darkness);
+        // Team rings stay legible in snow and at night, and pulse warmly when a unit swings or takes a hit.
+        float baseA = Mathf.Lerp(WeatherFx.Current == Weather.Snow ? 0.88f : 0.78f, 0.98f, DayCycle.Darkness);
         foreach (var c in _all)
-            if (!c.Down) c.RingMat.AlbedoColor = new Color(c.RingMat.AlbedoColor, ringA);
+        {
+            if (c.Down) continue;
+            c.SwingGlow = Mathf.Max(0f, c.SwingGlow - dt * 2.8f);
+            c.HitGlow = Mathf.Max(0f, c.HitGlow - dt * 3.5f);
+            var baseCol = c.Team == Team.Player ? PlayerColor : HostileColor;
+            var col = baseCol.Lerp(new Color(1f, 0.88f, 0.48f), c.SwingGlow * 0.45f)
+                             .Lerp(new Color(1f, 0.96f, 0.82f), c.HitGlow * 0.75f);
+            float pulse = Mathf.Max(c.SwingGlow, c.HitGlow);
+            c.RingMat.AlbedoColor = new Color(col, Mathf.Min(1f, baseA + 0.15f * pulse));
+            float s = 1f + 0.14f * pulse;
+            c.Ring.Scale = new Vector3(s, 0.15f, s);
+        }
 
         switch (State)
         {
@@ -266,7 +278,7 @@ public partial class Encounter : Node3D
         if (anyInReach) SetState(EncounterState.Fighting);
     }
 
-    private static float Reach(Unit u) => u.Strike == StrikeKind.Melee ? MeleeReach : u.Range - 0.05f;
+    private static float Reach(Unit u) => u.Strike == StrikeKind.Melee ? MeleeReach : Mathf.Min(u.Range - 0.1f, 1.55f);
 
     private Combatant Nearest(Combatant c)
     {
@@ -284,7 +296,7 @@ public partial class Encounter : Node3D
     /// <summary>Pushes living units apart so they don't stand inside each other.</summary>
     private void Separate()
     {
-        const float minGap = 0.17f;
+        const float minGap = 0.20f;
         for (int i = 0; i < _all.Count; i++)
         for (int j = i + 1; j < _all.Count; j++)
         {
@@ -304,13 +316,40 @@ public partial class Encounter : Node3D
     private void StartAttack(Combatant c, Combatant target)
     {
         var u = c.Unit;
+        float chance = u.Strike == StrikeKind.Melee ? MeleeHitChance : RangedHitChance;
+        bool hit = _rng.Randf() < chance; // rolled now so visuals and outcome stay aligned
+        float flight = 0f;
+        if (u.Strike != StrikeKind.Melee)
+        {
+            Vector3 aim;
+            if (hit)
+            {
+                aim = target.Unit.GlobalPosition + new Vector3(0f, 0.22f, 0f);
+            }
+            else
+            {
+                var to = target.Unit.GlobalPosition - u.GlobalPosition;
+                to.Y = 0f;
+                var fwd = to.Length() > 0.01f ? to.Normalized() : Vector3.Right;
+                var side = new Vector3(-fwd.Z, 0f, fwd.X) * (_rng.Randf() < 0.5f ? -0.22f : 0.22f);
+                var missPos = target.Unit.GlobalPosition + fwd * 0.26f + side;
+                aim = new Vector3(missPos.X, 0.01f, missPos.Z);
+            }
+            u.AimTarget = aim;
+            u.AimHit = hit;
+            flight = Effects.FlightTime(u.Strike, u.GlobalPosition.DistanceTo(aim));
+        }
+
         u.Attack();
-        if (!u.Attacking) return;
+        if (!u.Attacking)
+        {
+            u.AimTarget = null;
+            u.AimHit = false;
+            return;
+        }
+        c.SwingGlow = 1f;
         c.Cooldown = _rng.RandfRange(1.5f, 2.4f);
         Exchanges++;
-        float flight = u.Strike switch { StrikeKind.Arrow => 0.5f, StrikeKind.Javelin => 0.7f, StrikeKind.Stone => 1.1f, _ => 0f };
-        float chance = u.Strike == StrikeKind.Melee ? MeleeHitChance : RangedHitChance;
-        bool hit = _rng.Randf() < chance; // rolled now so the outcome does not depend on frame timing
         GetTree().CreateTimer(u.StrikeTime + flight).Timeout += () => Resolve(c, target, hit);
         Changed?.Invoke();
     }
@@ -322,15 +361,17 @@ public partial class Encounter : Node3D
         var at = target.Unit.Position + new Vector3(0f, 0.42f, 0f);
         if (!hit)
         {
-            FloatText(at, "miss", new Color(0.85f, 0.85f, 0.82f));
+            FloatText(at, "miss", new Color(0.84f, 0.88f, 0.94f));
         }
         else
         {
             target.Hp--;
-            FloatText(at, "-1", new Color(1f, 0.55f, 0.35f));
-            Flinch(target.Unit);
+            target.HitGlow = 1f;
+            Effects.HitSpark(target.Unit.GlobalPosition + new Vector3(0f, 0.22f, 0f), attacker.Unit.Strike == StrikeKind.Melee ? 0.75f : 0.65f);
+            FloatText(at, "-1", new Color(1f, 0.42f, 0.28f));
             UpdatePips(target);
             if (target.Hp <= 0) Fall(target);
+            else Flinch(target.Unit);
         }
 
         if (Exchanges >= MaxExchanges && State != EncounterState.Over)
@@ -389,16 +430,21 @@ public partial class Encounter : Node3D
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             NoDepthTest = true,
             FontSize = 34,
-            OutlineSize = 9,
-            OutlineModulate = new Color(0.05f, 0.04f, 0.03f, 0.9f),
+            OutlineSize = 11,
+            OutlineModulate = new Color(0.04f, 0.03f, 0.03f, 0.96f),
             PixelSize = 0.0024f,
             Modulate = color,
             Position = at,
+            Scale = Vector3.One * 0.65f,
         };
         l.SetMeta("fx", true);
         AddChild(l);
+        var pop = l.CreateTween();
+        pop.TweenProperty(l, "scale", Vector3.One * 1.12f, 0.10);
+        pop.TweenProperty(l, "scale", Vector3.One, 0.12);
+
         var t = l.CreateTween().SetParallel();
-        t.TweenProperty(l, "position:y", at.Y + 0.22f, 0.8);
+        t.TweenProperty(l, "position:y", at.Y + 0.24f, 0.8);
         t.TweenProperty(l, "modulate:a", 0f, 0.8).SetDelay(0.3);
         t.Chain().TweenCallback(Callable.From(l.QueueFree));
     }
