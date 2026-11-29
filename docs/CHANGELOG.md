@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-11-29 — Godot prototype: skirmish encounter & info panels (asset work only)
+
+- **Encounter (`Encounter.cs`, `Main.cs`):** **K** starts a short skirmish: player squad (2 spearmen, archer; blue rings) forms up east of the Keep gate, hostiles (2 militia, skirmisher; red rings) enter at the east edge. Units walk to the nearest enemy until in reach (melee 0.30) or range, face it, take the `ready` stance and attack on a 1.5–2.4 s cooldown with their own `attack` clips (existing clash sparks, arrows, javelins). Hits show `-1` and a flinch, misses `miss`; HP pips above each unit; a unit at 0 topples. Status Mustering → Advancing → Fighting → *Side* wins; K again stops it or clears it. Seeded by encounter number; 40-exchange safety cap.
+- **Weather & time of day:** encounter units walk at the weather speed, get snow caps when spawned in snow (`WeatherFx.ApplyTo`), kick splashes / snow; ranged hit chance 65% clear, 50% rain, 45% snow (melee 75%). Team rings brighten at night.
+- **Info panels (`Hud.cs`, `Main.cs`):** **Selected** panel (bottom right): building name, wear, condition, role, fire / omen flags, or unit kind, side, wear, attack and reach / range, weather-adjusted speed, stance or HP and action. **Encounter** panel (top right): encounter number, status, each unit's side, HP and action, weather note. Dark semi-opaque cards, readable day and night, mouse passes through.
+- **Unit selection:** **V** / **Shift+V** cycles board and encounter units (gold ring follows), left click picks the nearest unit or the clicked building tile, **Esc** returns to the Tab building. **U** wear now also applies to encounter units.
+- **Export:** F8 also writes `TeamRing_Player.glb` / `TeamRing_Hostile.glb` (all stages in `-- --export`); new `-- --skirmish` batch saves day and snowy-night encounter PNGs. F10 hides the panels and the unit ring.
+- **Untouched & verified:** `packages/*`, `server/` untouched. `dotnet build` 0 warnings / 0 errors; headless `-- --export` wrote 15 building + 21 unit `.glb` + team rings; `-- --skirmish` ran both encounters to a result (day: hostile win, 16 exchanges, 11.5 s; snowy night: player win, 25 exchanges, 17 s) and the screenshots were checked.
+
 ## 2026-11-29 — Godot prototype polish: props, particle consistency, day-cycle yaw wrap & docs (asset work only)
 
 - **Props & campfire (`PropFactory.cs`, `CampfireFx.cs`, `Ambient.cs`, `Palette.cs`, `BuildingFactory.cs`):** Bumped tile prop scale ~15% for clean readability alongside units (`OrthoSize = 8.0`), brightened well `ripple` color and smoothed ring fade-out, added a well rope coil and stronger bucket/flap/sign/banner motion, added a `NightLight` lantern to `MarketStall`, strengthened Cottage lantern / Keep gate torch lights, and added an additive `EmberCore`, rain steam-color ramp lerp, and rain-damped mesh flames (`rain_damp`) on `Campfire` / `CampfireFx`.

@@ -40,6 +40,23 @@ public static class WeatherFx
                 };
     }
 
+    /// <summary>
+    /// Puts snow caps and puddles under <paramref name="root"/> straight into the current weather's state.
+    /// For nodes spawned after the last weather change (encounter units), so they arrive already snowed on.
+    /// </summary>
+    public static void ApplyTo(Node root)
+    {
+        foreach (var child in root.GetChildren())
+        {
+            if (child is Node3D n)
+            {
+                if (n.IsInGroup(Parts.SnowGroup)) Grow(n, Current == Weather.Snow, instant: true, 0, 0);
+                else if (n.IsInGroup(Parts.PuddleGroup)) Grow(n, Current == Weather.Rain, instant: true, 0, 0);
+            }
+            ApplyTo(child);
+        }
+    }
+
     private static void Grow(Node3D n, bool on, bool instant, double accumulate, double melt)
     {
         var hidden = Parts.HiddenScale(n.HasMeta("grow") ? n.GetMeta("grow").AsString() : "xyz");

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 
 namespace SecondCrownBuildings;
@@ -8,7 +9,8 @@ namespace SecondCrownBuildings;
 /// Entry point. Builds a 3x3 tile board with the five prototype buildings, units for scale,
 /// a marching scout, combat poses and clash effects, fire / omen world events, tile props (well, market stall,
 /// campfire, boundary banners), a dawn → day → dusk → night cycle, fireflies / leaves, an isometric camera,
-/// the sky/weather controller and a small control panel.
+/// the sky/weather controller, a short skirmish encounter (K), unit selection (V / click), a control panel and two
+/// info panels (selection, encounter).
 /// Everything is built in code so the .tscn stays tiny and merge-friendly.
 /// </summary>
 public partial class Main : Node3D
@@ -45,8 +47,19 @@ public partial class Main : Node3D
     private Button _dayNightButton, _weatherButton, _wearButton, _wearAllButton;
     private Button _readyButton, _unitWearButton, _fireButton, _omenButton, _unitOmenButton;
     private Button _phaseButton, _playButton, _motesButton;
+    private Button _encounterButton;
     private Label _status, _marchStatus;
     private CanvasLayer _ui;
+
+    // Encounter (K) and the selection / encounter info panels.
+    private Encounter _encounter;
+    private int _encounterCount;
+    private bool _unitSelected;          // the selection panel shows a unit (V / click) instead of the Tab building
+    private Unit _selUnit;
+    private int _selUnitIndex = -1;
+    private Node3D _unitMarker;
+    private HudPanel _selectionPanel, _encounterPanel;
+    private float _hudTimer;
 
     public override void _Ready()
     {
@@ -75,6 +88,7 @@ public partial class Main : Node3D
 
         SpawnUnits();
         BuildSelectionRing();
+        BuildUnitMarker();
 
         _exportHolder = new Node3D { Name = "ExportHolder" };
         AddChild(_exportHolder);
@@ -96,12 +110,69 @@ public partial class Main : Node3D
         // `Godot --path godot/buildings -- --shots` saves one PNG per time of day (dawn, day, dusk, night), then quits.
         else if (OS.GetCmdlineUserArgs().Contains("--shots"))
             CallDeferred(MethodName.BatchShots);
+        // `Godot --path godot/buildings -- --skirmish` plays two encounters (clear day, snowy night) and saves
+        // skirmish_*.png with the panels showing, then quits.
+        else if (OS.GetCmdlineUserArgs().Contains("--skirmish"))
+            CallDeferred(MethodName.BatchSkirmish);
+    }
+
+    private async void BatchSkirmish()
+    {
+        string dir = ExportDir();
+        async Task Frames(int n)
+        {
+            for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        async Task Shot(string name)
+        {
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            string path = $"{dir}/skirmish_{name}.png";
+            GetViewport().GetTexture().GetImage().SavePng(path);
+            GD.Print($"Saved {path}");
+        }
+        foreach (var (phase, weather, tag) in new[] { (DayPhase.Day, Weather.Clear, "day"), (DayPhase.Night, Weather.Snow, "night_snow") })
+        {
+            _sky.JumpTo(phase);
+            _sky.SetWeather(weather);
+            await Frames(60);
+            ToggleEncounter();
+            await Frames(30);
+            SelectUnit(_encounter.Combatants[0].Unit);
+            float t = 0f;
+            bool midShot = false;
+            while (_encounter.State != EncounterState.Over && t < 90f)
+            {
+                await Frames(1);
+                t += (float)GetProcessDeltaTime();
+                if (!midShot && _encounter.State == EncounterState.Fighting && _encounter.Exchanges >= 3)
+                {
+                    midShot = true;
+                    // Close-up on the fight, then back to the normal framing.
+                    var (target, size) = (_camera.Target, _camera.Size);
+                    _camera.Target = new Vector3(1.75f, 0.15f, 1.2f);
+                    _camera.Size = 3.2f;
+                    _camera.SnapRotate(0);
+                    await Frames(2);
+                    await Shot($"{tag}_fight");
+                    _camera.Target = target;
+                    _camera.Size = size;
+                    _camera.SnapRotate(0);
+                }
+            }
+            GD.Print($"Encounter #{_encounter.Number} ({tag}): {_encounter.StatusText} in {t:0.0}s");
+            await Frames(40);
+            await Shot($"{tag}_over");
+            ToggleEncounter();
+            await Frames(40);
+        }
+        GetTree().Quit();
     }
 
     private async void BatchShots()
     {
         _ui.Visible = false;
         _selectRing.Visible = false;
+        _unitMarker.Visible = false;
         string dir = ExportDir();
         foreach (var phase in new[] { DayPhase.Dawn, DayPhase.Day, DayPhase.Dusk, DayPhase.Night })
         {
@@ -146,12 +217,15 @@ public partial class Main : Node3D
                 case Key.E: _camera.SnapRotate(1); break;
                 case Key.P: _camera.ToggleProjection(); RefreshUi(); break;
                 case Key.Tab: SelectNext(key.ShiftPressed ? -1 : 1); break;
+                case Key.Escape when _unitSelected: ClearUnitSelection(); break;
                 case Key.G when key.ShiftPressed: CycleWearAll(); break;
                 case Key.G: CycleWearSelected(); break;
                 case Key.M: _march.MarchNext(); break;
                 case Key.R: ToggleReady(); break;
                 case Key.C: Clash(); break;
                 case Key.U: CycleUnitWear(); break;
+                case Key.K: ToggleEncounter(); break;
+                case Key.V: SelectNextUnit(key.ShiftPressed ? -1 : 1); break;
                 case Key.F when key.ShiftPressed: ClearFires(); break;
                 case Key.F: ToggleFire(); break;
                 case Key.O when key.ShiftPressed: NextUnitOmen(); break;
@@ -168,6 +242,7 @@ public partial class Main : Node3D
         {
             if (mb.ButtonIndex == MouseButton.WheelUp) _camera.ZoomBy(0.9f);
             else if (mb.ButtonIndex == MouseButton.WheelDown) _camera.ZoomBy(1.1f);
+            else if (mb.ButtonIndex == MouseButton.Left) PickAt(mb.Position);
         }
     }
 
@@ -336,6 +411,99 @@ public partial class Main : Node3D
     private void SelectNext(int dir)
     {
         _selected = Mathf.PosMod(_selected + dir, BuildingFactory.Kinds.Length);
+        _unitSelected = false;
+        MoveSelectRing();
+        RefreshUi();
+    }
+
+    // ---------------------------------------------------------------- unit selection
+
+    /// <summary>Board units plus the encounter's units (fallen ones included until the encounter is dismissed).</summary>
+    private List<Unit> AllUnits()
+    {
+        var list = new List<Unit>(_units);
+        if (_encounter != null && IsInstanceValid(_encounter))
+            list.AddRange(_encounter.Combatants.Select(c => c.Unit).Where(u => IsInstanceValid(u)));
+        return list;
+    }
+
+    private void BuildUnitMarker()
+    {
+        _unitMarker = new Node3D { Name = "UnitMarker", Visible = false };
+        _unitMarker.SetMeta("fx", true);
+        AddChild(_unitMarker);
+        var mat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            AlbedoColor = new Color(HudPanel.Gold, 0.85f),
+        };
+        _unitMarker.AddChild(new MeshInstance3D
+        {
+            Mesh = new TorusMesh { InnerRadius = 0.13f, OuterRadius = 0.15f, Rings = 24, RingSegments = 4, Material = mat },
+            Scale = new Vector3(1f, 0.15f, 1f),
+            Position = new Vector3(0f, 0.014f, 0f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+    }
+
+    private void SelectUnit(Unit u)
+    {
+        _selUnit = u;
+        _unitSelected = u != null;
+        _selUnitIndex = u == null ? -1 : AllUnits().IndexOf(u);
+        RefreshUi();
+    }
+
+    private void SelectNextUnit(int dir)
+    {
+        var all = AllUnits();
+        if (all.Count == 0) return;
+        int i = _selUnit != null && IsInstanceValid(_selUnit) ? all.IndexOf(_selUnit) : _selUnitIndex;
+        i = i < 0 ? (dir > 0 ? 0 : all.Count - 1) : Mathf.PosMod(i + dir, all.Count);
+        SelectUnit(all[i]);
+    }
+
+    private void ClearUnitSelection()
+    {
+        _selUnit = null;
+        _unitSelected = false;
+        RefreshUi();
+    }
+
+    /// <summary>
+    /// Left click: the nearest unit within 30 px of the cursor, else the building whose tile is under the cursor.
+    /// Units have no colliders, so this projects their positions to the screen instead of ray-casting.
+    /// Clicks on the control panel never get here (the GUI handles them first).
+    /// </summary>
+    private void PickAt(Vector2 screen)
+    {
+        Unit best = null;
+        float bestD = 30f;
+        foreach (var u in AllUnits())
+        {
+            if (!u.Visible) continue;
+            var p = u.GlobalPosition + new Vector3(0f, 0.18f, 0f);
+            if (_camera.IsPositionBehind(p)) continue;
+            float d = _camera.UnprojectPosition(p).DistanceTo(screen);
+            if (d < bestD) { bestD = d; best = u; }
+        }
+        if (best != null)
+        {
+            SelectUnit(best);
+            return;
+        }
+
+        var origin = _camera.ProjectRayOrigin(screen);
+        var dir = _camera.ProjectRayNormal(screen);
+        if (Mathf.Abs(dir.Y) < 1e-4f) return;
+        var hit = origin + dir * (-origin.Y / dir.Y);
+        int col = Mathf.RoundToInt(hit.X / TileSize) + 1;
+        int row = Mathf.RoundToInt(hit.Z / TileSize) + 1;
+        int idx = System.Array.IndexOf(BuildingTiles, (row, col));
+        if (idx < 0) return;
+        _selected = idx;
+        _unitSelected = false;
         MoveSelectRing();
         RefreshUi();
     }
@@ -386,7 +554,30 @@ public partial class Main : Node3D
     private void CycleUnitWear()
     {
         _unitWear = Wear.Next(_unitWear);
-        foreach (var u in _units) Wear.Apply(u, _unitWear);
+        foreach (var u in AllUnits()) Wear.Apply(u, _unitWear);
+        if (_encounter != null && IsInstanceValid(_encounter)) _encounter.UnitWear = _unitWear;
+        RefreshUi();
+    }
+
+    // ---------------------------------------------------------------- encounter
+
+    /// <summary>K: start a skirmish, or stop (dismiss) the one on the board, whether it is still running or over.</summary>
+    private void ToggleEncounter()
+    {
+        if (_encounter != null && IsInstanceValid(_encounter))
+        {
+            if (_selUnit != null && _encounter.Contains(_selUnit)) ClearUnitSelection();
+            _encounter.Changed -= RefreshUi;
+            _encounter.Dismiss();
+            _encounter = null;
+        }
+        else
+        {
+            _encounterCount++;
+            _encounter = new Encounter(_encounterCount) { Name = "Encounter", UnitWear = _unitWear };
+            _encounter.Changed += RefreshUi;
+            AddChild(_encounter);
+        }
         RefreshUi();
     }
 
@@ -517,6 +708,8 @@ public partial class Main : Node3D
         AddButton(box, () => _march.MarchNext()).Text = "March scout to next stop  [M]";
         _readyButton = AddButton(box, ToggleReady);
         AddButton(box, Clash).Text = "Clash: every unit attacks  [C]";
+        _encounterButton = AddButton(box, ToggleEncounter);
+        AddButton(box, () => SelectNextUnit(1)).Text = "Select next unit  [V]   (or click a unit)";
         _unitWearButton = AddButton(box, CycleUnitWear);
         _fireButton = AddButton(box, ToggleFire);
         _omenButton = AddButton(box, ToggleTileOmen);
@@ -526,7 +719,7 @@ public partial class Main : Node3D
         AddButton(box, SaveScreenshot).Text = "Save PNG  [F10]";
         box.AddChild(new Label
         {
-            Text = "Q / E rotate 90°   Wheel zoom   P ortho / persp\n1 2 3 weather   Shift+T previous time of day\nShift+Tab select previous   Shift+F put out all fires\nSpace pause building animations",
+            Text = "Q / E rotate 90°   Wheel zoom   P ortho / persp\n1 2 3 weather   Shift+T previous time of day\nShift+Tab / Shift+V select previous   Esc unselect unit\nShift+F put out all fires   Space pause building animations",
             Modulate = new Color(1f, 1f, 1f, 0.75f),
         });
 
@@ -534,6 +727,9 @@ public partial class Main : Node3D
         box.AddChild(_marchStatus);
         _status = new Label { Modulate = new Color(1f, 1f, 1f, 0.75f) };
         box.AddChild(_status);
+
+        _selectionPanel = new HudPanel(layer, "SelectionPanel", HudPanel.Corner.BottomRight, 250f);
+        _encounterPanel = new HudPanel(layer, "EncounterPanel", HudPanel.Corner.TopRight, 270f);
     }
 
     private static Button AddButton(Container parent, System.Action onPressed)
@@ -560,6 +756,7 @@ public partial class Main : Node3D
         _wearAllButton.Text = "Cycle wear on all buildings  [Shift+G]";
         _readyButton.Text = $"Combat stance: {(_combatReady ? "ready" : "at ease")} — toggle  [R]";
         _unitWearButton.Text = $"Units: {_unitWear.ToString().ToLower()} — cycle unit wear  [U]";
+        _encounterButton.Text = _encounter == null ? "Start skirmish  [K]" : _encounter.State == EncounterState.Over ? "Clear skirmish  [K]" : "Stop skirmish  [K]";
         bool burning = sel != null && _fires.ContainsKey(sel);
         _fireButton.Text = $"{(burning ? "Put out" : "Set")} fire on {selName}  [F]{(_fires.Count > 0 ? $"  ({_fires.Count} burning)" : "")}";
         bool omened = sel != null && _tileOmens.ContainsKey(sel);
@@ -572,7 +769,124 @@ public partial class Main : Node3D
                                 (_ambient.Paused ? "\nBuilding animations paused" : "");
         if (string.IsNullOrEmpty(_status.Text) || _status.Text.StartsWith("View:"))
             _status.Text = $"View: {(_camera.IsOrthographic ? "orthographic" : "low perspective")}";
+        RefreshPanels();
     }
+
+    public override void _Process(double delta)
+    {
+        if (_selectionPanel == null) return;
+        // The selected-unit marker follows its unit; a freed unit (dismissed encounter) drops the selection.
+        if (_unitSelected && (_selUnit == null || !IsInstanceValid(_selUnit))) ClearUnitSelection();
+        _unitMarker.Visible = _unitSelected && _selUnit.Visible && _ui.Visible;
+        if (_unitMarker.Visible)
+        {
+            var p = _selUnit.GlobalPosition;
+            _unitMarker.GlobalPosition = new Vector3(p.X, Mathf.Max(p.Y, 0f), p.Z);
+        }
+
+        // Live numbers (speed under weather, hit points) refresh a few times a second.
+        _hudTimer -= (float)delta;
+        if (_hudTimer <= 0f)
+        {
+            _hudTimer = 0.2f;
+            RefreshPanels();
+        }
+        var vp = GetViewport().GetVisibleRect().Size;
+        _selectionPanel.Place(vp);
+        _encounterPanel.Place(vp);
+    }
+
+    // ---------------------------------------------------------------- info panels
+
+    /// <summary>Display-only placeholder roles for the selection panel (not game data; the sim owns real numbers).</summary>
+    private static readonly Dictionary<string, string> BuildingRole = new()
+    {
+        ["Farm"] = "Role: food",
+        ["Cottage"] = "Role: housing",
+        ["LumberCamp"] = "Role: wood",
+        ["Quarry"] = "Role: stone",
+        ["Keep"] = "Role: garrison & defence",
+    };
+
+    private static string Condition(WearStage s) => s switch { WearStage.Worn => "70%", WearStage.Damaged => "35%", _ => "100%" };
+
+    private static string AttackText(Unit u) => u.Strike switch
+    {
+        StrikeKind.Arrow => $"bow, range {u.Range:0.00}",
+        StrikeKind.Javelin => $"javelin, range {u.Range:0.00}",
+        StrikeKind.Stone => $"stone, range {u.Range:0.00}",
+        _ => $"melee, reach {Encounter.MeleeReach:0.00}",
+    };
+
+    private static string TeamHex(Team t) => HudPanel.Hex(t == Team.Player ? Encounter.PlayerColor : Encounter.HostileColor);
+
+    private void RefreshPanels()
+    {
+        if (_selectionPanel == null) return;
+        string dim = HudPanel.Hex(HudPanel.Dim), gold = HudPanel.Hex(HudPanel.Gold);
+        var enc = _encounter != null && IsInstanceValid(_encounter) ? _encounter : null;
+
+        // ---- selection
+        string sel;
+        if (_unitSelected && _selUnit != null && IsInstanceValid(_selUnit))
+        {
+            var u = _selUnit;
+            var c = enc?.Find(u);
+            string side = c == null ? $"[color=#{dim}]board unit[/color]" : $"[color=#{TeamHex(c.Team)}]{c.Team.ToString().ToLower()}[/color]";
+            float speed = u.BaseSpeed * WeatherFx.WalkSpeed;
+            string slowed = WeatherFx.WalkSpeed < 1f ? $" [color=#{dim}](×{WeatherFx.WalkSpeed:0.00} {WeatherFx.Current.ToString().ToLower()})[/color]" : "";
+            string state = c != null
+                ? $"HP [color=#{TeamHex(c.Team)}]{Encounter.PipText(c.Down ? 0 : c.Hp, c.MaxHp)}[/color]  {c.Action}"
+                : $"Stance: {(u.Attacking ? "attacking" : u.CombatReady ? "ready" : "at ease")}{(u.Walking ? ", walking" : "")}";
+            sel = $"[b][color=#{gold}]{u.Kind}[/color][/b]  {side}\n" +
+                  $"Wear: {Wear.Get(u).ToString().ToLower()}\n" +
+                  $"Attack: {AttackText(u)}\n" +
+                  $"Speed: {speed:0.00}{slowed}\n" +
+                  state;
+        }
+        else
+        {
+            var b = SelectedBuilding;
+            string name = BuildingFactory.Kinds[_selected];
+            var stage = b == null ? WearStage.Clean : Wear.Get(b);
+            var flags = new List<string>();
+            if (b != null && _fires.ContainsKey(b)) flags.Add("[color=#ff9a55]on fire[/color]");
+            if (b != null && _tileOmens.ContainsKey(b)) flags.Add("[color=#c9a2ff]omen overhead[/color]");
+            bool machines = name is "LumberCamp" or "Quarry";
+            sel = $"[b][color=#{gold}]{name}[/color][/b]  [color=#{dim}]building[/color]\n" +
+                  $"Wear: {stage.ToString().ToLower()}\n" +
+                  $"Condition: {Condition(stage)}{(machines && stage == WearStage.Damaged ? $" [color=#{dim}](machines stopped)[/color]" : "")}\n" +
+                  BuildingRole.GetValueOrDefault(name, "") +
+                  (flags.Count > 0 ? "\n" + string.Join(", ", flags) : "");
+        }
+        _selectionPanel.SetText($"[color=#{dim}]SELECTED   Tab building · V / click unit[/color]\n{sel}");
+
+        // ---- encounter
+        if (enc == null)
+        {
+            _encounterPanel.SetText($"[color=#{dim}]ENCOUNTER[/color]\nNo skirmish on the board.\n[color=#{dim}]Press K to start one.[/color]");
+            return;
+        }
+        string statusCol = enc.State == EncounterState.Over && enc.Winner is Team w ? TeamHex(w) : gold;
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"[color=#{dim}]ENCOUNTER #{enc.Number}[/color]\n[b][color=#{statusCol}]{enc.StatusText}[/color][/b]\n");
+        sb.Append("[table=3]");
+        foreach (var c in enc.Combatants)
+        {
+            string col = TeamHex(c.Team);
+            string name = c.Down ? $"[color=#{dim}]{c.Unit.Kind}[/color]" : $"[color=#{col}]{c.Unit.Kind}[/color]";
+            if (c.Unit == _selUnit) name = $"[u]{name}[/u]";
+            string hp = $"[color=#{col}]{Encounter.PipText(c.Down ? 0 : c.Hp, c.MaxHp)}[/color]";
+            string act = c.Down ? $"[color=#{dim}]down[/color]" : c.Action;
+            sb.Append($"[cell]{name}[/cell][cell]{hp}[/cell][cell]{act}[/cell]");
+        }
+        sb.Append("[/table]\n");
+        if (WeatherFx.Current != Weather.Clear)
+            sb.Append($"[color=#{dim}]{WeatherFx.Current}: ranged hits {Encounter.RangedHitChance * 100f:0}%, units slowed[/color]\n");
+        sb.Append($"[color=#{dim}]K {(enc.State == EncounterState.Over ? "clear" : "stop")} · V / click to inspect[/color]");
+        _encounterPanel.SetText(sb.ToString());
+    }
+
 
     // ---------------------------------------------------------------- export
 
@@ -624,8 +938,17 @@ public partial class Main : Node3D
             Wear.Apply(unit, _unitWear);
             if (WriteGlb(unit, $"{dir}/{kind}{suffix}.glb")) written++;
         }
+        // Encounter team rings (the coloured base under each skirmish unit), one file per side.
+        int rings = 0;
+        foreach (var team in new[] { Team.Player, Team.Hostile })
+        {
+            var holder = new Node3D { Name = $"TeamRing_{team}" };
+            var (ring, _) = Encounter.MakeRing(team, fx: false);
+            holder.AddChild(ring);
+            if (WriteGlb(holder, $"{dir}/TeamRing_{team}.glb")) rings++;
+        }
         _sky.ReapplyMaterials();
-        _status.Text = $"Exported {written}/{UnitFactory.Kinds.Length} unit .glb ({stage}; idle, walk, ready, attack) to\n{dir}";
+        _status.Text = $"Exported {written}/{UnitFactory.Kinds.Length} unit .glb ({stage}; idle, walk, ready, attack) + {rings} team rings to\n{dir}";
         GD.Print(_status.Text);
     }
 
@@ -665,6 +988,7 @@ public partial class Main : Node3D
         string path = $"{ExportDir()}/board_{stamp}.png";
         _ui.Visible = false;
         _selectRing.Visible = false;
+        _unitMarker.Visible = false;
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         var err = GetViewport().GetTexture().GetImage().SavePng(path);
         _ui.Visible = true;

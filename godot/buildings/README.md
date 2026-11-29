@@ -6,7 +6,7 @@ Asset / prototyping work only. The game (`packages/*`, `server/`) does not use i
 ## What's in it
 
 A 3x3 tile board seen from a fixed isometric camera, with five buildings, four tile props, seven unit
-types, combat poses, a few world events and a dawn → day → dusk → night cycle:
+types, combat poses, a short skirmish encounter, two info panels, a few world events and a dawn → day → dusk → night cycle:
 
 | Tile | Building |
 |---|---|
@@ -59,6 +59,34 @@ knight), and the catapult arm whipping up against its stop bar. At the strike fr
 projectile (arrow, javelin, stone) that arcs to the ground and puffs on impact; the javelin and stone
 leave the unit and come back when the clip ends. Kicked-up ground follows the weather: dust when
 clear, splashes in rain, snow puffs in snow. Units stop walking while they attack.
+
+**Skirmish encounter (K).** A short prototype fight, not a combat system. Press **K** and six new units
+appear with a pop: a **player** squad (two spearmen and an archer, blue rings) forms up just east of the Keep
+gate, and a **hostile** group (two militia and a skirmisher, red rings) stands at the east edge. After a
+second both sides take their combat stance and advance. Each unit walks to the nearest enemy until it is in
+reach (melee, 0.30) or in range (archer / skirmisher use their projectile range), turns to face it and attacks
+on a cooldown with its normal **attack** clip, so you get the usual clash sparks, arrows and javelins. Hits
+show **-1** and a flinch, misses show **miss**; hit points are pips above each unit (spearmen 3, archer 2,
+militia 3 and 2, skirmisher 2). A unit at 0 topples over. When one side has nobody standing, the other side
+**wins**: survivors relax and get a gold pop. It takes roughly 10–20 seconds and 15–30 attacks. Press **K**
+again to stop it at any time, or to clear the board after it ends. The outcome is seeded by the encounter
+number (encounter #1 always plays out the same way).
+- **Weather:** units walk at the weather speed (60% in snow, 85% in rain), arrive with snow caps in snow and
+  kick up splashes / snow; rain and snow drop ranged hit chance from 65% to 50% / 45% (melee stays 75%).
+- **Time of day:** team rings glow a little stronger as it gets dark; flashes and pops already follow the night.
+- The board's own units are not part of it (R and C still act on them only); U wear applies to both.
+
+**Info panels.** Two small dark cards on the right side of the screen, readable at noon and at night, and
+clicks pass through them:
+- **Selected** (bottom right): the selected building (name, wear stage, condition 100 / 70 / 35%, its role,
+  and whether it is burning or has an omen) or the selected unit (kind, board unit or player / hostile, wear
+  stage, attack type and reach or range, walk speed with the weather slow-down, and stance or hit points and
+  what it is doing). **Tab** picks a building, **V** / **Shift+V** a unit (a gold ring follows it), a
+  **left click** picks the nearest unit under the cursor or the building whose tile you clicked, **Esc** goes
+  back to the building. Roles and condition are display placeholders, not game numbers.
+- **Encounter** (top right): "No skirmish" until you press K; then the encounter number, its status
+  (Mustering, Advancing, Fighting — N exchanges, *Side* wins after N exchanges), every unit with its side
+  colour, hit-point pips and action (advancing, fighting, shooting, down, victorious), and a weather note.
 
 **World events.**
 - **Fire** on a building: blocky flames, embers, a smoke plume and a flickering orange light.
@@ -151,7 +179,11 @@ If Godot says the C# project is missing, use **Project → Tools → C# → Crea
 | **M** | Send the scout to the next stop now |
 | **R** | Toggle combat stance (ready ↔ at ease) for all units |
 | **C** | Clash: every unit attacks once (sparks, arrows, javelins, catapult stone) |
-| **U** | Cycle wear on all units: clean → worn → damaged |
+| **U** | Cycle wear on all units: clean → worn → damaged (board and encounter units) |
+| **K** | Start a skirmish encounter / stop it / clear it after it ends |
+| **V** / **Shift+V** | Select next / previous unit (gold ring; shown in the Selected panel) |
+| Left click | Select the unit under the cursor, or the building on the clicked tile |
+| **Esc** | Drop the unit selection (Selected panel shows the Tab building again) |
 | **F** | Set / put out a fire on the selected building |
 | **Shift+F** | Put out all fires |
 | **O** | Show / clear an omen over the selected building's tile |
@@ -160,12 +192,14 @@ If Godot says the C# project is missing, use **Project → Tools → C# → Crea
 | **Q / E** | Rotate camera 90° left / right |
 | Mouse wheel | Zoom |
 | **P** | Switch orthographic ↔ low-perspective camera |
-| **F8** | Export each unit to its own `.glb` (`idle`, `walk`, `ready`, `attack` clips, current unit wear stage) |
+| **F8** | Export each unit to its own `.glb` (`idle`, `walk`, `ready`, `attack` clips, current unit wear stage) plus the two encounter team rings |
 | **F9** | Export each building to its own `.glb` (current wear stage) |
-| **F10** | Save the current view as a PNG (control panel hidden) |
+| **F10** | Save the current view as a PNG (control panel, info panels and selection rings hidden) |
 
 The on-screen panel (top-left) has buttons for all of these and shows the scout's state. The first row is
-time of day (current phase / next, play-pause, day-night flip); the second is weather and fireflies.
+time of day (current phase / next, play-pause, day-night flip); the second is weather and fireflies. It also
+has **Start / Stop / Clear skirmish [K]** and **Select next unit [V]** buttons. The Selected and Encounter
+panels sit on the right.
 Tab picks the building that **F** and **O** act on. CLI flags `-- --export` and `-- --shots` batch-export
 models and phase screenshots (see Exporting below).
 
@@ -186,6 +220,9 @@ removes snow caps and puddles.
   `Knight.glb`, `Catapult.glb`, each with four animations named `idle`, `walk`, `ready` and
   `attack`. Units are written in the current unit wear stage (**U**): `Knight_worn.glb`,
   `Knight_damaged.glb`. Fires, omens, clash effects and projectiles are never exported.
+  F8 also writes `TeamRing_Player.glb` and `TeamRing_Hostile.glb`, the flat coloured base ring that sits under
+  each encounter unit. Encounter units themselves are the same seven unit kinds, so their models and clips are
+  the normal F8 files; hit-point pips, floating text and the selection ring are never exported.
 - **Everything at once:** from a terminal in the repo folder run
   `Godot_v4.7.2-stable_mono_win64_console.exe --path godot/buildings -- --export`
   (use the full path to your Godot exe). It writes all three wear stages of every
@@ -193,6 +230,9 @@ removes snow caps and puddles.
 - **Time-of-day previews:** `Godot_v4.7.2-stable_mono_win64_console.exe --path godot/buildings -- --shots`
   saves `time_dawn.png`, `time_day.png`, `time_dusk.png`, `time_night.png` into `exports/` (panel hidden),
   then closes. Needs a window (not `--headless`).
+- **Skirmish previews:** same exe with `-- --skirmish` plays two encounters (clear day, then snowy night) and
+  saves `skirmish_day_fight.png` (close-up), `skirmish_day_over.png`, `skirmish_night_snow_fight.png`,
+  `skirmish_night_snow_over.png` with the panels showing, prints each outcome, then closes. Needs a window.
 - Props (well, stall, campfire, banners) are not exported yet; they are board dressing for now.
 - **F10** saves a PNG into the same folder. Use Q/E for the four facings
   if you want sprite sheets.
@@ -204,7 +244,10 @@ removes snow caps and puddles.
 project.godot                Godot project settings (main scene, C# assembly name)
 SecondCrownBuildings.csproj  C# project (Godot.NET.Sdk 4.7.2, net8.0)
 scenes/main.tscn             Main scene: one Node3D with Main.cs
-scripts/Main.cs              Board, props, units, combat / event / time keys, UI, input, glTF/PNG export
+scripts/Main.cs              Board, props, units, combat / event / time keys, unit selection + picking, UI and
+                             info panel text, input, glTF/PNG export, --export / --shots / --skirmish batch modes
+scripts/Encounter.cs         Skirmish (K): spawns both squads, advance / attack / hit / fall loop, outcome, team rings
+scripts/Hud.cs               HudPanel: dark corner card with BBCode text (Selected, Encounter panels)
 scripts/BuildingFactory.cs   The five buildings + trees: detail, wear props, snow caps, puddles, torch lights
 scripts/PropFactory.cs       Tile props: well, market stall, campfire, boundary banner
 scripts/CampfireFx.cs        Campfire flame / ember / smoke particles and light (weather + time of day)
@@ -213,7 +256,7 @@ scripts/FxStyle.cs           Shared particle look: hot ramp, soft ramp, glow/sof
 scripts/Parts.cs             Primitive helpers, roof patches, snow/ice/puddle/smoke props, night lights, animation tags
 scripts/Wear.cs              Clean / worn / damaged stages and grime overlay
 scripts/Ambient.cs           Animations (wheel, saw, flag, winch, torches, vane, ripple, sway) + night lights
-scripts/WeatherFx.cs         Snow caps, puddles, wind and unit walk speed per weather
+scripts/WeatherFx.cs         Snow caps, puddles, wind and unit walk speed per weather (ApplyTo for late-spawned units)
 scripts/UnitFactory.cs       Seven unit rigs, wear props, idle/walk/ready/attack clips
 scripts/Unit.cs              Unit node (AnimationPlayer, speed, stance, attack + strike) + clip builder
 scripts/Effects.cs           Clash sparks/flash/dust and arrow / javelin / stone projectiles

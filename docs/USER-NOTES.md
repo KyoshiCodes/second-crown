@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Building test bench: a small skirmish and info panels (not in the game yet)
+
+- **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`) you can press **K** to start a short skirmish: two spearmen and an archer (blue rings) against two militia and a javelin skirmisher (red rings). They march in, fight with their usual attacks and sparks, show hit-point dots, fall over when beaten, and one side wins after about 10–20 seconds. Press **K** again to stop or clear it.
+- It works in any weather and time of day: snow and rain slow everyone down and make arrows and javelins miss more often.
+- Two small panels on the right: **Selected** shows the building or unit you picked (name, wear, a couple of stats), **Encounter** lists everyone in the fight and how it is going. Pick a unit with **V** or by clicking it; **Tab** still picks buildings.
+
 ## 2026-11-29 — Building test bench: polished props, fireflies, particles & dawn transition (not in the game yet)
 
 - **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), the well, market stall, campfire, and boundary banners are slightly larger and easier to spot, with livelier bucket, awning, sign, and banner motion plus a warm evening lantern on the market stall.
