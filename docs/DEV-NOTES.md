@@ -1,3 +1,10 @@
+## 2026-11-28 — app / hybrid 3D board visual polish (buildings, culture cues, shadows & volumetric atmosphere)
+
+- **`hud/hybridBoardPolish.ts` (new, pure, zero side effects):** `resolveHybridCulturePalette` & `applyCultureToBuildingColors` map `getCulture(playerCultureId(state)).palette` (`tabard`, `timber`, `stone`) onto building walls/roofs/banners without breaking shape readability; `computeHybridContactShadow` sizes footprint-fitted soft contact shadows; `computeHybridTileTint` adds deterministic ±3–5% tile shading variation; `interpolateHybridLightRig` / `hybridLightRigClose` drive smooth light-rig transitions; `computeHybridVolumetricFog` returns 2–3 low-opacity layered volumetric haze/mist strata (`<= 0.15`) during `mist`/`rain`/non-daylight phases; `computeBuildingWindowEmissive` warms cottage/keep windows at twilight and night.
+- **`hud/HybridBoardView.tsx`, `hud/hybrid-board.css`, `AppShell.tsx`:** Passes `cultureId={state ? playerCultureId(state) : null}` from `AppShell`. Adds procedural `softShadowTexture` & `softCloudVeilTexture` `DataTexture`s (all disposed cleanly on unmount), ground contact shadows & volumetric strata outside `pickables` (raycast clicking stays strictly on tiles/buildings), architectural roof/plinth/detail geometry, smooth `rAF` interpolation (`1 - Math.exp(-dt * 4.2)`) stopping automatically when settled without particles/fog, wind-slanted rain streaks, and CSS phase stage backdrop transitions (`prefers-reduced-motion: reduce` safe). Zero audio code added.
+- **Left alone & presentation-only confirmation:** `hybridBoardLook.ts` exports unchanged; Pixi 2.5D board, `BoardAmbientAudio.tsx`, `2.5D / 3D` toggle, all `living_*` flags, `packages/sim`, `packages/render`, `packages/shared`, and `server/` untouched.
+- **Verification:** `HybridBoardPolish.test.tsx` (5 tests); `npm test` -> sim **1103**, app **1790**, server **158** (+1 Windows skip); `npm run build -w @second-crown/app` clean.
+
 ## 2026-11-28 — app / deeper visual direction step 1 (hybrid 3D buildings, light rig, weather fx)
 
 - **First step of the deeper 3D visual direction.** Presentation only; `packages/app` only.

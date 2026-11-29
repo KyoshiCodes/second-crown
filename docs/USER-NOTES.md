@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-28 — 3D map polish: richer buildings, culture colors & soft mist layers
+
+- **More alive 3D buildings.** Each 3D building now rests in a soft ground contact shadow on a stone or timber plinth, with overhanging roofs, ridge beams, chimneys on cottages, open timber posts on lumber camps, timber hoist cranes at quarries, flared 8-merlon keeps with castle gates, subtle tile shading variation, your culture's stone, wood, and banner colors, and softly glowing cottage/keep windows at dusk and night.
+- **Smoother lighting and drifting fog in 3D.** Time-of-day and weather lighting now glide smoothly instead of jumping all at once, mist and twilight bring soft layered cloud veils drifting across the 3D board, and rain slants gently with the wind.
+- **Unchanged:** the classic 2.5D map, the `2.5D | 3D` toggle, sound, economy, flags, and saves.
+
 ## 2026-11-28 — 3D map: real buildings, day/night and rain
 
 - **First step toward a deeper 3D look.** When you switch the map to `3D`, your buildings now appear on their tiles with their own shapes: farms are long red barns with straw roofs and little fields, cottages are small cream houses with steep roofs, lumber camps are wooden sheds with log piles, quarries are grey stepped stone, and your keep is a tall stone tower with a red banner. Buildings still under construction look like half-built shells with scaffolding. Clicking a building selects its tile.

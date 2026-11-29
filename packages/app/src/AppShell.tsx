@@ -233,6 +233,7 @@ export function AppShell() {
                   buildings={state?.buildings ?? null}
                   lighting={state ? lightingSnapshot(state) : null}
                   weather={state ? weatherParticleSnapshot(state) : null}
+                  cultureId={state ? playerCultureId(state) : null}
                   selectedId={selectedProvinceId}
                   onSelectProvince={setSelectedProvinceId}
                 />

@@ -92,6 +92,23 @@
   border-radius: inherit;
   overflow: hidden;
   background: var(--sc-hybrid-stage-bg);
+  transition: background 0.8s ease;
+}
+
+.sc-hybrid-board-layer[data-hybrid-phase="dawn"] {
+  background: radial-gradient(circle at 68% 28%, rgba(74, 48, 30, 0.9) 0%, rgba(16, 20, 30, 0.98) 100%);
+}
+
+.sc-hybrid-board-layer[data-hybrid-phase="day"] {
+  background: radial-gradient(circle at 54% 34%, rgba(30, 44, 62, 0.92) 0%, rgba(12, 18, 28, 0.98) 100%);
+}
+
+.sc-hybrid-board-layer[data-hybrid-phase="dusk"] {
+  background: radial-gradient(circle at 32% 30%, rgba(64, 34, 28, 0.92) 0%, rgba(13, 16, 26, 0.98) 100%);
+}
+
+.sc-hybrid-board-layer[data-hybrid-phase="night"] {
+  background: radial-gradient(circle at 50% 42%, rgba(14, 22, 42, 0.96) 0%, rgba(4, 7, 16, 0.99) 100%);
 }
 
 .sc-hybrid-host {
@@ -144,6 +161,7 @@
    4. Reduced Motion Accessibility Guard
    ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
+  .sc-hybrid-board-layer,
   .sc-hybrid-toggle,
   .sc-hybrid-seg {
     transition: none;

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-28 — Hybrid 3D board visual polish: refined low-poly buildings, culture cues, contact shadows & smooth volumetric atmosphere (presentation only)
+
+- **Low-poly buildings & culture cues (`packages/app/src/hud/hybridBoardPolish.ts`, `HybridBoardView.tsx`, `AppShell.tsx`):** Added soft radial ground contact shadows (`softShadowTexture`), stone/timber foundation plinths, overhanging gables/lean-to roofs with ridge beams & eave collars, cottage stone chimneys & twilight hearth windows (`computeBuildingWindowEmissive`), lumber-camp open corner posts & chopping stumps, quarry pit floors & timber hoist cranes, 8-merlon keeps with flared base & gate portal, subtle per-tile shading (`computeHybridTileTint`), and calm culture-kit color cues (`resolveHybridCulturePalette` / `applyCultureToBuildingColors` reading `playerCultureId(state)` for timber, stone, and keep/pyramid tabard banners).
+- **Smooth atmosphere & volumetric fog (`HybridBoardView.tsx`, `hybrid-board.css`):** Day-phase lighting rigs, linear fog, and window glow now smoothly interpolate (`interpolateHybridLightRig`) instead of snapping, complemented by calm 2–3-layer drifting volumetric fog strata (`computeHybridVolumetricFog`, procedural `softCloudVeilTexture`), gently wind-slanted rain streaks, and smooth CSS stage backdrop gradients across Dusk/Night/Parchment (static under `prefers-reduced-motion: reduce`).
+- **Untouched:** 2.5D Pixi board, audio (`BoardAmbientAudio.tsx` — zero audio added), `2.5D / 3D` toggle, all flags, `packages/sim`, `packages/render`, `packages/shared`, `server/`.
+- **Tests:** Added `packages/app/src/hud/HybridBoardPolish.test.tsx` (5 tests). Now: sim **1103**, app **1790**, server **158** (1 skipped on Windows), app build clean.
+
 ## 2026-11-28 — Deeper visual direction step 1: hybrid 3D board buildings, day/night & weather (presentation only)
 
 - **First step of the deeper 3D visual direction.** On the flagged Three.js hybrid board only.
