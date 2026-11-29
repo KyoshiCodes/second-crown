@@ -116,9 +116,9 @@ public static class Palette
         Add("shaft", new Color(0.55f, 0.42f, 0.26f));
         Add("horse", new Color(0.48f, 0.31f, 0.18f));
         Add("horse_mane", new Color(0.16f, 0.11f, 0.08f));
-        Add("cloth_skirm", new Color(0.56f, 0.52f, 0.30f));
+        Add("cloth_skirm", new Color(0.20f, 0.54f, 0.52f));
         Add("cloth_knight", new Color(0.88f, 0.86f, 0.80f));
-        Add("barding", new Color(0.24f, 0.30f, 0.56f));
+        Add("barding", new Color(0.18f, 0.28f, 0.62f));
         Add("horse_grey", new Color(0.66f, 0.64f, 0.62f));
         Add("bandage", new Color(0.90f, 0.87f, 0.80f));
 

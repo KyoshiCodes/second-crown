@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-28 — Building test bench: polished skirmisher, knight, catapult, clashes & events (not in the game yet)
+
+- **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), the skirmisher wears scout teal with a cap feather, the armoured knight rides slightly larger with shoulder plates and a gold helm band, and the catapult is larger with iron wheel tires and a working winch crank.
+- Idle, walk, ready, and attack poses are livelier across all units (horses rear slightly on a charge, catapults creak and recoil), and clashes throw clearer spark streaks, expanding shock rings, and rain steam or bright amber sparks against snow.
+- Fires burn hotter with a glowing ember core before rain damps them to billowing steam, and omens shine with dual spinning halos and a soft light beam that dims to a quiet frost glow in snow.
+
 ## 2026-11-28 — Building test bench: new units, battle poses, fires and omens (not in the game yet)
 
 - **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`) there are three new units: a javelin skirmisher, an armoured knight on a barded horse, and a catapult on wheels.

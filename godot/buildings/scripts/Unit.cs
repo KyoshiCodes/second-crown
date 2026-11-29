@@ -40,6 +40,8 @@ public partial class Unit : Node3D
     public float Range { get; set; } = 1f;
     /// <summary>Size of the clash flash and spark burst.</summary>
     public float ClashScale { get; set; } = 1f;
+    /// <summary>Footprint box extents for weather step splashes / snow kicks.</summary>
+    public Vector3 StepExtents { get; set; } = new(0.04f, 0.005f, 0.04f);
 
     private bool _started;
     private float _strikeLeft = -1f;
@@ -64,7 +66,7 @@ public partial class Unit : Node3D
             Lifetime = 0.35,
             Mesh = new BoxMesh { Size = new Vector3(0.018f, 0.018f, 0.018f), Material = _stepMat },
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
-            EmissionBoxExtents = new Vector3(0.04f, 0.005f, 0.04f),
+            EmissionBoxExtents = StepExtents,
             Direction = new Vector3(0f, 1f, -0.5f),
             Spread = 45f,
             Gravity = new Vector3(0f, -3.5f, 0f),

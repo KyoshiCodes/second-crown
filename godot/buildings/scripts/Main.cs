@@ -413,8 +413,8 @@ public partial class Main : Node3D
         else
         {
             var u = _units[_omenUnit];
-            float h = u.Kind is "Scout" or "Knight" ? 0.62f : u.Kind == "Catapult" ? 0.5f : 0.45f;
-            _unitOmen = new OmenEvent { Name = "UnitOmen", Height = h + u.Position.Y, Position = new Vector3(0f, h, 0f) };
+            float h = u.Kind is "Scout" or "Knight" ? 0.65f : u.Kind == "Catapult" ? 0.54f : 0.48f;
+            _unitOmen = new OmenEvent { Name = "UnitOmen", Height = h + u.Position.Y, RadiusScale = 0.68f, Position = new Vector3(0f, h, 0f) };
             u.AddChild(_unitOmen);
         }
         RefreshUi();

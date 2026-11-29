@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-28 — Godot prototype polish: Skirmisher/Knight/Catapult, combat poses/clash & fire/omen events (asset work only)
+
+- **New units & consistency (`Palette.cs`, `UnitFactory.cs`, `Unit.cs`):** Gave Skirmisher a distinct scout-teal tunic (`cloth_skirm`), cap feather, steel-rimmed buckler, and damaged gash; scaled Knight to `1.08×` with steel pauldrons, helm crown band, taller crest, bolder kite shield, and barding-visible mud/scorch placement (`HorseWear(h, barded: true)`); scaled Catapult to `1.15×` with iron brackets/wheel tires, deck snow slabs, animated `WinchPivot`, and wheel-matched roll circumference. Added per-unit `StepExtents` so cavalry and catapults emit weather splashes/snow kicks across their full footprints.
+- **Idle, walk & combat poses (`UnitFactory.cs`):** Added weapon motion to `HumanClips`, horse barrel (`h.Root`) + shield-arm (`b.ArmL`) motion across `HorseClips`/`CavalryTracks`/`LancePoses`, deeper `HumanSway`/`CavalrySway`, stronger `ThrustPoses`/`ShootPoses`/`ThrowPoses`, and Catapult tension creaks, move rumble, and recoil kick while keeping all 4 clips per unit on identical track sets.
+- **Clash & world events (`Effects.cs`, `FireEvent.cs`, `OmenEvent.cs`, `Main.cs`):** Fixed Y-aligned spark streaks, added expanding `ShockRing` + stronger `Flash`, rain steam-hiss puffs, high-contrast amber snow sparks, arrow fletchings, and stone impact rings. Added a pulsing `EmberCore` + stronger flames/steam on `FireEvent` (damped to `0.22` smolder in rain) and dual halos, outer aura, vertical `Beam`, and `RadiusScale` on `OmenEvent` (softened to `0.28` frosty glow in snow).
+- **Untouched & verified:** `packages/*`, `server/` untouched. `dotnet build` clean (0 warnings, 0 errors); headless Godot 4.7.2 `-- --export` wrote 15 building + 21 unit `.glb` cleanly with equal clip channel counts and zero `fx` leaks.
+
 ## 2026-11-28 — Godot prototype: new units, combat poses, clash effects, fire & omen events (asset work only)
 
 - **New units (`UnitFactory.cs`):** Skirmisher (javelin + buckler + spare javelins), Knight (heavy cavalry: mail, surcoat, great helm, kite shield, lance, barded grey horse) and Catapult (four-wheeled torsion engine with throwing arm and stone). Each has `idle` + `walk` (catapult wheels roll one turn per cycle). Horse and rider code is now shared (`Horse`, `Rider`, `HorseClips`). Placed on the board: two skirmishers (one patrolling), a patrolling knight on the south edge, the catapult in the south-west grove.

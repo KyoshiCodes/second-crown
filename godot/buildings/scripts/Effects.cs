@@ -34,49 +34,92 @@ public static class Effects
     /// <summary>Spark burst, flash and dust at <paramref name="pos"/>. Also callable on its own.</summary>
     public static void Clash(Vector3 pos, float scale = 1f, bool sparks = true)
     {
+        var w = WeatherFx.Current;
         var root = NewRoot("Clash", pos, 1.6);
         if (sparks)
         {
-            root.AddChild(Burst("Sparks", amount: 16, lifetime: 0.45, size: new Vector3(0.008f, 0.008f, 0.04f) * scale,
-                ramp: new[] { new Color(1f, 1f, 0.85f, 1f), new Color(1f, 0.72f, 0.25f, 1f), new Color(0.9f, 0.3f, 0.1f, 0f) },
-                velocity: (0.7f * scale, 1.5f * scale), spread: 70f, gravity: new Vector3(0f, -4.5f, 0f), alignToVelocity: true, glow: true));
-            Flash(root, scale);
+            int count = w == Weather.Rain ? 14 : w == Weather.Snow ? 16 : 18;
+            float speedScale = w == Weather.Rain ? 0.85f : 1f;
+            Color[] ramp = w switch
+            {
+                Weather.Rain => new[] { new Color(1f, 0.96f, 0.78f, 1f), new Color(1f, 0.76f, 0.35f, 1f), new Color(0.75f, 0.45f, 0.25f, 0f) },
+                Weather.Snow => new[] { new Color(1f, 0.90f, 0.45f, 1f), new Color(1f, 0.48f, 0.08f, 1f), new Color(0.8f, 0.18f, 0.04f, 0f) },
+                _ => new[] { new Color(1f, 1f, 0.85f, 1f), new Color(1f, 0.72f, 0.25f, 1f), new Color(0.9f, 0.3f, 0.1f, 0f) },
+            };
+            // ParticleFlagAlignY aligns local +Y with velocity, so sparks are elongated along Y.
+            root.AddChild(Burst("Sparks", amount: count, lifetime: w == Weather.Rain ? 0.38 : 0.48,
+                size: new Vector3(0.012f, 0.075f, 0.012f) * scale * speedScale,
+                ramp: ramp,
+                velocity: (0.8f * scale * speedScale, 1.75f * scale * speedScale), spread: 72f,
+                gravity: new Vector3(0f, -4.5f, 0f), alignToVelocity: true, glow: w != Weather.Snow));
+            Flash(root, scale, w);
+
+            if (w == Weather.Rain)
+            {
+                // Quick steam hiss where hot sparks meet wet rain.
+                root.AddChild(Burst("SteamHiss", amount: 6, lifetime: 0.45, size: Vector3.One * 0.032f * scale,
+                    ramp: new[] { new Color(0.84f, 0.90f, 0.96f, 0.55f), new Color(0.80f, 0.86f, 0.94f, 0.28f), new Color(0.78f, 0.85f, 0.94f, 0f) },
+                    velocity: (0.25f * scale, 0.55f * scale), spread: 40f,
+                    gravity: new Vector3(0.18f, 0.55f, 0.06f), alignToVelocity: false, glow: false, sphere: true));
+            }
         }
-        Dust(root, 0.6f * scale, 10);
+        Dust(root, 0.75f * scale, 12);
     }
 
-    /// <summary>A short light pop and an expanding, fading white-hot ball.</summary>
-    private static void Flash(Node3D root, float scale)
+    /// <summary>A short light pop, expanding flash ball, and flat shock ring.</summary>
+    private static void Flash(Node3D root, float scale, Weather weather)
     {
+        bool snow = weather == Weather.Snow;
+        Color flashCol = snow ? new Color(1f, 0.68f, 0.22f) : new Color(1f, 0.88f, 0.62f);
+
         var light = new OmniLight3D
         {
             Name = "Flash",
-            LightColor = new Color(1f, 0.82f, 0.55f),
-            LightEnergy = 3.2f,
-            OmniRange = 0.9f * scale,
+            LightColor = flashCol,
+            LightEnergy = 4.0f,
+            OmniRange = 1.2f * scale,
             ShadowEnabled = false,
         };
         root.AddChild(light);
-        root.CreateTween().TweenProperty(light, "light_energy", 0f, 0.28);
+        root.CreateTween().TweenProperty(light, "light_energy", 0f, 0.30);
 
         var mat = new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
-            AlbedoColor = new Color(1f, 0.92f, 0.7f, 0.9f),
+            BlendMode = snow ? BaseMaterial3D.BlendModeEnum.Mix : BaseMaterial3D.BlendModeEnum.Add,
+            AlbedoColor = new Color(flashCol, snow ? 0.88f : 0.92f),
         };
         var ball = new MeshInstance3D
         {
             Name = "FlashBall",
-            Mesh = new SphereMesh { Radius = 0.05f, Height = 0.1f, RadialSegments = 8, Rings = 4, Material = mat },
-            Scale = Vector3.One * 0.3f * scale,
+            Mesh = new SphereMesh { Radius = 0.065f, Height = 0.13f, RadialSegments = 8, Rings = 4, Material = mat },
+            Scale = Vector3.One * 0.35f * scale,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         root.AddChild(ball);
+
+        var ringMat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = snow ? BaseMaterial3D.BlendModeEnum.Mix : BaseMaterial3D.BlendModeEnum.Add,
+            AlbedoColor = new Color(flashCol, 0.82f),
+        };
+        var ring = new MeshInstance3D
+        {
+            Name = "ShockRing",
+            Mesh = new TorusMesh { InnerRadius = 0.04f, OuterRadius = 0.065f, Rings = 14, RingSegments = 4, Material = ringMat },
+            Scale = new Vector3(0.35f * scale, 0.2f, 0.35f * scale),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        root.AddChild(ring);
+
         var t = root.CreateTween().SetParallel();
-        t.TweenProperty(ball, "scale", Vector3.One * 1.5f * scale, 0.18);
-        t.TweenProperty(mat, "albedo_color:a", 0f, 0.18);
+        t.TweenProperty(ball, "scale", Vector3.One * 1.85f * scale, 0.20);
+        t.TweenProperty(mat, "albedo_color:a", 0f, 0.20);
+        t.TweenProperty(ring, "scale", new Vector3(2.1f * scale, 0.2f, 2.1f * scale), 0.22);
+        t.TweenProperty(ringMat, "albedo_color:a", 0f, 0.22);
     }
 
     /// <summary>Kicked-up ground: dust when clear, splashes in rain, snow puffs in snow.</summary>
@@ -119,8 +162,8 @@ public static class Effects
         var (mesh, time, arc) = u.Strike switch
         {
             StrikeKind.Stone => (StoneMesh(), 1.1, 0.75f),
-            StrikeKind.Javelin => (ShaftMesh(0.3f, 0.0045f), 0.7, 0.32f),
-            _ => (ShaftMesh(0.14f, 0.003f), 0.5, 0.18f),
+            StrikeKind.Javelin => (ShaftMesh(0.34f, 0.0065f, fletched: false), 0.7, 0.32f),
+            _ => (ShaftMesh(0.16f, 0.0045f, fletched: true), 0.5, 0.18f),
         };
         var kind = u.Strike;
         var root = NewRoot("Projectile", start, time + 2.0);
@@ -147,17 +190,36 @@ public static class Effects
             {
                 Clash(target, 1.3f, sparks: false);
                 var stoneDust = NewRoot("Impact", target, 1.6);
-                Dust(stoneDust, 1.4f, 16);
-                stoneDust.AddChild(Burst("Chips", 10, 0.7, Vector3.One * 0.02f,
+                Dust(stoneDust, 1.5f, 16);
+                stoneDust.AddChild(Burst("Chips", 12, 0.75, Vector3.One * 0.025f,
                     new[] { new Color(0.5f, 0.5f, 0.52f, 1f), new Color(0.45f, 0.45f, 0.47f, 1f), new Color(0.4f, 0.4f, 0.42f, 0f) },
-                    (0.6f, 1.1f), 60f, new Vector3(0f, -4f, 0f), false, false));
+                    (0.6f, 1.2f), 60f, new Vector3(0f, -4f, 0f), false, false));
+
+                var ringMat = new StandardMaterial3D
+                {
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    AlbedoColor = WeatherFx.Current == Weather.Snow ? new Color(0.85f, 0.90f, 0.96f, 0.7f) : new Color(0.64f, 0.54f, 0.40f, 0.7f),
+                };
+                var ring = new MeshInstance3D
+                {
+                    Name = "ImpactRing",
+                    Mesh = new TorusMesh { InnerRadius = 0.08f, OuterRadius = 0.12f, Rings = 14, RingSegments = 4, Material = ringMat },
+                    Position = new Vector3(0f, 0.015f, 0f),
+                    Scale = new Vector3(0.4f, 0.2f, 0.4f),
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                };
+                stoneDust.AddChild(ring);
+                var rt = stoneDust.CreateTween().SetParallel();
+                rt.TweenProperty(ring, "scale", new Vector3(2.4f, 0.2f, 2.4f), 0.35);
+                rt.TweenProperty(ringMat, "albedo_color:a", 0f, 0.35);
                 mesh.QueueFree();
             }
             else
             {
                 // Arrows and javelins stick in the ground for a moment
                 var puff = NewRoot("Impact", target, 1.2);
-                Dust(puff, 0.5f, 6);
+                Dust(puff, 0.55f, 7);
             }
         }));
     }
@@ -166,7 +228,7 @@ public static class Effects
         a.Lerp(b, t) + Vector3.Up * (height * 4f * t * (1f - t));
 
     /// <summary>Shaft and tip lying along -Z, so LookAt points it down the flight path.</summary>
-    private static Node3D ShaftMesh(float length, float radius)
+    private static Node3D ShaftMesh(float length, float radius, bool fletched)
     {
         var shaft = new MeshInstance3D
         {
@@ -184,13 +246,22 @@ public static class Effects
             Position = new Vector3(0f, 0f, -length * 0.55f),
             RotationDegrees = new Vector3(-90f, 0f, 0f),
         });
+        if (fletched)
+        {
+            holder.AddChild(new MeshInstance3D
+            {
+                Name = "Fletch",
+                Mesh = new BoxMesh { Size = new Vector3(radius * 3.2f, radius * 3.2f, length * 0.18f), Material = Palette.Get("flower") },
+                Position = new Vector3(0f, 0f, length * 0.42f),
+            });
+        }
         return holder;
     }
 
     private static Node3D StoneMesh() => new MeshInstance3D
     {
         Name = "Stone",
-        Mesh = new SphereMesh { Radius = 0.032f, Height = 0.058f, RadialSegments = 5, Rings = 3, Material = Palette.Get("quarry_rock") },
+        Mesh = new SphereMesh { Radius = 0.042f, Height = 0.076f, RadialSegments = 5, Rings = 3, Material = Palette.Get("quarry_rock") },
     };
 
     // ---------------------------------------------------------------- helpers
