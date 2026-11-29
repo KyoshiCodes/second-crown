@@ -6,7 +6,8 @@ using Godot;
 namespace SecondCrownBuildings;
 
 /// <summary>
-/// Entry point. Builds a 3x3 tile board with the five prototype buildings, units for scale,
+/// Entry point. Builds a 6x6 tile board with every building type from the live game (walls and a gate on the rim),
+/// units for scale,
 /// a marching scout, combat poses and clash effects, fire / omen world events, tile props (well, market stall,
 /// campfire, boundary banners), a dawn → day → dusk → night cycle, fireflies / leaves, an isometric camera,
 /// the sky/weather controller, a short skirmish encounter (K), unit selection (V / click), a control panel and two
@@ -17,15 +18,30 @@ public partial class Main : Node3D
 {
     public const float TileSize = 2f;
 
-    // Row-major 3x3 layout. Grove/Meadow are scenery and are not exported.
+    // Row-major 6x6 layout, north (row 0) to south. Grove / Meadow / Field are scenery and are not exported.
+    // The Keep sits at row 2, col 2, which is the world origin; the board centre is (1, 0, 1).
+    // Walls and the Gate hold the north and west rim (the far side from the default camera, so they never hide the board).
+    public const int Rows = 6, Cols = 6;
+    private const int OriginRow = 2, OriginCol = 2;
+    public static readonly Vector3 BoardCenter = new(1f, 0f, 1f);
     private static readonly string[,] Layout =
     {
-        { "Farm",  "Cottage", "LumberCamp" },
-        { "Grove", "Keep",    "Quarry"     },
-        { "Grove", "Meadow",  "Grove"      },
+        { "WallsCorner", "Walls", "Walls",   "Walls",        "Walls",         "Watchtower" },
+        { "Gate",      "Chapel", "Cottage", "Academy",      "Mint",          "LumberCamp" },
+        { "Walls",     "Grove",  "Keep",    "Barracks",     "Market",        "Sawmill"    },
+        { "Infirmary", "Grove",  "Meadow",  "Field",        "Field",         "Quarry"     },
+        { "Granary",   "Farm",   "Stables", "ArcheryRange", "SiegeWorkshop", "MasonYard"  },
+        { "Grove",     "Meadow", "Grove",   "Field",        "Grove",         "GoldMine"   },
     };
 
+    /// <summary>Rim pieces on the west edge turn so their wall runs along the board edge (their gate faces out).</summary>
+    private static readonly Dictionary<(int, int), float> TileYaw = new() { [(1, 0)] = 90f, [(2, 0)] = 90f };
+
+    /// <summary>One building on the board (Walls appear several times; each segment has its own wear and events).</summary>
+    private readonly record struct Placed(Node3D Node, int Row, int Col);
+
     private readonly List<Node3D> _buildings = new();
+    private readonly List<Placed> _placed = new();
     private readonly List<Unit> _units = new();
     private SkyController _sky;
     private IsoCamera _camera;
@@ -34,7 +50,7 @@ public partial class Main : Node3D
     private AmbientMotes _motes;
     private Node3D _selectRing;
     private Node3D _exportHolder;
-    private int _selected = 4; // Keep
+    private int _selected; // index into _placed (set to the Keep in BuildBoard)
     private Weather _lastWeather;
     private WearStage _unitWear = WearStage.Clean;
     private bool _combatReady;
@@ -50,6 +66,7 @@ public partial class Main : Node3D
     private Button _encounterButton;
     private Label _status, _marchStatus;
     private CanvasLayer _ui;
+    private PanelContainer _controlPanel; // H hides it so the west of the board is clear
 
     // Encounter (K) and the selection / encounter info panels.
     private Encounter _encounter;
@@ -114,6 +131,91 @@ public partial class Main : Node3D
         // skirmish_*.png with the panels showing, then quits.
         else if (OS.GetCmdlineUserArgs().Contains("--skirmish"))
             CallDeferred(MethodName.BatchSkirmish);
+        // `Godot --path godot/buildings -- --gallery` saves a close-up of every building kind in each wear stage and a
+        // line-up of every unit kind (at ease, ready, mid-attack) as gallery_*.png, then quits.
+        else if (OS.GetCmdlineUserArgs().Contains("--gallery"))
+            CallDeferred(MethodName.BatchGallery);
+    }
+
+    private async void BatchGallery()
+    {
+        _ui.Visible = false;
+        _selectRing.Visible = false;
+        _unitMarker.Visible = false;
+        string dir = ExportDir();
+        async Task Frames(int n)
+        {
+            for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        async Task Shot(string name)
+        {
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            string path = $"{dir}/gallery_{name}.png";
+            GetViewport().GetTexture().GetImage().SavePng(path);
+            GD.Print($"Saved {path}");
+        }
+
+        // Buildings: one close-up per kind and wear stage (the plain wall segment, not the corner piece).
+        var seen = new HashSet<string>();
+        foreach (var p in _placed)
+        {
+            if (p.Node.HasMeta("variant") || !seen.Add(p.Node.Name)) continue;
+            _camera.Target = TileCenter(p.Row, p.Col) + new Vector3(0f, 0.35f, 0f);
+            _camera.Size = 3.1f;
+            _camera.Refresh();
+            foreach (var stage in new[] { WearStage.Clean, WearStage.Worn, WearStage.Damaged })
+            {
+                Wear.Apply(p.Node, stage);
+                await Frames(12);
+                await Shot($"{p.Node.Name}_{stage.ToString().ToLower()}");
+            }
+            Wear.Apply(p.Node, WearStage.Clean);
+        }
+
+        // Units: every kind in a row on the open field, shot at ease, in the ready stance and mid-attack.
+        var lineup = new Node3D { Name = "Lineup" };
+        AddChild(lineup);
+        var kinds = UnitFactory.Kinds;
+        var row = new List<Unit>();
+        const int perGroup = 5;
+        for (int i = 0; i < kinds.Length; i++)
+        {
+            var u = UnitFactory.Create(kinds[i]);
+            int grp = i / perGroup, k = i % perGroup;
+            // Groups sit in the two field tiles, one group per corner of the field, so close-ups don't overlap.
+            u.Position = new Vector3(1.4f + (grp % 2) * 2.2f + k * 0.36f, 0f, grp < 2 ? 1.5f : 2.55f);
+            lineup.AddChild(u);
+            WeatherFx.ApplyTo(u);
+            row.Add(u);
+        }
+        await Frames(10);
+        foreach (var (state, act) in new[] { ("idle", 0), ("ready", 1), ("attack", 2) })
+        {
+            if (act == 1) foreach (var u in row) u.SetReady(true);
+            if (act == 2)
+            {
+                foreach (var u in row) u.Attack();
+                await Frames(14); // around the strike frame of most clips
+            }
+            else await Frames(30);
+            for (int grp = 0; grp * perGroup < row.Count; grp++)
+            {
+                if (act == 2 && grp > 0)
+                {
+                    foreach (var u in row) u.Attack();
+                    await Frames(14);
+                }
+                var first = row[grp * perGroup].Position;
+                _camera.Target = first + new Vector3(0.72f, 0.18f, 0f);
+                _camera.Size = 1.35f;
+                _camera.Refresh();
+                await Frames(1);
+                await Shot($"units{grp + 1}_{state}");
+                if (act == 2) await Frames(70);
+            }
+        }
+        lineup.QueueFree();
+        GetTree().Quit();
     }
 
     private async void BatchSkirmish()
@@ -149,8 +251,8 @@ public partial class Main : Node3D
                     midShot = true;
                     // Close-up on the fight, then back to the normal framing.
                     var (target, size) = (_camera.Target, _camera.Size);
-                    _camera.Target = new Vector3(1.75f, 0.15f, 1.2f);
-                    _camera.Size = 3.2f;
+                    _camera.Target = new Vector3(2.9f, 0.15f, 2.15f);
+                    _camera.Size = 3.6f;
                     _camera.SnapRotate(0);
                     await Frames(2);
                     await Shot($"{tag}_fight");
@@ -216,6 +318,9 @@ public partial class Main : Node3D
                 case Key.Q: _camera.SnapRotate(-1); break;
                 case Key.E: _camera.SnapRotate(1); break;
                 case Key.P: _camera.ToggleProjection(); RefreshUi(); break;
+                case Key.Home: _camera.ResetView(); break;
+                case Key.H: _controlPanel.Visible = !_controlPanel.Visible; break;
+                case Key.Up or Key.Down or Key.Left or Key.Right: break; // held keys pan in _Process
                 case Key.Tab: SelectNext(key.ShiftPressed ? -1 : 1); break;
                 case Key.Escape when _unitSelected: ClearUnitSelection(); break;
                 case Key.G when key.ShiftPressed: CycleWearAll(); break;
@@ -244,6 +349,12 @@ public partial class Main : Node3D
             else if (mb.ButtonIndex == MouseButton.WheelDown) _camera.ZoomBy(1.1f);
             else if (mb.ButtonIndex == MouseButton.Left) PickAt(mb.Position);
         }
+        else if (e is InputEventMouseMotion motion && (motion.ButtonMask & MouseButtonMask.Middle) != 0)
+        {
+            // Middle-drag pans: the board follows the mouse (screen-up is foreshortened by the iso pitch).
+            float k = _camera.UnitsPerPixel();
+            _camera.Pan(new Vector2(-motion.Relative.X, motion.Relative.Y / Mathf.Sin(Mathf.DegToRad(35.264f))), k);
+        }
     }
 
     private void OnSkyChanged()
@@ -256,7 +367,7 @@ public partial class Main : Node3D
         RefreshUi();
     }
 
-    private static Vector3 TileCenter(int row, int col) => new((col - 1) * TileSize, 0f, (row - 1) * TileSize);
+    private static Vector3 TileCenter(int row, int col) => new((col - OriginCol) * TileSize, 0f, (row - OriginRow) * TileSize);
 
     // ---------------------------------------------------------------- board
 
@@ -268,12 +379,12 @@ public partial class Main : Node3D
         board.AddChild(new MeshInstance3D
         {
             Name = "Base",
-            Mesh = new BoxMesh { Size = new Vector3(6.2f, 0.3f, 6.2f), Material = Palette.Get("board") },
-            Position = new Vector3(0f, -0.25f, 0f),
+            Mesh = new BoxMesh { Size = new Vector3(Cols * TileSize + 0.2f, 0.3f, Rows * TileSize + 0.2f), Material = Palette.Get("board") },
+            Position = BoardCenter + new Vector3(0f, -0.25f, 0f),
         });
 
-        for (int row = 0; row < 3; row++)
-        for (int col = 0; col < 3; col++)
+        for (int row = 0; row < Rows; row++)
+        for (int col = 0; col < Cols; col++)
         {
             var tile = new Node3D { Name = $"Tile_{row}_{col}", Position = TileCenter(row, col) };
             board.AddChild(tile);
@@ -292,9 +403,14 @@ public partial class Main : Node3D
             string kind = Layout[row, col];
             var piece = BuildingFactory.Create(kind);
             if (piece == null) continue;
+            if (TileYaw.TryGetValue((row, col), out float yaw)) piece.RotationDegrees = new Vector3(0f, yaw, 0f);
             tile.AddChild(piece);
-            if (System.Array.IndexOf(BuildingFactory.Kinds, kind) >= 0)
+            if (System.Array.IndexOf(BuildingFactory.Kinds, (string)piece.Name) >= 0)
+            {
                 _buildings.Add(piece);
+                _placed.Add(new Placed(piece, row, col));
+                if (kind == "Keep") _selected = _placed.Count - 1;
+            }
         }
     }
 
@@ -322,7 +438,7 @@ public partial class Main : Node3D
 
         Put("Well", new Vector3(-0.56f, 0f, 1.33f), 15f);
         Put("Campfire", new Vector3(-1.42f, 0f, 0.66f), 180f);
-        Put("MarketStall", new Vector3(2.58f, 0f, 1.98f), -20f);
+        Put("MarketStall", new Vector3(-2.3f, 0f, 5.9f), 15f); // south meadow, below the Farm (the Market has its own stalls)
         Put("BoundaryBanner", new Vector3(-0.92f, 0f, 2.88f), 0f, "BoundaryBannerW");
         Put("BoundaryBanner", new Vector3(0.92f, 0f, 2.88f), 180f, "BoundaryBannerE");
     }
@@ -356,33 +472,46 @@ public partial class Main : Node3D
         Place("Spearman", new Vector3(0.31f, 0f, 0.86f), 0f);
         Place("Archer", new Vector3(-0.36f, 0.35f, 0.63f), 0f);
         Place("Archer", new Vector3(-0.42f, 0f, 2.45f), 35f);
-        // A militiaman waits at the cottage door; another patrols between the Farm and the Keep.
+        // A militiaman waits at the cottage door; another patrols the lane between the Infirmary and the Farm.
         Place("Militia", new Vector3(0.24f, 0f, -1.5f), 15f);
-        var patroller = Place("Militia", new Vector3(-2.7f, 0f, -1.0f), 90f);
-        units.AddChild(new Patrol { Name = "Patrol", Unit = patroller, A = new Vector3(-2.7f, 0f, -1.0f), B = new Vector3(-1.25f, 0f, -1.0f) });
+        var patroller = Place("Militia", new Vector3(-3.6f, 0f, 3.0f), 90f);
+        units.AddChild(new Patrol { Name = "Patrol", Unit = patroller, A = new Vector3(-3.6f, 0f, 3.0f), B = new Vector3(-1.3f, 0f, 3.0f) });
 
-        // Added for scale: two skirmishers in the meadow (one pacing), a knight riding the south edge,
+        // Added for scale: two skirmishers in the meadow (one pacing), a knight riding the lane south of the archery range,
         // and a catapult in the south-west grove aimed north across it.
         Place("Skirmisher", new Vector3(0.62f, 0f, 2.55f), -25f);
         var skirm = Place("Skirmisher", new Vector3(-0.85f, 0f, 1.75f), 90f);
         units.AddChild(new Patrol { Name = "SkirmisherPatrol", Unit = skirm, A = new Vector3(-0.85f, 0f, 1.75f), B = new Vector3(-0.25f, 0f, 1.75f), Pause = 2.2f });
-        var knight = Place("Knight", new Vector3(1.35f, 0f, 2.75f), 90f);
-        units.AddChild(new Patrol { Name = "KnightPatrol", Unit = knight, A = new Vector3(1.35f, 0f, 2.75f), B = new Vector3(2.35f, 0f, 2.75f), Pause = 2.5f });
+        var knight = Place("Knight", new Vector3(1.4f, 0f, 5.0f), 90f);
+        units.AddChild(new Patrol { Name = "KnightPatrol", Unit = knight, A = new Vector3(1.4f, 0f, 5.0f), B = new Vector3(3.6f, 0f, 5.0f), Pause = 2.5f });
         Place("Catapult", new Vector3(-1.4f, 0f, 2.05f), 180f);
 
-        // The scout rides a loop of routes around the board, posting at each stop.
+        // New units, each near the building that trains or houses them:
+        // a halberdier and a warden inside the west Gate, a banner bearer by the Keep gate, a champion and an ironclad
+        // sparring in the Barracks ring, a lancer and a dune lancer in the Stables paddock, a ranger on the archery line,
+        // and a horse archer riding the west lane.
+        Place("Halberdier", new Vector3(-3.55f, 0f, -2.28f), -90f);
+        Place("Warden", new Vector3(-3.55f, 0f, -1.72f), -90f);
+        Place("Banner", new Vector3(0.62f, 0f, 0.92f), 0f);
+        Place("Champion", new Vector3(2.28f, 0f, 0.56f), 90f);
+        Place("Ironclad", new Vector3(2.6f, 0f, 0.56f), -90f);
+        Place("Lancer", new Vector3(-0.2f, 0f, 4.55f), 90f);
+        Place("DuneLancer", new Vector3(0.32f, 0f, 4.62f), 200f);
+        Place("Ranger", new Vector3(1.45f, 0f, 4.05f), 90f);
+        var horseArcher = Place("HorseArcher", new Vector3(-3f, 0f, 2.3f), 180f);
+        units.AddChild(new Patrol { Name = "HorseArcherPatrol", Unit = horseArcher, A = new Vector3(-3f, 0f, 2.3f), B = new Vector3(-3f, 0f, 4.7f), Pause = 2f });
+
+        // The scout rides a loop of routes around the board, posting at each stop. Lanes follow the gaps between tiles.
         var scout = Place("Scout", new Vector3(0f, 0f, 2.7f), 180f);
         _march = new MarchPath { Name = "MarchPath", Unit = scout };
         _march.Routes.Add(new("Keep gate", new[] { new Vector3(0f, 0f, 2.0f), new Vector3(0f, 0f, 1.25f) }));
-        _march.Routes.Add(new("Quarry", new[] { new Vector3(0.9f, 0f, 1.1f), new Vector3(1.6f, 0f, 0.85f), new Vector3(2.0f, 0f, 0.7f) }));
-        _march.Routes.Add(new("Lumber camp", new[] { new Vector3(1.05f, 0f, 0.5f), new Vector3(1.05f, 0f, -0.9f), new Vector3(1.4f, 0f, -1.2f), new Vector3(2.0f, 0f, -1.15f) }));
-        _march.Routes.Add(new("Meadow", new[] { new Vector3(1.05f, 0f, -0.9f), new Vector3(1.05f, 0f, 0.9f), new Vector3(0.5f, 0f, 1.6f), new Vector3(0f, 0f, 2.7f) }));
+        _march.Routes.Add(new("Quarry", new[] { new Vector3(0.9f, 0f, 1.0f), new Vector3(3.0f, 0f, 1.0f), new Vector3(4.95f, 0f, 1.0f), new Vector3(4.95f, 0f, 2.4f), new Vector3(5.3f, 0f, 2.65f) }));
+        _march.Routes.Add(new("Lumber camp", new[] { new Vector3(4.95f, 0f, 2.4f), new Vector3(4.95f, 0f, 1.0f), new Vector3(4.95f, 0f, -0.95f), new Vector3(5.4f, 0f, -1.2f), new Vector3(6.0f, 0f, -1.15f) }));
+        _march.Routes.Add(new("Meadow", new[] { new Vector3(4.95f, 0f, -0.95f), new Vector3(4.95f, 0f, 1.0f), new Vector3(3.0f, 0f, 1.0f), new Vector3(1.05f, 0f, 1.05f), new Vector3(0.5f, 0f, 1.6f), new Vector3(0f, 0f, 2.7f) }));
         AddChild(_march);
     }
 
     // ---------------------------------------------------------------- wear selection
-
-    private static readonly (int Row, int Col)[] BuildingTiles = { (0, 0), (0, 1), (0, 2), (1, 2), (1, 1) }; // matches Kinds order
 
     private void BuildSelectionRing()
     {
@@ -406,11 +535,27 @@ public partial class Main : Node3D
         MoveSelectRing();
     }
 
-    private Node3D SelectedBuilding => _buildings.FirstOrDefault(b => b.Name == BuildingFactory.Kinds[_selected]);
+    private Node3D SelectedBuilding => _placed.Count == 0 ? null : _placed[_selected].Node;
+
+    /// <summary>Panel name of the selected building; repeated kinds (wall segments) get their number.</summary>
+    private string SelectedName
+    {
+        get
+        {
+            var b = SelectedBuilding;
+            if (b == null) return "-";
+            string kind = b.Name;
+            int total = _placed.Count(p => p.Node.Name == kind);
+            string name = BuildingFactory.Display(kind);
+            if (total < 2) return name;
+            int n = _placed.Take(_selected + 1).Count(p => p.Node.Name == kind);
+            return $"{name} {n}/{total}";
+        }
+    }
 
     private void SelectNext(int dir)
     {
-        _selected = Mathf.PosMod(_selected + dir, BuildingFactory.Kinds.Length);
+        _selected = Mathf.PosMod(_selected + dir, _placed.Count);
         _unitSelected = false;
         MoveSelectRing();
         RefreshUi();
@@ -498,9 +643,9 @@ public partial class Main : Node3D
         var dir = _camera.ProjectRayNormal(screen);
         if (Mathf.Abs(dir.Y) < 1e-4f) return;
         var hit = origin + dir * (-origin.Y / dir.Y);
-        int col = Mathf.RoundToInt(hit.X / TileSize) + 1;
-        int row = Mathf.RoundToInt(hit.Z / TileSize) + 1;
-        int idx = System.Array.IndexOf(BuildingTiles, (row, col));
+        int col = Mathf.RoundToInt(hit.X / TileSize) + OriginCol;
+        int row = Mathf.RoundToInt(hit.Z / TileSize) + OriginRow;
+        int idx = _placed.FindIndex(p => p.Row == row && p.Col == col);
         if (idx < 0) return;
         _selected = idx;
         _unitSelected = false;
@@ -510,8 +655,8 @@ public partial class Main : Node3D
 
     private void MoveSelectRing()
     {
-        var (row, col) = BuildingTiles[_selected];
-        _selectRing.Position = TileCenter(row, col);
+        var p = _placed[_selected];
+        _selectRing.Position = TileCenter(p.Row, p.Col);
     }
 
     private void CycleWearSelected()
@@ -649,7 +794,7 @@ public partial class Main : Node3D
         else
         {
             float h = LocalBounds(b).End.Y + 0.35f;
-            var (row, col) = BuildingTiles[_selected];
+            var (row, col) = (_placed[_selected].Row, _placed[_selected].Col);
             omen = new OmenEvent { Name = $"Omen_{b.Name}", Height = h, Position = TileCenter(row, col) + new Vector3(0f, h, 0f) };
             AddChild(omen);
             _tileOmens[b] = omen;
@@ -670,7 +815,7 @@ public partial class Main : Node3D
         else
         {
             var u = _units[_omenUnit];
-            float h = u.Kind is "Scout" or "Knight" ? 0.65f : u.Kind == "Catapult" ? 0.54f : 0.48f;
+            float h = UnitFactory.Mounted(u.Kind) ? 0.65f : u.Kind == "Catapult" ? 0.54f : u.Kind is "Champion" or "Ironclad" ? 0.52f : 0.48f;
             _unitOmen = new OmenEvent { Name = "UnitOmen", Height = h + u.Position.Y, RadiusScale = 0.68f, Position = new Vector3(0f, h, 0f) };
             u.AddChild(_unitOmen);
         }
@@ -684,7 +829,7 @@ public partial class Main : Node3D
         var layer = _ui = new CanvasLayer { Name = "UI" };
         AddChild(layer);
 
-        var panel = new PanelContainer { Position = new Vector2(12f, 12f) };
+        var panel = _controlPanel = new PanelContainer { Position = new Vector2(12f, 12f) };
         layer.AddChild(panel);
 
         var box = new VBoxContainer();
@@ -719,7 +864,7 @@ public partial class Main : Node3D
         AddButton(box, SaveScreenshot).Text = "Save PNG  [F10]";
         box.AddChild(new Label
         {
-            Text = "Q / E rotate 90°   Wheel zoom   P ortho / persp\n1 2 3 weather   Shift+T previous time of day\nShift+Tab / Shift+V select previous   Esc unselect unit\nShift+F put out all fires   Space pause building animations",
+            Text = "Q / E rotate 90°   Wheel zoom   P ortho / persp\nArrows / middle-drag pan   Home reset view   H hide panel\n1 2 3 weather   Shift+T previous time of day\nShift+Tab / Shift+V select previous   Esc unselect unit\nShift+F put out all fires   Space pause building animations",
             Modulate = new Color(1f, 1f, 1f, 0.75f),
         });
 
@@ -751,7 +896,7 @@ public partial class Main : Node3D
         string walk = _sky.Weather switch { Weather.Snow => " (units slowed)", Weather.Rain => " (units slowed a bit)", _ => "" };
         _weatherButton.Text = $"Weather: {_sky.Weather}{walk} — cycle  [W]";
         var sel = SelectedBuilding;
-        string selName = BuildingFactory.Kinds[_selected];
+        string selName = SelectedName;
         _wearButton.Text = $"{selName}: {(sel == null ? "-" : Wear.Get(sel).ToString().ToLower())} — cycle wear  [G]";
         _wearAllButton.Text = "Cycle wear on all buildings  [Shift+G]";
         _readyButton.Text = $"Combat stance: {(_combatReady ? "ready" : "at ease")} — toggle  [R]";
@@ -762,7 +907,7 @@ public partial class Main : Node3D
         bool omened = sel != null && _tileOmens.ContainsKey(sel);
         _omenButton.Text = $"{(omened ? "Clear" : "Show")} omen over {selName}  [O]";
         _unitOmenButton.Text = _omenUnit >= 0 && _omenUnit < _units.Count
-            ? $"Omen on {_units[_omenUnit].Kind} ({_omenUnit + 1}/{_units.Count}) — next  [Shift+O]"
+            ? $"Omen on {UnitFactory.Display(_units[_omenUnit].Kind)} ({_omenUnit + 1}/{_units.Count}) — next  [Shift+O]"
             : "Omen over a unit — next  [Shift+O]";
         if (_march != null)
             _marchStatus.Text = $"Scout: {_march.Current}{(string.IsNullOrEmpty(_march.Destination) ? "" : $" → {_march.Destination}")}" +
@@ -775,6 +920,12 @@ public partial class Main : Node3D
     public override void _Process(double delta)
     {
         if (_selectionPanel == null) return;
+        // Arrow keys pan the camera across the board (speed scales with zoom).
+        var pan = new Vector2(
+            (Input.IsKeyPressed(Key.Right) ? 1f : 0f) - (Input.IsKeyPressed(Key.Left) ? 1f : 0f),
+            (Input.IsKeyPressed(Key.Up) ? 1f : 0f) - (Input.IsKeyPressed(Key.Down) ? 1f : 0f));
+        if (pan != Vector2.Zero)
+            _camera.Pan(pan.Normalized(), (float)delta * (_camera.IsOrthographic ? _camera.Size : 12f) * 0.55f);
         // The selected-unit marker follows its unit; a freed unit (dismissed encounter) drops the selection.
         if (_unitSelected && (_selUnit == null || !IsInstanceValid(_selUnit))) ClearUnitSelection();
         _unitMarker.Visible = _unitSelected && _selUnit.Visible && _ui.Visible;
@@ -810,7 +961,26 @@ public partial class Main : Node3D
         ["LumberCamp"] = "Role: wood",
         ["Quarry"] = "Role: stone",
         ["Keep"] = "Role: garrison & defence",
+        ["GoldMine"] = "Role: gold",
+        ["Granary"] = "Role: bulk food",
+        ["Sawmill"] = "Role: bulk wood",
+        ["MasonYard"] = "Role: bulk stone",
+        ["Market"] = "Role: trade",
+        ["Mint"] = "Role: coin",
+        ["Barracks"] = "Role: cheaper training",
+        ["Stables"] = "Role: cavalry & knights",
+        ["ArcheryRange"] = "Role: archers & skirmishers",
+        ["Academy"] = "Role: study (horse lore, siege craft)",
+        ["SiegeWorkshop"] = "Role: siege engines",
+        ["Watchtower"] = "Role: combat power & vision",
+        ["Chapel"] = "Role: tithe",
+        ["Infirmary"] = "Role: wounded beds",
+        ["Walls"] = "Role: rim wall segment",
+        ["Gate"] = "Role: rim gate (wall HP)",
     };
+
+    /// <summary>Buildings whose moving parts stop when damaged (saws, wheels, cranes, press, bell).</summary>
+    private static readonly HashSet<string> Machines = new() { "LumberCamp", "Quarry", "Sawmill", "MasonYard", "GoldMine", "Mint", "SiegeWorkshop", "Chapel" };
 
     private static string Condition(WearStage s) => s switch { WearStage.Worn => "70%", WearStage.Damaged => "35%", _ => "100%" };
 
@@ -842,7 +1012,7 @@ public partial class Main : Node3D
             string state = c != null
                 ? $"HP [color=#{TeamHex(c.Team)}]{Encounter.PipText(c.Down ? 0 : c.Hp, c.MaxHp)}[/color]  {c.Action}"
                 : $"Stance: {(u.Attacking ? "attacking" : u.CombatReady ? "ready" : "at ease")}{(u.Walking ? ", walking" : "")}";
-            sel = $"[b][color=#{gold}]{u.Kind}[/color][/b]  {side}\n" +
+            sel = $"[b][color=#{gold}]{UnitFactory.Display(u.Kind)}[/color][/b]  {side}\n" +
                   $"Wear: {Wear.Get(u).ToString().ToLower()}\n" +
                   $"Attack: {AttackText(u)}\n" +
                   $"Speed: {speed:0.00}{slowed}\n" +
@@ -851,16 +1021,17 @@ public partial class Main : Node3D
         else
         {
             var b = SelectedBuilding;
-            string name = BuildingFactory.Kinds[_selected];
+            string kind = b?.Name ?? "";
+            string name = SelectedName;
             var stage = b == null ? WearStage.Clean : Wear.Get(b);
             var flags = new List<string>();
             if (b != null && _fires.ContainsKey(b)) flags.Add("[color=#ff9a55]on fire[/color]");
             if (b != null && _tileOmens.ContainsKey(b)) flags.Add("[color=#c9a2ff]omen overhead[/color]");
-            bool machines = name is "LumberCamp" or "Quarry";
+            bool machines = Machines.Contains(kind);
             sel = $"[b][color=#{gold}]{name}[/color][/b]  [color=#{dim}]building[/color]\n" +
                   $"Wear: {stage.ToString().ToLower()}\n" +
                   $"Condition: {Condition(stage)}{(machines && stage == WearStage.Damaged ? $" [color=#{dim}](machines stopped)[/color]" : "")}\n" +
-                  BuildingRole.GetValueOrDefault(name, "") +
+                  BuildingRole.GetValueOrDefault(kind, "") +
                   (flags.Count > 0 ? "\n" + string.Join(", ", flags) : "");
         }
         _selectionPanel.SetText($"[color=#{dim}]SELECTED  ·  Tab · V · click[/color]\n{sel}");
@@ -883,7 +1054,8 @@ public partial class Main : Node3D
             string col = TeamHex(c.Team);
             bool picked = c.Unit == _selUnit;
             string mark = picked ? "▸ " : "";
-            string name = c.Down ? $"[color=#{dim}]{mark}{c.Unit.Kind}[/color]" : $"[color=#{col}]{mark}{c.Unit.Kind}[/color]";
+            string kindName = UnitFactory.Display(c.Unit.Kind);
+            string name = c.Down ? $"[color=#{dim}]{mark}{kindName}[/color]" : $"[color=#{col}]{mark}{kindName}[/color]";
             if (picked) name = $"[u]{name}[/u]";
             string hp = $"[color=#{col}]{Encounter.PipText(c.Down ? 0 : c.Hp, c.MaxHp)}[/color]";
             string act = c.Down ? $"[color=#{dim}]down[/color]" : c.Action;
@@ -917,16 +1089,20 @@ public partial class Main : Node3D
     {
         string dir = ExportDir();
         Palette.ApplyWeather(Weather.Clear);
-        int written = 0;
+        int written = 0, kinds = 0;
+        var done = new HashSet<string>();
         foreach (var building in _buildings)
         {
+            // One file per kind: the plain wall segment stands for all of them (the corner piece is a board variant).
+            if (building.HasMeta("variant") || !done.Add(building.Name)) continue;
+            kinds++;
             var stage = Wear.Get(building);
             string suffix = stage == WearStage.Clean ? "" : $"_{stage.ToString().ToLower()}";
             var copy = (Node3D)building.Duplicate();
             if (WriteGlb(copy, $"{dir}/{building.Name}{suffix}.glb")) written++;
         }
         _sky.ReapplyMaterials();
-        _status.Text = $"Exported {written}/{_buildings.Count} building .glb to\n{dir}";
+        _status.Text = $"Exported {written}/{kinds} building .glb to\n{dir}";
         GD.Print(_status.Text);
     }
 

@@ -5,15 +5,22 @@ namespace SecondCrownBuildings;
 /// <summary>
 /// Fixed-angle isometric camera. Orthographic by default (true isometric pitch),
 /// with an optional low-perspective mode. Rotation snaps in 90° steps so the
-/// same four views can later be rendered as sprites.
+/// same four views can later be rendered as sprites. The target can pan across the board
+/// (arrow keys / middle-drag in Main) and is clamped to the board.
 /// </summary>
 public partial class IsoCamera : Camera3D
 {
-    [Export] public Vector3 Target = new(0f, 0.15f, 0f);
+    public static readonly Vector3 HomeTarget = new(1f, 0.15f, 1f); // centre of the 6x6 board
+    public const float HomeSize = 12.5f;
+
+    [Export] public Vector3 Target = HomeTarget;
     [Export] public float PitchDegrees = -35.264f; // atan(1/sqrt(2)): classic isometric
     [Export] public float YawDegrees = 45f;
-    [Export] public float OrthoSize = 8.0f;
+    [Export] public float OrthoSize = HomeSize;
     [Export] public float PerspectiveFov = 18f;
+
+    /// <summary>How far the target may pan from the board centre (half the board is 6).</summary>
+    public float PanLimit = 6f;
 
     public bool IsOrthographic => Projection == ProjectionType.Orthogonal;
 
@@ -37,7 +44,7 @@ public partial class IsoCamera : Camera3D
     public void ZoomBy(float factor)
     {
         if (IsOrthographic)
-            Size = Mathf.Clamp(Size * factor, 3f, 20f);
+            Size = Mathf.Clamp(Size * factor, 3f, 26f);
         else
             Fov = Mathf.Clamp(Fov * factor, 6f, 40f);
     }
@@ -48,10 +55,50 @@ public partial class IsoCamera : Camera3D
         ApplyTransform();
     }
 
+    /// <summary>
+    /// Moves the target in screen terms: x = right, y = up the screen (away from the camera along the ground).
+    /// <paramref name="worldUnits"/> is the distance at the current zoom, so panning feels the same zoomed in or out.
+    /// </summary>
+    public void Pan(Vector2 dir, float worldUnits)
+    {
+        if (dir.LengthSquared() < 1e-6f) return;
+        float yaw = Mathf.DegToRad(YawDegrees);
+        var right = new Vector3(Mathf.Cos(yaw), 0f, -Mathf.Sin(yaw));
+        var away = new Vector3(-Mathf.Sin(yaw), 0f, -Mathf.Cos(yaw));
+        var t = Target + (right * dir.X + away * dir.Y) * worldUnits;
+        var c = HomeTarget;
+        t.X = Mathf.Clamp(t.X, c.X - PanLimit, c.X + PanLimit);
+        t.Z = Mathf.Clamp(t.Z, c.Z - PanLimit, c.Z + PanLimit);
+        Target = t;
+        ApplyTransform();
+    }
+
+    /// <summary>World units per screen pixel at the current zoom (used for middle-drag panning).</summary>
+    public float UnitsPerPixel()
+    {
+        float h = GetViewport().GetVisibleRect().Size.Y;
+        if (h < 1f) return 0.01f;
+        float view = IsOrthographic ? Size : 2f * 40f * Mathf.Tan(Mathf.DegToRad(Fov) / 2f);
+        return view / h;
+    }
+
+    /// <summary>Back to the whole-board view: centred target, default zoom, default facing.</summary>
+    public void ResetView()
+    {
+        Target = HomeTarget;
+        Size = HomeSize;
+        Fov = PerspectiveFov;
+        YawDegrees = 45f;
+        ApplyTransform();
+    }
+
+    /// <summary>Re-applies the transform after <see cref="Target"/> is set from outside.</summary>
+    public void Refresh() => ApplyTransform();
+
     private void ApplyTransform()
     {
-        // Perspective sits further back so the low FOV still frames the 3x3 board cleanly.
-        float distance = IsOrthographic ? 20f : 25f;
+        // Perspective sits further back so the low FOV still frames the 6x6 board.
+        float distance = IsOrthographic ? 20f : 40f;
         var basis = Basis.FromEuler(new Vector3(Mathf.DegToRad(PitchDegrees), Mathf.DegToRad(YawDegrees), 0f));
         // A camera looks down its local -Z, so it sits along +Z from the target.
         Transform = new Transform3D(basis, Target + basis.Z * distance);

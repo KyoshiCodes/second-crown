@@ -111,7 +111,7 @@ public partial class SkyController : Node3D
             Name = "Sun",
             RotationDegrees = new Vector3(-48f, -35f, 0f),
             ShadowEnabled = true,
-            DirectionalShadowMaxDistance = 40f,
+            DirectionalShadowMaxDistance = 60f,
         };
         AddChild(_sun);
 
@@ -322,14 +322,14 @@ public partial class SkyController : Node3D
         return new CpuParticles3D
         {
             Name = "Rain",
-            Position = new Vector3(0f, 7f, 0f),
+            Position = new Vector3(1f, 7f, 1f),
             Emitting = false,
-            Amount = 900,
+            Amount = 2400,
             Lifetime = 0.8,
             Preprocess = 0.8,
             Mesh = new BoxMesh { Size = new Vector3(0.016f, 0.34f, 0.016f), Material = mat },
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
-            EmissionBoxExtents = new Vector3(4f, 0.2f, 4f),
+            EmissionBoxExtents = new Vector3(7.2f, 0.2f, 7.2f),
             Direction = new Vector3(0.18f, -1f, 0.06f).Normalized(),
             Spread = 3f,
             Gravity = new Vector3(1.6f, -9.8f, 0.5f),
@@ -355,14 +355,14 @@ public partial class SkyController : Node3D
         return new CpuParticles3D
         {
             Name = "RainSplash",
-            Position = new Vector3(0f, 0.06f, 0f),
+            Position = new Vector3(1f, 0.06f, 1f),
             Emitting = false,
-            Amount = 240,
+            Amount = 640,
             Lifetime = 0.3,
             Preprocess = 0.3,
             Mesh = new BoxMesh { Size = new Vector3(0.022f, 0.022f, 0.022f), Material = mat },
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
-            EmissionBoxExtents = new Vector3(3.0f, 0.18f, 3.0f),
+            EmissionBoxExtents = new Vector3(6.1f, 0.18f, 6.1f),
             Direction = Vector3.Up,
             Spread = 55f,
             Gravity = new Vector3(0f, -4.5f, 0f),
@@ -385,14 +385,14 @@ public partial class SkyController : Node3D
         return new CpuParticles3D
         {
             Name = "Snow",
-            Position = new Vector3(0f, 6f, 0f),
+            Position = new Vector3(1f, 6f, 1f),
             Emitting = false,
-            Amount = 640,
+            Amount = 1700,
             Lifetime = 6.0,
             Preprocess = 6.0,
             Mesh = new SphereMesh { Radius = 0.034f, Height = 0.068f, RadialSegments = 4, Rings = 2, Material = mat },
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
-            EmissionBoxExtents = new Vector3(4f, 0.2f, 4f),
+            EmissionBoxExtents = new Vector3(7.2f, 0.2f, 7.2f),
             Direction = Vector3.Down,
             Spread = 32f,
             Gravity = new Vector3(0.28f, -0.55f, 0.10f),

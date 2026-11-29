@@ -19,6 +19,8 @@ public static class Palette
         "skin", "keep_gold", "keep_banner",
         "cloth_militia", "cloth_spear", "cloth_archer", "cloth_scout", "steel",
         "cloth_skirm", "cloth_knight", "barding", "horse_grey",
+        "cloth_warden", "cloth_ranger", "cloth_cavalry", "cloth_lancer", "cloth_champion", "cloth_halberd",
+        "cloth_stalker", "cloth_dune", "cloth_steppe", "cloth_reef", "salt", "plate", "horse_sand", "whitewash", "copper",
     };
     private static readonly HashSet<string> SkipTint = new()
     {
@@ -124,6 +126,30 @@ public static class Palette
         Add("barding", new Color(0.18f, 0.28f, 0.62f));
         Add("horse_grey", new Color(0.66f, 0.64f, 0.62f));
         Add("bandage", new Color(0.90f, 0.87f, 0.80f));
+
+        // Units added with the 6x6 board
+        Add("cloth_warden", new Color(0.30f, 0.34f, 0.42f));
+        Add("cloth_ranger", new Color(0.18f, 0.34f, 0.22f));
+        Add("cloth_cavalry", new Color(0.56f, 0.22f, 0.16f));
+        Add("cloth_lancer", new Color(0.20f, 0.44f, 0.30f));
+        Add("cloth_champion", new Color(0.42f, 0.14f, 0.38f));
+        Add("cloth_halberd", new Color(0.86f, 0.68f, 0.20f));
+        Add("cloth_stalker", new Color(0.40f, 0.31f, 0.19f));
+        Add("cloth_dune", new Color(0.88f, 0.80f, 0.62f));
+        Add("cloth_steppe", new Color(0.62f, 0.36f, 0.20f));
+        Add("cloth_reef", new Color(0.20f, 0.42f, 0.58f));
+        Add("salt", new Color(0.88f, 0.90f, 0.86f));
+        Add("fur", new Color(0.44f, 0.33f, 0.22f), snow: true);
+        Add("plate", new Color(0.52f, 0.55f, 0.60f), roughness: 0.38f);
+        Add("horse_sand", new Color(0.80f, 0.64f, 0.38f));
+        Add("horse_black", new Color(0.17f, 0.15f, 0.14f));
+
+        // Buildings added with the 6x6 board
+        Add("slate", new Color(0.30f, 0.33f, 0.40f), snow: true);
+        Add("thatch", new Color(0.70f, 0.57f, 0.32f), snow: true);
+        Add("whitewash", new Color(0.90f, 0.88f, 0.82f));
+        Add("chapel_stone", new Color(0.72f, 0.68f, 0.60f));
+        Add("copper", new Color(0.36f, 0.62f, 0.55f), snow: true, roughness: 0.5f);
 
         // Siege engine
         Add("siege_wood", new Color(0.44f, 0.32f, 0.20f));

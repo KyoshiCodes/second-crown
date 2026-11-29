@@ -15,12 +15,30 @@ namespace SecondCrownBuildings;
 /// Every clip of one unit animates the same set of nodes, so blending between them never leaves a
 /// limb stuck in another clip's pose.
 /// </summary>
-public static class UnitFactory
+public static partial class UnitFactory
 {
-    public static readonly string[] Kinds = { "Militia", "Spearman", "Archer", "Scout", "Skirmisher", "Knight", "Catapult" };
+    public static readonly string[] Kinds =
+    {
+        "Militia", "Spearman", "Archer", "Scout", "Skirmisher", "Knight", "Catapult",
+        "Banner", "Warden", "Ranger", "Champion", "Halberdier", "CedarStalker", "ReefRaider", "Ironclad",
+        "Cavalry", "Outrider", "Lancer", "DuneLancer", "HorseArcher",
+    };
 
     public static Unit Create(string kind) => kind switch
     {
+        "Banner" => Banner(),
+        "Warden" => Warden(),
+        "Ranger" => Ranger(),
+        "Champion" => Champion(),
+        "Halberdier" => Halberdier(),
+        "CedarStalker" => CedarStalker(),
+        "ReefRaider" => ReefRaider(),
+        "Ironclad" => Ironclad(),
+        "Cavalry" => Cavalry(),
+        "Outrider" => Outrider(),
+        "Lancer" => Lancer(),
+        "DuneLancer" => DuneLancer(),
+        "HorseArcher" => HorseArcher(),
         "Militia" => Militia(),
         "Spearman" => Spearman(),
         "Archer" => Archer(),
@@ -451,7 +469,7 @@ public static class UnitFactory
         return b;
     }
 
-    private static HorseRig Horse(Node3D rig, string coat, string mane, string blanket, bool barded)
+    private static HorseRig Horse(Node3D rig, string coat, string mane, string blanket, bool barded, string bardMat = "barding")
     {
         var h = new HorseRig();
         var horse = h.Root = Group(rig, "Horse");
@@ -489,11 +507,11 @@ public static class UnitFactory
             foreach (var side in new[] { -1f, 1f })
             {
                 string s = side < 0 ? "L" : "R";
-                Box(horse, $"Caparison{s}", new Vector3(0.008f, 0.08f, 0.25f), new Vector3(side * 0.048f, bodyY - 0.035f, -0.005f), "barding");
+                Box(horse, $"Caparison{s}", new Vector3(0.008f, 0.08f, 0.25f), new Vector3(side * 0.048f, bodyY - 0.035f, -0.005f), bardMat);
                 Box(horse, $"Hem{s}", new Vector3(0.01f, 0.01f, 0.25f), new Vector3(side * 0.048f, bodyY - 0.075f, -0.005f), "keep_gold");
             }
-            Box(horse, "Peytral", new Vector3(0.09f, 0.05f, 0.008f), new Vector3(0f, bodyY - 0.015f, 0.158f), "barding");
-            Box(horse, "Crupper", new Vector3(0.096f, 0.06f, 0.008f), new Vector3(0f, bodyY - 0.005f, -0.124f), "barding");
+            Box(horse, "Peytral", new Vector3(0.09f, 0.05f, 0.008f), new Vector3(0f, bodyY - 0.015f, 0.158f), bardMat);
+            Box(horse, "Crupper", new Vector3(0.096f, 0.06f, 0.008f), new Vector3(0f, bodyY - 0.005f, -0.124f), bardMat);
             Box(neck, "Crinet", new Vector3(0.046f, 0.1f, 0.03f), new Vector3(0f, 0.05f, -0.016f), "steel");
             Box(head, "Chamfron", new Vector3(0.044f, 0.02f, 0.085f), new Vector3(0f, 0.016f, 0.04f), "steel");
         }

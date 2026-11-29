@@ -2,6 +2,14 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Building test bench: a full 6x6 hold with every building and unit (not in the game yet)
+
+- **Nothing changes in the game.** The separate Godot test bench (`godot/buildings/`) now shows a 6x6 hold instead of 3x3.
+- **Every building from the game is there:** Farm, Cottage, Lumber Camp, Quarry, Keep, plus Gold Mine, Granary, Sawmill, Mason Yard, Market, Mint, Barracks, Stables, Archery Range, Academy, Siege Workshop, Watchtower, Chapel, Infirmary, and Walls and a Gate around the north and west edge. Each one can look new, worn or damaged, and reacts to rain and snow.
+- **Every unit from the game is there:** the old seven plus Banner, Warden, Ranger, Champion, Halberdier, Cedar Stalker, Reef Raider, Ironclad, Cavalry, Outrider, Lancer, Dune Lancer and Horse Archer. Each can stand, walk, take a fighting stance and attack. Several stand by their buildings (sparring at the Barracks, riders in the Stables paddock, a ranger at the archery line).
+- **The skirmish (K)** is now four against four on the open field: halberdier, spearman, ranger and cavalry against a reef raider, militia, cedar stalker and outrider.
+- **Moving around:** arrow keys or middle-mouse drag move the view, Home brings it back, H hides the button panel so you can see the west side of the board.
+
 ## 2026-11-29 — Building test bench: clearer skirmishes & day/night corner panels (not in the game yet)
 
 - **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), skirmish fighters spread out slightly better onto the clearing, arrows and javelins aim straight at their target (missing wide on a miss), landed blows throw crisp impact sparks, and team rings flash briefly on every swing and hit.

@@ -25,8 +25,9 @@ public sealed class Combatant
 }
 
 /// <summary>
-/// A short prototype skirmish (K): three player units (two spearmen and an archer) form up east of the Keep gate,
-/// three hostiles (two militia and a skirmisher) march in from the east edge. Each unit walks to the nearest living
+/// A short prototype skirmish (K) on the open field row: four player units (halberdier, spearman, ranger, cavalry)
+/// form up at the meadow's east edge,
+/// four hostiles (reef raider, militia, cedar stalker, outrider) come in from the Quarry side. Each unit walks to the nearest living
 /// enemy until it is in reach (melee) or in range (ranged), turns to face it, takes its combat stance and attacks on
 /// a cooldown using the unit's existing "attack" clip, so the clash sparks and projectiles come from
 /// <see cref="Effects"/> as usual. A hit lands at the strike frame (plus flight time for projectiles) and takes one
@@ -83,13 +84,16 @@ public partial class Encounter : Node3D
 
     public override void _Ready()
     {
-        // Player squad forms up just east of the Keep gate, facing east; hostiles enter from the east edge.
-        Spawn("Spearman", Team.Player, new Vector3(0.78f, 0f, 0.98f), 3, new Vector3(0f, 0f, -0.11f));
-        Spawn("Spearman", Team.Player, new Vector3(0.78f, 0f, 1.38f), 3, new Vector3(0f, 0f, 0.11f));
-        Spawn("Archer", Team.Player, new Vector3(0.42f, 0f, 1.18f), 2, Vector3.Zero);
-        Spawn("Militia", Team.Hostile, new Vector3(2.76f, 0f, 0.96f), 3, new Vector3(0f, 0f, -0.11f));
-        Spawn("Militia", Team.Hostile, new Vector3(2.76f, 0f, 1.40f), 2, new Vector3(0f, 0f, 0.11f));
-        Spawn("Skirmisher", Team.Hostile, new Vector3(2.86f, 0f, 1.18f), 2, Vector3.Zero);
+        // The fight runs along the open field row south of the Barracks and Market (row 3, z 1.5 - 2.8).
+        // Player squad forms up at the meadow's east edge, facing east; hostiles come in from the Quarry side.
+        Spawn("Halberdier", Team.Player, new Vector3(1.5f, 0f, 1.72f), 3, new Vector3(0f, 0f, -0.12f));
+        Spawn("Spearman", Team.Player, new Vector3(1.5f, 0f, 2.22f), 3, new Vector3(0f, 0f, 0.12f));
+        Spawn("Ranger", Team.Player, new Vector3(1.08f, 0f, 1.97f), 2, Vector3.Zero);
+        Spawn("Cavalry", Team.Player, new Vector3(1.3f, 0f, 2.62f), 3, new Vector3(0f, 0f, 0.16f));
+        Spawn("ReefRaider", Team.Hostile, new Vector3(4.3f, 0f, 1.72f), 3, new Vector3(0f, 0f, -0.12f));
+        Spawn("Militia", Team.Hostile, new Vector3(4.3f, 0f, 2.22f), 3, new Vector3(0f, 0f, 0.12f));
+        Spawn("CedarStalker", Team.Hostile, new Vector3(4.66f, 0f, 1.97f), 2, Vector3.Zero);
+        Spawn("Outrider", Team.Hostile, new Vector3(4.5f, 0f, 2.62f), 3, new Vector3(0f, 0f, 0.16f));
         Changed?.Invoke();
     }
 
@@ -118,7 +122,7 @@ public partial class Encounter : Node3D
             OutlineModulate = new Color(0.04f, 0.03f, 0.03f, 0.96f),
             PixelSize = 0.0022f,
             Modulate = team == Team.Player ? PlayerColor : HostileColor,
-            Position = new Vector3(0f, 0.52f, 0f),
+            Position = new Vector3(0f, UnitFactory.Mounted(kind) ? 0.64f : 0.52f, 0f),
         };
         c.Pips.SetMeta("fx", true);
         u.AddChild(c.Pips);

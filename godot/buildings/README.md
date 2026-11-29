@@ -5,14 +5,21 @@ Asset / prototyping work only. The game (`packages/*`, `server/`) does not use i
 
 ## What's in it
 
-A 3x3 tile board seen from a fixed isometric camera, with five buildings, four tile props, seven unit
-types, combat poses, a short skirmish encounter, two info panels, a few world events and a dawn → day → dusk → night cycle:
+A **6x6** tile board seen from a fixed isometric camera, with every building type from the live game (21), four
+tile props, every unit type (20), combat poses, a short skirmish encounter, two info panels, a few world events and a
+dawn → day → dusk → night cycle. North is row 0; the Keep is at row 2, col 2 (the world origin):
 
-| Tile | Building |
-|---|---|
-| top row | Farm (barn, silo, field) · Cottage · Lumber camp (sawmill shed, water wheel, log pile) |
-| middle row | grove · **Keep** (tower, crenellated walls, gatehouse, corner towers) · Quarry (rock face, crane, cart rails) |
-| bottom row | grove · meadow · grove |
+| | col 0 | col 1 | col 2 | col 3 | col 4 | col 5 |
+|---|---|---|---|---|---|---|
+| row 0 | Walls (corner) | Walls | Walls | Walls | Walls | Watchtower |
+| row 1 | Gate | Chapel | Cottage | Academy | Mint | Lumber Camp |
+| row 2 | Walls | grove | **Keep** | Barracks | Market | Sawmill |
+| row 3 | Infirmary | grove | meadow | field | field | Quarry |
+| row 4 | Granary | Farm | Stables | Archery Range | Siege Workshop | Mason Yard |
+| row 5 | grove | meadow | grove | field | grove | Gold Mine |
+
+Walls and the Gate hold the north and west rim (the far side from the default camera). The west-rim pieces are turned
+90° so their wall runs along the edge and the gate faces out. The north-west wall is a corner piece with a second arm.
 
 Every building is a `Node3D` made of `MeshInstance3D` parts (boxes, prisms,
 cylinders, low-poly spheres) with flat colours from one shared palette.
@@ -25,6 +32,40 @@ Lumber camp: plank back wall, mill stream and water wheel, spinning toothed saw,
 handcart, stump with axe. Quarry: terraced face with strata, boulders, rails and stone
 cart, crane with brace, counterweight and winch. Keep: crenellations, gatehouse with
 portcullis and torches, tower slits and bands, courtyard well and barrels, four-piece banner.
+
+**Added buildings** (same rules: flat palette, wear props, snow caps, puddles, moving parts that stop when damaged):
+- **Gold Mine:** rocky hill with a gold vein, timbered adit with a lantern, rails and an ore cart with gold, spoil heap,
+  turning winch wheel, sluice and gold pan. Damaged: adit caved in, cart toppled, ore spilled, dust.
+- **Granary:** wooden store on staddle stones under thatch, steps, round grain bin, sacks, grain cart. Damaged: tipped
+  staddle, spilled grain, fallen bin cap.
+- **Sawmill:** two-storey mill with a gallery, frame saw sliding up and down over a log carriage, water race and wheel,
+  plank stacks. Damaged: saw stops, stack collapses, paddle lost.
+- **Mason Yard:** stone lodge, work bench, half-carved column, stacked blocks, treadwheel crane with a hanging block.
+  Damaged: jib broken, column toppled.
+- **Market:** paved square, fountain with ripples (ice in snow), three striped stalls, crates, barrels, sacks.
+  Damaged: one awning down, scorched paving, spilled goods, smoke.
+- **Mint:** strongroom with gold course, barred windows, iron-banded door, furnace chimney, lean-to with a spinning coin
+  press, coin chest. Damaged: chimney broken, lean-to collapsed, coins spilled.
+- **Barracks:** long timber-framed hall with a shield over the door, training yard with straw dummies, spear rack, rope
+  sparring ring, banner. Damaged: dummy down, straw scattered, broken spear.
+- **Stables:** long stable with four half-door bays, hay loft, horse weathervane, paddock fence, trough, bales, saddle.
+  Damaged: loose half-door, rail down.
+- **Archery Range:** shooting line, three straw targets with arrows, shelter with a bow rack, arrow barrel, pennants.
+  Damaged: target knocked over, shelter roof down.
+- **Academy:** stone hall with arched windows and a columned porch, round observatory tower with a slowly turning copper
+  dome and telescope, sundial, book cart, banner. Damaged: dome broken, column toppled, pages scattered.
+- **Siege Workshop:** big open shed over a half-built siege tower frame, battering ram under its own roof, timber stack,
+  rope coils, spare wheel, turning grindstone. Damaged: shed roof collapsed.
+- **Watchtower:** stone base, braced timber tower with ladder, platform with railing and a brazier (lit at night),
+  pyramid roof with pennant. Damaged: roof fallen, rail broken, brazier knocked down.
+- **Chapel:** stone nave with buttresses and lancet windows, rose window, bell tower with a swinging bell and spire,
+  churchyard with headstones and a yew. Damaged: spire fallen, rose window broken.
+- **Infirmary:** whitewashed ward, herb sign, cots under an awning, herb beds, laundry line with swaying sheets.
+  Damaged: awning down, torn sheet, scorched beds.
+- **Walls:** one rim segment per tile (wall walk, merlons, stairs, buttresses, torch, corner tower). Damaged: breach in
+  the middle, tower roof fallen, smoke.
+- **Gate:** gatehouse with two towers, arch, doors, portcullis, banners, torches and wall stubs. Damaged: burnt doors,
+  bent bars, one tower top crumbled.
 
 **Wear stages.** Every building has three stages: **clean**, **worn** (moss, cracks,
 patched planks, crooked shutters, weeds, grime) and **damaged** (roof holes, rubble,
@@ -42,13 +83,29 @@ bow, quiver) and Scout (rider with lance on a horse). Each has an **idle** clip
 two spearmen at the Keep gate, an archer on the wall walk and one in the meadow, a
 militiaman at the cottage door and one patrolling between the Farm and the Keep.
 
+**Added units** (all with idle, walk, ready and attack, the three wear stages and snow caps):
+- **Banner** (colour guard: kettle hat, red tunic, standard with a fluttering flag in every clip; jabs with the finial),
+  **Warden** (sallet, tower shield, arming sword), **Ranger** (wide hat, long cloak, longbow), **Champion** (taller,
+  crowned helm, purple surcoat and cape, two-handed greatsword), **Halberdier** (striped doublet, morion, halberd),
+  **Cedar Stalker** (leafy hood, javelins), **Reef Raider** (striped shirt, bandana, boarding axe, salt shield),
+  **Ironclad** (full plate, barred great helm, war hammer; slow).
+- Mounted: **Cavalry** (black horse, kettle hat, couched spear), **Outrider** (light bay with saddlebags, hooded rider,
+  sabre), **Lancer** (green barding, long pennoned lance), **Dune Lancer** (palomino, robes and turban, tasselled
+  lance), **Horse Archer** (steppe pony, fur hat, recurve bow).
+- Attacks: sword, axe, hammer and halberd use a new **overhead cut** (blade up in front, raised over the head, brought
+  down); the Outrider cuts from the saddle; the Horse Archer draws and looses from the saddle.
+- On the board: a halberdier and a warden inside the Gate, the banner bearer by the Keep gate, the champion and the
+  ironclad sparring in the Barracks ring, the lancer and dune lancer in the Stables paddock, the ranger on the archery
+  line, a horse archer riding the west lane. Cavalry, Outrider, Cedar Stalker and Reef Raider appear in the skirmish.
+- The Scout stays as before; the live game's light scout horse is the Outrider. The Catapult is the Siege Engine.
+
 **More units.** Skirmisher (leather cap, buckler, a javelin in hand and three spare on the back),
 Knight (heavy cavalry: rider in mail with a white surcoat and red cross, great helm, kite shield and a
 long lance, on a grey horse with blue-and-gold barding, steel chamfron and crinet) and a Catapult
 (four-wheeled torsion engine: rope skein, throwing arm with a cup and stone, stop bar, winch). Each has
 **idle** and **walk** clips; the catapult's walk rolls its wheels exactly one turn per cycle. On the
-board: a skirmisher standing in the meadow and one pacing below the Keep, the knight riding the south
-edge, the catapult in the south-west grove aimed north.
+board: a skirmisher standing in the meadow and one pacing below the Keep, the knight riding the lane south
+of the Archery Range, the catapult in the south-west grove aimed north.
 
 **Combat poses.** Every unit has two more clips. **ready** is a looping combat stance (spear and
 pitchfork levelled, bow arm out with an arrow nocked, javelin cocked behind the head, lance couched,
@@ -60,16 +117,18 @@ projectile (arrow, javelin, stone) that arcs to the ground and puffs on impact; 
 leave the unit and come back when the clip ends. Kicked-up ground follows the weather: dust when
 clear, splashes in rain, snow puffs in snow. Units stop walking while they attack.
 
-**Skirmish encounter (K).** A short prototype fight, not a combat system. Press **K** and six new units
-appear with a pop: a **player** squad (two spearmen and an archer, blue rings) forms up just east of the Keep
-gate, and a **hostile** group (two militia and a skirmisher, red rings) stands at the east edge. After a
+**Skirmish encounter (K).** A short prototype fight, not a combat system. Press **K** and eight new units
+appear with a pop on the open field row south of the Barracks and Market: a **player** squad (halberdier, spearman,
+ranger and cavalry, blue rings) forms up at the meadow's east edge, and a **hostile** group (reef raider, militia,
+cedar stalker and outrider, red rings) stands on the Quarry side. After a
 second both sides take their combat stance and advance. Each unit walks to the nearest enemy until it is in
 reach (melee, 0.34) or in range (archer / skirmisher advance onto the clearing and use their projectile range),
 turns to face it and attacks on a cooldown with its normal **attack** clip, so you get the usual clash sparks,
 targeted arrows and javelins, and a compact impact spark + shock ring when blows land (missed shots stick wide
 in the ground). Team rings pulse brightly on swings and hits, hits show **-1** and a flinch, misses show **miss**;
-hit points are pips above each unit (spearmen 3, archer 2, militia 3 and 2, skirmisher 2). A unit at 0 topples over. When one side has nobody standing, the other side
-**wins**: survivors relax and get a gold pop. It takes roughly 10–20 seconds and 15–30 attacks. Press **K**
+hit points are pips above each unit (halberdier, spearman, cavalry 3, ranger 2; reef raider, militia, outrider 3,
+cedar stalker 2). A unit at 0 topples over. When one side has nobody standing, the other side
+**wins**: survivors relax and get a gold pop. It takes roughly 12–20 seconds and about 30 attacks. Press **K**
 again to stop it at any time, or to clear the board after it ends. The outcome is seeded by the encounter
 number (encounter #1 always plays out the same way).
 - **Weather:** units walk at the weather speed (60% in snow, 85% in rain), arrive with snow caps in snow and
@@ -103,7 +162,8 @@ bandaged foreleg on horses, gashed shields, and on the catapult a scorched frame
 missing deck plank lying beside it. The mottled grime overlay applies too. Snow caps sit on the new
 units' heads, shoulders, the horse's back and the catapult's rails, stop bar and arm.
 
-**March path.** The scout rides a loop: meadow → Keep gate → Quarry → Lumber camp → meadow.
+**March path.** The scout rides a loop along the lanes between tiles: meadow → Keep gate → Quarry → Lumber Camp →
+meadow.
 A dotted glowing path shows the route; dots behind the rider disappear and a pulse runs
 ahead. States: **Marching** → **Arriving** (rider slows, destination ring pulses fast) →
 **Posted** (rider idles, green stake planted, path fades). After 4 seconds it marches on.
@@ -113,7 +173,7 @@ about 0.32 tall):
 - **Well** (meadow, under the Keep's south wall): stone ring with set blocks, roofed winch with crank,
   a bucket that swings on its rope, a spare bucket and a trough. Ripples spread across the water, faster
   in rain; in snow the water freezes over (ice disc, no ripples) and the roof gets a snow cap.
-- **Market stall** (south-east grove): counter with apples, cabbages, loaves and a cloth bolt, crates and a
+- **Market stall** (south meadow, below the Farm; the Market building has three more): counter with apples, cabbages, loaves and a cloth bolt, crates and a
   sack behind, a basket in front, a red-and-cream striped awning whose front flaps sway in the wind, a
   hanging sign, and a warm evening lantern. Snow settles on the awning.
 - **Campfire** (open corner of the west grove): ash bed, stone ring, log teepee, cooking tripod with a pot,
@@ -173,7 +233,7 @@ If Godot says the C# project is missing, use **Project → Tools → C# → Crea
 | **L** | Fireflies & leaves on / off |
 | **W** | Cycle weather: clear → rain → snow |
 | **1 / 2 / 3** | Clear / rain / snow directly |
-| **Tab** / **Shift+Tab** | Select next / previous building (gold outline on its tile) |
+| **Tab** / **Shift+Tab** | Select next / previous building (gold outline on its tile; wall segments show as Walls 1/6 … 6/6) |
 | **G** | Cycle wear on the selected building: clean → worn → damaged |
 | **Shift+G** | Cycle wear on all buildings at once |
 | **M** | Send the scout to the next stop now |
@@ -192,6 +252,10 @@ If Godot says the C# project is missing, use **Project → Tools → C# → Crea
 | **Q / E** | Rotate camera 90° left / right |
 | Mouse wheel | Zoom |
 | **P** | Switch orthographic ↔ low-perspective camera |
+| **Arrow keys** | Pan the camera across the board (hold) |
+| Middle mouse drag | Pan the camera (the board follows the mouse) |
+| **Home** | Reset the view: whole board, default zoom and facing |
+| **H** | Hide / show the control panel (top left) so the west of the board is clear |
 | **F8** | Export each unit to its own `.glb` (`idle`, `walk`, `ready`, `attack` clips, current unit wear stage) plus the two encounter team rings |
 | **F9** | Export each building to its own `.glb` (current wear stage) |
 | **F10** | Save the current view as a PNG (control panel, info panels and selection rings hidden) |
@@ -201,7 +265,7 @@ time of day (current phase / next, play-pause, day-night flip); the second is we
 has **Start / Stop / Clear skirmish [K]** and **Select next unit [V]** buttons. The Selected and Encounter
 panels sit on the right.
 Tab picks the building that **F** and **O** act on. CLI flags `-- --export`, `-- --shots` and `-- --skirmish`
-batch-export models, phase screenshots and skirmish previews (see Exporting below).
+batch-export models, phase screenshots and skirmish previews; `-- --gallery` saves model close-ups (see Exporting below).
 
 Weather changes fog colour and density, tints the shared materials (wet and
 darker in rain, frosted in snow), turns on rain or snow particles, and grows or
@@ -209,19 +273,24 @@ removes snow caps and puddles.
 
 ## Exporting
 
-- **F9** writes `Farm.glb`, `Cottage.glb`, `LumberCamp.glb`, `Quarry.glb`,
-  `Keep.glb` into `godot/buildings/exports/` (when run from the editor).
+- **F9** writes one file per building kind (21): `Farm.glb`, `Cottage.glb`, `LumberCamp.glb`, `Quarry.glb`,
+  `Keep.glb`, `GoldMine.glb`, `Granary.glb`, `Sawmill.glb`, `MasonYard.glb`, `Market.glb`, `Mint.glb`, `Barracks.glb`,
+  `Stables.glb`, `ArcheryRange.glb`, `Academy.glb`, `SiegeWorkshop.glb`, `Watchtower.glb`, `Chapel.glb`,
+  `Infirmary.glb`, `Walls.glb`, `Gate.glb` into `godot/buildings/exports/` (when run from the editor). The plain wall
+  segment stands for all six walls (the corner piece is a board variant and is not written).
   A building in the worn or damaged stage is written as `Farm_worn.glb` /
   `Farm_damaged.glb` instead. Export always uses clear-weather colours, leaves out
   snow, puddles and smoke, and puts animated parts back in their rest pose. The
   grime tint is not exported (only the wear props are). Each building sits at its own
   origin on y = 0, so the files drop straight into Blender or three.js.
 - **F8** writes `Militia.glb`, `Spearman.glb`, `Archer.glb`, `Scout.glb`, `Skirmisher.glb`,
-  `Knight.glb`, `Catapult.glb`, each with four animations named `idle`, `walk`, `ready` and
+  `Knight.glb`, `Catapult.glb`, `Banner.glb`, `Warden.glb`, `Ranger.glb`, `Champion.glb`, `Halberdier.glb`,
+  `CedarStalker.glb`, `ReefRaider.glb`, `Ironclad.glb`, `Cavalry.glb`, `Outrider.glb`, `Lancer.glb`, `DuneLancer.glb`,
+  `HorseArcher.glb`, each with four animations named `idle`, `walk`, `ready` and
   `attack`. Units are written in the current unit wear stage (**U**): `Knight_worn.glb`,
   `Knight_damaged.glb`. Fires, omens, clash effects and projectiles are never exported.
   F8 also writes `TeamRing_Player.glb` and `TeamRing_Hostile.glb`, the flat coloured base ring that sits under
-  each encounter unit. Encounter units themselves are the same seven unit kinds, so their models and clips are
+  each encounter unit. Encounter units themselves are ordinary unit kinds, so their models and clips are
   the normal F8 files; hit-point pips, floating text and the selection ring are never exported.
 - **Everything at once:** from a terminal in the repo folder run
   `Godot_v4.7.2-stable_mono_win64_console.exe --path godot/buildings -- --export`
@@ -233,6 +302,9 @@ removes snow caps and puddles.
 - **Skirmish previews:** same exe with `-- --skirmish` plays two encounters (clear day, then snowy night) and
   saves `skirmish_day_fight.png` (close-up), `skirmish_day_over.png`, `skirmish_night_snow_fight.png`,
   `skirmish_night_snow_over.png` with the panels showing, prints each outcome, then closes. Needs a window.
+- **Model gallery:** same exe with `-- --gallery` saves `gallery_<Building>_<clean|worn|damaged>.png` (a close-up of
+  every building kind in each stage) and `gallery_units<1-4>_<idle|ready|attack>.png` (all 20 unit kinds in four
+  groups: at ease, combat stance, mid-attack), then closes. Needs a window.
 - Props (well, stall, campfire, banners) are not exported yet; they are board dressing for now.
 - **F10** saves a PNG into the same folder. Use Q/E for the four facings
   if you want sprite sheets.
@@ -244,11 +316,13 @@ removes snow caps and puddles.
 project.godot                Godot project settings (main scene, C# assembly name)
 SecondCrownBuildings.csproj  C# project (Godot.NET.Sdk 4.7.2, net8.0)
 scenes/main.tscn             Main scene: one Node3D with Main.cs
-scripts/Main.cs              Board, props, units, combat / event / time keys, unit selection + picking, UI and
-                             info panel text, input, glTF/PNG export, --export / --shots / --skirmish batch modes
+scripts/Main.cs              6x6 board layout, props, units, combat / event / time keys, unit selection + picking,
+                             camera pan keys, UI and info panel text, glTF/PNG export,
+                             --export / --shots / --skirmish / --gallery batch modes
 scripts/Encounter.cs         Skirmish (K): spawns both squads, advance / attack / hit / fall loop, outcome, team rings
 scripts/Hud.cs               HudPanel: dark corner card with BBCode text (Selected, Encounter panels)
-scripts/BuildingFactory.cs   The five buildings + trees: detail, wear props, snow caps, puddles, torch lights
+scripts/BuildingFactory.cs   Kinds list, Create, the first five buildings + trees: detail, wear props, snow caps, puddles
+scripts/BuildingFactoryHold.cs  The other 16 buildings + the Field tile; Hall / HallWear / Flag / Torch helpers
 scripts/PropFactory.cs       Tile props: well, market stall, campfire, boundary banner
 scripts/CampfireFx.cs        Campfire flame / ember / smoke particles and light (weather + time of day)
 scripts/AmbientMotes.cs      Fireflies (night) and drifting leaves (day), toggled with L
@@ -257,7 +331,8 @@ scripts/Parts.cs             Primitive helpers, roof patches, snow/ice/puddle/sm
 scripts/Wear.cs              Clean / worn / damaged stages and grime overlay
 scripts/Ambient.cs           Animations (wheel, saw, flag, winch, torches, vane, ripple, sway) + night lights
 scripts/WeatherFx.cs         Snow caps, puddles, wind and unit walk speed per weather (ApplyTo for late-spawned units)
-scripts/UnitFactory.cs       Seven unit rigs, wear props, idle/walk/ready/attack clips
+scripts/UnitFactory.cs       Kinds list, Create, the first seven unit rigs, wear props, idle/walk/ready/attack clips
+scripts/UnitFactoryHold.cs   The other 13 units; SwingPoses, CavalrySwingPoses, HorseShootPoses, AddFlutter
 scripts/Unit.cs              Unit node (AnimationPlayer, speed, stance, attack + strike) + clip builder
 scripts/Effects.cs           Clash sparks/flash/dust and arrow / javelin / stone projectiles
 scripts/WorldEvent.cs        Base for toggleable events (weather-driven strength, fade in/out)
@@ -267,12 +342,13 @@ scripts/Patrol.cs            Walks a unit back and forth
 scripts/MarchPath.cs         Dotted march path with marching / arriving / posted states
 scripts/Palette.cs           Shared flat materials + weather tint
 scripts/SkyController.cs     Sun, environment/fog, dawn/day/dusk/night cycle (DayCycle), rain/snow
-scripts/IsoCamera.cs         Fixed-angle isometric camera
+scripts/IsoCamera.cs         Fixed-angle isometric camera, pan / reset
 ```
 
-To add a building: write a new method in `BuildingFactory.cs`, add its name
-to `Kinds`, put it in the `Layout` grid in `Main.cs`, and add its tile to
-`BuildingTiles` in `Main.cs`. Put worn/damaged props in `Wear.Group(root, ...)`
+To add a building: write a new method in `BuildingFactoryHold.cs` (`Hall(...)` + `HallWear(...)` give you a
+walled, roofed block with the standard wear), add its name to `Kinds` and `Create` in `BuildingFactory.cs`, and put it
+in the `Layout` grid in `Main.cs` (add the tile to `TileYaw` if it should turn). Selection, picking and export pick it up
+from the layout. Put worn/damaged props in `Wear.Group(root, ...)`
 and weather props via `SnowPrism` / `SnowSlab` / `Puddle` from `Parts.cs`.
 
 To add a prop: write a method in `PropFactory.cs`, add its name to `PropFactory.Kinds`, and place it with
@@ -281,8 +357,9 @@ To add a prop: write a method in `PropFactory.cs`, add its name to `PropFactory.
 `Parts.NightLight(...)`. A node class with its own `_Process` needs its own file named after the class
 (Godot C# rule), like `CampfireFx.cs`.
 
-To add a unit: write a method in `UnitFactory.cs` using `Humanoid(...)` (or `Horse(...)` +
+To add a unit: write a method in `UnitFactoryHold.cs` using `Humanoid(...)` (or `Horse(...)` +
 `Rider(...)`), set `b.Weapon`, call `HumanWear(b)`, build clips with `HumanClips(...)` and
 `HumanCombat(...)` with one of the pose sets (`ThrustPoses`, `ShootPoses`, `ThrowPoses`,
-`LancePoses`), pass all four to `AddPlayer`, set `StrikeNode` / `Strike` / `Range` on the unit, and add
-its name to `UnitFactory.Kinds`. Every clip of one unit must animate the same nodes.
+`SwingPoses`; mounted: `LancePoses`, `CavalrySwingPoses`, `HorseShootPoses`), pass all four to `AddPlayer`, set
+`StrikeNode` / `Strike` / `Range` on the unit, and add its name to `UnitFactory.Kinds` and `Create` (and to
+`UnitFactory.Mounted` if it rides). Every clip of one unit must animate the same nodes.

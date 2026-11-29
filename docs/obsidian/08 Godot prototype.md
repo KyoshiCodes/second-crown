@@ -14,12 +14,23 @@ Full key list and file map: `godot/buildings/README.md`.
 
 ## What is in it
 
-- **Board:** 3x3 tiles, isometric camera (Q/E rotate, wheel zoom, P perspective).
-- **Buildings:** Farm, Cottage, Lumber camp, Quarry, Keep. Each can be clean, worn or damaged (Tab pick, G change, Shift+G all). Animated wheel, saw, crane, vane, smoke, banner, gate torches, cottage lantern.
+- **Board:** **6x6 tiles** (was 3x3), isometric camera (Q/E rotate, wheel zoom, P perspective, arrow keys / middle-drag pan, Home reset, H hide the control panel). The Keep sits at row 2, col 2 (world origin). Walls and the Gate hold the north and west rim; groves, meadows and open fields fill the rest.
+- **Layout** (north at the top):
+
+  | | col 0 | col 1 | col 2 | col 3 | col 4 | col 5 |
+  |---|---|---|---|---|---|---|
+  | row 0 | Walls (corner) | Walls | Walls | Walls | Walls | Watchtower |
+  | row 1 | Gate | Chapel | Cottage | Academy | Mint | Lumber Camp |
+  | row 2 | Walls | grove | **Keep** | Barracks | Market | Sawmill |
+  | row 3 | Infirmary | grove | meadow | field | field | Quarry |
+  | row 4 | Granary | Farm | Stables | Archery Range | Siege Workshop | Mason Yard |
+  | row 5 | grove | meadow | grove | field | grove | Gold Mine |
+
+- **Buildings (21, every type in the live game):** Farm, Cottage, Lumber Camp, Quarry, Keep, Gold Mine, Granary, Sawmill, Mason Yard, Market, Mint, Barracks, Stables, Archery Range, Academy, Siege Workshop, Watchtower, Chapel, Infirmary, Walls (six segments on the board), Gate. Each can be clean, worn or damaged (Tab pick, G change, Shift+G all) and gets snow caps and puddles. Animated wheels, saws (rotary and frame), cranes, treadwheel, mine winch, coin press, grindstone, chapel bell, observatory dome, vanes, smoke, flags, torches, lanterns, laundry, stall awnings. Machines stop when damaged.
 - **Props:** well (rippling water, swinging bucket, rope coil, freezes in snow), market stall (striped awning, swaying flaps/sign, warm night lantern), campfire (ember core, flames, embers, smoke/rain steam, light), two boundary banners (gold finials, fluttering cloth).
-- **Units:** militia, spearman, archer, scout, skirmisher, knight, catapult. Idle, walk, battle stance (R), strike (C). Same three wear stages (U). The scout rides a march loop (M).
+- **Units (20, every type in the live game):** militia, spearman, archer, scout, skirmisher, knight, catapult (siege engine), banner, warden, ranger, champion, halberdier, cedar stalker, reef raider, ironclad, cavalry, outrider, lancer, dune lancer, horse archer. Idle, walk, battle stance (R), strike (C). Same three wear stages (U). The scout rides a march loop (M); new units stand by their buildings (Gate guards, Barracks sparring pair, Stables riders, Archery Range ranger, Keep banner bearer) and a horse archer patrols the west lane.
 - **Events & combat:** fire on a building (F, Shift+F), omen over a tile (O) or unit (Shift+O), clash sparks/flash/ring (`C`), shared `FxStyle` ramps & snow-safe `Mix` blending.
-- **Skirmish encounter (K):** 2 spearmen + archer (blue rings) vs 2 militia + skirmisher (red rings). Advance to reach (`0.34`) / clearing range, attack with existing clips and effects (targeted arrows/javelins + `HitSpark` impact bursts + pulsing team rings), outlined HP pips, popping `-1` / `miss` text, falls, one side wins in ~10–20 s. K stops it or clears it. Seeded per encounter number. Weather slows units, keeps step splashes night-dimmed, and cuts ranged hit chance (65 / 50 / 45%). Prototype only — not a combat system, no link to `packages/sim`.
+- **Skirmish encounter (K):** 4 v 4 on the open field row: halberdier, spearman, ranger, cavalry (blue rings) vs reef raider, militia, cedar stalker, outrider (red rings). Advance to reach (`0.34`) / clearing range, attack with existing clips and effects (targeted arrows/javelins + `HitSpark` impact bursts + pulsing team rings), outlined HP pips, popping `-1` / `miss` text, falls, one side wins in ~10–20 s. K stops it or clears it. Seeded per encounter number. Weather slows units, keeps step splashes night-dimmed, and cuts ranged hit chance (65 / 50 / 45%). Prototype only — not a combat system, no link to `packages/sim`.
 - **Info panels:** **Selected** (bottom right, 244 px wide): building name, wear, condition, role, fire/omen, or unit kind, side, wear, attack, speed, stance / HP. **Encounter** (top right, 258 px wide): compact prompt when idle; live standing count, status, `▸`-marked selected unit, side, HP, and action during combat. Adaptive day/night card tint & gold borders, opaque warm-grey `Dim` color, `WordSmart` wrapping. Pick units with V / Shift+V / left click (pulsing gold marker), Esc back to the Tab building.
 - **Weather:** clear / rain / snow (W or 1/2/3): snow caps, puddles, wind, slower units, smooth fading drops/flakes.
 - **Time of day:** dawn → day → dusk → night. T steps, Shift+T steps back, Y plays (about 40 s a day), N flips day ↔ night. Shortest-angle sun yaw wraps night → dawn smoothly; windows, torches, lanterns, campfire, fireflies/leaves, and omens respond to time of day.
@@ -29,19 +40,19 @@ Full key list and file map: `godot/buildings/README.md`.
 
 - Scene entry: `scripts/Main.cs`, `scripts/SkyController.cs`, `scripts/Ambient.cs`, `scripts/WeatherFx.cs`.
 - Encounter & panels: `scripts/Encounter.cs` (skirmish loop, team rings), `scripts/Hud.cs` (`HudPanel` corner card); selection / picking and panel text live in `Main.cs`.
-- Factories & props: `scripts/BuildingFactory.cs`, `scripts/PropFactory.cs`, `scripts/UnitFactory.cs`, `scripts/Palette.cs`, `scripts/Wear.cs`.
+- Factories & props: `scripts/BuildingFactory.cs` + `scripts/BuildingFactoryHold.cs` (the 16 added buildings, `Hall` / `HallWear` helpers), `scripts/PropFactory.cs`, `scripts/UnitFactory.cs` + `scripts/UnitFactoryHold.cs` (the 13 added units, `SwingPoses`, `CavalrySwingPoses`, `HorseShootPoses`, `AddFlutter`), `scripts/Palette.cs`, `scripts/Wear.cs`.
 - FX & ambient motes: `scripts/FxStyle.cs`, `scripts/CampfireFx.cs`, `scripts/AmbientMotes.cs`, `scripts/FireEvent.cs`, `scripts/OmenEvent.cs`, `scripts/Effects.cs`.
-- Build & test: `dotnet build godot/buildings/SecondCrownBuildings.csproj`; batch export `--headless --path godot/buildings -- --export`; phase previews `--path godot/buildings -- --shots` (`time_dawn/day/dusk/night.png`); encounter check `--path godot/buildings -- --skirmish` (plays a clear-day and a snowy-night skirmish, prints the winners, saves `skirmish_*.png`).
+- Build & test: `dotnet build godot/buildings/SecondCrownBuildings.csproj`; batch export `--headless --path godot/buildings -- --export`; phase previews `--path godot/buildings -- --shots` (`time_dawn/day/dusk/night.png`); encounter check `--path godot/buildings -- --skirmish` (plays a clear-day and a snowy-night skirmish, prints the winners, saves `skirmish_*.png`); model check `--path godot/buildings -- --gallery` (close-up of every building in each wear stage, unit line-ups at ease / ready / mid-attack, `gallery_*.png`).
 - Controls doc: `godot/buildings/README.md`.
 
 ## State for the next agent (2026-11-29)
 
-- Done: encounter, targeted ranged shots + `HitSpark` clash bursts, two day/night-adaptive right-corner info panels, unit selection, team-ring export, `-- --skirmish` check, all polish passes synced. All verified in Godot 4.7.2 (`dotnet build`, `-- --export`, `-- --skirmish`).
-- Not done / ideas: props still not exported; encounter positions are fixed (east of the Keep, along the Quarry's south edge); the scout's march route crosses that strip; building roles in the Selected panel are placeholders.
+- Done: 6x6 board, all 21 building types and all 20 unit types (live game list), 4 v 4 skirmish with new units, camera pan / reset, `-- --gallery` check. Earlier: encounter, targeted shots, info panels, unit selection, team-ring export. Verified in Godot 4.7.2 (`dotnet build`, `-- --export`, `-- --gallery`, `-- --skirmish`).
+- Not done / ideas: props still not exported; encounter positions are fixed (open field row, z 1.5–2.8); the scout's march route crosses that row; building roles in the Selected panel are placeholders; the Scout is kept alongside the Outrider (the live game has no Scout).
 
 ## Exports
 
-- F9 buildings `.glb`, F8 units `.glb` (idle / walk / ready / attack) + `TeamRing_Player.glb` / `TeamRing_Hostile.glb`, F10 PNG (panels hidden).
+- F9 buildings `.glb` (one per kind: 21 files; the plain wall segment stands for all walls), F8 units `.glb` (20 files, idle / walk / ready / attack) + `TeamRing_Player.glb` / `TeamRing_Hostile.glb`, F10 PNG (panels hidden).
 - Encounter units are the standard unit kinds, so their models are the normal F8 files.
 - Batch: `Godot_v4.7.2-stable_mono_win64_console.exe --path godot/buildings -- --export` (every wear stage).
 - Previews: same exe with `-- --shots` saves `time_dawn/day/dusk/night.png`.

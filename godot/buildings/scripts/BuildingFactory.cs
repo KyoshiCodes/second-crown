@@ -13,9 +13,26 @@ namespace SecondCrownBuildings;
 ///   - snow caps and puddles (weather props, never exported; see WeatherFx.cs)
 ///   - animation tags read by Ambient.cs (wheel, saw, flag, winch, torches, vane, smoke)
 /// </summary>
-public static class BuildingFactory
+public static partial class BuildingFactory
 {
-    public static readonly string[] Kinds = { "Farm", "Cottage", "LumberCamp", "Quarry", "Keep" };
+    /// <summary>Every building type in the live game (scenery tiles such as Grove / Meadow / Field are not listed).</summary>
+    public static readonly string[] Kinds =
+    {
+        "Farm", "Cottage", "LumberCamp", "Quarry", "Keep",
+        "GoldMine", "Granary", "Sawmill", "MasonYard", "Market", "Mint", "Barracks", "Stables",
+        "ArcheryRange", "Academy", "SiegeWorkshop", "Watchtower", "Chapel", "Infirmary", "Walls", "Gate",
+    };
+
+    /// <summary>Display names for the panel (the live game's names).</summary>
+    public static string Display(string kind) => kind switch
+    {
+        "LumberCamp" => "Lumber Camp",
+        "GoldMine" => "Gold Mine",
+        "MasonYard" => "Mason Yard",
+        "ArcheryRange" => "Archery Range",
+        "SiegeWorkshop" => "Siege Workshop",
+        _ => kind,
+    };
 
     public static Node3D Create(string kind) => kind switch
     {
@@ -24,8 +41,26 @@ public static class BuildingFactory
         "LumberCamp" => LumberCamp(),
         "Quarry" => Quarry(),
         "Keep" => Keep(),
+        "GoldMine" => GoldMine(),
+        "Granary" => Granary(),
+        "Sawmill" => Sawmill(),
+        "MasonYard" => MasonYard(),
+        "Market" => Market(),
+        "Mint" => Mint(),
+        "Barracks" => Barracks(),
+        "Stables" => Stables(),
+        "ArcheryRange" => ArcheryRange(),
+        "Academy" => Academy(),
+        "SiegeWorkshop" => SiegeWorkshop(),
+        "Watchtower" => Watchtower(),
+        "Chapel" => Chapel(),
+        "Infirmary" => Infirmary(),
+        "Walls" => Walls(),
+        "WallsCorner" => Walls(corner: true),
+        "Gate" => Gate(),
         "Grove" => Grove(),
         "Meadow" => Meadow(),
+        "Field" => Field(),
         _ => null,
     };
 

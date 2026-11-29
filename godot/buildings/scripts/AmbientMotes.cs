@@ -25,13 +25,13 @@ public partial class AmbientMotes : Node3D
         _fireflies = new CpuParticles3D
         {
             Name = "Fireflies",
-            Position = new Vector3(0f, 0.36f, 0f),
-            Amount = 58,
+            Position = new Vector3(1f, 0.36f, 1f),
+            Amount = 150,
             Lifetime = 5.0,
             Preprocess = 5.0,
             Mesh = new SphereMesh { Radius = 0.018f, Height = 0.036f, RadialSegments = 6, Rings = 3, Material = _flyMat },
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
-            EmissionBoxExtents = new Vector3(2.95f, 0.28f, 2.95f),
+            EmissionBoxExtents = new Vector3(5.95f, 0.28f, 5.95f),
             Direction = Vector3.Up,
             Spread = 180f,
             Gravity = new Vector3(0f, 0.008f, 0f),
@@ -61,13 +61,13 @@ public partial class AmbientMotes : Node3D
         _leaves = new CpuParticles3D
         {
             Name = "Leaves",
-            Position = new Vector3(0f, 1.9f, 0f),
-            Amount = 44,
+            Position = new Vector3(1f, 1.9f, 1f),
+            Amount = 110,
             Lifetime = 7.0,
             Preprocess = 7.0,
             Mesh = new BoxMesh { Size = new Vector3(0.048f, 0.005f, 0.034f), Material = _leafMat },
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
-            EmissionBoxExtents = new Vector3(3f, 0.15f, 3f),
+            EmissionBoxExtents = new Vector3(6f, 0.15f, 6f),
             Direction = Vector3.Down,
             Spread = 35f,
             Gravity = new Vector3(0.1f, -0.05f, 0.04f),
