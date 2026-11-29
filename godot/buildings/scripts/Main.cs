@@ -1,11 +1,12 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace SecondCrownBuildings;
 
 /// <summary>
-/// Entry point. Builds a 3x3 tile board with the five prototype buildings,
-/// an isometric camera, the sky/weather controller and a small control panel.
+/// Entry point. Builds a 3x3 tile board with the five prototype buildings, a few units for scale,
+/// a marching scout, an isometric camera, the sky/weather controller and a small control panel.
 /// Everything is built in code so the .tscn stays tiny and merge-friendly.
 /// </summary>
 public partial class Main : Node3D
@@ -21,11 +22,18 @@ public partial class Main : Node3D
     };
 
     private readonly List<Node3D> _buildings = new();
+    private readonly List<Unit> _units = new();
     private SkyController _sky;
     private IsoCamera _camera;
-    private Button _dayNightButton;
-    private Button _weatherButton;
-    private Label _status;
+    private Ambient _ambient;
+    private MarchPath _march;
+    private Node3D _selectRing;
+    private Node3D _exportHolder;
+    private int _selected = 4; // Keep
+    private Weather _lastWeather;
+
+    private Button _dayNightButton, _weatherButton, _wearButton, _wearAllButton;
+    private Label _status, _marchStatus;
     private CanvasLayer _ui;
 
     public override void _Ready()
@@ -37,12 +45,45 @@ public partial class Main : Node3D
 
         BuildBoard();
 
+        _ambient = new Ambient { Name = "Ambient" };
+        AddChild(_ambient);
+        foreach (var b in _buildings)
+        {
+            Wear.Apply(b, WearStage.Clean);
+            _ambient.Register(b);
+        }
+
+        SpawnUnits();
+        BuildSelectionRing();
+
+        _exportHolder = new Node3D { Name = "ExportHolder" };
+        AddChild(_exportHolder);
+
         _camera = new IsoCamera { Name = "IsoCamera" };
         AddChild(_camera);
 
         BuildUi();
-        _sky.Changed += RefreshUi;
+        _lastWeather = _sky.Weather;
+        WeatherFx.Apply(GetTree(), _sky.Weather, instant: true);
+        _sky.Changed += OnSkyChanged;
+        _march.Changed += RefreshUi;
         RefreshUi();
+
+        // Batch mode: `Godot --path godot/buildings -- --export` writes every building in all three
+        // wear stages plus every unit, then quits.
+        if (OS.GetCmdlineUserArgs().Contains("--export"))
+            CallDeferred(MethodName.BatchExport);
+    }
+
+    private void BatchExport()
+    {
+        foreach (var stage in new[] { WearStage.Worn, WearStage.Damaged, WearStage.Clean })
+        {
+            foreach (var b in _buildings) Wear.Apply(b, stage);
+            ExportGltf();
+        }
+        ExportUnits();
+        GetTree().Quit();
     }
 
     public override void _UnhandledInput(InputEvent e)
@@ -59,6 +100,12 @@ public partial class Main : Node3D
                 case Key.Q: _camera.SnapRotate(-1); break;
                 case Key.E: _camera.SnapRotate(1); break;
                 case Key.P: _camera.ToggleProjection(); RefreshUi(); break;
+                case Key.Tab: SelectNext(key.ShiftPressed ? -1 : 1); break;
+                case Key.G when key.ShiftPressed: CycleWearAll(); break;
+                case Key.G: CycleWearSelected(); break;
+                case Key.M: _march.MarchNext(); break;
+                case Key.Space: _ambient.Paused = !_ambient.Paused; RefreshUi(); break;
+                case Key.F8: ExportUnits(); break;
                 case Key.F9: ExportGltf(); break;
                 case Key.F10: SaveScreenshot(); break;
                 default: return;
@@ -71,6 +118,18 @@ public partial class Main : Node3D
             else if (mb.ButtonIndex == MouseButton.WheelDown) _camera.ZoomBy(1.1f);
         }
     }
+
+    private void OnSkyChanged()
+    {
+        if (_sky.Weather != _lastWeather)
+        {
+            _lastWeather = _sky.Weather;
+            WeatherFx.Apply(GetTree(), _sky.Weather, instant: false);
+        }
+        RefreshUi();
+    }
+
+    private static Vector3 TileCenter(int row, int col) => new((col - 1) * TileSize, 0f, (row - 1) * TileSize);
 
     // ---------------------------------------------------------------- board
 
@@ -89,11 +148,7 @@ public partial class Main : Node3D
         for (int row = 0; row < 3; row++)
         for (int col = 0; col < 3; col++)
         {
-            var tile = new Node3D
-            {
-                Name = $"Tile_{row}_{col}",
-                Position = new Vector3((col - 1) * TileSize, 0f, (row - 1) * TileSize),
-            };
+            var tile = new Node3D { Name = $"Tile_{row}_{col}", Position = TileCenter(row, col) };
             board.AddChild(tile);
 
             tile.AddChild(new MeshInstance3D
@@ -116,6 +171,99 @@ public partial class Main : Node3D
         }
     }
 
+    // ---------------------------------------------------------------- units
+
+    private void SpawnUnits()
+    {
+        var units = new Node3D { Name = "Units" };
+        AddChild(units);
+
+        Unit Place(string kind, Vector3 at, float yawDeg)
+        {
+            var u = UnitFactory.Create(kind);
+            u.Position = at;
+            u.RotationDegrees = new Vector3(0f, yawDeg, 0f);
+            units.AddChild(u);
+            _units.Add(u);
+            return u;
+        }
+
+        // Spearmen guard the Keep gate, an archer on the south wall walk, another in the meadow.
+        Place("Spearman", new Vector3(-0.31f, 0f, 0.86f), 0f);
+        Place("Spearman", new Vector3(0.31f, 0f, 0.86f), 0f);
+        Place("Archer", new Vector3(-0.36f, 0.35f, 0.63f), 0f);
+        Place("Archer", new Vector3(-0.42f, 0f, 2.45f), 200f);
+        // A militiaman waits at the cottage door; another patrols between the Farm and the Keep.
+        Place("Militia", new Vector3(0.24f, 0f, -1.5f), 15f);
+        var patroller = Place("Militia", new Vector3(-2.7f, 0f, -1.0f), 90f);
+        units.AddChild(new Patrol { Name = "Patrol", Unit = patroller, A = new Vector3(-2.7f, 0f, -1.0f), B = new Vector3(-1.25f, 0f, -1.0f) });
+
+        // The scout rides a loop of routes around the board, posting at each stop.
+        var scout = Place("Scout", new Vector3(0f, 0f, 2.7f), 180f);
+        _march = new MarchPath { Name = "MarchPath", Unit = scout };
+        _march.Routes.Add(new("Keep gate", new[] { new Vector3(0f, 0f, 2.0f), new Vector3(0f, 0f, 1.25f) }));
+        _march.Routes.Add(new("Quarry", new[] { new Vector3(0.9f, 0f, 1.1f), new Vector3(1.6f, 0f, 0.85f), new Vector3(2.0f, 0f, 0.7f) }));
+        _march.Routes.Add(new("Lumber camp", new[] { new Vector3(1.05f, 0f, 0.5f), new Vector3(1.05f, 0f, -0.9f), new Vector3(1.4f, 0f, -1.2f), new Vector3(2.0f, 0f, -1.15f) }));
+        _march.Routes.Add(new("Meadow", new[] { new Vector3(1.05f, 0f, -0.9f), new Vector3(1.05f, 0f, 0.9f), new Vector3(0.5f, 0f, 1.6f), new Vector3(0f, 0f, 2.7f) }));
+        AddChild(_march);
+    }
+
+    // ---------------------------------------------------------------- wear selection
+
+    private static readonly (int Row, int Col)[] BuildingTiles = { (0, 0), (0, 1), (0, 2), (1, 2), (1, 1) }; // matches Kinds order
+
+    private void BuildSelectionRing()
+    {
+        _selectRing = new Node3D { Name = "SelectRing" };
+        AddChild(_selectRing);
+        var mat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoColor = new Color(1f, 0.85f, 0.35f, 0.75f),
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        };
+        // Four thin bars hugging the tile edge.
+        foreach (var (size, pos) in new[]
+                 {
+                     (new Vector3(1.9f, 0.02f, 0.04f), new Vector3(0f, 0.01f, -0.95f)),
+                     (new Vector3(1.9f, 0.02f, 0.04f), new Vector3(0f, 0.01f, 0.95f)),
+                     (new Vector3(0.04f, 0.02f, 1.9f), new Vector3(-0.95f, 0.01f, 0f)),
+                     (new Vector3(0.04f, 0.02f, 1.9f), new Vector3(0.95f, 0.01f, 0f)),
+                 })
+            _selectRing.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size, Material = mat }, Position = pos, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        MoveSelectRing();
+    }
+
+    private Node3D SelectedBuilding => _buildings.FirstOrDefault(b => b.Name == BuildingFactory.Kinds[_selected]);
+
+    private void SelectNext(int dir)
+    {
+        _selected = Mathf.PosMod(_selected + dir, BuildingFactory.Kinds.Length);
+        MoveSelectRing();
+        RefreshUi();
+    }
+
+    private void MoveSelectRing()
+    {
+        var (row, col) = BuildingTiles[_selected];
+        _selectRing.Position = TileCenter(row, col);
+    }
+
+    private void CycleWearSelected()
+    {
+        var b = SelectedBuilding;
+        if (b == null) return;
+        Wear.Apply(b, Wear.Next(Wear.Get(b)));
+        RefreshUi();
+    }
+
+    private void CycleWearAll()
+    {
+        var next = Wear.Next(Wear.Get(SelectedBuilding ?? _buildings[0]));
+        foreach (var b in _buildings) Wear.Apply(b, next);
+        RefreshUi();
+    }
+
     // ---------------------------------------------------------------- UI
 
     private void BuildUi()
@@ -127,27 +275,34 @@ public partial class Main : Node3D
         layer.AddChild(panel);
 
         var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 6);
+        box.AddThemeConstantOverride("separation", 5);
         panel.AddChild(box);
 
-        box.AddChild(new Label { Text = "Second Crown — building prototypes" });
+        box.AddChild(new Label { Text = "Second Crown — building & unit prototypes" });
         _dayNightButton = AddButton(box, () => _sky.ToggleDayNight());
         _weatherButton = AddButton(box, () => _sky.CycleWeather());
-        AddButton(box, ExportGltf).Text = "Export glTF  [F9]";
+        AddButton(box, () => SelectNext(1)).Text = "Select next building  [Tab]";
+        _wearButton = AddButton(box, CycleWearSelected);
+        _wearAllButton = AddButton(box, CycleWearAll);
+        AddButton(box, () => _march.MarchNext()).Text = "March scout to next stop  [M]";
+        AddButton(box, ExportGltf).Text = "Export buildings glTF  [F9]";
+        AddButton(box, ExportUnits).Text = "Export units glTF  [F8]";
         AddButton(box, SaveScreenshot).Text = "Save PNG  [F10]";
         box.AddChild(new Label
         {
-            Text = "Q / E rotate 90°   Wheel zoom\nP ortho / perspective   1 2 3 weather",
+            Text = "Q / E rotate 90°   Wheel zoom   P ortho / persp\n1 2 3 weather   Shift+Tab select previous\nSpace pause building animations",
             Modulate = new Color(1f, 1f, 1f, 0.75f),
         });
 
+        _marchStatus = new Label { Modulate = new Color(1f, 0.92f, 0.7f) };
+        box.AddChild(_marchStatus);
         _status = new Label { Modulate = new Color(1f, 1f, 1f, 0.75f) };
         box.AddChild(_status);
     }
 
     private static Button AddButton(Container parent, System.Action onPressed)
     {
-        // FocusMode None keeps keyboard shortcuts working after a click.
+        // FocusMode None keeps keyboard shortcuts (incl. Tab) working after a click.
         var b = new Button { FocusMode = Control.FocusModeEnum.None, Alignment = HorizontalAlignment.Left };
         b.Pressed += onPressed;
         parent.AddChild(b);
@@ -156,8 +311,17 @@ public partial class Main : Node3D
 
     private void RefreshUi()
     {
+        if (_dayNightButton == null) return;
         _dayNightButton.Text = $"{(_sky.IsNight ? "Night" : "Day")} — toggle  [N]";
-        _weatherButton.Text = $"Weather: {_sky.Weather} — cycle  [W]";
+        string walk = _sky.Weather switch { Weather.Snow => " (units slowed)", Weather.Rain => " (units slowed a bit)", _ => "" };
+        _weatherButton.Text = $"Weather: {_sky.Weather}{walk} — cycle  [W]";
+        var sel = SelectedBuilding;
+        string selName = BuildingFactory.Kinds[_selected];
+        _wearButton.Text = $"{selName}: {(sel == null ? "-" : Wear.Get(sel).ToString().ToLower())} — cycle wear  [G]";
+        _wearAllButton.Text = "Cycle wear on all buildings  [Shift+G]";
+        if (_march != null)
+            _marchStatus.Text = $"Scout: {_march.Current}{(string.IsNullOrEmpty(_march.Destination) ? "" : $" → {_march.Destination}")}" +
+                                (_ambient.Paused ? "\nBuilding animations paused" : "");
         if (string.IsNullOrEmpty(_status.Text) || _status.Text.StartsWith("View:"))
             _status.Text = $"View: {(_camera.IsOrthographic ? "orthographic" : "low perspective")}";
     }
@@ -173,7 +337,11 @@ public partial class Main : Node3D
         return abs;
     }
 
-    /// <summary>Writes one .glb per building with base (clear-weather) colours.</summary>
+    /// <summary>
+    /// Writes one .glb per building with base (clear-weather) colours, in its current wear stage
+    /// (Farm.glb, Farm_worn.glb, Farm_damaged.glb). Weather props, particles and hidden parts are
+    /// stripped and animated parts go back to their rest pose. The grime overlay is not exported.
+    /// </summary>
     private void ExportGltf()
     {
         string dir = ExportDir();
@@ -181,25 +349,69 @@ public partial class Main : Node3D
         int written = 0;
         foreach (var building in _buildings)
         {
-            var doc = new GltfDocument();
-            var state = new GltfState();
-            if (doc.AppendFromScene(building, state) != Error.Ok) continue;
-            if (doc.WriteToFilesystem(state, $"{dir}/{building.Name}.glb") == Error.Ok) written++;
+            var stage = Wear.Get(building);
+            string suffix = stage == WearStage.Clean ? "" : $"_{stage.ToString().ToLower()}";
+            var copy = (Node3D)building.Duplicate();
+            if (WriteGlb(copy, $"{dir}/{building.Name}{suffix}.glb")) written++;
         }
         _sky.ReapplyMaterials();
-        _status.Text = $"Exported {written}/{_buildings.Count} .glb to\n{dir}";
+        _status.Text = $"Exported {written}/{_buildings.Count} building .glb to\n{dir}";
         GD.Print(_status.Text);
     }
 
-    /// <summary>Saves the current view as a PNG with the control panel hidden.</summary>
+    /// <summary>Writes Militia.glb, Spearman.glb, Archer.glb, Scout.glb with their "idle" and "walk" animations.</summary>
+    private void ExportUnits()
+    {
+        string dir = ExportDir();
+        Palette.ApplyWeather(Weather.Clear);
+        int written = 0;
+        foreach (var kind in UnitFactory.Kinds)
+            if (WriteGlb(UnitFactory.Create(kind), $"{dir}/{kind}.glb")) written++;
+        _sky.ReapplyMaterials();
+        _status.Text = $"Exported {written}/{UnitFactory.Kinds.Length} unit .glb (idle + walk) to\n{dir}";
+        GD.Print(_status.Text);
+    }
+
+    private bool WriteGlb(Node3D node, string path)
+    {
+        node.Transform = Transform3D.Identity;
+        _exportHolder.AddChild(node);
+        StripForExport(node);
+        var doc = new GltfDocument();
+        var state = new GltfState();
+        bool ok = doc.AppendFromScene(node, state) == Error.Ok && doc.WriteToFilesystem(state, path) == Error.Ok;
+        _exportHolder.RemoveChild(node);
+        node.Free();
+        return ok;
+    }
+
+    private static void StripForExport(Node node)
+    {
+        foreach (var child in node.GetChildren())
+        {
+            if (child is Node3D n && (n.HasMeta("fx") || !n.Visible))
+            {
+                node.RemoveChild(n);
+                n.Free();
+                continue;
+            }
+            if (child is MeshInstance3D mi) mi.MaterialOverlay = null;
+            if (child is Node3D r && r.HasMeta("rest")) r.Transform = r.GetMeta("rest").AsTransform3D();
+            StripForExport(child);
+        }
+    }
+
+    /// <summary>Saves the current view as a PNG with the control panel and selection outline hidden.</summary>
     private async void SaveScreenshot()
     {
         string stamp = Time.GetDatetimeStringFromSystem().Replace(":", "-");
         string path = $"{ExportDir()}/board_{stamp}.png";
         _ui.Visible = false;
+        _selectRing.Visible = false;
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         var err = GetViewport().GetTexture().GetImage().SavePng(path);
         _ui.Visible = true;
+        _selectRing.Visible = true;
         _status.Text = err == Error.Ok ? $"Saved {path}" : $"PNG save failed: {err}";
         GD.Print(_status.Text);
     }

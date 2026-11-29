@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-11-28 — Godot prototype: building detail, wear stages, units, march path, weather response (asset work only)
+
+- **Buildings (`BuildingFactory.cs`, `Parts.cs`):** More low-poly detail on Farm, Cottage, Lumber camp, Quarry and Keep (trim, braces, shutters, fences, props, gatehouse, crenellations, water wheel, crane winch, etc.).
+- **Wear (`Wear.cs`):** Clean / worn / damaged stages per building (Tab select, G cycle, Shift+G all) — moss, cracks, grime overlay, roof holes, rubble, scorch, collapsed/broken parts.
+- **Animation (`Ambient.cs`):** Keep banner flutter, torch flicker, chimney and breach smoke, water wheel, saw blade, sliding log, crane winch, weathervane. Machines stop when damaged. Space pauses.
+- **Units (`UnitFactory.cs`, `Unit.cs`, `Patrol.cs`):** Militia, Spearman, Archer, Scout (mounted) with keyframed `idle` / `walk` clips; six placed on the board, one patrolling.
+- **March path (`MarchPath.cs`):** Scout rides a 4-stop loop along a dotted glowing path with Marching → Arriving → Posted states (M = next stop now).
+- **Weather (`WeatherFx.cs`):** Snow caps grow on roofs, walls, trees and unit shoulders/helmets; puddles in rain; units walk 60% (snow) / 85% (rain); more wind in rain.
+- **Export:** F9 exports buildings in their current wear stage (`_worn` / `_damaged` suffix), weather props stripped; new F8 exports units with `idle` + `walk`; `-- --export` batch-exports everything.
+- **Untouched & verified:** `packages/*`, `server/` untouched. `dotnet build` 0 warnings / 0 errors; headless Godot 4.7.2 run wrote 15 building + 4 unit `.glb` with no runtime errors; screenshots checked in clear, rain, snow, worn, damaged, night.
+
 ## 2026-11-28 — Godot building prototype polish (asset work only)
 
 - **Materials (`Palette.cs`, `BuildingFactory.cs`):** Replaced shared overlapping building keys with distinct flat-shaded per-building palettes: earth tones on Farm (`farm_wall`, `farm_roof`, `farm_silo`, `farm_door`, `soil`, `crop`, `wheat`), warm wood on Cottage (`cottage_wall`, `cottage_timber`, `cottage_roof`, `cottage_chimney`, `cottage_door`), green-brown on LumberCamp (`lumber_roof`, `lumber_post`, `lumber_wood`, `log`), cool grays on Quarry (`quarry_rock`, `quarry_dark`, `quarry_block`, `quarry_crane`, `quarry_rope`), and warm ashlar stone + crown gold on Keep (`keep_stone`, `keep_tower`, `keep_roof`, `keep_gold`, `keep_gate`, plus `CrownTrim` band and corner `TowerFinial*` accents). Kept `Metallic = 0f` and matte roughness (`0.92f` default) with no custom shaders.

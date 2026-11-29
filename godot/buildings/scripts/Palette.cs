@@ -65,6 +65,64 @@ public static class Palette
         Add("keep_gold", new Color(0.88f, 0.70f, 0.22f), roughness: 0.48f);
         Add("keep_gate", new Color(0.28f, 0.20f, 0.14f));
 
+        Add("keep_banner", new Color(0.66f, 0.13f, 0.14f));
+        Add("keep_slit", new Color(0.10f, 0.10f, 0.12f));
+        Add("keep_yard", new Color(0.58f, 0.50f, 0.38f));
+
+        // Detail props shared across buildings
+        Add("stone", new Color(0.52f, 0.50f, 0.46f));
+        Add("farm_trim", new Color(0.88f, 0.84f, 0.76f), snow: true);
+        Add("fence", new Color(0.52f, 0.40f, 0.27f));
+        Add("cottage_shutter", new Color(0.30f, 0.46f, 0.44f));
+        Add("flower", new Color(0.82f, 0.28f, 0.34f));
+        Add("sawdust", new Color(0.83f, 0.70f, 0.48f), snow: true);
+        Add("water", new Color(0.24f, 0.44f, 0.58f), roughness: 0.12f);
+
+        // Wear props
+        Add("moss", new Color(0.34f, 0.44f, 0.20f));
+        Add("crack", new Color(0.20f, 0.17f, 0.14f));
+        Add("plank_new", new Color(0.74f, 0.60f, 0.40f));
+        Add("scorch", new Color(0.09f, 0.08f, 0.08f));
+        Add("hole", new Color(0.05f, 0.04f, 0.04f));
+        Add("rubble", new Color(0.46f, 0.43f, 0.39f), snow: true);
+
+        // Weather props (only visible in their weather)
+        Add("snow", new Color(0.95f, 0.97f, 1.0f), snow: true, roughness: 0.85f);
+        Add("puddle", new Color(0.16f, 0.21f, 0.27f), roughness: 0.04f);
+        Get("puddle").Metallic = 0.35f;
+
+        // Units
+        Add("skin", new Color(0.85f, 0.66f, 0.50f));
+        Add("cloth_militia", new Color(0.62f, 0.48f, 0.28f));
+        Add("cloth_spear", new Color(0.24f, 0.36f, 0.62f));
+        Add("cloth_archer", new Color(0.26f, 0.45f, 0.26f));
+        Add("cloth_scout", new Color(0.66f, 0.18f, 0.18f));
+        Add("trousers", new Color(0.30f, 0.24f, 0.19f));
+        Add("leather", new Color(0.36f, 0.24f, 0.14f));
+        Add("steel", new Color(0.72f, 0.74f, 0.78f), roughness: 0.4f);
+        Add("shaft", new Color(0.55f, 0.42f, 0.26f));
+        Add("horse", new Color(0.48f, 0.31f, 0.18f));
+        Add("horse_mane", new Color(0.16f, 0.11f, 0.08f));
+
+        // March path markers (unshaded-looking: emission keeps them bright at night)
+        Add("march", new Color(1.0f, 0.82f, 0.36f), roughness: 0.5f);
+        var march = Get("march");
+        march.EmissionEnabled = true;
+        march.Emission = new Color(1.0f, 0.74f, 0.28f);
+        march.EmissionEnergyMultiplier = 1.4f;
+        Add("march_posted", new Color(0.55f, 0.92f, 0.50f), roughness: 0.5f);
+        var posted = Get("march_posted");
+        posted.EmissionEnabled = true;
+        posted.Emission = new Color(0.45f, 0.95f, 0.45f);
+        posted.EmissionEnergyMultiplier = 1.2f;
+
+        // Torch flames always glow
+        Add("flame", new Color(1.0f, 0.62f, 0.20f));
+        var flame = Get("flame");
+        flame.EmissionEnabled = true;
+        flame.Emission = new Color(1.0f, 0.55f, 0.15f);
+        flame.EmissionEnergyMultiplier = 2.2f;
+
         // Windows glow at night (emission energy is tweened by SkyController).
         Add("window", new Color(0.20f, 0.25f, 0.32f), roughness: 0.3f);
         var window = Get("window");
@@ -92,7 +150,8 @@ public static class Palette
                     rough = Mathf.Min(rough, 0.30f);             // slick rain sheen
                     break;
                 case Weather.Snow:
-                    c = e.CatchesSnow ? c.Lerp(snowWhite, 0.78f) : c.Lerp(snowFrost, 0.22f);
+                    // Roofs only frost partly: the real accumulation is the snow-cap meshes (WeatherFx).
+                    c = e.CatchesSnow ? c.Lerp(snowWhite, 0.6f) : c.Lerp(snowFrost, 0.22f);
                     rough = Mathf.Min(rough, 0.78f);
                     break;
             }

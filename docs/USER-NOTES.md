@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-28 — Building test bench: wear, units, marching (not in the game yet)
+
+- **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), buildings are more detailed and can be shown clean, worn or damaged (**Tab** picks a building, **G** changes it, **Shift+G** changes all).
+- Small soldiers stand on the board for scale (militia, spearmen, archers, a mounted scout). They breathe and look around when idle and walk with swinging arms and legs.
+- The scout rides from tile to tile along a glowing dotted path, slows as it arrives and plants a green flag when posted. **M** sends it on right away.
+- Snow piles up on roofs and on soldiers' shoulders, and everyone walks slower in snow. Rain leaves puddles. Flags flutter, the water wheel turns, the chimney smokes.
+
 ## 2026-11-28 — Building test bench polish (not in the game yet)
 
 - **Nothing changes in the game.** In the separate Godot building test bench (`godot/buildings/`), each building now has its own distinct color palette (earth-tone farm, warm-wood cottage, green-brown lumber camp, gray quarry, stone-and-gold keep), day and night contrast is clearer with warm sun vs cool moonlight, rain and snow tints are easier to spot without hiding the buildings, and the 3x3 board sits centered in the isometric view.
