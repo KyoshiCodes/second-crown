@@ -247,6 +247,28 @@ the board plays out the same way every run.
 - Free tiles on the default board: D4, E4 (field), A6, C6, E6 (grove), D6 (field). The meadow (C4), the west groves (B3,
   B4) and the south meadow (B6) hold the well, the campfire, the catapult and the market stall.
 
+**Train mode (Build tab ▸ Train units).** Place copies of units on empty tiles. Training is free and lasts for the
+current session.
+
+- **I** opens **Build ▸ Train units** and starts training. You can also click **Train units**, then **Start training**.
+  Use **,** / **.** or the **◂** / **▸** buttons to choose among all 20 unit kinds (the label shows `Spearman (2/20)`).
+- A see-through ghost of the unit, facing the camera, and the same tile frame as build mode follow the mouse.
+  **Green** means the tile is empty, **red** means a building, prop or unit is in the way, and the dock says which.
+- **Left-click** an empty tile to train the unit there. It stands on the tile centre. Train mode stays on so you can
+  train more.
+- **Training** takes about **2.8 seconds**: a column of gold light comes down and the unit rises out of it with a gold
+  sheen (**Mustering**), stands to in the ready stance while eight drill stakes light up round it (**Drilling**), then
+  the sheen fades, it goes back to the board's stance and a gold ring pops (**Reporting**).
+- The new unit is selected at once. **Selected** shows `In training NN%`, a bar and the step, then
+  `Trained just now · #n of n`, its duty (`trained on D4`), wear, speed, attack and stance.
+- A trained unit is a normal board unit: **V** / click selects it, **R** stance, **C** clash, **U** wear and
+  **Shift+O** omen all include it. Ambient walkers keep their loops.
+- **Backspace** while training, or **Dismiss last**, removes your newest unit, during training or after it.
+  **Esc**, **right-click**, **I** again or **Stop training** exits. **A** (build mode) and **I** take turns: starting one
+  stops the other.
+- Empty tiles on the default board are the same as for building: D4, E4, A6, C6, D6 and E6. A trained unit blocks its
+  tile for buildings and other units.
+
 **Selection & focus.** The selected building's tile has a pulsing gold ring with corner posts and a faint gold wash;
 a small gold marker with a dark bronze collar floats over the selected building or unit (shifting to deeper amber on
 daytime snow for contrast) and drops in each time you pick something new (the tile ring dims while a unit is the
@@ -311,8 +333,9 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
     building + **Busy all ▸** on one row, **Market hours** (auto / open / closed), **Focus camera** / **Focused** /
     **Following** on the selection.
   - **Tools:** march the scout, turn / reset the camera, ortho ↔ perspective, export buildings / units, save PNG.
-  - **Build:** ◂ *building* ▸ ([ / ]), **Start placing** / **Stop placing** (A), **Undo last** (Backspace), and a tile
-    readout that names the blocker when placement is unavailable.
+  - **Build:** a **Buildings** / **Train units** switch at the top. Buildings: ◂ *building* ▸ ([ / ]), **Start placing** /
+    **Stop placing** (A), **Undo last** (Backspace). Train units: ◂ *unit* ▸ (, / .), **Start training** /
+    **Stop training** (I), **Dismiss last** (Backspace while training). Both show a tile readout that names the blocker.
   - The footer shows the scout's state and the last export or screenshot message. **H** hides the dock.
 - **Selected** (bottom right) and **Encounter** (top right, under the strip) share the dock's dark cards and gold edges.
   The Encounter header keeps the **K** action by the standing counts, with a compact eight-unit roster below.
@@ -341,7 +364,7 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 | **K** | Start a skirmish encounter / stop it / clear it after it ends |
 | **V** / **Shift+V** | Select next / previous unit (gold ring; shown in the Selected panel) |
 | Left click | Select the unit under the cursor, or the building on the clicked tile |
-| **Esc** | Close the key list, else leave build mode, else drop the unit selection (Selected panel shows the Tab building again) |
+| **Esc** | Close the key list, else leave build mode, else leave train mode, else drop the unit selection (Selected panel shows the Tab building again) |
 | **F** | Set / put out a fire on the selected building |
 | **Shift+F** | Put out all fires |
 | **O** | Show / clear an omen over the selected building's tile |
@@ -356,6 +379,11 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 | **[** / **]** | Previous / next building to place |
 | **Backspace** | Undo the last placement and restore scenery, even with placement off |
 | **Esc** / right click (build mode) | Leave build mode |
+| **I** | Open Build ▸ Train units and start training, or stop if training is active |
+| Left click (train mode) | Train the chosen unit on an empty tile |
+| **,** / **.** | Previous / next unit to train |
+| **Backspace** (train mode) | Dismiss the last trained unit (during or after training) |
+| **Esc** / right click (train mode) | Leave train mode |
 | **Q / E** | Rotate camera 90° left / right |
 | Mouse wheel | Zoom |
 | **P** | Switch orthographic ↔ low-perspective camera |
@@ -372,7 +400,7 @@ The command dock (bottom left) has buttons for all of these, split over the Worl
 shows the scout's state. **Sawmill rush** and **Market hours** are buttons only (Life tab). Clicking a button never steals the keyboard, so the keys keep working.
 Tab picks the building that **F** and **O** act on. CLI flags `-- --export`, `-- --shots` and `-- --skirmish`
 batch-export models, phase screenshots and skirmish previews; `-- --gallery` saves model close-ups and `-- --ui`
-saves interface screenshots, `-- --build` checks build mode (see Exporting below). Batch flags skip the title screen.
+saves interface screenshots, `-- --build` checks build mode and `-- --train` checks train mode (see Exporting below). Batch flags skip the title screen.
 
 Weather changes fog colour and density, tints the shared materials (wet and
 darker in rain, frosted in snow), turns on rain or snow particles, and grows or
@@ -421,6 +449,10 @@ removes snow caps and puddles.
   `build_night_ghost_blocked.png` and `build_night_construct.png`. It checks that all six free tiles are reachable
   at the default view, the finished building matches the preview transform, and undo works during and after
   construction. Needs a window.
+- **Train mode preview:** same exe with `-- --train` saves `train_ghost_free.png`, `train_ghost_blocked.png`,
+  `train_training.png`, `train_trained.png`, and the snowy-night `train_night_ghost.png` and `train_night_training.png`.
+  It checks I / , / . / A hand-over, blocked and free tiles, the training panel lines, dismissal during and after
+  training, and that A, Backspace (outside training), Esc, Tab, V, R and right-click still work. Needs a window.
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run
   `dotnet build godot/buildings/SecondCrownBuildings.csproj` (or press F5 once in the editor) before a batch run.
 - Props (well, stall, campfire, banners) are not exported yet; they are board dressing for now.
@@ -442,9 +474,13 @@ scripts/GameHud.cs           Board interface: top status strip (placeholder reso
 scripts/UiTheme.cs           Shared look: colours, spacing, serif headings, button theme, day/night card tint
 scripts/Main.cs              6x6 board layout, props, units, combat / event / time keys, unit selection + picking,
                              camera pan keys, dock buttons and info panel text, glTF/PNG export,
-                             --export / --shots / --skirmish / --gallery / --ui batch modes (--build in MainPlacement.cs)
+                             --export / --shots / --skirmish / --gallery / --ui batch modes (--build in MainPlacement.cs,
+                             --train in MainTraining.cs)
 scripts/MainPlacement.cs     Build mode (partial Main): ghost, free / blocked tiles, place, undo, Build tab, panel lines,
                              --build batch preview
+scripts/MainTraining.cs      Train mode (partial Main): unit ghost, empty / blocked tiles, train, dismiss, Train units
+                             section of the Build tab, Selected panel lines, --train batch preview
+scripts/TrainingSite.cs      Training state for a placed unit: light column, rise with gold sheen, drill stakes, pop
 scripts/ConstructionSite.cs  Construction state for a placed building: pad, scaffolding, rise animation, dust, pop
 scripts/Encounter.cs         Skirmish (K): spawns both squads, advance / attack / hit / fall loop, outcome, team rings
 scripts/Hud.cs               HudPanel: corner card with BBCode text (Selected, Encounter), shared UiTheme card
@@ -504,7 +540,12 @@ To make a building placeable or not in build mode: `BuildKinds` in `MainPlacemen
 the Keep, Walls and Gate; a new kind in `Kinds` is placeable automatically. A tile is free when `BlockReason` finds no
 building, prop or unit on it.
 
+Train mode lists every kind in `UnitFactory.Kinds`, so a new unit kind is trainable automatically. It uses the same
+`BlockReason`, `PlacementTileAt`, ghost materials and tile frame as build mode (`EnsureGhostFrame`, `TintGhost`). To
+change the training look or length, edit `TrainingSite.cs` (`Duration`, and the `MusterEnd` / `DrillEnd` step bounds).
+
 To add a dock button: in `Main.BuildUi`, call `Btn(page, action, "Key", "Label")` on the right tab page (`world`,
-`board`, `units`, `life`, `tools`; the Build tab is filled by `BuildBuildTab` in `MainPlacement.cs`), or `GameHud.Row(page)` first for buttons side by side. To add a tab: `_hud.AddTab("Name")`.
+`board`, `units`, `life`, `tools`; the Build tab is filled by `BuildBuildTab` in `MainPlacement.cs` and its Train units section by `BuildTrainSection` in
+`MainTraining.cs`), or `GameHud.Row(page)` first for buttons side by side. To add a tab: `_hud.AddTab("Name")`.
 Keep the dock about 290 px wide so it stays clear of the board. New panels should use `UiTheme.Card` (or a
 `HudPanel`) so they follow the day/night tint.

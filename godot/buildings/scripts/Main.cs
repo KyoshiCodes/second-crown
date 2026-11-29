@@ -164,6 +164,9 @@ public partial class Main : Node3D
         // `-- --build` shows build mode: ghost on a free / blocked tile, construction, finished building; then quits.
         else if (args.Contains("--build"))
             CallDeferred(MethodName.BatchBuild);
+        // `-- --train` shows train mode: unit ghost on a free / blocked tile, training, trained unit; checks the keys; quits.
+        else if (args.Contains("--train"))
+            CallDeferred(MethodName.BatchTrain);
         else
         {
             var veil = UiTheme.FadeVeil(_hud.Root, 1f);
@@ -403,9 +406,10 @@ public partial class Main : Node3D
 
     public override void _Input(InputEvent e)
     {
-        if (_placing && !_hud.HelpOpen && e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
+        if ((_placing || _training) && !_hud.HelpOpen && e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
         {
-            StopPlacing();
+            if (_placing) StopPlacing();
+            if (_training) StopTraining();
             GetViewport().SetInputAsHandled();
         }
     }
@@ -432,9 +436,14 @@ public partial class Main : Node3D
                 case Key.F1: _hud.ToggleHelp(); break;
                 case Key.Escape when _hud.HelpOpen: _hud.CloseHelp(); break;
                 case Key.Escape when _placing: StopPlacing(); break;
+                case Key.Escape when _training: StopTraining(); break;
                 case Key.A: TogglePlacing(); break;
                 case Key.Bracketleft: CycleBuildKind(-1); break;
                 case Key.Bracketright: CycleBuildKind(1); break;
+                case Key.I: ToggleTraining(); break;
+                case Key.Comma: CycleTrainKind(-1); break;
+                case Key.Period: CycleTrainKind(1); break;
+                case Key.Backspace when _training: RemoveLastTrained(); break;
                 case Key.Backspace: RemoveLastPlaced(); break;
                 case Key.Up or Key.Down or Key.Left or Key.Right: break; // held keys pan in _Process
                 case Key.Tab: SelectNext(key.ShiftPressed ? -1 : 1); break;
@@ -469,6 +478,7 @@ public partial class Main : Node3D
             if (mb.ButtonIndex == MouseButton.WheelUp) _camera.ZoomBy(0.9f);
             else if (mb.ButtonIndex == MouseButton.WheelDown) _camera.ZoomBy(1.1f);
             else if (mb.ButtonIndex == MouseButton.Left && _placing) TryPlaceAt(mb.Position);
+            else if (mb.ButtonIndex == MouseButton.Left && _training) TryTrainAt(mb.Position);
             else if (mb.ButtonIndex == MouseButton.Left) PickAt(mb.Position);
         }
         else if (e is InputEventMouseMotion motion && (motion.ButtonMask & MouseButtonMask.Middle) != 0)
@@ -1354,6 +1364,7 @@ public partial class Main : Node3D
         // The selected-unit marker follows its unit; a freed unit (dismissed encounter) drops the selection.
         if (_unitSelected && (_selUnit == null || !IsInstanceValid(_selUnit))) ClearUnitSelection();
         UpdatePlacement();
+        UpdateTraining();
         float dt = (float)delta;
         float wave = Mathf.Sin(Time.GetTicksMsec() * 0.006f);
         _selectFlash = Mathf.MoveToward(_selectFlash, 0f, dt * 2.5f);
@@ -1502,7 +1513,8 @@ public partial class Main : Node3D
             var gp = u.GlobalPosition;
             string tile = TileName(Mathf.RoundToInt(gp.Z / TileSize) + OriginRow, Mathf.RoundToInt(gp.X / TileSize) + OriginCol);
             bool following = _follow == u;
-            _selectionPanel.SetHeader("Selected", $"[color=#{dim}]{(following ? "following · " : "")}Z focus · Esc[/color]");
+            _selectionPanel.SetHeader("Selected", $"[color=#{dim}]{(_training ? "training · I / Esc stop" : $"{(following ? "following · " : "")}Z focus · Esc")}[/color]");
+            var trainLines = TrainPanelLines(u, gold, dim).ToList();
             string tail;
             if (walker != null && walker.Unit.Kind != "Spearman")
             {
@@ -1520,6 +1532,7 @@ public partial class Main : Node3D
                 tail = $"Attack: {AttackText(u)}\n{state}";
             }
             sel = $"[b][color=#{gold}]{UnitFactory.Display(u.Kind)}[/color][/b]  {side}  [color=#{dim}]tile {tile}[/color]\n" +
+                  (trainLines.Count == 0 ? "" : string.Join("\n", trainLines) + "\n") +
                   (doing == "" ? "" : doing + "\n") +
                   $"Wear: {Wear.Get(u).ToString().ToLower()}  ·  Speed: {speed:0.00}{slowed}\n" +
                   tail;
@@ -1586,7 +1599,7 @@ public partial class Main : Node3D
             }
             if (flags.Count > 0) lines.Add(string.Join(", ", flags));
             string tileName = b == null ? "" : TileName(_placed[_selected].Row, _placed[_selected].Col);
-            _selectionPanel.SetHeader("Selected", $"[color=#{dim}]{(_placing ? "placing · A / Esc stop" : $"{(_camera.Focused ? "focused · " : "")}Tab · V · Z focus")}[/color]");
+            _selectionPanel.SetHeader("Selected", $"[color=#{dim}]{(_placing ? "placing · A / Esc stop" : _training ? "training · I / Esc stop" : $"{(_camera.Focused ? "focused · " : "")}Tab · V · Z focus")}[/color]");
             sel = $"[b][color=#{gold}]{name}[/color][/b]  [color=#{dim}]building · tile {tileName}[/color]\n" +
                   string.Join("\n", lines.Where(l => l != ""));
         }
@@ -1735,6 +1748,7 @@ public partial class Main : Node3D
         _selectRing.Visible = false;
         _unitMarker.Visible = false;
         HideGhost();
+        HideUnitGhost();
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         var err = GetViewport().GetTexture().GetImage().SavePng(path);
         _ui.Visible = true;

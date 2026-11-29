@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-11-29 — Godot prototype: unit placement / train mode (asset work only)
+
+- **Train mode (`MainTraining.cs`, new partial of `Main`):** **I** opens **Build ▸ Train units** and starts training. A see-through ghost of the chosen unit and the build-mode tile frame follow the mouse: green on an empty tile, red where a building, prop or unit stands (the dock names it). Left-click places a copy on the tile centre, facing the camera. **, / .** choose among all 20 unit kinds, **Backspace** while training (or **Dismiss last**) removes the newest trained unit, **Esc** / right-click / **I** leave train mode. **A** and **I** stop each other.
+- **Training feedback (`TrainingSite.cs`):** a 2.8 s state — gold light column and the unit rising out of it with a gold sheen (Mustering), ready stance while eight drill stakes light up (Drilling), sheen fades and a gold ring pops (Reporting) — then the unit is a normal board unit (V / click, R, C, U, Shift+O include it).
+- **Selected panel:** the new unit is selected at once and shows `In training NN%`, a bar and the step, then `Trained just now · #n of n`, its duty (`trained on D4`), wear, speed, attack and stance. Header reads `training · I / Esc stop` while train mode is on.
+- **Dock & keys:** the Build tab gets a **Buildings | Train units** switch (no seventh tab, so the dock stays 292 px). The Keys modal has a new **Train** group. `EnsureGhostFrame` and `TintGhost` are shared between build and train mode. Every earlier key is unchanged; Backspace outside train mode still undoes buildings.
+- **Check:** new windowed batch `-- --train` saves six `train_*.png` previews (day and snowy night) and checks the unit keys, A / I hand-over, blocked tiles, panel lines, dismissal and the existing build / board keys. `-- --build` still passes. `packages/*`, `server/` untouched.
+
 ## 2026-11-29 — Godot prototype polish for placement and construction
 
 - The placement ghost sits at finished height and scale. A dark-backed green or red frame with raised corners and a faint fill reads by day and on snowy nights. The preview clears over HUD cards, and an active site keeps its blocked frame while the duplicate model clears away.

@@ -2,6 +2,14 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Train units in the Godot test bench (not in the game yet)
+
+- **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), the **Build** tab now has a **Train units** switch.
+- Press **I** (or **Train units ▸ Start training**). A see-through copy of a unit follows your mouse: green means the tile is empty, red means something is already there. Click to place the unit.
+- Use **,** and **.** (or the arrow buttons) to pick any of the 20 unit types.
+- The unit appears in a column of gold light, drills for a moment with posts lighting up around it, then a gold ring pops and it is ready. The **Selected** card shows how far training has got, then "Trained just now".
+- **Backspace** (while training) or **Dismiss last** removes your newest unit. **Esc**, right-click or **I** stops training. **A** still switches to placing buildings.
+
 ## 2026-11-29 — Clearer building placement in the Godot test bench
 
 - Press **A** to open **Build** and start placing. The ghost snaps to the ground, and the green or red outline stays clear in daylight and snowy night. The dock names the tile and tells you what is in the way.

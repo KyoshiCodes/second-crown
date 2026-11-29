@@ -45,8 +45,22 @@ public partial class Main
 
     private void BuildBuildTab()
     {
-        var build = _hud.AddTab("Build");
-        _buildPage = build;
+        var page = _hud.AddTab("Build");
+        _buildPage = page;
+        // Two sections share the tab: Buildings (A) and Train units (I); the switch only changes what the tab shows.
+        var segRow = GameHud.Row(page);
+        _segBuild = Btn(segRow, () => ShowBuildSection(false), "A starts placing", "Buildings");
+        _segTrain = Btn(segRow, () => ShowBuildSection(true), "I starts training", "Train units");
+        foreach (var seg in new[] { _segBuild, _segTrain })
+        {
+            seg.ToggleMode = true;
+            seg.Alignment = HorizontalAlignment.Center;
+        }
+        var build = new VBoxContainer();
+        build.AddThemeConstantOverride("separation", 3);
+        page.AddChild(build);
+        _buildingsBox = build;
+        BuildTrainSection(page);
         var kindRow = GameHud.Row(build);
         var previous = UiTheme.Button(kindRow, "◂", () => CycleBuildKind(-1), "[ (previous building)");
         _buildKindLabel = new Label
@@ -80,6 +94,11 @@ public partial class Main
     private void RefreshBuildUi()
     {
         if (_placeButton == null) return;
+        _segBuild.SetPressedNoSignal(!_trainSection);
+        _segTrain.SetPressedNoSignal(_trainSection);
+        _buildingsBox.Visible = !_trainSection;
+        _trainBox.Visible = _trainSection;
+        RefreshTrainUi();
         _placeButton.Text = _placing ? "Stop placing" : "Start placing";
         _placeButton.SetPressedNoSignal(_placing);
         _buildKindLabel.Text = BuildingFactory.Display(BuildKind);
@@ -117,8 +136,10 @@ public partial class Main
 
     private void StartPlacing()
     {
+        if (_training) StopTraining();
         _placing = true;
         _buildNote = "";
+        _trainSection = false;
         _hud.ShowTab(_buildPage);
         EnsureGhost();
         RefreshUi();
@@ -151,6 +172,22 @@ public partial class Main
 
     /// <summary>(Re)builds the ghost for the chosen kind: the real model, clean, with every mesh in one see-through colour.</summary>
     private void EnsureGhost()
+    {
+        EnsureGhostFrame();
+        if (_ghost != null && _ghostKind == BuildKind) return;
+        _ghost?.QueueFree();
+        _ghostKind = BuildKind;
+        _ghost = BuildingFactory.Create(BuildKind);
+        _ghost.Name = "Ghost";
+        _ghost.Visible = false;
+        _ghost.SetMeta("fx", true);
+        Wear.Apply(_ghost, WearStage.Clean);
+        Ghostify(_ghost);
+        AddChild(_ghost);
+    }
+
+    /// <summary>The see-through ghost materials and the tile frame, shared by build mode and train mode.</summary>
+    private void EnsureGhostFrame()
     {
         // Keep the model lit for readable roofs and walls, and give it enough emission to read at night.
         _ghostMat ??= new StandardMaterial3D
@@ -213,16 +250,6 @@ public partial class Main
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             });
         }
-        if (_ghost != null && _ghostKind == BuildKind) return;
-        _ghost?.QueueFree();
-        _ghostKind = BuildKind;
-        _ghost = BuildingFactory.Create(BuildKind);
-        _ghost.Name = "Ghost";
-        _ghost.Visible = false;
-        _ghost.SetMeta("fx", true);
-        Wear.Apply(_ghost, WearStage.Clean);
-        Ghostify(_ghost);
-        AddChild(_ghost);
     }
 
     /// <summary>Strips weather props, particles, lights and hidden wear parts; every mesh gets the ghost material.</summary>
@@ -266,14 +293,19 @@ public partial class Main
         if (!show) return;
 
         var (row, col) = hover.Value;
-        bool free = block == null;
+        TintGhost(block == null);
+        _ghost.Position = _ghostFrame.Position = TileCenter(row, col);
+    }
+
+    /// <summary>Green ghost and frame on a free tile, red where something stands (build and train mode alike).</summary>
+    private void TintGhost(bool free)
+    {
         var color = free ? GhostOk : GhostBlocked;
         _ghostMat.AlbedoColor = new Color(color, free ? 0.64f : 0.48f);
         _ghostMat.Emission = color;
         _ghostMat.EmissionEnergyMultiplier = Mathf.Lerp(0.28f, 0.60f, DayCycle.Darkness);
         _ghostFrameMat.AlbedoColor = color;
         _ghostFillMat.AlbedoColor = new Color(color, free ? 0.12f : 0.18f);
-        _ghost.Position = _ghostFrame.Position = TileCenter(row, col);
     }
 
     /// <summary>Preview and click use the same board area, excluding the HUD cards.</summary>

@@ -328,6 +328,14 @@ public sealed class GameHud
             ("Backspace", "remove the last placed building"),
             ("Esc / right-click", "stop placing"),
         }),
+        ("Train", new[]
+        {
+            ("I", "open Train units and toggle training"),
+            (", / .", "previous / next unit to train"),
+            ("Left click", "train a unit on a free tile"),
+            ("Backspace", "dismiss last trained (while training)"),
+            ("Esc / right-click", "stop training"),
+        }),
         ("Camera & tools", new[]
         {
             ("Q / E", "rotate 90°"),
