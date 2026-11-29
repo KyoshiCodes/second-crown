@@ -2,6 +2,14 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Building test bench: well, market stall, campfire, banners and a day cycle (not in the game yet)
+
+- **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`) there are four new small props: a village well with rippling water and a swinging bucket, a market stall with a striped awning, a campfire with smoke and embers, and two boundary banners on the meadow corners.
+- Time now passes: **T** steps through dawn, day, dusk and night, **Y** plays a full day in about 40 seconds, and **N** still flips straight between day and night. Windows light up at dusk, the Keep's torches and the campfire glow at night, and an omen shines brightest after dark.
+- Fire, omens, clashes, rain and snow look more alike now (same fiery colours, same "pop" when something appears), and rain and snow no longer glow white at night.
+- Press **L** for fireflies at night and falling leaves by day.
+- **What the test bench has in total:** five buildings (farm, cottage, lumber camp, quarry, keep) in clean / worn / damaged states; four props; seven units (militia, spearman, archer, scout, skirmisher, knight, catapult) that idle, walk, take a battle stance and strike; fires and omens; clear / rain / snow weather; dawn / day / dusk / night. Full key list in `godot/buildings/README.md`.
+
 ## 2026-11-28 — Building test bench: polished skirmisher, knight, catapult, clashes & events (not in the game yet)
 
 - **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), the skirmisher wears scout teal with a cap feather, the armoured knight rides slightly larger with shoulder plates and a gold helm band, and the catapult is larger with iron wheel tires and a working winch crank.

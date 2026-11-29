@@ -11,6 +11,7 @@ Idle kingdom + board war. This vault mirrors `docs/` in git.
 - [[05 Patch notes]]
 - [[06 Invariants]]
 - [[07 Tutorial]]
+- [[08 Godot prototype]] — 3D asset test bench (buildings, props, units, weather, time of day)
 
 ## Live
 

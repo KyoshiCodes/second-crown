@@ -5,7 +5,8 @@ namespace SecondCrownBuildings;
 /// <summary>
 /// A fire on a roof: blocky flames, embers, a dark smoke plume and a flickering light.
 /// Clear: full blaze. Snow: smaller (70%). Rain: damped to a smoulder (30%), no embers, and the smoke turns
-/// to pale steam and billows more.
+/// to pale steam and billows more. Uses the shared FxStyle hot ramp (same as campfire and clash sparks),
+/// arrives with the shared pop ring, and its light and embers read stronger at night.
 /// </summary>
 public partial class FireEvent : WorldEvent
 {
@@ -47,7 +48,7 @@ public partial class FireEvent : WorldEvent
             Name = "Flames",
             Amount = 34,
             Lifetime = 0.85,
-            Mesh = new BoxMesh { Size = Vector3.One * 0.082f, Material = GlowMaterial() },
+            Mesh = new BoxMesh { Size = new Vector3(0.075f, 0.1f, 0.075f), Material = FxStyle.Glow() },
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Sphere,
             EmissionSphereRadius = 0.12f * Size,
             Direction = Vector3.Up,
@@ -58,11 +59,7 @@ public partial class FireEvent : WorldEvent
             AngularVelocityMin = -90f,
             AngularVelocityMax = 90f,
             ScaleAmountCurve = flameScale,
-            ColorRamp = new Gradient
-            {
-                Offsets = new[] { 0f, 0.35f, 1f },
-                Colors = new[] { new Color(1f, 0.95f, 0.6f, 0.95f), new Color(1f, 0.5f, 0.12f, 0.85f), new Color(0.6f, 0.12f, 0.04f, 0f) },
-            },
+            ColorRamp = FxStyle.HotRamp(),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(_flames);
@@ -72,7 +69,7 @@ public partial class FireEvent : WorldEvent
             Name = "Embers",
             Amount = 16,
             Lifetime = 1.7,
-            Mesh = new BoxMesh { Size = Vector3.One * 0.018f, Material = GlowMaterial() },
+            Mesh = new BoxMesh { Size = Vector3.One * 0.018f, Material = FxStyle.Glow() },
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Sphere,
             EmissionSphereRadius = 0.12f * Size,
             Direction = Vector3.Up,
@@ -80,7 +77,8 @@ public partial class FireEvent : WorldEvent
             Gravity = new Vector3(0.12f, 0.2f, 0f),
             InitialVelocityMin = 0.45f,
             InitialVelocityMax = 0.95f,
-            Color = new Color(1f, 0.65f, 0.22f),
+            ScaleAmountCurve = FxStyle.Life(1f, 0.2f), // embers cool and shrink instead of vanishing
+            ColorRamp = FxStyle.HotRamp(),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(_embers);
@@ -99,6 +97,8 @@ public partial class FireEvent : WorldEvent
             ShadowEnabled = false,
         };
         AddChild(_light);
+
+        FxStyle.Pop(this, new Vector3(0f, 0.05f, 0f), FxStyle.HotAmber, Size);
     }
 
     protected override void UpdateFx(float dt)
@@ -118,6 +118,9 @@ public partial class FireEvent : WorldEvent
         _flames.Gravity = new Vector3(0.4f * (wind - 1f) + 0.05f, 0.85f * k, 0.12f * (wind - 1f));
         _flames.Emitting = k > 0.02f;
         _embers.Emitting = k > 0.55f;
+        _embers.Gravity = new Vector3(0.12f * wind, 0.2f, 0.04f * wind);
+        _embers.ScaleAmountMin = FxStyle.NightBoost(1.4f);
+        _embers.ScaleAmountMax = 1.4f * FxStyle.NightBoost(1.4f);
 
         // Smoke: dark and tall when blazing, pale steam that billows wider when rain damps the fire.
         float steam = Mathf.Clamp((1f - k) / 0.78f, 0f, 1f) * (WeatherFx.Current == Weather.Rain ? 1f : 0.28f);
@@ -135,6 +138,6 @@ public partial class FireEvent : WorldEvent
         };
         _smoke.Emitting = k > 0.01f;
 
-        _light.LightEnergy = 3.2f * k * flicker;
+        _light.LightEnergy = 3.2f * k * flicker * FxStyle.NightBoost(1.4f);
     }
 }

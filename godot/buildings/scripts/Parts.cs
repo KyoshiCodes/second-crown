@@ -171,6 +171,27 @@ public static class Parts
         return p;
     }
 
+    /// <summary>Round snow / ice disc whose underside sits at <paramref name="top"/> (well water). Grows upward.</summary>
+    public static Node3D SnowDisc(Node3D parent, string name, Vector3 top, float radius, float thickness = 0.012f)
+    {
+        var root = Group(parent, name, top);
+        Cyl(root, "Disc", radius, radius, thickness, new Vector3(0f, thickness / 2f, 0f), "snow", 10);
+        return MarkWeather(root, SnowGroup, "y");
+    }
+
+    /// <summary>
+    /// A small point light that Ambient fades with the time of day (faint by day, <paramref name="energy"/> at night)
+    /// and flickers: torches, lanterns. Tagged "fx", so it is never exported.
+    /// </summary>
+    public static OmniLight3D NightLight(Node3D parent, string name, Vector3 pos, Color color, float energy, float range)
+    {
+        var l = new OmniLight3D { Name = name, Position = pos, LightColor = color, LightEnergy = 0f, OmniRange = range, ShadowEnabled = false };
+        l.SetMeta("fx", true);
+        l.SetMeta("night_light", energy);
+        parent.AddChild(l);
+        return l;
+    }
+
     /// <summary>Tags a node as a weather prop: hidden and collapsed until WeatherFx grows it in.</summary>
     private static Node3D MarkWeather(Node3D n, string group, string grow)
     {
@@ -202,7 +223,10 @@ public static class Parts
         return n;
     }
 
-    /// <summary>Generic sine motion: "flutter" (yaw), "slide" (position along axis), "flicker" (scale), "vane" (slow yaw).</summary>
+    /// <summary>
+    /// Generic motion: "flutter" (yaw), "slide" (position along axis), "flicker" (scale), "vane" (slow yaw),
+    /// "sway" (swing about axis, amp in degrees), "ripple" (expanding XZ ring; speed = rings per second, phase 0..1).
+    /// </summary>
     public static T Wave<T>(T n, string kind, float amp, float speed, float phase = 0f, Vector3 axis = default, bool stopWhenDamaged = false) where T : Node3D
     {
         n.SetMeta("anim", kind);

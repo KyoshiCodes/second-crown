@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 2026-11-29 — Godot prototype: tile props, particle polish & day cycle (asset work only)
+
+- **Props (`PropFactory.cs`, `CampfireFx.cs`, `Main.cs`):** Well (stone ring, roofed winch, swinging bucket, ripples that speed up in rain and freeze in snow), Market stall (goods, striped awning with swaying flaps, hanging sign), Campfire (teepee, tripod and pot, log seats; flame / ember / smoke particles and a light that smoulders in rain), two Boundary banners (fluttering flags on cairn stakes). Placed in the meadow and groves at building / unit scale. New `Ambient` animation kinds `ripple` and `sway`; new `Parts.SnowDisc`; palette keys `ripple`, `awning`, `ash`.
+- **Day progression (`SkyController.cs`):** dawn → day → dusk → night with a per-phase look (sun colour, energy, pitch and yaw, fill, ambient, sky, fog, window glow, darkness), eased every frame so stepping, playing and weather changes blend the same way. **T** / **Shift+T** step, **Y** play/pause (10 s per phase), **N** stays as the quick day ↔ night flip. Static `DayCycle` exposes `Time`, `Phase`, `Darkness`.
+- **Things that follow the time of day:** windows and the cottage lantern glow (dusk → dawn); new `Parts.NightLight` lights on the Keep gate torches and the lantern (faint by day, full at night, flicker; keep following while animations are paused); flame emission brighter at night; omen light/crystal/beam/ring vivid at night and washed out by day; fire light and embers, clash flash and pop rings stronger at night; rain and snow particles dim at night.
+- **Particle polish (`FxStyle.cs`, `FireEvent.cs`, `OmenEvent.cs`, `Effects.cs`, `SkyController.cs`):** one shared hot ramp for fire, campfire and clash sparks; embers cool and shrink and drift with wind; fire and omen arrive with the same pop ring as a clash; omen motes swell and fade; rain has mixed drop lengths and shrinking splashes; snow has mixed flake sizes and a slow swirl.
+- **Soft effect (`AmbientMotes.cs`):** fireflies at dusk/night and drifting leaves by day, toggled with **L**; thinned by rain, hidden in snow.
+- **UI:** time-of-day row (phase / next, play, day-night) and weather + fireflies row, to keep the panel inside 720p.
+- **Prototype now contains:**
+  - **Board:** 3x3 tiles, fixed isometric camera (Q/E rotate 90°, wheel zoom, P ortho ↔ low perspective).
+  - **Buildings (5):** Farm, Cottage, Lumber camp, Quarry, Keep, each with three wear stages (clean, worn, damaged) and looping animations (water wheel, saw, log slide, crane winch, weathervane, chimney smoke, Keep banner, gate torches). Scenery: two groves, a meadow.
+  - **Props (4, new):** Well (rippling water, swinging bucket, freezes in snow), Market stall (striped awning with swaying flaps, goods, hanging sign), Campfire (flames, embers, smoke, light; smoulders in rain), Boundary banners ×2 (fluttering red-and-gold flags on cairn stakes).
+  - **Units (7):** Militia, Spearman, Archer, Scout (horse), Skirmisher, Knight (barded horse), Catapult. Each has `idle`, `walk`, `ready`, `attack` clips and the same three wear stages. Two patrollers, a patrolling skirmisher and knight, and a scout riding a four-stop march loop (Marching → Arriving → Posted).
+  - **Combat:** R stance, C clash (melee sparks/flash/dust; arrows, javelins and catapult stones in flight).
+  - **World events:** fire on a building (F, Shift+F), omen over a tile (O) or a unit (Shift+O).
+  - **Weather:** clear / rain / snow (W, 1/2/3): fog, material tint, rain or snow particles, snow caps, puddles, slower units, more wind.
+  - **Time of day (new):** dawn → day → dusk → night. T / Shift+T step, Y play/pause (10 s per phase), N quick day ↔ night. Windows, lantern, torch lights, campfire, fire, omen, clash flashes and rain/snow brightness follow it.
+  - **Soft effect (new):** fireflies at night and drifting leaves by day, L toggles.
+  - **Export:** F8 units `.glb` (4 clips), F9 buildings `.glb` (current wear), F10 PNG, `-- --export` batch (all stages), `-- --shots` (one PNG per time of day). Props are not exported yet.
+- **Untouched & verified:** `packages/*`, `server/` untouched. `dotnet build` 0 warnings / 0 errors; headless Godot 4.7.2 run clean; `-- --shots` rendered all four phases, plus a manual check of fire + omen + clash in rain at day and night.
+
 ## 2026-11-28 — Godot prototype polish: Skirmisher/Knight/Catapult, combat poses/clash & fire/omen events (asset work only)
 
 - **New units & consistency (`Palette.cs`, `UnitFactory.cs`, `Unit.cs`):** Gave Skirmisher a distinct scout-teal tunic (`cloth_skirm`), cap feather, steel-rimmed buckler, and damaged gash; scaled Knight to `1.08×` with steel pauldrons, helm crown band, taller crest, bolder kite shield, and barding-visible mud/scorch placement (`HorseWear(h, barded: true)`); scaled Catapult to `1.15×` with iron brackets/wheel tires, deck snow slabs, animated `WinchPivot`, and wheel-matched roll circumference. Added per-unit `StepExtents` so cavalry and catapults emit weather splashes/snow kicks across their full footprints.

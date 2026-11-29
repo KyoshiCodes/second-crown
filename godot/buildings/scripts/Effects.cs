@@ -44,7 +44,7 @@ public static class Effects
             {
                 Weather.Rain => new[] { new Color(1f, 0.96f, 0.78f, 1f), new Color(1f, 0.76f, 0.35f, 1f), new Color(0.75f, 0.45f, 0.25f, 0f) },
                 Weather.Snow => new[] { new Color(1f, 0.90f, 0.45f, 1f), new Color(1f, 0.48f, 0.08f, 1f), new Color(0.8f, 0.18f, 0.04f, 0f) },
-                _ => new[] { new Color(1f, 1f, 0.85f, 1f), new Color(1f, 0.72f, 0.25f, 1f), new Color(0.9f, 0.3f, 0.1f, 0f) },
+                _ => new[] { new Color(FxStyle.HotWhite, 1f), new Color(FxStyle.HotAmber, 1f), new Color(FxStyle.HotRed, 0f) }, // shared with fire / campfire
             };
             // ParticleFlagAlignY aligns local +Y with velocity, so sparks are elongated along Y.
             root.AddChild(Burst("Sparks", amount: count, lifetime: w == Weather.Rain ? 0.38 : 0.48,
@@ -76,7 +76,7 @@ public static class Effects
         {
             Name = "Flash",
             LightColor = flashCol,
-            LightEnergy = 4.0f,
+            LightEnergy = 4.0f * FxStyle.NightBoost(1.4f),
             OmniRange = 1.2f * scale,
             ShadowEnabled = false,
         };

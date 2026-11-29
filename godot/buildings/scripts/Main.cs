@@ -6,7 +6,8 @@ namespace SecondCrownBuildings;
 
 /// <summary>
 /// Entry point. Builds a 3x3 tile board with the five prototype buildings, units for scale,
-/// a marching scout, combat poses and clash effects, fire / omen world events, an isometric camera,
+/// a marching scout, combat poses and clash effects, fire / omen world events, tile props (well, market stall,
+/// campfire, boundary banners), a dawn → day → dusk → night cycle, fireflies / leaves, an isometric camera,
 /// the sky/weather controller and a small control panel.
 /// Everything is built in code so the .tscn stays tiny and merge-friendly.
 /// </summary>
@@ -28,6 +29,7 @@ public partial class Main : Node3D
     private IsoCamera _camera;
     private Ambient _ambient;
     private MarchPath _march;
+    private AmbientMotes _motes;
     private Node3D _selectRing;
     private Node3D _exportHolder;
     private int _selected = 4; // Keep
@@ -42,6 +44,7 @@ public partial class Main : Node3D
 
     private Button _dayNightButton, _weatherButton, _wearButton, _wearAllButton;
     private Button _readyButton, _unitWearButton, _fireButton, _omenButton, _unitOmenButton;
+    private Button _phaseButton, _playButton, _motesButton;
     private Label _status, _marchStatus;
     private CanvasLayer _ui;
 
@@ -61,6 +64,10 @@ public partial class Main : Node3D
             Wear.Apply(b, WearStage.Clean);
             _ambient.Register(b);
         }
+        BuildProps();
+
+        _motes = new AmbientMotes { Name = "AmbientMotes" };
+        AddChild(_motes);
 
         var effects = new Node3D { Name = "Effects" };
         AddChild(effects);
@@ -86,6 +93,27 @@ public partial class Main : Node3D
         // in all three wear stages, then quits.
         if (OS.GetCmdlineUserArgs().Contains("--export"))
             CallDeferred(MethodName.BatchExport);
+        // `Godot --path godot/buildings -- --shots` saves one PNG per time of day (dawn, day, dusk, night), then quits.
+        else if (OS.GetCmdlineUserArgs().Contains("--shots"))
+            CallDeferred(MethodName.BatchShots);
+    }
+
+    private async void BatchShots()
+    {
+        _ui.Visible = false;
+        _selectRing.Visible = false;
+        string dir = ExportDir();
+        foreach (var phase in new[] { DayPhase.Dawn, DayPhase.Day, DayPhase.Dusk, DayPhase.Night })
+        {
+            _sky.JumpTo(phase);
+            for (int i = 0; i < 90; i++) // let flames, motes and fades settle
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            string path = $"{dir}/time_{phase.ToString().ToLower()}.png";
+            GetViewport().GetTexture().GetImage().SavePng(path);
+            GD.Print($"Saved {path}");
+        }
+        GetTree().Quit();
     }
 
     private void BatchExport()
@@ -107,6 +135,9 @@ public partial class Main : Node3D
             switch (key.Keycode)
             {
                 case Key.N: _sky.ToggleDayNight(); break;
+                case Key.T: _sky.StepPhase(key.ShiftPressed ? -1 : 1); break;
+                case Key.Y: _sky.TogglePlay(); break;
+                case Key.L: ToggleMotes(); break;
                 case Key.W: _sky.CycleWeather(); break;
                 case Key.Key1: _sky.SetWeather(Weather.Clear); break;
                 case Key.Key2: _sky.SetWeather(Weather.Rain); break;
@@ -190,6 +221,41 @@ public partial class Main : Node3D
             if (System.Array.IndexOf(BuildingFactory.Kinds, kind) >= 0)
                 _buildings.Add(piece);
         }
+    }
+
+    // ---------------------------------------------------------------- props
+
+    /// <summary>
+    /// Tile props, placed in the gaps between buildings and units so they read at the same scale:
+    /// a well in the meadow under the Keep's south wall, a campfire in the open south-east corner of the west grove,
+    /// a market stall in the south-east grove, and boundary banners on the meadow's south corners.
+    /// </summary>
+    private void BuildProps()
+    {
+        var props = new Node3D { Name = "Props" };
+        AddChild(props);
+
+        void Put(string kind, Vector3 at, float yawDeg, string name = null)
+        {
+            var p = PropFactory.Create(kind);
+            if (name != null) p.Name = name;
+            p.Position = at;
+            p.RotationDegrees = new Vector3(0f, yawDeg, 0f);
+            props.AddChild(p);
+            _ambient.Register(p);
+        }
+
+        Put("Well", new Vector3(-0.56f, 0f, 1.33f), 15f);
+        Put("Campfire", new Vector3(-1.42f, 0f, 0.66f), 180f);
+        Put("MarketStall", new Vector3(2.58f, 0f, 1.98f), -20f);
+        Put("BoundaryBanner", new Vector3(-0.92f, 0f, 2.88f), 0f, "BoundaryBannerW");
+        Put("BoundaryBanner", new Vector3(0.92f, 0f, 2.88f), 180f, "BoundaryBannerE");
+    }
+
+    private void ToggleMotes()
+    {
+        _motes.Enabled = !_motes.Enabled;
+        RefreshUi();
     }
 
     // ---------------------------------------------------------------- units
@@ -435,8 +501,16 @@ public partial class Main : Node3D
         panel.AddChild(box);
 
         box.AddChild(new Label { Text = "Second Crown — building & unit prototypes" });
-        _dayNightButton = AddButton(box, () => _sky.ToggleDayNight());
-        _weatherButton = AddButton(box, () => _sky.CycleWeather());
+        // Time of day on one row: phase step, play / pause, quick day-night flip.
+        var timeRow = new HBoxContainer();
+        box.AddChild(timeRow);
+        _phaseButton = AddButton(timeRow, () => _sky.StepPhase(1));
+        _playButton = AddButton(timeRow, () => _sky.TogglePlay());
+        _dayNightButton = AddButton(timeRow, () => _sky.ToggleDayNight());
+        var weatherRow = new HBoxContainer();
+        box.AddChild(weatherRow);
+        _weatherButton = AddButton(weatherRow, () => _sky.CycleWeather());
+        _motesButton = AddButton(weatherRow, ToggleMotes);
         AddButton(box, () => SelectNext(1)).Text = "Select next building  [Tab]";
         _wearButton = AddButton(box, CycleWearSelected);
         _wearAllButton = AddButton(box, CycleWearAll);
@@ -452,7 +526,7 @@ public partial class Main : Node3D
         AddButton(box, SaveScreenshot).Text = "Save PNG  [F10]";
         box.AddChild(new Label
         {
-            Text = "Q / E rotate 90°   Wheel zoom   P ortho / persp\n1 2 3 weather   Shift+Tab select previous\nShift+F put out all fires\nSpace pause building animations",
+            Text = "Q / E rotate 90°   Wheel zoom   P ortho / persp\n1 2 3 weather   Shift+T previous time of day\nShift+Tab select previous   Shift+F put out all fires\nSpace pause building animations",
             Modulate = new Color(1f, 1f, 1f, 0.75f),
         });
 
@@ -474,7 +548,10 @@ public partial class Main : Node3D
     private void RefreshUi()
     {
         if (_dayNightButton == null) return;
-        _dayNightButton.Text = $"{(_sky.IsNight ? "Night" : "Day")} — toggle  [N]";
+        _phaseButton.Text = $"Time: {_sky.Phase} — next  [T]";
+        _playButton.Text = _sky.Playing ? "Pause cycle  [Y]" : "Play cycle  [Y]";
+        _dayNightButton.Text = _sky.IsNight ? "Day  [N]" : "Night  [N]";
+        _motesButton.Text = $"Fireflies & leaves: {(_motes.Enabled ? "on" : "off")}  [L]";
         string walk = _sky.Weather switch { Weather.Snow => " (units slowed)", Weather.Rain => " (units slowed a bit)", _ => "" };
         _weatherButton.Text = $"Weather: {_sky.Weather}{walk} — cycle  [W]";
         var sel = SelectedBuilding;

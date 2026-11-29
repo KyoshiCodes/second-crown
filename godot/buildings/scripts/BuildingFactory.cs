@@ -197,6 +197,7 @@ public static class BuildingFactory
             Sphere(root, $"Flower{i}", 0.022f, new Vector3(0.435f, 0.255f, -0.05f + i * 0.05f), i == 1 ? "wheat" : "flower");
         Box(root, "LanternArm", new Vector3(0.012f, 0.012f, 0.05f), new Vector3(0.14f, 0.4f, 0.33f), "metal");
         Box(root, "Lantern", new Vector3(0.035f, 0.05f, 0.035f), new Vector3(0.14f, 0.37f, 0.355f), "window");
+        NightLight(root, "LanternLight", new Vector3(0.14f, 0.37f, 0.42f), new Color(1f, 0.72f, 0.36f), 0.6f, 0.7f);
 
         // West side woodpile
         for (int row = 0; row < 2; row++)
@@ -528,6 +529,7 @@ public static class BuildingFactory
             Box(root, $"TorchBracket{tag}", new Vector3(0.015f, 0.06f, 0.04f), new Vector3(x, 0.27f, 0.72f), "metal");
             var flame = Wave(Group(root, $"Torch{tag}", new Vector3(x, 0.31f, 0.735f)), "flicker", 0.32f, 7f + x * 3f, x * 5f);
             Box(flame, "Flame", new Vector3(0.025f, 0.05f, 0.025f), new Vector3(0f, 0.02f, 0f), "flame");
+            NightLight(root, $"TorchLight{tag}", new Vector3(x, 0.36f, 0.8f), new Color(1f, 0.62f, 0.26f), 1.1f, 0.9f);
         }
 
         // Corner towers with roofs, bands, slits (SE roof can be knocked off)

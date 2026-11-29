@@ -5,8 +5,8 @@ Asset / prototyping work only. The game (`packages/*`, `server/`) does not use i
 
 ## What's in it
 
-A 3x3 tile board seen from a fixed isometric camera, with five buildings, seven unit types,
-combat poses and a few world events:
+A 3x3 tile board seen from a fixed isometric camera, with five buildings, four tile props, seven unit
+types, combat poses, a few world events and a dawn → day → dusk → night cycle:
 
 | Tile | Building |
 |---|---|
@@ -80,6 +80,44 @@ A dotted glowing path shows the route; dots behind the rider disappear and a pul
 ahead. States: **Marching** → **Arriving** (rider slows, destination ring pulses fast) →
 **Posted** (rider idles, green stake planted, path fades). After 4 seconds it marches on.
 
+**Props.** Four small pieces that sit on tiles between the buildings, at the same scale (a person is
+about 0.32 tall):
+- **Well** (meadow, under the Keep's south wall): stone ring with set blocks, roofed winch with crank,
+  a bucket that swings on its rope, a spare bucket and a trough. Ripples spread across the water, faster
+  in rain; in snow the water freezes over (ice disc, no ripples) and the roof gets a snow cap.
+- **Market stall** (south-east grove): counter with apples, cabbages, loaves and a cloth bolt, crates and a
+  sack behind, a basket in front, a red-and-cream striped awning whose front flaps sway in the wind, and a
+  hanging sign. Snow settles on the awning.
+- **Campfire** (open corner of the west grove): ash bed, stone ring, log teepee, cooking tripod with a pot,
+  two log seats and firewood. Flickering mesh flames plus flame and ember particles, smoke and a warm light.
+  Rain damps it to a smoulder with paler smoke, snow lowers it; its light is faint by day and strong at night.
+- **Boundary banners** (two, on the meadow's south corners): pointed stake on a rock cairn with a
+  three-segment red-and-gold banner that flutters like the Keep's, harder in rain.
+
+**Time of day.** The sky runs **dawn → day → dusk → night**. Dawn: low peach sun from the east, pink sky,
+windows still faintly lit. Day: high warm sun. Dusk: low orange sun from the west, violet shade, windows
+lighting up. Night: blue moonlight. The sun moves across the sky (long shadows at dawn and dusk) and only
+ever turns one way. **T** steps to the next phase (Shift+T back), **Y** plays the cycle (10 s per phase,
+40 s per day), **N** is still a quick day ↔ night flip. Weather blends on top of whatever time it is.
+What follows the time of day:
+- **Windows** and the cottage **lantern** glow from dusk to dawn (off at noon, brightest at night).
+- **Torches** at the Keep gate and the lantern carry small lights that are faint by day and full at night;
+  torch and campfire flames burn brighter at night.
+- The **omen** is washed out in daylight and vivid at night (light, crystal, beam, ground ring, motes).
+- **Fire** light and embers, clash flashes and pop rings read stronger at night.
+- **Rain and snow** particles dim at night instead of glowing white.
+
+**Fireflies & leaves (L).** A soft ambient effect you can switch on and off. Fireflies (blinking
+yellow-green motes drifting low over the board) fade in at dusk and are full at night; a few green, gold
+and rust leaves drift down and tumble by day. Rain thins both out, snow hides both. On by default.
+
+**Particle style.** All effects share one look (`FxStyle.cs`): flames, embers and sparks use the same
+white-hot → amber → red ramp with an additive glow; motes and leaves use a soft fade-in / fade-out ramp;
+particles shrink or swell over their life instead of popping out. Fire and omens now arrive with the same
+expanding pop ring and light flash as a clash. Fire embers cool and shrink and drift with the wind, omen
+motes swell and fade, rain has mixed drop lengths and shrinking splashes, snow has mixed flake sizes and a
+slow swirl.
+
 **Weather response.** Snow: snow caps grow on roofs, wall tops, trees, rocks, logs and on
 unit shoulders, helmets and the horse's back; units walk at 60% speed. Rain: puddles spread
 on paths and yards, surfaces turn dark and glossy, units walk at 85%, flags and smoke get
@@ -100,7 +138,10 @@ If Godot says the C# project is missing, use **Project → Tools → C# → Crea
 
 | Key | Action |
 |---|---|
-| **N** | Toggle day / night (sun colour + intensity, ambient, sky, window glow) |
+| **T** / **Shift+T** | Step time of day forward / back: dawn → day → dusk → night (1.5 s blend) |
+| **Y** | Play / pause the day cycle (10 s per phase) |
+| **N** | Quick day ↔ night flip (day goes through dusk; night goes through dawn) |
+| **L** | Fireflies & leaves on / off |
 | **W** | Cycle weather: clear → rain → snow |
 | **1 / 2 / 3** | Clear / rain / snow directly |
 | **Tab** / **Shift+Tab** | Select next / previous building (gold outline on its tile) |
@@ -122,7 +163,8 @@ If Godot says the C# project is missing, use **Project → Tools → C# → Crea
 | **F9** | Export each building to its own `.glb` (current wear stage) |
 | **F10** | Save the current view as a PNG (control panel hidden) |
 
-The on-screen panel (top-left) has buttons for all of these and shows the scout's state.
+The on-screen panel (top-left) has buttons for all of these and shows the scout's state. The first row is
+time of day (current phase / next, play-pause, day-night flip); the second is weather and fireflies.
 Tab picks the building that **F** and **O** act on.
 
 Weather changes fog colour and density, tints the shared materials (wet and
@@ -146,6 +188,10 @@ removes snow caps and puddles.
   `Godot_v4.7.2-stable_mono_win64_console.exe --path godot/buildings -- --export`
   (use the full path to your Godot exe). It writes all three wear stages of every
   building and every unit, then closes.
+- **Time-of-day previews:** `Godot_v4.7.2-stable_mono_win64_console.exe --path godot/buildings -- --shots`
+  saves `time_dawn.png`, `time_day.png`, `time_dusk.png`, `time_night.png` into `exports/` (panel hidden),
+  then closes. Needs a window (not `--headless`).
+- Props (well, stall, campfire, banners) are not exported yet; they are board dressing for now.
 - **F10** saves a PNG into the same folder. Use Q/E for the four facings
   if you want sprite sheets.
 - `exports/` is git-ignored.
@@ -156,11 +202,15 @@ removes snow caps and puddles.
 project.godot                Godot project settings (main scene, C# assembly name)
 SecondCrownBuildings.csproj  C# project (Godot.NET.Sdk 4.7.2, net8.0)
 scenes/main.tscn             Main scene: one Node3D with Main.cs
-scripts/Main.cs              Board, units, combat / event keys, UI, input, glTF/PNG export
-scripts/BuildingFactory.cs   The five buildings + trees: detail, wear props, snow caps, puddles
-scripts/Parts.cs             Primitive helpers, roof patches, snow/puddle/smoke props, animation tags
+scripts/Main.cs              Board, props, units, combat / event / time keys, UI, input, glTF/PNG export
+scripts/BuildingFactory.cs   The five buildings + trees: detail, wear props, snow caps, puddles, torch lights
+scripts/PropFactory.cs       Tile props: well, market stall, campfire, boundary banner
+scripts/CampfireFx.cs        Campfire flame / ember / smoke particles and light (weather + time of day)
+scripts/AmbientMotes.cs      Fireflies (night) and drifting leaves (day), toggled with L
+scripts/FxStyle.cs           Shared particle look: hot ramp, soft ramp, glow/soft materials, pop ring, night boost
+scripts/Parts.cs             Primitive helpers, roof patches, snow/ice/puddle/smoke props, night lights, animation tags
 scripts/Wear.cs              Clean / worn / damaged stages and grime overlay
-scripts/Ambient.cs           Building animations (wheel, saw, flag, winch, torches, vane)
+scripts/Ambient.cs           Animations (wheel, saw, flag, winch, torches, vane, ripple, sway) + night lights
 scripts/WeatherFx.cs         Snow caps, puddles, wind and unit walk speed per weather
 scripts/UnitFactory.cs       Seven unit rigs, wear props, idle/walk/ready/attack clips
 scripts/Unit.cs              Unit node (AnimationPlayer, speed, stance, attack + strike) + clip builder
@@ -171,7 +221,7 @@ scripts/OmenEvent.cs         Omen over a tile or unit (crystal, halo, ground rin
 scripts/Patrol.cs            Walks a unit back and forth
 scripts/MarchPath.cs         Dotted march path with marching / arriving / posted states
 scripts/Palette.cs           Shared flat materials + weather tint
-scripts/SkyController.cs     Sun, environment/fog, day/night, rain/snow
+scripts/SkyController.cs     Sun, environment/fog, dawn/day/dusk/night cycle (DayCycle), rain/snow
 scripts/IsoCamera.cs         Fixed-angle isometric camera
 ```
 
@@ -179,6 +229,12 @@ To add a building: write a new method in `BuildingFactory.cs`, add its name
 to `Kinds`, put it in the `Layout` grid in `Main.cs`, and add its tile to
 `BuildingTiles` in `Main.cs`. Put worn/damaged props in `Wear.Group(root, ...)`
 and weather props via `SnowPrism` / `SnowSlab` / `Puddle` from `Parts.cs`.
+
+To add a prop: write a method in `PropFactory.cs`, add its name to `PropFactory.Kinds`, and place it with
+`Put(...)` in `Main.BuildProps()`. Tag moving parts with `Wave(...)` (`"sway"`, `"ripple"`, `"flutter"`,
+`"flicker"`) and Ambient picks them up. A light that should follow the time of day goes in
+`Parts.NightLight(...)`. A node class with its own `_Process` needs its own file named after the class
+(Godot C# rule), like `CampfireFx.cs`.
 
 To add a unit: write a method in `UnitFactory.cs` using `Humanoid(...)` (or `Horse(...)` +
 `Rider(...)`), set `b.Weapon`, call `HumanWear(b)`, build clips with `HumanClips(...)` and

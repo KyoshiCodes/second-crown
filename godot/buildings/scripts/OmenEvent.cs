@@ -5,7 +5,8 @@ namespace SecondCrownBuildings;
 /// <summary>
 /// An omen: a slowly turning glowing crystal with a tilted halo, a pulsing ring on the ground,
 /// rising motes and a soft violet light. Clear: full glow. Rain: dimmer (65%), motes drift down.
-/// Snow: faint (35%), fewer, smaller motes.
+/// Snow: faint (35%), fewer, smaller motes. Time of day: dim in daylight, strongest at night (light, crystal,
+/// beam and ground ring all scale with DayCycle.Darkness). Arrives with the shared FxStyle pop ring.
 /// </summary>
 public partial class OmenEvent : WorldEvent
 {
@@ -106,7 +107,8 @@ public partial class OmenEvent : WorldEvent
             Amount = 32,
             Lifetime = 2.4,
             Preprocess = 2.4,
-            Mesh = new BoxMesh { Size = Vector3.One * 0.022f, Material = GlowMaterial() },
+            Mesh = new BoxMesh { Size = Vector3.One * 0.022f, Material = FxStyle.Glow() },
+            ScaleAmountCurve = FxStyle.Swell(),
             Position = new Vector3(0f, -Height + 0.05f, 0f),
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Ring,
             EmissionRingAxis = Vector3.Up,
@@ -137,12 +139,16 @@ public partial class OmenEvent : WorldEvent
         };
         AddChild(_light);
         Scale = Vector3.One;
+
+        FxStyle.Pop(this, new Vector3(0f, -Height + 0.03f, 0f), Glow, 1.2f * rs);
     }
 
     protected override void UpdateFx(float dt)
     {
         float k = K;
         float pulse = 0.82f + 0.18f * Mathf.Sin(Time * 2.8f);
+        float d = DayCycle.Darkness;
+        float night = Mathf.Lerp(0.75f, 1.5f, d); // washed out by day, vivid at night
         var w = WeatherFx.Current;
         float soft = Mathf.Clamp((1f - k) / 0.72f, 0f, 1f) * (w == Weather.Snow ? 1f : 0.25f);
         var tint = Glow.Lerp(FrostGlow, soft);
@@ -157,16 +163,16 @@ public partial class OmenEvent : WorldEvent
         _halo2.Scale = Vector3.One * (0.55f + 0.45f * k);
 
         _crystalMat.Emission = tint;
-        _crystalMat.EmissionEnergyMultiplier = 3.2f * k * pulse;
+        _crystalMat.EmissionEnergyMultiplier = 3.2f * k * pulse * night;
         _crystalMat.AlbedoColor = new Color(0.88f, 0.78f, 1f, 0.9f * Mathf.Clamp(k * 2f, 0f, 1f));
         _auraMat.AlbedoColor = new Color(tint, 0.30f * k * k * pulse);
         _haloMat.AlbedoColor = new Color(tint, 0.85f * k * pulse);
-        _ringMat.AlbedoColor = new Color(tint, 0.70f * k * (0.65f + 0.35f * Mathf.Sin(Time * 3.4f)));
-        _beamMat.AlbedoColor = new Color(tint, 0.20f * k * k * pulse);
+        _ringMat.AlbedoColor = new Color(tint, Mathf.Min(1f, 0.70f * k * night * (0.65f + 0.35f * Mathf.Sin(Time * 3.4f))));
+        _beamMat.AlbedoColor = new Color(tint, 0.20f * k * k * pulse * night);
         _beam.Visible = k > 0.04f;
 
-        _motes.ScaleAmountMin = 0.65f * k;
-        _motes.ScaleAmountMax = 1.3f * k;
+        _motes.ScaleAmountMin = 0.65f * k * Mathf.Lerp(1f, 1.25f, d);
+        _motes.ScaleAmountMax = 1.3f * k * Mathf.Lerp(1f, 1.25f, d);
         _motes.Emitting = k > 0.02f;
         _motes.Gravity = w switch
         {
@@ -176,6 +182,6 @@ public partial class OmenEvent : WorldEvent
         };
 
         _light.LightColor = tint;
-        _light.LightEnergy = 2.2f * k * pulse;
+        _light.LightEnergy = 2.2f * k * pulse * night;
     }
 }

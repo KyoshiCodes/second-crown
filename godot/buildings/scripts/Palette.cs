@@ -87,6 +87,9 @@ public static class Palette
         Add("flower", new Color(0.82f, 0.28f, 0.34f));
         Add("sawdust", new Color(0.83f, 0.70f, 0.48f), snow: true);
         Add("water", new Color(0.24f, 0.44f, 0.58f), roughness: 0.12f);
+        Add("ripple", new Color(0.72f, 0.86f, 0.96f), roughness: 0.2f);
+        Add("awning", new Color(0.92f, 0.88f, 0.78f), snow: true);
+        Add("ash", new Color(0.22f, 0.20f, 0.19f));
 
         // Wear props
         Add("moss", new Color(0.30f, 0.48f, 0.18f));
