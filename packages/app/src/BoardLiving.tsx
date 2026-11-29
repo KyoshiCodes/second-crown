@@ -456,6 +456,12 @@ export interface BoardLivingProps {
   selectedId: string | null;
   lastInspectedId?: string | null;
   visible: boolean;
+  /**
+   * Wide-board notes (scale, expansion, environment, mood/season/weather/light/wind pills,
+   * last-battle note) and the status-stack tether floating over the map. Defaults on for
+   * older callers; AppShell passes false and shows those notes in BoardInfoFold instead.
+   */
+  floatingNotes?: boolean;
 }
 
 function safeNodeStock(state: GameState, p: Province): number {
@@ -477,7 +483,7 @@ function tileDelayStyle(x: number, y: number): React.CSSProperties {
  * 5. Keep glow: warm volumetric hearth aura and beacon illumination on player & visible rival holds
  * 6. Status overlay tether: subtle atmospheric light line anchoring the status chips to the province
  */
-export function BoardLiving({ state, selectedId, lastInspectedId = null, visible }: BoardLivingProps) {
+export function BoardLiving({ state, selectedId, lastInspectedId = null, visible, floatingNotes = true }: BoardLivingProps) {
   if (!visible || !state) return null;
 
   const provinces = state.board?.provinces ?? [];
@@ -1248,7 +1254,7 @@ export function BoardLiving({ state, selectedId, lastInspectedId = null, visible
         <HomeKeepCultureBanner state={state} />
 
         {/* 6. Atmospheric Status Overlay Tether (connects selected tile to status stack) */}
-        {selProv && selCoords && anchor && (
+        {floatingNotes && selProv && selCoords && anchor && (
           <g className="sc-board-living-status-tether" style={{ pointerEvents: "none" }}>
             <line
               x1={selCoords.wx}
@@ -1280,6 +1286,19 @@ export function BoardLiving({ state, selectedId, lastInspectedId = null, visible
       <BoardLightingTint state={state} />
       <BoardWeatherParticles state={state} />
       <BoardSelectionFeedbackNote state={state} selectedId={selectedId} />
+      {floatingNotes ? <BoardWideNotes state={state} /> : null}
+      <BoardAudioBridge state={state} active={visible} />
+    </div>
+  );
+}
+
+/**
+ * The wide-board notes as one group. BoardLiving floats them over the map when
+ * `floatingNotes` is on; BoardInfoFold lists the same group under the board.
+ */
+export function BoardWideNotes({ state }: { state: GameState }) {
+  return (
+    <>
       <BoardBattleFeedbackNote state={state} />
       <BoardScaleNote state={state} />
       <BoardExpansionBadge state={state} />
@@ -1289,8 +1308,7 @@ export function BoardLiving({ state, selectedId, lastInspectedId = null, visible
       <BoardEnvironmentWeatherMarkPill state={state} />
       <BoardEnvironmentLightMarkPill state={state} />
       <BoardEnvironmentWindMarkPill state={state} />
-      <BoardAudioBridge state={state} active={visible} />
-    </div>
+    </>
   );
 }
 

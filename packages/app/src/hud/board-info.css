@@ -1,0 +1,55 @@
+/* Main-screen cleanup: active-march tag on the board + "Board info" fold under it. Do not touch theme.css. */
+
+.sc-board-march-tag {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  z-index: 4; /* below .sc-map-controls (5) */
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 40px);
+  padding: 3px 10px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #f3e8d2;
+  background: rgba(18, 12, 8, 0.82);
+  border: 1px solid #78531e;
+  border-radius: 999px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.sc-board-march-tag.is-warn {
+  border-color: #b4532a;
+  color: #ffd9c2;
+}
+
+.sc-board-march-pip {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e8c36a;
+  flex: none;
+}
+
+.sc-board-march-tag.is-warn .sc-board-march-pip {
+  background: #f85149;
+}
+
+/* The wide-board notes, listed as a static wrap of pills instead of floating over the map. */
+.sc-board-info-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.sc-board-info-list > * {
+  position: static !important;
+  inset: auto !important;
+  transform: none !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  animation: none !important;
+}

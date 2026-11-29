@@ -99,3 +99,12 @@
   .sc-board-status { max-width: 132px; }
   .sc-board-chip { font-size: 10px; }
 }
+
+/* Inline variant: the same chips as a wrapping row inside the province inspect card. */
+.sc-board-status.is-inline {
+  position: static;
+  flex-direction: row;
+  flex-wrap: wrap;
+  max-width: none;
+  margin: 4px 0 6px;
+}

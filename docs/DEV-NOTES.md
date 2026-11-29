@@ -1,3 +1,11 @@
+## 2026-11-28 — app / main-screen cleanup
+
+- **`BoardLiving` `floatingNotes` prop** (default `true` so existing SSR tests keep seeing the notes). When `false`, `BoardWideNotes` (exported group: battle note, scale note, expansion badge, environment note, mood/season/weather/light/wind pills) and the status tether are skipped. AppShell passes `false`.
+- **`hud/BoardInfo.tsx`:** `boardMarchView(state)` (pure read of `incomingOnHome`, `incomingOnPlayerFlags`, `listMarches`), `BoardMarchTag` (top-left of the board, board band only), `BoardInfoFold` (Fold id `board-info`, noisy, closed by default; `board-info.css` forces the listed pills to `position: static`).
+- **`BoardStatus` `inline` prop:** static chip row in `ProvinceInspect` under `ProvinceStatusStack`; drops owner/stock chips there (the stack already shows them). The floating stack is no longer mounted in AppShell.
+- **Tabs:** Study tree Fold (`study-tree`) now in `KingdomTab` (summary computed there). New Kingdom folds: `kingdom-stores`, `kingdom-studies`, `kingdom-charter`. `DecreesPanel` moved Crown → `WarTab` (Fold `war-decrees`). Kingdom's incoming text removed (WarRoom already lists hostile columns).
+- **Verification:** `npm test` → sim **1103**, app **1802**; `npm run build -w @second-crown/app` clean. Not yet opened in a browser.
+
 ## 2026-11-28 — render+app / floating overlay cleanup & strictly button-only band switching
 
 - **Floating overlay cleanup (`hud/board-floating-cleanup.css`, imported by `BoardLiving.tsx`):** Isolated CSS scoped under `.sc-board-living` sets `opacity: 0 !important; animation: none !important; pointer-events: none !important;` on `.sc-board-season-wash-ambient`, `.sc-board-day-night-wash`, `.sc-board-music-ambient`, `.sc-board-music-halo`, `.sc-board-season-wash-tile`, `.sc-board-day-night-tile`, `.sc-board-living-terrain-shading`, `.sc-board-living-sky-light`, and `.sc-bwenv-mist` without removing SSR DOM nodes or modifying `theme.css`/`board-living.css`. Keeps, building lanterns, marches, fog, selection rims, and Route B slices 0–3 remain intact.

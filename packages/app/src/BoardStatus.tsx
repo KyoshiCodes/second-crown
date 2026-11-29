@@ -126,16 +126,23 @@ export function boardStatusAnchor(state: GameState, provinceId: string): { side:
   return { side: across < 0.5 ? "left" : "right", topPct };
 }
 
-export function BoardStatus(props: { state: GameState | undefined; selectedId: string | null; visible: boolean }) {
-  const { state, selectedId, visible } = props;
+export function BoardStatus(props: {
+  state: GameState | undefined;
+  selectedId: string | null;
+  visible: boolean;
+  /** Static chip row (inspect card) instead of a stack floating over the board. */
+  inline?: boolean;
+}) {
+  const { state, selectedId, visible, inline = false } = props;
   if (!visible || !state || !selectedId) return null;
-  const chips = boardStatusChips(state, selectedId);
+  // Inline sits under ProvinceStatusStack, which already shows owner and stock.
+  const chips = boardStatusChips(state, selectedId).filter((c) => !inline || (c.kind !== "owner" && c.kind !== "stock"));
   if (chips.length === 0) return null;
   const { side, topPct } = boardStatusAnchor(state, selectedId);
   return (
     <div
-      className={`sc-board-status is-${side}`}
-      style={{ top: `${topPct}%` }}
+      className={inline ? "sc-board-status is-inline" : `sc-board-status is-${side}`}
+      style={inline ? undefined : { top: `${topPct}%` }}
       role="status"
       aria-label="Selected province status"
     >

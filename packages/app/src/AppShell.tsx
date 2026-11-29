@@ -1,16 +1,14 @@
 import React from "react";
-import { formatLetterSuffix, settlementName, currentSeason, playerCultureId, RESEARCH, researchDone, researchTicksLeft, activeWarFor, lightingSnapshot, weatherParticleSnapshot } from "@second-crown/sim";
+import { formatLetterSuffix, settlementName, currentSeason, playerCultureId, activeWarFor, lightingSnapshot, weatherParticleSnapshot } from "@second-crown/sim";
 import { useGameEngine, type Tab } from "./game/useGameEngine";
 import { CultureContext } from "./UnitIcon";
 import { ResourceHud } from "./hud/ResourceHud";
 import { SlotPips } from "./hud/SlotPip";
 import { SpeedControls } from "./HudControls";
 import { TutorialBanner } from "./TutorialBanner";
-import { ResearchBar } from "./ResearchBar";
-import { Fold } from "./hud/Fold";
 import { ProvinceInspect } from "./ProvinceInspect";
 import { BoardLiving } from "./BoardLiving";
-import { BoardStatus } from "./BoardStatus";
+import { BoardInfoFold, BoardMarchTag } from "./hud/BoardInfo";
 import { KeepInterior } from "./KeepInterior";
 import { detectCurrentHoliday, getHolidayMeta, type HolidayId } from "./seasons/holidays";
 import { resolveActiveThemePack } from "./themes/packs";
@@ -98,13 +96,6 @@ export function AppShell() {
   const [hybrid3d, setHybrid3d] = React.useState(false);
   const hybridSnap = cameraBand === "board" ? resolveHybridBoard(state) : null;
   const hybridActive = Boolean(hybridSnap && hybrid3d);
-  const studySummary = (() => {
-    if (!state) return "";
-    const ids = Object.keys(RESEARCH) as (keyof typeof RESEARCH)[];
-    const busy = ids.find((id) => researchTicksLeft(state, id) > 0);
-    const known = ids.filter((id) => researchDone(state, id)).length;
-    return `${busy ? `Studying ${RESEARCH[busy].name}` : "Lectern idle"} · ${known}/${ids.length} known`;
-  })();
 
   React.useEffect(() => {
     document.title = hold + " - Second Crown";
@@ -225,6 +216,7 @@ export function AppShell() {
               selectedId={selectedProvinceId}
               lastInspectedId={lastInspectedProvinceId}
               visible={cameraBand === "board"}
+              floatingNotes={false}
             />
             {hybridActive && hybridSnap ? (
               <React.Suspense fallback={null}>
@@ -239,7 +231,7 @@ export function AppShell() {
                 />
               </React.Suspense>
             ) : null}
-            <BoardStatus state={state} selectedId={selectedProvinceId} visible={cameraBand === "board"} />
+            <BoardMarchTag state={state} visible={cameraBand === "board"} />
             <BoardFocusFrame visible={cameraBand === "board"} />
             <HoldFocusTag visible={cameraBand === "hold"} />
             <div
@@ -274,7 +266,8 @@ export function AppShell() {
             </div>
           </div>
         </div>
-        {/* Below the board: the inspected province, then the study tree, then the tab body. */}
+        {/* Below the board: the inspected province, a folded Board info, then the tab body.
+            Long panels (studies, stores, court, charter, realm notes) live inside their tab. */}
         <div className="sc-below-board">
         {tab === "kingdom" ? (
           <ProvinceInspect
@@ -285,10 +278,8 @@ export function AppShell() {
             onEnterKeep={() => setKeepOpen(true)}
           />
         ) : null}
-        {state ? (
-          <Fold id="study-tree" noisy title="Study tree" summary={studySummary}>
-            <ResearchBar state={state} act={act} />
-          </Fold>
+        {tab === "kingdom" || tab === "world" ? (
+          <BoardInfoFold state={state} visible={cameraBand === "board"} />
         ) : null}
           <React.Suspense fallback={<TabLoading />}>
           {tab === "kingdom" && <KingdomTab state={state} act={act} selectedBuild={selectedBuild} setSelectedBuild={setSelectedBuild} />}

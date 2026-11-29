@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-28 — Main-screen cleanup: fewer board labels, under-board panels moved into tabs (presentation only)
+
+- **Board labels:** the board now floats only the selected-province note (`BoardSelectionFeedbackNote`, which also carries the "Under fog. Scout to see more." warning on veiled tiles) and a new active-march tag (`hud/BoardInfo.tsx` `BoardMarchTag`: hostile column to your gates/flags, else your columns out and the next arrival). `BoardLiving` gains `floatingNotes` (AppShell passes `false`); the wide-board notes (last-battle note, scale note, expansion badge, environment/terrain note, mood, season, weather, light and wind pills) render in a folded **Board info** section under the board (`BoardInfoFold`, `hud/board-info.css`). The floating `BoardStatus` chip stack and its tether are gone; garrison/doing/next chips show as an inline row in the province inspect card.
+- **Under-board panels:** the Study tree left AppShell (it showed on every tab) for the Kingdom tab. Kingdom tab order: hold/wall/vision strip, Raise & improve, Standing works, Flags, People, Market, then folded *Stores & economy*, *Study tree*, *Studies & court*, *Keep charter & season*, *Realm notes*. Duplicate incoming-column lines left Kingdom (War already lists hostile columns). Decrees panel moved from Crown to a folded *Decrees* section on the War tab.
+- **Untouched:** `packages/sim`, `packages/render`, `server/`, Hold/Board zoom behaviour, pips, flags, cards.
+- **Tests:** new `hud/MainScreenCleanup.test.tsx` (5); `Fold.test.tsx` and `LivingSlice22Presentation.test.tsx` layout assertions updated to the new placement. Now: sim **1103**, app **1802**, app build clean.
+
 ## 2026-11-28 — Floating board overlay cleanup & strictly button-only view switching (presentation only)
 
 - **Floating translucent board overlay cleanup (`packages/app/src/hud/board-floating-cleanup.css`, `BoardLiving.tsx`):** Added isolated CSS hiding remaining floating 560×360 translucent washes (`.sc-board-season-wash-ambient`, `.sc-board-day-night-wash`, `.sc-board-music-ambient`, `.sc-board-music-halo`), flat diamond ghost tile grids drawn over raised terrain (`.sc-board-season-wash-tile`, `.sc-board-day-night-tile`, `.sc-board-living-terrain-shading`), and static sky/perimeter-mist blobs (`.sc-board-living-sky-light`, `.sc-bwenv-mist`), with `pointer-events: none !important;` and `@media (prefers-reduced-motion: reduce)`. Real terrain, buildings, keeps, lanterns, marches, fog, selection rims, and Route B slices 0–3 remain visible.

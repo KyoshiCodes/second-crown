@@ -107,10 +107,11 @@ describe("Living Realm Slice 22: job summary and staffing pressure", () => {
     const assignTab = renderToStaticMarkup(
       <KingdomTab state={s} act={() => ({ ok: true })} selectedBuild={null} setSelectedBuild={() => {}} />,
     );
-    const decreePos = assignTab.indexOf("sc-decree-effects-line");
+    // Main-screen cleanup: staffing pressure sits inside the folded "Stores & economy" section.
+    const storesPos = assignTab.indexOf('data-fold="kingdom-stores"');
     const staffPos = assignTab.indexOf("sc-staffing-pressure-line");
-    expect(decreePos).toBeGreaterThan(-1);
-    expect(staffPos).toBeGreaterThan(decreePos);
+    expect(storesPos).toBeGreaterThan(-1);
+    expect(staffPos).toBeGreaterThan(storesPos);
     expect(assignTab).toContain('data-staffing-empty="1"');
     expect(assignTab).toContain('data-staffing-idle="1"');
     expect(assignTab).toContain("1 empty · 1 idle");

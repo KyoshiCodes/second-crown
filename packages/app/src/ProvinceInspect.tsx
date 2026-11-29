@@ -42,6 +42,7 @@ import {
 import { scoutGoldHint } from "./buildHints";
 import { KeepHall } from "./KeepHall";
 import { ProvinceStatusStack } from "./ProvinceStatusStack";
+import { BoardStatus } from "./BoardStatus";
 import { ruinsLine } from "./hud/ruinsLine";
 import { shoreLine } from "./hud/shoreLine";
 import { woodLine } from "./hud/woodLine";
@@ -260,6 +261,7 @@ export function ProvinceInspect(props: {
         </button>
       </div>
       <ProvinceStatusStack state={state} provinceId={selectedId} />
+      <BoardStatus state={state} selectedId={selectedId} visible inline />
       <section className="sc-inspect-group is-tile">
         <div className="sc-inspect-group-head">Tile</div>
         <dl className="sc-inspect-facts">

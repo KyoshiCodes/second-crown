@@ -32,7 +32,6 @@ import {
   type WorldEvent,
 } from "@second-crown/sim";
 import { EventPanel } from "../EventPanel";
-import { DecreesPanel } from "../DecreesPanel";
 import { CulturePicker } from "../CulturePicker";
 import { LedgerPanel } from "../LedgerPanel";
 import { DawnCard } from "../hud/DawnCard";
@@ -203,7 +202,7 @@ export function CrownTab(props: {
         </>
       )}
 
-      <DecreesPanel state={state} act={act} />
+      {/* Decrees moved to the War tab (main-screen cleanup). */}
 
       <h3>Spoils</h3>
       <p style={{ fontSize: 13 }}>Iron {iron} · Banners {banners} · Relics {relics}</p>

@@ -2,6 +2,14 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-28 — Cleaner main screen
+
+- **The map has far fewer labels.** It now shows only what you picked (with a fog warning if it's hidden) and a small tag when columns are on the road. Weather, light, wind, season, terrain, board size and last-battle notes are in **Board info** under the map (click to open).
+- **Garrison, what your troops are doing, and the next arrival** for the picked tile are now in the tile card under the map.
+- **Less scrolling under the map.** The Study tree, stores, research, court, keep charter and realm notes sit in folding sections on the Kingdom tab. Click a heading to open or close it; the game remembers your choice.
+- **Decrees moved to the War tab.**
+- **Unchanged:** game rules, saves, Hold/Board buttons and zoom, pips, flags, cards.
+
 ## 2026-11-28 — Cleaner board view & button-only Hold/Board switching
 
 - **No floating see-through layers or flat ghost grids.** Removed the remaining translucent tint rectangles, flat diamond overlays, and perimeter mist blobs sitting over the 2D/2.5D board so real terrain, buildings, keeps, marches, fog, and selection stand out clearly.

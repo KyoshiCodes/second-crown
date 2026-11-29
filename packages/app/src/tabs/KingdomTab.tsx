@@ -11,10 +11,7 @@ import {
   formatLetterSuffix,
   fullStores,
   garrisonAt,
-  getProvince,
   housingCap,
-  incomingOnHome,
-  incomingOnPlayerFlags,
   incomingOnProvince,
   KEEP_GATES,
   keepLevel,
@@ -26,6 +23,9 @@ import {
   outpostTithePerTick,
   PAIR_LABEL,
   population,
+  RESEARCH,
+  researchDone,
+  researchTicksLeft,
   resourceLedger,
   settlementName,
   tryAbandonOutpost,
@@ -40,6 +40,7 @@ import type { ActFn } from "../game/useGameEngine";
 import { realmRates } from "../projection";
 import { PeoplePanel } from "../PeoplePanel";
 import { Fold } from "../hud/Fold";
+import { ResearchBar } from "../ResearchBar";
 import { KeepGateCard } from "../KeepGateCard";
 import { StudyLine } from "../StudyLine";
 import { ResearchHint } from "../ResearchHint";
@@ -111,10 +112,7 @@ export function KingdomTab(props: {
   const beds = state ? housingCap(state) : 2;
   const plots = state ? workPlotsUsed(state) : 0;
   const plotCap = state ? workPlotCap(state) : 2;
-  const incoming = state ? incomingOnHome(state) : [];
-  const onFlags = state ? incomingOnPlayerFlags(state) : [];
   const seen = state ? watchtowerWarning(state) : undefined;
-  const tick = state?.meta.tick ?? 0;
   const keepLv = state ? keepLevel(state) : 0;
   const gateRow = state ? currentKeepGate(state) : KEEP_GATES[0];
   const notice = state ? keepNotice(state) : "";
@@ -140,6 +138,13 @@ export function KingdomTab(props: {
         gold: resourceLedger(state, "gold"),
       }
     : null;
+  const studySummary = (() => {
+    if (!state) return "";
+    const ids = Object.keys(RESEARCH) as (keyof typeof RESEARCH)[];
+    const busy = ids.find((id) => researchTicksLeft(state, id) > 0);
+    const known = ids.filter((id) => researchDone(state, id)).length;
+    return `${busy ? `Studying ${RESEARCH[busy].name}` : "Lectern idle"} · ${known}/${ids.length} known`;
+  })();
   const nameOf = (id: string) =>
     seen || (state && countBuilding(state, "watchtower") > 0)
       ? state?.realms.find((r) => r.id === id)?.name ?? id
@@ -232,21 +237,84 @@ export function KingdomTab(props: {
           ) : null}
         </div>
       </div>
-      <EconomyPressureLine state={state} />
-      <StoragePressureDetailLine state={state} />
-      <EconomyYieldsLine state={state} />
-      <EconomyYieldBreakdown state={state} />
-      <ResearchProgressLine state={state} />
-      <ResearchProgressDetailBar state={state} />
-      <AcademyFeedbackLine state={state} />
-      <ResearchDetailExpander state={state} />
-      <CourtStatusLine state={state} />
-      <CourtDetailLine state={state} />
-      <DecreeEffectSummaryLine state={state} />
-      <StaffingPressureLine state={state} />
-      <PaceLine state={state} />
-      <BottleneckLine state={state} />
-      <SeasonClaimLine state={state} act={act} />
+      <RaiseImproveFold state={state} act={act} selectedBuild={selectedBuild} setSelectedBuild={setSelectedBuild} />
+      {state && standing.length + scarred.length > 0 ? (
+        <Fold id="kingdom-standing" noisy title="Standing works" summary={`${standing.length} standing${scarred.length ? ` · ${scarred.length} scarred` : ""}`}>
+          <div className="sc-work-grid">
+            {scarred.map((b) => (
+              <WorkCard key={b.id} state={state} b={b} scarred act={act} rates={rates} />
+            ))}
+            {standing.map((b) => (
+              <WorkCard key={b.id} state={state} b={b} scarred={false} act={act} rates={rates} />
+            ))}
+          </div>
+        </Fold>
+      ) : null}
+      {flags.length > 0 ? (
+        <Fold id="kingdom-flags" title="Flags" summary={`${flags.length} planted`}>
+          {state ? <FlagsSummaryLine state={state} /> : null}
+          <div className="sc-plain-grid">
+          {flags.map((p) => {
+            const posted = state ? garrisonAt(state, p.id) : undefined;
+            const hit = state ? incomingOnProvince(state, p.id) : undefined;
+            return (
+              <div key={p.id} className={`sc-work-card sc-plain-card ${hit ? "is-warn" : posted ? "is-done" : ""}`}>
+                {state ? <OutpostLivingCard state={state} province={p} nameOf={nameOf} /> : null}
+                <div className="sc-plain-actions">
+                <button
+                  type="button"
+                  className="sc-work-btn"
+                  onClick={() => act((st) => (tryAbandonOutpost(st, p.id) ? "Banner pulled. Garrison home." : "Cannot abandon."))}
+                >
+                  Abandon
+                </button>
+                </div>
+              </div>
+            );
+          })}
+          </div>
+        </Fold>
+      ) : null}
+      <Fold id="kingdom-people" noisy title="People" summary={`${pop}/${beds} housed`}>
+        <PeoplePanel state={state} act={act} />
+      </Fold>
+      <BalanceNotes state={state} />
+      <Fold id="kingdom-market" noisy title="Market" summary={marketsN < 1 ? "No market yet" : `Markets x${marketsN}`}>
+        <p style={{ fontSize: 12 }}>{marketsN < 1 ? "Build a Market to trade." : `Markets x${marketsN}`}</p>
+        <div className="sc-offer-grid">
+          {MARKET_OFFERS.map((o) => (
+            <OfferCard key={o.id} state={state} offer={o} act={act} />
+          ))}
+        </div>
+      </Fold>
+      <Fold id="kingdom-stores" noisy title="Stores & economy" summary="Pressure, yields, staffing, pace">
+        <EconomyPressureLine state={state} />
+        <StoragePressureDetailLine state={state} />
+        <EconomyYieldsLine state={state} />
+        <EconomyYieldBreakdown state={state} />
+        <StaffingPressureLine state={state} />
+        <PaceLine state={state} />
+        <BottleneckLine state={state} />
+      </Fold>
+      {state ? (
+        <Fold id="study-tree" noisy title="Study tree" summary={studySummary}>
+          <ResearchBar state={state} act={act} />
+        </Fold>
+      ) : null}
+      <Fold id="kingdom-studies" noisy title="Studies & court" summary="Research progress, academy, court, decree effects">
+        <ResearchProgressLine state={state} />
+        <ResearchProgressDetailBar state={state} />
+        <AcademyFeedbackLine state={state} />
+        <ResearchDetailExpander state={state} />
+        <CourtStatusLine state={state} />
+        <CourtDetailLine state={state} />
+        <DecreeEffectSummaryLine state={state} />
+      </Fold>
+      <Fold id="kingdom-charter" noisy title="Keep charter & season" summary={`Keep ${keepLv} · ${season}`}>
+        <KeepGateCard gate={gateRow} keepLv={keepLv} beds={beds} pop={pop} plots={plots} plotCap={plotCap} />
+        {state ? <KeepBannerLine state={state} nameOf={nameOf} /> : null}
+        <SeasonClaimLine state={state} act={act} />
+      </Fold>
       <Fold id="kingdom-notes" noisy title="Realm notes" summary="Season, income, studies, culture, vaults, pairing">
       <SeasonEffectLine state={state} />
       <DayNightLine state={state} />
@@ -310,76 +378,6 @@ export function KingdomTab(props: {
       ) : (
         <p style={{ fontSize: 12, opacity: 0.6 }}>Every farm/camp/mine that can pair is next to its warehouse.</p>
       )}
-      </Fold>
-      <KeepGateCard gate={gateRow} keepLv={keepLv} beds={beds} pop={pop} plots={plots} plotCap={plotCap} />
-      {state ? <KeepBannerLine state={state} nameOf={nameOf} /> : null}
-      {incoming.length > 0 ? (
-        <p style={{ fontSize: 13, color: "#f85149" }}>
-          {incoming.map((m) => {
-            const eta = Math.max(0, Math.ceil((m.arrivesTick - tick) / 10));
-            return `${nameOf(m.realmId)} at the gates · ${eta}s`;
-          }).join(" · ")}
-        </p>
-      ) : null}
-      {onFlags.length > 0 ? (
-        <p style={{ fontSize: 13, color: "#d29922" }}>
-          {onFlags.map((m) => {
-            const dest = state ? getProvince(state, m.toId) : undefined;
-            const eta = Math.max(0, Math.ceil((m.arrivesTick - tick) / 10));
-            const where = dest ? `${dest.x},{dest.y}` : m.toId;
-            return `${nameOf(m.realmId)} on flag ${where} · ${eta}s`;
-          }).join(" · ")}
-        </p>
-      ) : null}
-      <RaiseImproveFold state={state} act={act} selectedBuild={selectedBuild} setSelectedBuild={setSelectedBuild} />
-      {state && standing.length + scarred.length > 0 ? (
-        <Fold id="kingdom-standing" noisy title="Standing works" summary={`${standing.length} standing${scarred.length ? ` · ${scarred.length} scarred` : ""}`}>
-          <div className="sc-work-grid">
-            {scarred.map((b) => (
-              <WorkCard key={b.id} state={state} b={b} scarred act={act} rates={rates} />
-            ))}
-            {standing.map((b) => (
-              <WorkCard key={b.id} state={state} b={b} scarred={false} act={act} rates={rates} />
-            ))}
-          </div>
-        </Fold>
-      ) : null}
-      {flags.length > 0 ? (
-        <Fold id="kingdom-flags" title="Flags" summary={`${flags.length} planted`}>
-          {state ? <FlagsSummaryLine state={state} /> : null}
-          <div className="sc-plain-grid">
-          {flags.map((p) => {
-            const posted = state ? garrisonAt(state, p.id) : undefined;
-            const hit = state ? incomingOnProvince(state, p.id) : undefined;
-            return (
-              <div key={p.id} className={`sc-work-card sc-plain-card ${hit ? "is-warn" : posted ? "is-done" : ""}`}>
-                {state ? <OutpostLivingCard state={state} province={p} nameOf={nameOf} /> : null}
-                <div className="sc-plain-actions">
-                <button
-                  type="button"
-                  className="sc-work-btn"
-                  onClick={() => act((st) => (tryAbandonOutpost(st, p.id) ? "Banner pulled. Garrison home." : "Cannot abandon."))}
-                >
-                  Abandon
-                </button>
-                </div>
-              </div>
-            );
-          })}
-          </div>
-        </Fold>
-      ) : null}
-      <Fold id="kingdom-people" noisy title="People" summary={`${pop}/${beds} housed`}>
-        <PeoplePanel state={state} act={act} />
-      </Fold>
-      <BalanceNotes state={state} />
-      <Fold id="kingdom-market" noisy title="Market" summary={marketsN < 1 ? "No market yet" : `Markets x${marketsN}`}>
-        <p style={{ fontSize: 12 }}>{marketsN < 1 ? "Build a Market to trade." : `Markets x${marketsN}`}</p>
-        <div className="sc-offer-grid">
-          {MARKET_OFFERS.map((o) => (
-            <OfferCard key={o.id} state={state} offer={o} act={act} />
-          ))}
-        </div>
       </Fold>
     </>
   );

@@ -75,12 +75,14 @@ describe("Fold", () => {
     expect(closed).not.toContain("tree body");
   });
 
-  it("puts the board before the study tree and inspector in AppShell", () => {
+  it("puts the board before the inspector in AppShell and keeps the study tree inside the Kingdom tab", () => {
     const src = readFile("../AppShell.tsx");
     const board = src.indexOf("sc-map-canvas-container");
     expect(board).toBeGreaterThan(0);
-    expect(src.indexOf('<Fold id="study-tree"')).toBeGreaterThan(board);
+    expect(src).not.toContain('<Fold id="study-tree"');
+    expect(readFile("../tabs/KingdomTab.tsx")).toContain('<Fold id="study-tree"');
     expect(src.indexOf("<ProvinceInspect")).toBeGreaterThan(board);
+    expect(src.indexOf("<BoardInfoFold")).toBeGreaterThan(board);
     expect(src.indexOf("<TutorialBanner")).toBeLessThan(board);
   });
 
