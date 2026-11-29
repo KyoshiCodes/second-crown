@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-28 — Board hum, floating overlay & zoom band fixes (presentation only)
+
+- **Hum (`packages/app/src/hud/BoardAmbientAudio.tsx`, `music.ts`):** `AMBIENT_MASTER_CEILING` 0.025 → 0.01, `AMBIENT_BED_GAIN` 0.18 → 0.12. `sync()` with volume 0 now stops the graph like a null snapshot (no oscillators running). Weather noise still starts only on non-`clear` weather; 2 s fade-in unchanged and covered by a test. `BoardAudioBridge` calls new `setMusicBoardFocus(active)`; while the board is focused the synth bed skips its low battle drone (70 Hz sawtooth pulse).
+- **Floating second board (`hud/BoardCameraFollow.tsx`, `BoardLiving.tsx`, `packages/render/src/index.ts`):** the `BoardLiving` SVG world-fit layers (tile rims, glyphs, accents) were drawn at the default camera only, so after zoom/pan they floated over the real board as a translucent copy. Render now dispatches `sc-board-camera` `{ zoomRatio, panX, panY }` on each board transform and `<BoardCameraFollow>` applies the matching SVG transform.
+- **Zoom swaps view (`packages/render/src/camera.ts`, `index.ts`):** band was derived from zoom (`bandForZoom`), so zooming in on the Board past 0.70 flipped to Hold. Band is now explicit; zoom is clamped per band by `clampZoomForBand` (Board 0.40–2.2, Hold `HOLD_MIN_ZOOM` 0.72–2.2). Only `setBand` (Hold/Board buttons, home-province click) changes view. Hold zoom-in unchanged.
+- **Tests:** new `hud/BoardViewFixes.test.tsx` (3), one new case in `RouteBSlice0Presentation.test.tsx`. Now: sim **1103**, app **1794**, server **158** (1 skipped on Windows), app build clean.
+
 ## 2026-11-28 — Hybrid 3D board visual polish: refined low-poly buildings, culture cues, contact shadows & smooth volumetric atmosphere (presentation only)
 
 - **Low-poly buildings & culture cues (`packages/app/src/hud/hybridBoardPolish.ts`, `HybridBoardView.tsx`, `AppShell.tsx`):** Added soft radial ground contact shadows (`softShadowTexture`), stone/timber foundation plinths, overhanging gables/lean-to roofs with ridge beams & eave collars, cottage stone chimneys & twilight hearth windows (`computeBuildingWindowEmissive`), lumber-camp open corner posts & chopping stumps, quarry pit floors & timber hoist cranes, 8-merlon keeps with flared base & gate portal, subtle per-tile shading (`computeHybridTileTint`), and calm culture-kit color cues (`resolveHybridCulturePalette` / `applyCultureToBuildingColors` reading `playerCultureId(state)` for timber, stone, and keep/pyramid tabard banners).

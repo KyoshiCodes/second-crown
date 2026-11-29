@@ -11,6 +11,7 @@ import {
 } from "@second-crown/sim";
 import { BoardLiving } from "../BoardLiving";
 import {
+  AMBIENT_FADE_IN_SEC,
   AMBIENT_FADE_OUT_SEC,
   AMBIENT_MASTER_CEILING,
   BoardAmbientAudioEngine,
@@ -309,6 +310,35 @@ describe("Route B Slice 0: board audio and weather particle presentation", () =>
     expect(() => noAudioEngine.sync({ ambient: "hold_day", weatherLayer: "rain", volume: 0.6 })).not.toThrow();
     expect(noAudioEngine.isRunning()).toBe(false);
     expect(() => noAudioEngine.stop()).not.toThrow();
+  });
+
+  it("keeps the ambient bed near-silent, fades in, and makes zero volume or a null snapshot fully silent", () => {
+    expect(AMBIENT_MASTER_CEILING).toBeGreaterThanOrEqual(0.008);
+    expect(AMBIENT_MASTER_CEILING).toBeLessThanOrEqual(0.012);
+
+    let created = 0;
+    const fake = makeFakeAudioContext();
+    const engine = new BoardAmbientAudioEngine({ createContext: () => { created += 1; return fake.ctx; } });
+
+    // Zero volume never builds a graph (no oscillators = no hum).
+    engine.sync({ ambient: "hold_day", weatherLayer: "clear", volume: 0 });
+    expect(created).toBe(0);
+    expect(engine.isRunning()).toBe(false);
+    engine.sync(null);
+    expect(created).toBe(0);
+
+    // First real sync fades the master in over AMBIENT_FADE_IN_SEC from 0.
+    engine.sync({ ambient: "hold_day", weatherLayer: "clear", volume: 1 });
+    expect(created).toBe(1);
+    expect(fake.bufferSources[0].start).not.toHaveBeenCalled();
+    const master = fake.gains[0].gain;
+    const lastRamp = master.linearRampToValueAtTime.mock.calls.at(-1)! as unknown as [number, number];
+    expect(lastRamp[0]).toBeCloseTo(AMBIENT_MASTER_CEILING, 6);
+    expect(lastRamp[1]).toBeCloseTo(AMBIENT_FADE_IN_SEC, 6);
+
+    // Dropping to zero volume stops the graph.
+    engine.sync({ ambient: "hold_day", weatherLayer: "clear", volume: 0 });
+    expect(engine.isRunning()).toBe(false);
   });
 
   it("reads snapshots without mutating GameState", () => {

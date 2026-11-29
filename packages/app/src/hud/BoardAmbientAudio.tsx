@@ -6,11 +6,12 @@ import {
   type AudioWeatherLayerId,
   type GameState,
 } from "@second-crown/sim";
+import { setMusicBoardFocus } from "../music";
 
-/** Master ceiling for the whole board audio graph (was 0.08; lowered so the bed sits under the music). */
-export const AMBIENT_MASTER_CEILING = 0.025;
-/** Level of the tonal hum bed inside the master (was 0.45). */
-export const AMBIENT_BED_GAIN = 0.18;
+/** Master ceiling for the whole board audio graph (0.08 -> 0.025 -> 0.01: barely-there room tone). */
+export const AMBIENT_MASTER_CEILING = 0.01;
+/** Level of the tonal bed inside the master (was 0.45, then 0.18). Kept low so it never reads as a hum. */
+export const AMBIENT_BED_GAIN = 0.12;
 export const WEATHER_CROSSFADE_SEC = 0.8;
 /** Fade-in when the board opens so the bed never slams on. */
 export const AMBIENT_FADE_IN_SEC = 2.0;
@@ -149,6 +150,11 @@ export class BoardAmbientAudioEngine {
     const volume = Number.isFinite(snapshot.volume)
       ? Math.min(1, Math.max(0, snapshot.volume))
       : 0;
+    // Zero volume means silence: no oscillators running at all.
+    if (volume <= 0) {
+      this.stop();
+      return;
+    }
     const normalized: AudioSnapshot = {
       ambient: snapshot.ambient,
       weatherLayer: snapshot.weatherLayer,
@@ -472,6 +478,12 @@ export const BoardAudioBridge: React.FC<{
       engine.stop();
     };
   }, [engine]);
+
+  // While the board is focused, the synth music bed drops its low battle drone.
+  React.useEffect(() => {
+    setMusicBoardFocus(active);
+    return () => setMusicBoardFocus(false);
+  }, [active]);
 
   if (!snap) return null;
 

@@ -64,8 +64,6 @@ import {
   ZOOM_THRESHOLD,
   BOARD_DEFAULT_ZOOM,
   HOLD_DEFAULT_ZOOM,
-  MIN_CAMERA_ZOOM,
-  MAX_CAMERA_ZOOM,
   CANVAS_W,
   CANVAS_H,
   ORIGIN_X,
@@ -79,7 +77,7 @@ import {
   RIM_SIZE,
   HALF_W,
   HALF_H,
-  bandForZoom,
+  clampZoomForBand,
   boardCameraFit,
   provinceTokenBounds,
   hitTestProvince,
@@ -651,8 +649,8 @@ export async function createMapRenderer(canvas: HTMLCanvasElement): Promise<MapR
   }
 
   function applyTransform(): void {
-    const nextBand = bandForZoom(zoom);
-    updateBand(nextBand);
+    // The band is explicit state; zoom never picks it.
+    zoom = clampZoomForBand(zoom, currentBand);
 
     if (currentBand === "hold") {
       holdContainer.visible = true;
@@ -669,12 +667,16 @@ export async function createMapRenderer(canvas: HTMLCanvasElement): Promise<MapR
       const boardOriginY = panY + CANVAS_H / 2 + zoomRatio * (fit.offsetY - CANVAS_H / 2);
       boardContainer.scale.set(boardScale);
       boardContainer.position.set(boardOriginX, boardOriginY);
+      // Let DOM overlays (BoardLiving SVG) follow the live board camera instead of floating at the default fit.
+      if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+        window.dispatchEvent(new CustomEvent("sc-board-camera", { detail: { zoomRatio, panX, panY } }));
+      }
     }
   }
   applyTransform();
 
   function setZoomCentered(newZoom: number, cx: number, cy: number): void {
-    const clamped = Math.max(MIN_CAMERA_ZOOM, Math.min(MAX_CAMERA_ZOOM, newZoom));
+    const clamped = clampZoomForBand(newZoom, currentBand);
     if (Math.abs(clamped - zoom) < 0.001) return;
     const wx = (cx - panX) / zoom;
     const wy = (cy - panY) / zoom;
@@ -690,6 +692,7 @@ export async function createMapRenderer(canvas: HTMLCanvasElement): Promise<MapR
   }
 
   function setBand(targetBand: CameraBand): void {
+    updateBand(targetBand);
     if (targetBand === "hold") {
       zoom = HOLD_DEFAULT_ZOOM;
       panX = 0;

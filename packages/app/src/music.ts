@@ -86,6 +86,8 @@ let currentHolidayId: string | null = null;
 let battleOn = false;
 let started = false;
 let synthMelodySuppressed = false;
+/** True while the board view is focused: the low battle drone stays off so nothing hums under the board. */
+let boardFocused = false;
 
 const RECORDED_HOLIDAYS = new Set(["halloween", "midwinter", "easter"]);
 
@@ -219,13 +221,24 @@ function runBed() {
     }, p.intervalMs * 4);
   }
   // Battle bounce stays off while a recorded holiday owns the speakers.
-  if (battleOn && !hush && mode === "bed") {
+  if (battleOn && !hush && mode === "bed" && !boardFocused) {
     battleTimer = window.setInterval(() => {
       tone(70, "sawtooth", 0.18, 0.05);
       setTimeout(() => tone(90, "square", 0.08, 0.02), 90);
       setTimeout(() => tone(55, "sine", 0.28, 0.04), 160);
     }, 520);
   }
+}
+
+/** Presentation only: the board view mutes the low synth battle drone while focused. */
+export function setMusicBoardFocus(on: boolean): void {
+  if (boardFocused === on) return;
+  boardFocused = on;
+  if (started && !muted) runBed();
+}
+
+export function isMusicBoardFocused(): boolean {
+  return boardFocused;
 }
 
 export function setSynthMelodySuppressed(suppressed: boolean): void {

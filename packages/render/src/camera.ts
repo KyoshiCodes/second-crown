@@ -42,6 +42,18 @@ export function bandForZoom(zoom: number): CameraBand {
   return zoom <= ZOOM_THRESHOLD ? "board" : "hold";
 }
 
+/** Lowest zoom the Hold band reaches; it stops here instead of flipping to Board. */
+export const HOLD_MIN_ZOOM = ZOOM_THRESHOLD + 0.02;
+
+/**
+ * Zoom range per band. Zoom and pan never change the band: only an explicit
+ * setBand (Hold / Board buttons, home-province click) does.
+ */
+export function clampZoomForBand(zoom: number, band: CameraBand): number {
+  const min = band === "hold" ? HOLD_MIN_ZOOM : MIN_CAMERA_ZOOM;
+  return Math.max(min, Math.min(MAX_CAMERA_ZOOM, zoom));
+}
+
 export function boardGridToWorld(bx: number, by: number): { wx: number; wy: number } {
   return {
     wx: BOARD_ORIGIN_X + (bx - by) * BOARD_HALF_W,

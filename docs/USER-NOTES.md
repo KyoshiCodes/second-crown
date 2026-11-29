@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-28 — Map fixes: no hum, no ghost board, zoom stays put
+
+- **No more hum on the map.** The map's background sound is now barely there and stops completely when map sound is off. Built-in battle drums no longer drone under the map while you're looking at it.
+- **No ghost board.** The faint see-through copy of the board that drifted over the map after zooming is gone; those details now stay glued to the real board.
+- **Zoom stays on the view you picked.** Zooming or dragging the map no longer jumps you back to your Hold. Only the Hold and Board buttons switch views.
+
 ## 2026-11-28 — 3D map polish: richer buildings, culture colors & soft mist layers
 
 - **More alive 3D buildings.** Each 3D building now rests in a soft ground contact shadow on a stone or timber plinth, with overhanging roofs, ridge beams, chimneys on cottages, open timber posts on lumber camps, timber hoist cranes at quarries, flared 8-merlon keeps with castle gates, subtle tile shading variation, your culture's stone, wood, and banner colors, and softly glowing cottage/keep windows at dusk and night.

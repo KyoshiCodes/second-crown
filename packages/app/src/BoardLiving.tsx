@@ -9,6 +9,7 @@ import {
   type Province,
 } from "@second-crown/sim";
 import { boardStatusAnchor } from "./BoardStatus";
+import { BoardCameraFollow } from "./hud/BoardCameraFollow";
 import {
   BoardRoads,
   BoardRoadLiving,
@@ -681,6 +682,7 @@ export function BoardLiving({ state, selectedId, lastInspectedId = null, visible
         <BoardEnvironmentLayer state={state} />
 
         {/* World-coordinate layers scaled & centered to match render boardCameraFit */}
+        <BoardCameraFollow>
         <g
           className="sc-board-world-fit"
           data-board-fit-scale={viewportFit.scale}
@@ -1269,6 +1271,7 @@ export function BoardLiving({ state, selectedId, lastInspectedId = null, visible
           </g>
         )}
         </g>
+        </BoardCameraFollow>
         <BoardScaleHorizon state={state} />
         <BoardExpansionRim state={state} />
       </svg>
