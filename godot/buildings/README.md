@@ -140,10 +140,12 @@ number (encounter #1 always plays out the same way).
 - The board's own units are not part of it (R and C still act on them only); U wear applies to both.
 
 **Info panels.** Two compact cards tucked into the right corners, clear of the board and adaptive across day, snow and night (clicks pass through them):
-- **Selected** (bottom right): the selected building (name, wear stage, condition 100 / 70 / 35%, its role,
-  and whether it is burning or has an omen) or the selected unit (kind, board unit or player / hostile, wear
-  stage, attack type and reach or range, walk speed with the weather slow-down, and stance or hit points and
-  what it is doing). **Tab** picks a building, **V** / **Shift+V** a unit (a pulsing gold ring follows it), a
+- **Selected** (bottom right): the selected building (name, tile A1–F6 — column letter west to east, row number
+  north to south — wear stage, condition 100 / 70 / 35%, its role, activity: running / bustling / stopped / paused and
+  whether its lights are lit, the Chapel's next peal, the Market's hours, up to three units standing on the tile, and
+  whether it is burning or has an omen) or the selected unit (kind, board unit / townsfolk / player / hostile, tile,
+  its duty or walker route and what it is doing now, wear stage, attack type and reach or range, walk speed with the
+  weather slow-down, and stance or hit points). The header shows "following" while **Z** tracks the unit. **Tab** picks a building, **V** / **Shift+V** a unit (a pulsing gold ring follows it), a
   **left click** picks the nearest unit under the cursor or the building whose tile you clicked, **Esc** goes
   back to the building. Roles and condition are display placeholders, not game numbers.
 - **Encounter** (top right): a compact "Press K to start skirmish" prompt until you press K; then the encounter number, live standing count, its status
@@ -203,6 +205,30 @@ What follows the time of day:
 yellow-green motes drifting low over the board) fade in at dusk and are full at night; a few green, gold
 and rust leaves drift down and tumble by day. Rain thins both out, snow hides both. On by default.
 
+**Living board (Life tab).** Small things happen on their own. Nothing is random: loops and schedules are fixed, so
+the board plays out the same way every run.
+- **Ambient walkers** (4, **X** hides / shows them): a **Villager** with a water bucket (straw hat, apron) walks the
+  Well → Farm → market stall loop; a **gate guard** (Spearman) walks inside the west Gate between the north and west
+  walls; a **Porter** with a sack on their back walks the Cottage ↔ Market lane; a **Woodcutter** with a log on the
+  shoulder carries logs from the Lumber Camp to the Sawmill. Each stops for a few seconds at its stops and turns to
+  face what it came for. They walk at the weather speed and get snow caps and unit wear (**U**) like any unit; you
+  can select them (V / click). They are not part of R / C, unit omens or the skirmish, and are never exported.
+- **Chapel bell:** hangs still and **peals every 18 seconds** (the first peal 6 s after the board opens), with two soft
+  rings spreading out from the belfry while it swings. **B** rings it now. A damaged Chapel's bell stays silent.
+- **Sawmill:** the frame saw has a longer stroke and **sprays sawdust** while it runs. Every log the woodcutter brings
+  makes it run flat out for 4 s; **Sawmill rush** does the same for 8 s.
+- **Market hours:** by dawn and day a green trading pennant flies at the Market's north-east corner; at dusk and night
+  the pennant goes and **cloth covers** go over the three counters. The **Market hours** button cycles auto / always
+  open / always closed.
+- **Bustle:** **J** makes the selected building busy for 8 s (wheels, saws, cranes, presses and grindstones run about
+  2.4× faster, swings and strokes widen, a bell peals, sawdust flies); **Shift+J** does it to every building.
+  Damaged machines stay stopped and **Space** (pause) still freezes everything.
+
+**Selection & focus.** The selected building's tile has a pulsing gold ring with corner posts and a faint gold wash;
+a small gold marker floats over the selected building or unit and drops in each time you pick something new (the
+tile ring dims while a unit is the selection). **Z** glides the camera to the selection and zooms in; on a unit it
+keeps following it as it walks. Panning (arrow keys, middle-drag) or **Home** stops it; the wheel still zooms.
+
 **Particle style.** All effects share one look (`FxStyle.cs`): flames, embers and sparks use the same
 white-hot → amber → red ramp with an additive glow; motes and leaves use a soft fade-in / fade-out ramp;
 particles shrink or swell over their life instead of popping out. Fire and omens now arrive with the same
@@ -251,11 +277,13 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 ## Board interface
 
 - **Top strip (36 px):** shared crest and name, "The Old Hold", sample resources (Gold, Food, Wood, Stone, Folk — placeholder numbers that tick up, not game data) framed by vertical dividers, a phase-tinted dot + time of day and weather, **Keys** (toggleable shortcut list, same as F1), and **Menu** (back to the title).
-- **Command dock (bottom left):** matching serif-gold header + hairline divider and four tabs. Hover any button to see its key.
+- **Command dock (bottom left):** matching serif-gold header + hairline divider and five tabs. Hover any button to see its key.
   - **World:** time of day (next), play / pause the cycle, day ↔ night; weather cycle plus Clear / Rain / Snow;
     fireflies & leaves.
-  - **Board:** previous / next building, wear on the selected building and wear on all side by side, fire, omen, pause animations.
-  - **Units:** start / stop / clear skirmish, previous / next unit, combat stance, clash, unit wear, unit omen.
+  - **Board:** previous / next building + **Focus**, wear on the selected building and wear on all side by side, fire, omen, pause animations.
+  - **Units:** start / stop / clear skirmish, previous / next unit + **Focus**, combat stance, clash, unit wear, unit omen.
+  - **Life:** ambient walkers on / off, **Ring bell**, **Sawmill rush**, **Bustle:** selected building, **Busy hold**
+    (every building), **Market hours** (auto / open / closed), **Focus camera** on the selection.
   - **Tools:** march the scout, turn / reset the camera, ortho ↔ perspective, export buildings / units, save PNG.
   - The footer shows the scout's state and the last export or screenshot message. **H** hides the dock.
 - **Selected** (bottom right) and **Encounter** (top right, under the strip) cards: shared `HudPanel` header bar + divider, same dark cards and gold edges as the dock, and compact layout so the 8-unit skirmish table clears the Watchtower. All panels, buttons, tooltips, and dividers shift smoothly from walnut to night slate with a brighter gold rim as night falls.
@@ -289,6 +317,10 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 | **O** | Show / clear an omen over the selected building's tile |
 | **Shift+O** | Move the unit omen to the next unit (after the last unit it goes away) |
 | **Space** | Pause / resume building and prop animations (night lights still follow time of day) |
+| **Z** | Focus: glide the camera to the selected building or unit (follows a unit until you pan or press Home) |
+| **X** | Ambient walkers (villager, gate guard, porter, woodcutter) on / off |
+| **B** | Ring the Chapel bell now |
+| **J** / **Shift+J** | Bustle: the selected building / every building is busy for 8 s |
 | **Q / E** | Rotate camera 90° left / right |
 | Mouse wheel | Zoom |
 | **P** | Switch orthographic ↔ low-perspective camera |
@@ -301,8 +333,8 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 | **F9** | Export each building to its own `.glb` (current wear stage) |
 | **F10** | Save the current view as a PNG (interface and selection rings hidden) |
 
-The command dock (bottom left) has buttons for all of these, split over the World / Board / Units / Tools tabs, and
-shows the scout's state. Clicking a button never steals the keyboard, so the keys keep working.
+The command dock (bottom left) has buttons for all of these, split over the World / Board / Units / Life / Tools tabs, and
+shows the scout's state. **Sawmill rush** and **Market hours** are buttons only (Life tab). Clicking a button never steals the keyboard, so the keys keep working.
 Tab picks the building that **F** and **O** act on. CLI flags `-- --export`, `-- --shots` and `-- --skirmish`
 batch-export models, phase screenshots and skirmish previews; `-- --gallery` saves model close-ups and `-- --ui`
 saves interface screenshots (see Exporting below). Batch flags skip the title screen.
@@ -346,7 +378,8 @@ removes snow caps and puddles.
   every building kind in each stage) and `gallery_units<1-4>_<idle|ready|attack>.png` (all 20 unit kinds in four
   groups: at ease, combat stance, mid-attack), then closes. Needs a window.
 - **Interface previews:** same exe with `-- --ui` saves `ui_menu.png`, `ui_gallery_building.png`,
-  `ui_gallery_unit.png` (from the menu), then `ui_board_day.png`, `ui_board_night_skirmish.png` (snowy night,
+  `ui_gallery_unit.png` (from the menu), then `ui_board_day.png`, `ui_board_life_focus.png` (Life tab, Chapel focused
+  and ringing), `ui_board_life_walker.png` (camera following the woodcutter), `ui_board_night_skirmish.png` (snowy night,
   skirmish running, a unit selected) and `ui_board_keys.png` (key list open), then closes. Needs a window.
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run
   `dotnet build godot/buildings/SecondCrownBuildings.csproj` (or press F5 once in the editor) before a batch run.
@@ -380,7 +413,8 @@ scripts/AmbientMotes.cs      Fireflies (night) and drifting leaves (day), toggle
 scripts/FxStyle.cs           Shared particle look: hot ramp, soft ramp, glow/soft materials, pop ring, night boost
 scripts/Parts.cs             Primitive helpers, roof patches, snow/ice/puddle/smoke props, night lights, animation tags
 scripts/Wear.cs              Clean / worn / damaged stages and grime overlay
-scripts/Ambient.cs           Animations (wheel, saw, flag, winch, torches, vane, ripple, sway) + night lights
+scripts/Ambient.cs           Animations (wheel, saw, flag, winch, torches, vane, ripple, sway, bell, chime) + night
+                             lights + activity particles; Boost (bustle) per building
 scripts/WeatherFx.cs         Snow caps, puddles, wind and unit walk speed per weather (ApplyTo for late-spawned units)
 scripts/UnitFactory.cs       Kinds list, Create, the first seven unit rigs, wear props, idle/walk/ready/attack clips
 scripts/UnitFactoryHold.cs   The other 13 units; SwingPoses, CavalrySwingPoses, HorseShootPoses, AddFlutter
@@ -390,10 +424,12 @@ scripts/WorldEvent.cs        Base for toggleable events (weather-driven strength
 scripts/FireEvent.cs         Fire on a building (flames, embers, smoke/steam, light)
 scripts/OmenEvent.cs         Omen over a tile or unit (crystal, halo, ground ring, motes, light)
 scripts/Patrol.cs            Walks a unit back and forth
+scripts/LoopWalk.cs          Ambient walker: closed loop of lane waypoints, named stops with pauses, Arrived event
+scripts/UnitFactoryLife.cs   Townsfolk rigs for the walkers (Villager, Porter, Woodcutter); not exported
 scripts/MarchPath.cs         Dotted march path with marching / arriving / posted states
 scripts/Palette.cs           Shared flat materials + weather tint
 scripts/SkyController.cs     Sun, environment/fog, dawn/day/dusk/night cycle (DayCycle), rain/snow
-scripts/IsoCamera.cs         Fixed-angle isometric camera, pan / reset
+scripts/IsoCamera.cs         Fixed-angle isometric camera, pan / reset, focus glide (Z)
 ```
 
 To add a building: write a new method in `BuildingFactoryHold.cs` (`Hall(...)` + `HallWear(...)` give you a
@@ -415,7 +451,13 @@ To add a unit: write a method in `UnitFactoryHold.cs` using `Humanoid(...)` (or 
 `StrikeNode` / `Strike` / `Range` on the unit, and add its name to `UnitFactory.Kinds` and `Create` (and to
 `UnitFactory.Mounted` if it rides). Every clip of one unit must animate the same nodes.
 
+To add an ambient walker: in `Main.SpawnWalkers`, call `Walker(kind, routeName, points...)` with `S(x, z, stop, pause,
+lookX, lookZ)` for stops and `P(x, z)` for lane corners (world coordinates; lanes run along odd x / z between tiles).
+A new townsfolk look goes in `UnitFactoryLife.cs` (`CreateLife` + `LifeKinds`). React to arrivals in
+`Main.OnWalkerArrived`. To make a building part join the bell schedule use `Wave(..., "bell", ...)`; a particle
+emitter tagged `SetMeta("activity", true)` (and `"fx"`) runs only while its building is intact.
+
 To add a dock button: in `Main.BuildUi`, call `Btn(page, action, "Key", "Label")` on the right tab page (`world`,
-`board`, `units`, `tools`), or `GameHud.Row(page)` first for buttons side by side. To add a tab: `_hud.AddTab("Name")`.
+`board`, `units`, `life`, `tools`), or `GameHud.Row(page)` first for buttons side by side. To add a tab: `_hud.AddTab("Name")`.
 Keep the dock about 290 px wide so it stays clear of the board. New panels should use `UiTheme.Card` (or a
 `HudPanel`) so they follow the day/night tint.

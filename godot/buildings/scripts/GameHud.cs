@@ -307,6 +307,13 @@ public sealed class GameHud
             ("U", "unit wear"),
             ("Shift+O", "omen over next unit"),
         }),
+        ("Life", new[]
+        {
+            ("Z", "focus camera on selection (follows a unit)"),
+            ("X", "ambient walkers on / off"),
+            ("B", "ring the Chapel bell"),
+            ("J / Shift+J", "bustle: selected building / all"),
+        }),
         ("Camera & tools", new[]
         {
             ("Q / E", "rotate 90°"),

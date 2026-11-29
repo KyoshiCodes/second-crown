@@ -11,6 +11,10 @@ namespace SecondCrownBuildings;
 /// Each animated node's rest transform is stored as meta "rest" so the glTF exporter
 /// can put it back before writing (exports are always in rest pose).
 /// Spins tagged stop_damaged halt while their building is in the Damaged wear stage.
+/// Living board: a "bell" swings only during a peal (every <see cref="PealPeriod"/> s, or when rung), "chime" rings
+/// spread from the belfry while it peals, and CpuParticles3D tagged "activity" (sawdust) run while their building
+/// is intact. <see cref="Boost"/> makes one building busy for a few seconds (faster machines, wider swings, a peal).
+/// Everything runs off accumulated time with no randomness, so it plays the same way every run.
 /// </summary>
 public partial class Ambient : Node
 {
@@ -20,7 +24,7 @@ public partial class Ambient : Node
         public string Kind;
         public Transform3D Rest;
         public Vector3 Axis;
-        public float Speed, Amp, Phase, Angle;
+        public float Speed, Amp, Phase, Angle, Clock;
         public bool StopDamaged, RainDamp;
         public Node3D Rope, Load;
         public Transform3D RopeRest, LoadRest;
@@ -30,9 +34,70 @@ public partial class Ambient : Node
 
     private readonly List<Entry> _entries = new();
     private readonly List<LightEntry> _lights = new();
+    private readonly List<(CpuParticles3D Fx, Node3D Building)> _activity = new();
+    private readonly HashSet<Node3D> _moving = new();
+    private readonly HashSet<Node3D> _lit = new();
+    private readonly Dictionary<Node3D, float> _bells = new();     // building -> peal schedule phase
+    private readonly Dictionary<Node3D, float> _boost = new();     // seconds of bustle left
+    private readonly Dictionary<Node3D, float> _boostEnv = new();  // 0..1, eases in and out
     private float _time;
 
+    /// <summary>Seconds between scheduled bell peals, and how long one lasts.</summary>
+    public const float PealPeriod = 18f, PealLength = 4.5f;
+
     public bool Paused { get; set; }
+
+    /// <summary>Makes a building busy for <paramref name="seconds"/>: machines run faster, swings widen, bells peal.</summary>
+    public void Boost(Node3D building, float seconds)
+    {
+        if (building == null) return;
+        _boost[building] = Mathf.Max(_boost.GetValueOrDefault(building), seconds);
+    }
+
+    /// <summary>Seconds of bustle left on a building (0 when idle).</summary>
+    public float BoostLeft(Node3D building) => _boost.GetValueOrDefault(building);
+
+    /// <summary>Whether a building has moving parts registered here (wheels, saws, bells, flags, sawdust...).</summary>
+    public bool HasMotion(Node3D building) => _moving.Contains(building);
+
+    /// <summary>Whether a building has time-of-day lights (torches, lanterns).</summary>
+    public bool HasLights(Node3D building) => _lit.Contains(building);
+
+    /// <summary>Bell state for the selection panel: ringing now, or seconds until the next scheduled peal.</summary>
+    public bool BellRinging(Node3D building, out float nextIn)
+    {
+        nextIn = 0f;
+        if (!_bells.TryGetValue(building, out float phase)) return false;
+        nextIn = PealPeriod - Mathf.PosMod(_time + phase, PealPeriod);
+        return PealEnvelope(building, phase) > 0.05f;
+    }
+
+    private float BoostK(Node3D building) => _boostEnv.GetValueOrDefault(building);
+
+    private float PealEnvelope(Node3D building, float phase)
+    {
+        float t = Mathf.PosMod(_time + phase, PealPeriod);
+        float scheduled = t < PealLength ? Mathf.Sin(Mathf.Pi * t / PealLength) : 0f;
+        return Mathf.Max(scheduled, BoostK(building));
+    }
+
+    private void TickBoosts(float dt)
+    {
+        if (_boost.Count == 0 && _boostEnv.Count == 0) return;
+        var keys = new List<Node3D>(_boost.Keys);
+        foreach (var b in _boostEnv.Keys) if (!_boost.ContainsKey(b)) keys.Add(b);
+        foreach (var b in keys)
+        {
+            bool on = false;
+            if (_boost.TryGetValue(b, out float left))
+            {
+                left -= dt;
+                if (left <= 0f) _boost.Remove(b); else { _boost[b] = left; on = true; }
+            }
+            float v = Mathf.MoveToward(_boostEnv.GetValueOrDefault(b), on ? 1f : 0f, dt * 2.5f);
+            if (v <= 0f && !on) _boostEnv.Remove(b); else _boostEnv[b] = v;
+        }
+    }
 
     public void Register(Node3D building) => Scan(building, building);
 
@@ -42,7 +107,15 @@ public partial class Ambient : Node
         {
             if (child is not Node3D n) continue;
             if (n is OmniLight3D light && light.HasMeta("night_light"))
+            {
                 _lights.Add(new LightEntry(light, light.GetMeta("night_light").AsSingle(), _lights.Count * 1.7f));
+                _lit.Add(building);
+            }
+            if (n is CpuParticles3D fx && fx.HasMeta("activity"))
+            {
+                _activity.Add((fx, building));
+                _moving.Add(building);
+            }
             if (n.HasMeta("anim"))
             {
                 var e = new Entry
@@ -59,6 +132,8 @@ public partial class Ambient : Node
                     RainDamp = n.HasMeta("rain_damp") && n.GetMeta("rain_damp").AsBool(),
                 };
                 n.SetMeta("rest", e.Rest);
+                _moving.Add(building);
+                if (e.Kind == "bell") _bells[building] = e.Phase;
                 if (e.Kind == "winch")
                 {
                     e.Rope = n.GetNodeOrNull<Node3D>("Rope");
@@ -82,18 +157,30 @@ public partial class Ambient : Node
             l.Light.LightEnergy = l.Energy * night * flicker;
         }
 
+        foreach (var (fx, b) in _activity)
+        {
+            bool run = !Paused && Wear.Get(b) != WearStage.Damaged;
+            if (fx.Emitting != run) fx.Emitting = run;
+            fx.SpeedScale = 1f + 1.2f * BoostK(b);
+        }
+
         if (Paused) return;
         _time += dt;
+        TickBoosts(dt);
         float wind = WeatherFx.Wind;
 
         foreach (var e in _entries)
         {
             bool stopped = e.StopDamaged && Wear.Get(e.Building) == WearStage.Damaged;
-            float s = e.Phase + _time * e.Speed;
+            float busy = BoostK(e.Building); // 0 idle .. 1 bustling
+            float pace = 1f + 1.4f * busy;
+            float reach = 1f + 0.5f * busy;
+            if (!stopped) e.Clock += dt * e.Speed * pace;
+            float s = e.Phase + e.Clock;
             switch (e.Kind)
             {
                 case "spin":
-                    if (!stopped) e.Angle = Mathf.Wrap(e.Angle + e.Speed * dt, 0f, Mathf.Tau);
+                    if (!stopped) e.Angle = Mathf.Wrap(e.Angle + e.Speed * pace * dt, 0f, Mathf.Tau);
                     e.Node.Transform = e.Rest * new Transform3D(new Basis(e.Axis, e.Angle), Vector3.Zero);
                     break;
 
@@ -114,7 +201,7 @@ public partial class Ambient : Node
 
                 case "slide": // log on the saw bench
                     if (stopped) break;
-                    e.Node.Transform = e.Rest.Translated(e.Axis * e.Amp * Mathf.Sin(s));
+                    e.Node.Transform = e.Rest.Translated(e.Axis * e.Amp * reach * Mathf.Sin(s));
                     break;
 
                 case "flicker": // torch and campfire flames
@@ -132,8 +219,28 @@ public partial class Ambient : Node
 
                 case "sway": // hanging things (bucket, awning flaps): swing about an axis, harder in wind
                 {
-                    float a = Mathf.DegToRad(e.Amp) * Mathf.Min(wind, 1.6f) * Mathf.Sin(s);
+                    float a = Mathf.DegToRad(e.Amp) * reach * Mathf.Min(wind, 1.6f) * Mathf.Sin(s);
                     e.Node.Transform = e.Rest * new Transform3D(new Basis(e.Axis, a), Vector3.Zero);
+                    break;
+                }
+
+                case "bell": // hangs still between peals; swings out and back during one (or when rung)
+                {
+                    float env = stopped ? 0f : PealEnvelope(e.Building, e.Phase);
+                    float a = Mathf.DegToRad(e.Amp) * env * Mathf.Sin(s);
+                    e.Node.Transform = e.Rest * new Transform3D(new Basis(e.Axis, a), Vector3.Zero);
+                    break;
+                }
+
+                case "chime": // soft rings spreading from the belfry while the bell peals (amp = ring offset 0..1)
+                {
+                    float env = stopped ? 0f : PealEnvelope(e.Building, e.Phase);
+                    e.Angle = Mathf.PosMod(e.Angle + dt * e.Speed, 1f);
+                    float f = Mathf.PosMod(e.Angle + e.Amp, 1f);
+                    float r = Mathf.Lerp(0.35f, 2.3f, f);
+                    float thick = Mathf.Max(0.06f, (1f - f) * env);
+                    e.Node.Visible = env > 0.2f && f < 0.94f;
+                    e.Node.Transform = e.Rest.ScaledLocal(new Vector3(r, thick, r));
                     break;
                 }
 
@@ -152,7 +259,7 @@ public partial class Ambient : Node
                 case "winch": // crane: rope pays out and hauls in, load follows
                 {
                     if (stopped) break;
-                    float extra = e.Amp * Mathf.Sin(s); // rope length offset
+                    float extra = e.Amp * reach * Mathf.Sin(s); // rope length offset
                     if (e.Rope != null)
                     {
                         float baseLen = e.RopeRest.Basis.Scale.Y;

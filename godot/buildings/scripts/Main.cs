@@ -80,6 +80,23 @@ public partial class Main : Node3D
     private float _hudTimer;
     private bool _leaving;
 
+    // Living board (Life tab): ambient walkers, building activity events, market hours.
+    private readonly List<LoopWalk> _walkers = new();
+    private bool _walkersOn = true;
+    private enum MarketMode { Auto, Open, Closed }
+    private MarketMode _marketMode = MarketMode.Auto;
+    private bool? _marketOpenShown;
+    private Button _walkersButton, _bellButton, _bustleButton, _marketButton, _focusButton;
+
+    // Selection highlight and focus (Z): pulsing tile ring + fill, a floating gold marker over the selection.
+    private StandardMaterial3D _selectMat, _tileFillMat;
+    private MeshInstance3D _tileFill;
+    private Node3D _focusMarker;
+    private float _markerHeight = 1f;
+    private float _selectFlash;          // 1 right after a new selection, fades to 0 (marker drops in, ring flares)
+    private Unit _follow;                // Z on a unit: the camera keeps it centred until you pan, press Home or reselect
+    private readonly Dictionary<Unit, string> _unitRole = new();
+
     public override void _Ready()
     {
         Palette.Init();
@@ -106,8 +123,9 @@ public partial class Main : Node3D
         Effects.Root = effects;
 
         SpawnUnits();
-        BuildSelectionRing();
+        SpawnWalkers();
         BuildUnitMarker();
+        BuildSelectionRing();
 
         _exportHolder = new Node3D { Name = "ExportHolder" };
         AddChild(_exportHolder);
@@ -158,6 +176,10 @@ public partial class Main : Node3D
         {
             for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         }
+        async Task Seconds(float s) // frame rate can be uncapped in batch runs: wait real time
+        {
+            for (float t = 0f; t < s; t += (float)GetProcessDeltaTime()) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
         async Task Shot(string name)
         {
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
@@ -168,6 +190,20 @@ public partial class Main : Node3D
         _sky.JumpTo(DayPhase.Day);
         await Frames(60);
         await Shot("board_day");
+        // Living board: Life tab open, the Chapel selected and ringing, camera focused on it.
+        _hud.ShowTab(3);
+        _selected = _placed.FindIndex(p => p.Node.Name == "Chapel");
+        _unitSelected = false;
+        MoveSelectRing();
+        RingBell();
+        FocusSelection();
+        await Seconds(1.5f);
+        await Shot("board_life_focus");
+        SelectUnit(_walkers[^1].Unit);
+        FocusSelection();
+        await Seconds(2f);
+        await Shot("board_life_walker");
+        _camera.ResetView();
         _hud.ShowTab(2);
         _sky.JumpTo(DayPhase.Night);
         _sky.SetWeather(Weather.Snow);
@@ -199,6 +235,8 @@ public partial class Main : Node3D
         _ui.Visible = false;
         _selectRing.Visible = false;
         _unitMarker.Visible = false;
+        _focusMarker.Visible = false;
+        foreach (var w in _walkers) w.Active = false; // close-ups show the buildings alone
         string dir = ExportDir();
         async Task Frames(int n)
         {
@@ -332,6 +370,7 @@ public partial class Main : Node3D
         _ui.Visible = false;
         _selectRing.Visible = false;
         _unitMarker.Visible = false;
+        _focusMarker.Visible = false;
         string dir = ExportDir();
         foreach (var phase in new[] { DayPhase.Dawn, DayPhase.Day, DayPhase.Dusk, DayPhase.Night })
         {
@@ -395,6 +434,11 @@ public partial class Main : Node3D
                 case Key.O when key.ShiftPressed: NextUnitOmen(); break;
                 case Key.O: ToggleTileOmen(); break;
                 case Key.Space: _ambient.Paused = !_ambient.Paused; RefreshUi(); break;
+                case Key.Z: FocusSelection(); break;
+                case Key.X: ToggleWalkers(); break;
+                case Key.B: RingBell(); break;
+                case Key.J when key.ShiftPressed: BusyHold(); break;
+                case Key.J: BustleSelected(); break;
                 case Key.F8: ExportUnits(); break;
                 case Key.F9: ExportGltf(); break;
                 case Key.F10: SaveScreenshot(); break;
@@ -515,7 +559,7 @@ public partial class Main : Node3D
         var units = new Node3D { Name = "Units" };
         AddChild(units);
 
-        Unit Place(string kind, Vector3 at, float yawDeg)
+        Unit Place(string kind, Vector3 at, float yawDeg, string role)
         {
             var u = UnitFactory.Create(kind);
             u.Position = at;
@@ -523,45 +567,46 @@ public partial class Main : Node3D
             units.AddChild(u);
             u.Player?.Advance(_units.Count * 0.53);
             _units.Add(u);
+            _unitRole[u] = role;
             return u;
         }
 
         // Spearmen guard the Keep gate, an archer on the south wall walk, another in the meadow.
-        Place("Spearman", new Vector3(-0.31f, 0f, 0.86f), 0f);
-        Place("Spearman", new Vector3(0.31f, 0f, 0.86f), 0f);
-        Place("Archer", new Vector3(-0.36f, 0.35f, 0.63f), 0f);
-        Place("Archer", new Vector3(-0.42f, 0f, 2.45f), 35f);
+        Place("Spearman", new Vector3(-0.31f, 0f, 0.86f), 0f, "guards the Keep gate");
+        Place("Spearman", new Vector3(0.31f, 0f, 0.86f), 0f, "guards the Keep gate");
+        Place("Archer", new Vector3(-0.36f, 0.35f, 0.63f), 0f, "on the Keep wall walk");
+        Place("Archer", new Vector3(-0.42f, 0f, 2.45f), 35f, "watches the meadow");
         // A militiaman waits at the cottage door; another patrols the lane between the Infirmary and the Farm.
-        Place("Militia", new Vector3(0.24f, 0f, -1.5f), 15f);
-        var patroller = Place("Militia", new Vector3(-3.6f, 0f, 3.0f), 90f);
+        Place("Militia", new Vector3(0.24f, 0f, -1.5f), 15f, "waits at the Cottage door");
+        var patroller = Place("Militia", new Vector3(-3.6f, 0f, 3.0f), 90f, "patrols Infirmary ↔ Farm lane");
         units.AddChild(new Patrol { Name = "Patrol", Unit = patroller, A = new Vector3(-3.6f, 0f, 3.0f), B = new Vector3(-1.3f, 0f, 3.0f) });
 
         // Added for scale: two skirmishers in the meadow (one pacing), a knight riding the lane south of the archery range,
         // and a catapult in the south-west grove aimed north across it.
-        Place("Skirmisher", new Vector3(0.62f, 0f, 2.55f), -25f);
-        var skirm = Place("Skirmisher", new Vector3(-0.85f, 0f, 1.75f), 90f);
+        Place("Skirmisher", new Vector3(0.62f, 0f, 2.55f), -25f, "stands in the meadow");
+        var skirm = Place("Skirmisher", new Vector3(-0.85f, 0f, 1.75f), 90f, "paces below the Keep");
         units.AddChild(new Patrol { Name = "SkirmisherPatrol", Unit = skirm, A = new Vector3(-0.85f, 0f, 1.75f), B = new Vector3(-0.25f, 0f, 1.75f), Pause = 2.2f });
-        var knight = Place("Knight", new Vector3(1.4f, 0f, 5.0f), 90f);
+        var knight = Place("Knight", new Vector3(1.4f, 0f, 5.0f), 90f, "rides the south lane");
         units.AddChild(new Patrol { Name = "KnightPatrol", Unit = knight, A = new Vector3(1.4f, 0f, 5.0f), B = new Vector3(3.6f, 0f, 5.0f), Pause = 2.5f });
-        Place("Catapult", new Vector3(-1.4f, 0f, 2.05f), 180f);
+        Place("Catapult", new Vector3(-1.4f, 0f, 2.05f), 180f, "emplaced in the west grove");
 
         // New units, each near the building that trains or houses them:
         // a halberdier and a warden inside the west Gate, a banner bearer by the Keep gate, a champion and an ironclad
         // sparring in the Barracks ring, a lancer and a dune lancer in the Stables paddock, a ranger on the archery line,
         // and a horse archer riding the west lane.
-        Place("Halberdier", new Vector3(-3.55f, 0f, -2.28f), -90f);
-        Place("Warden", new Vector3(-3.55f, 0f, -1.72f), -90f);
-        Place("Banner", new Vector3(0.62f, 0f, 0.92f), 0f);
-        Place("Champion", new Vector3(2.28f, 0f, 0.56f), 90f);
-        Place("Ironclad", new Vector3(2.6f, 0f, 0.56f), -90f);
-        Place("Lancer", new Vector3(-0.2f, 0f, 4.55f), 90f);
-        Place("DuneLancer", new Vector3(0.32f, 0f, 4.62f), 200f);
-        Place("Ranger", new Vector3(1.45f, 0f, 4.05f), 90f);
-        var horseArcher = Place("HorseArcher", new Vector3(-3f, 0f, 2.3f), 180f);
+        Place("Halberdier", new Vector3(-3.55f, 0f, -2.28f), -90f, "holds the Gate");
+        Place("Warden", new Vector3(-3.55f, 0f, -1.72f), -90f, "holds the Gate");
+        Place("Banner", new Vector3(0.62f, 0f, 0.92f), 0f, "colour guard at the Keep");
+        Place("Champion", new Vector3(2.28f, 0f, 0.56f), 90f, "spars in the Barracks ring");
+        Place("Ironclad", new Vector3(2.6f, 0f, 0.56f), -90f, "spars in the Barracks ring");
+        Place("Lancer", new Vector3(-0.2f, 0f, 4.55f), 90f, "in the Stables paddock");
+        Place("DuneLancer", new Vector3(0.32f, 0f, 4.62f), 200f, "in the Stables paddock");
+        Place("Ranger", new Vector3(1.45f, 0f, 4.05f), 90f, "on the archery line");
+        var horseArcher = Place("HorseArcher", new Vector3(-3f, 0f, 2.3f), 180f, "rides the west lane");
         units.AddChild(new Patrol { Name = "HorseArcherPatrol", Unit = horseArcher, A = new Vector3(-3f, 0f, 2.3f), B = new Vector3(-3f, 0f, 4.7f), Pause = 2f });
 
         // The scout rides a loop of routes around the board, posting at each stop. Lanes follow the gaps between tiles.
-        var scout = Place("Scout", new Vector3(0f, 0f, 2.7f), 180f);
+        var scout = Place("Scout", new Vector3(0f, 0f, 2.7f), 180f, "march");
         _march = new MarchPath { Name = "MarchPath", Unit = scout };
         _march.Routes.Add(new("Keep gate", new[] { new Vector3(0f, 0f, 2.0f), new Vector3(0f, 0f, 1.25f) }));
         _march.Routes.Add(new("Quarry", new[] { new Vector3(0.9f, 0f, 1.0f), new Vector3(3.0f, 0f, 1.0f), new Vector3(4.95f, 0f, 1.0f), new Vector3(4.95f, 0f, 2.4f), new Vector3(5.3f, 0f, 2.65f) }));
@@ -570,27 +615,234 @@ public partial class Main : Node3D
         AddChild(_march);
     }
 
+    // ---------------------------------------------------------------- living board (Life tab)
+
+    private Node3D Building(string kind) => _placed.FirstOrDefault(p => p.Node.Name == kind).Node;
+
+    /// <summary>
+    /// Ambient walkers on fixed loops along the lanes (no randomness): a villager carrying water between the Well, the
+    /// Farm and the market stall; a guard walking the inside of the west Gate between the north and west walls; a porter
+    /// between the Cottage and the Market; a woodcutter bringing logs from the Lumber Camp to the Sawmill (each delivery
+    /// makes the Sawmill busy for a few seconds). X hides / shows them. They are not part of R / C / skirmish.
+    /// </summary>
+    private void SpawnWalkers()
+    {
+        var life = new Node3D { Name = "Life" };
+        AddChild(life);
+
+        void Walker(string kind, string route, params LoopWalk.Point[] pts)
+        {
+            var u = UnitFactory.CreateLife(kind) ?? UnitFactory.Create(kind);
+            u.Name = $"Walker{kind}";
+            life.AddChild(u);
+            u.Player?.Advance(_walkers.Count * 0.41);
+            var w = new LoopWalk { Name = $"Walk{kind}", Unit = u, Route = route };
+            w.Points.AddRange(pts);
+            w.Arrived += OnWalkerArrived;
+            life.AddChild(w);
+            _walkers.Add(w);
+        }
+        static LoopWalk.Point P(float x, float z) => new(new Vector3(x, 0f, z));
+        static LoopWalk.Point S(float x, float z, string stop, float pause, float lookX, float lookZ) =>
+            new(new Vector3(x, 0f, z), stop, pause, new Vector3(lookX, 0f, lookZ));
+
+        Walker("Villager", "Well ↔ Farm ↔ market stall",
+            S(-0.82f, 1.16f, "the Well", 3f, -0.56f, 1.33f),
+            P(-1.05f, 1.3f), P(-1.05f, 5.0f),
+            S(-1.75f, 5.02f, "the Farm", 2.5f, -2f, 4.2f),
+            P(-1.6f, 6.2f),
+            S(-2.2f, 6.24f, "the market stall", 2.5f, -2.3f, 5.9f),
+            P(-1.6f, 6.2f), P(-1.05f, 5.0f), P(-1.05f, 1.3f));
+        Walker("Spearman", "Gate watch: north wall ↔ west wall",
+            S(-3.1f, -2.0f, "the Gate", 2.5f, -4f, -2f),
+            S(-3.05f, -3.12f, "the north wall", 1.6f, -3.05f, -4f),
+            P(-3.05f, -2.0f),
+            S(-3.05f, 0.85f, "the west wall", 1.6f, -4f, 0.85f));
+        Walker("Porter", "Cottage ↔ Market",
+            S(0.55f, -1.15f, "the Cottage", 2.5f, 0.3f, -1.6f),
+            P(0.6f, -1.0f), P(3.0f, -1.0f), P(3.15f, -0.25f),
+            S(3.6f, -0.22f, "the Market", 3f, 3.65f, -0.6f),
+            P(3.15f, -0.25f), P(3.0f, -1.0f), P(0.6f, -1.0f));
+        Walker("Woodcutter", "Lumber Camp → Sawmill",
+            S(6.3f, -1.16f, "the Lumber Camp", 3f, 6.3f, -1.6f),
+            P(6.1f, -0.95f), P(6.1f, 0.72f),
+            S(6.2f, 0.8f, "the Sawmill", 2.5f, 6.35f, 0.45f),
+            P(6.1f, 0.72f), P(6.1f, -0.95f));
+    }
+
+    private void OnWalkerArrived(LoopWalk w, string stop)
+    {
+        // A log delivered: the saw runs flat out for a few seconds.
+        if (stop == "the Sawmill") _ambient.Boost(Building("Sawmill"), 4f);
+    }
+
+    private void ToggleWalkers()
+    {
+        _walkersOn = !_walkersOn;
+        foreach (var w in _walkers)
+        {
+            w.Active = _walkersOn;
+            if (_walkersOn) Wear.Apply(w.Unit, _unitWear);
+        }
+        if (!_walkersOn && _selUnit != null && _walkers.Any(w => w.Unit == _selUnit)) ClearUnitSelection();
+        RefreshUi();
+    }
+
+    /// <summary>B: the Chapel bell peals now (nothing if the Chapel is damaged: its bell is stopped).</summary>
+    private void RingBell()
+    {
+        _ambient.Boost(Building("Chapel"), 5f);
+        RefreshUi();
+    }
+
+    private void SawmillRush()
+    {
+        _ambient.Boost(Building("Sawmill"), 8f);
+        RefreshUi();
+    }
+
+    /// <summary>J: the selected building bustles for 8 s (machines faster, swings wider, bell peals, sawdust flies).</summary>
+    private void BustleSelected()
+    {
+        _ambient.Boost(SelectedBuilding, 8f);
+        RefreshUi();
+    }
+
+    /// <summary>Shift+J: every building bustles at once.</summary>
+    private void BusyHold()
+    {
+        foreach (var b in _buildings) _ambient.Boost(b, 8f);
+        RefreshUi();
+    }
+
+    private void CycleMarket()
+    {
+        _marketMode = (MarketMode)(((int)_marketMode + 1) % 3);
+        ApplyMarket();
+        RefreshUi();
+    }
+
+    /// <summary>Auto: open at dawn and by day, closed at dusk and night. Open / Closed force it.</summary>
+    private bool MarketOpenNow => _marketMode switch
+    {
+        MarketMode.Open => true,
+        MarketMode.Closed => false,
+        _ => DayCycle.Phase is DayPhase.Dawn or DayPhase.Day,
+    };
+
+    private void ApplyMarket()
+    {
+        var m = Building("Market");
+        if (m == null) return;
+        bool open = MarketOpenNow;
+        if (_marketOpenShown == open) return;
+        _marketOpenShown = open;
+        m.GetNode<Node3D>("MarketOpen").Visible = open;
+        m.GetNode<Node3D>("MarketClosed").Visible = !open;
+        RefreshUi();
+    }
+
+    // ---------------------------------------------------------------- focus (Z)
+
+    private static float UnitHeight(Unit u) =>
+        UnitFactory.Mounted(u.Kind) ? 0.65f : u.Kind == "Catapult" ? 0.54f : u.Kind is "Champion" or "Ironclad" ? 0.52f : 0.48f;
+
+    private static Vector3 UnitFocusPoint(Unit u) => u.GlobalPosition + new Vector3(0f, 0.2f, 0f);
+
+    /// <summary>Z: glide the camera to the selection. A unit is followed until you pan, press Home or pick something else.</summary>
+    private void FocusSelection()
+    {
+        if (_unitSelected && _selUnit != null && IsInstanceValid(_selUnit))
+        {
+            _follow = _selUnit;
+            _camera.FocusOn(UnitFocusPoint(_selUnit), UnitFactory.Mounted(_selUnit.Kind) || _selUnit.Kind == "Catapult" ? 3.2f : 2.7f);
+        }
+        else
+        {
+            var b = SelectedBuilding;
+            if (b == null) return;
+            _follow = null;
+            var p = _placed[_selected];
+            _camera.FocusOn(TileCenter(p.Row, p.Col) + new Vector3(0f, Mathf.Min(_markerHeight * 0.3f, 0.45f), 0f), b.Name == "Keep" ? 5.2f : 4.3f);
+        }
+        RefreshUi();
+    }
+
+    /// <summary>Called whenever the selection changes: the marker drops in again and any follow stops.</summary>
+    private void OnSelectionChanged()
+    {
+        _selectFlash = 1f;
+        if (_follow != null && (!_unitSelected || _follow != _selUnit))
+        {
+            _follow = null;
+            _camera.CancelFocus();
+        }
+        if (_unitSelected && _selUnit != null && IsInstanceValid(_selUnit)) _markerHeight = UnitHeight(_selUnit) + 0.12f;
+        else if (SelectedBuilding is Node3D b) _markerHeight = LocalBounds(b).End.Y + 0.22f;
+    }
+
     // ---------------------------------------------------------------- wear selection
 
     private void BuildSelectionRing()
     {
         _selectRing = new Node3D { Name = "SelectRing" };
+        _selectRing.SetMeta("fx", true);
         AddChild(_selectRing);
-        var mat = new StandardMaterial3D
+        var mat = _selectMat = new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             AlbedoColor = new Color(1f, 0.85f, 0.35f, 0.75f),
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
         };
-        // Four thin bars hugging the tile edge.
+        // Four bars hugging the tile edge, plus raised corner posts so the selected tile reads from any facing.
         foreach (var (size, pos) in new[]
                  {
-                     (new Vector3(1.9f, 0.02f, 0.04f), new Vector3(0f, 0.01f, -0.95f)),
-                     (new Vector3(1.9f, 0.02f, 0.04f), new Vector3(0f, 0.01f, 0.95f)),
-                     (new Vector3(0.04f, 0.02f, 1.9f), new Vector3(-0.95f, 0.01f, 0f)),
-                     (new Vector3(0.04f, 0.02f, 1.9f), new Vector3(0.95f, 0.01f, 0f)),
+                     (new Vector3(1.9f, 0.03f, 0.05f), new Vector3(0f, 0.015f, -0.95f)),
+                     (new Vector3(1.9f, 0.03f, 0.05f), new Vector3(0f, 0.015f, 0.95f)),
+                     (new Vector3(0.05f, 0.03f, 1.9f), new Vector3(-0.95f, 0.015f, 0f)),
+                     (new Vector3(0.05f, 0.03f, 1.9f), new Vector3(0.95f, 0.015f, 0f)),
                  })
             _selectRing.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size, Material = mat }, Position = pos, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        foreach (var (x, z) in new[] { (-0.95f, -0.95f), (0.95f, -0.95f), (-0.95f, 0.95f), (0.95f, 0.95f) })
+            _selectRing.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.09f, 0.14f, 0.09f), Material = mat }, Position = new Vector3(x, 0.07f, z), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        // A faint gold wash over the tile, pulsing with the ring.
+        _tileFillMat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoColor = new Color(1f, 0.85f, 0.35f, 0.1f),
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        };
+        _tileFill = new MeshInstance3D
+        {
+            Name = "TileFill",
+            Mesh = new PlaneMesh { Size = new Vector2(1.86f, 1.86f), Material = _tileFillMat },
+            Position = new Vector3(0f, 0.006f, 0f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        _selectRing.AddChild(_tileFill);
+
+        // Floating marker over the selection: a slowly turning gold diamond pointing down.
+        _focusMarker = new Node3D { Name = "FocusMarker" };
+        _focusMarker.SetMeta("fx", true);
+        AddChild(_focusMarker);
+        var markMat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoColor = new Color(HudPanel.Gold, 0.95f),
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        };
+        _focusMarker.AddChild(new MeshInstance3D
+        {
+            Mesh = new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0f, Height = 0.13f, RadialSegments = 4, Rings = 1, Material = markMat },
+            Position = new Vector3(0f, 0.065f, 0f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+        _focusMarker.AddChild(new MeshInstance3D
+        {
+            Mesh = new CylinderMesh { TopRadius = 0f, BottomRadius = 0.06f, Height = 0.05f, RadialSegments = 4, Rings = 1, Material = markMat },
+            Position = new Vector3(0f, 0.155f, 0f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
         MoveSelectRing();
     }
 
@@ -626,6 +878,7 @@ public partial class Main : Node3D
     private List<Unit> AllUnits()
     {
         var list = new List<Unit>(_units);
+        if (_walkersOn) list.AddRange(_walkers.Select(w => w.Unit));
         if (_encounter != null && IsInstanceValid(_encounter))
             list.AddRange(_encounter.Combatants.Select(c => c.Unit).Where(u => IsInstanceValid(u)));
         return list;
@@ -656,6 +909,7 @@ public partial class Main : Node3D
         _selUnit = u;
         _unitSelected = u != null;
         _selUnitIndex = u == null ? -1 : AllUnits().IndexOf(u);
+        OnSelectionChanged();
         RefreshUi();
     }
 
@@ -672,6 +926,7 @@ public partial class Main : Node3D
     {
         _selUnit = null;
         _unitSelected = false;
+        OnSelectionChanged();
         RefreshUi();
     }
 
@@ -716,6 +971,7 @@ public partial class Main : Node3D
     {
         var p = _placed[_selected];
         _selectRing.Position = TileCenter(p.Row, p.Col);
+        if (_focusMarker != null) OnSelectionChanged();
     }
 
     private void CycleWearSelected()
@@ -916,6 +1172,7 @@ public partial class Main : Node3D
         var selRow = GameHud.Row(board);
         Btn(selRow, () => SelectNext(-1), "Shift+Tab", "◂ Prev").SizeFlagsStretchRatio = 0.45f;
         Btn(selRow, () => SelectNext(1), "Tab", "Next building ▸");
+        Btn(selRow, FocusSelection, "Z", "Focus").SizeFlagsStretchRatio = 0.5f;
         var wearRow = GameHud.Row(board);
         _wearButton = Btn(wearRow, CycleWearSelected, "G");
         _wearButton.SizeFlagsStretchRatio = 0.62f;
@@ -931,11 +1188,23 @@ public partial class Main : Node3D
         var unitRow = GameHud.Row(units);
         Btn(unitRow, () => SelectNextUnit(-1), "Shift+V", "◂ Prev").SizeFlagsStretchRatio = 0.45f;
         Btn(unitRow, () => SelectNextUnit(1), "V (or click a unit)", "Next unit ▸");
+        Btn(unitRow, FocusSelection, "Z (follows the unit)", "Focus").SizeFlagsStretchRatio = 0.5f;
         _readyButton = Btn(units, ToggleReady, "R");
         var fightRow = GameHud.Row(units);
         Btn(fightRow, Clash, "C", "Clash").SizeFlagsStretchRatio = 0.6f;
         _unitWearButton = Btn(fightRow, CycleUnitWear, "U");
         _unitOmenButton = Btn(units, NextUnitOmen, "Shift+O");
+
+        // Life: ambient walkers, building activity events, market hours, focus.
+        var life = _hud.AddTab("Life");
+        _walkersButton = Btn(life, ToggleWalkers, "X");
+        var eventRow = GameHud.Row(life);
+        _bellButton = Btn(eventRow, RingBell, "B", "Ring bell");
+        Btn(eventRow, SawmillRush, "button only", "Sawmill rush");
+        _bustleButton = Btn(life, BustleSelected, "J");
+        Btn(life, BusyHold, "Shift+J", "Busy hold: every building bustles");
+        _marketButton = Btn(life, CycleMarket, "button only");
+        _focusButton = Btn(life, FocusSelection, "Z");
 
         // Tools: scout, camera, export.
         var tools = _hud.AddTab("Tools");
@@ -988,6 +1257,15 @@ public partial class Main : Node3D
             ? $"Unit omen: {UnitFactory.Display(_units[_omenUnit].Kind)} ({_omenUnit + 1}/{_units.Count}) ▸"
             : "Omen over a unit ▸";
         _viewButton.Text = $"View: {(_camera.IsOrthographic ? "orthographic" : "low perspective")} — switch";
+        _walkersButton.Text = $"Ambient walkers: {(_walkersOn ? "on" : "off")} ({_walkers.Count})";
+        var chapel = Building("Chapel");
+        _bellButton.Text = chapel != null && Wear.Get(chapel) == WearStage.Damaged ? "Bell down" : "Ring bell";
+        _bustleButton.Text = $"Bustle: {selName}";
+        string hours = _marketMode == MarketMode.Auto ? $"auto ({(MarketOpenNow ? "open" : "closed")})" : _marketMode.ToString().ToLower();
+        _marketButton.Text = $"Market hours: {hours} ▸";
+        _focusButton.Text = _unitSelected && _selUnit != null && IsInstanceValid(_selUnit)
+            ? $"Focus & follow: {UnitFactory.Display(_selUnit.Kind)}"
+            : $"Focus camera: {selName}";
         if (_march != null)
             _hud.ScoutStatus.Text = $"Scout: {_march.Current}{(string.IsNullOrEmpty(_march.Destination) ? "" : $" → {_march.Destination}")}" +
                                     (_ambient.Paused ? "  ·  animations paused" : "");
@@ -1012,15 +1290,44 @@ public partial class Main : Node3D
         }
         // The selected-unit marker follows its unit; a freed unit (dismissed encounter) drops the selection.
         if (_unitSelected && (_selUnit == null || !IsInstanceValid(_selUnit))) ClearUnitSelection();
+        float dt = (float)delta;
+        float wave = Mathf.Sin(Time.GetTicksMsec() * 0.006f);
+        _selectFlash = Mathf.MoveToward(_selectFlash, 0f, dt * 2.5f);
         _unitMarker.Visible = _unitSelected && _selUnit.Visible && _ui.Visible;
         if (_unitMarker.Visible)
         {
             var p = _selUnit.GlobalPosition;
             _unitMarker.GlobalPosition = new Vector3(p.X, Mathf.Max(p.Y, 0f), p.Z);
             float baseScale = UnitFactory.Mounted(_selUnit.Kind) ? 1.45f : _selUnit.Kind == "Catapult" ? 1.65f : 1f;
-            float pulse = baseScale * (1f + 0.08f * Mathf.Sin(Time.GetTicksMsec() * 0.006f));
+            float pulse = baseScale * (1f + 0.08f * wave + 0.5f * _selectFlash);
             _unitMarker.Scale = new Vector3(pulse, 1f, pulse);
         }
+
+        // Tile ring + fill pulse (bright on the selected building, dimmed while a unit is the selection);
+        // the floating marker bobs over whatever is selected and drops in on a new selection.
+        bool unitSel = _unitMarker.Visible;
+        _selectMat.AlbedoColor = new Color(1f, 0.85f, 0.35f, unitSel ? 0.3f : Mathf.Clamp(0.68f + 0.22f * wave + 0.3f * _selectFlash, 0f, 1f));
+        _tileFillMat.AlbedoColor = new Color(1f, 0.85f, 0.35f, unitSel ? 0f : 0.07f + 0.05f * wave + 0.15f * _selectFlash);
+        _focusMarker.Visible = _ui.Visible && (unitSel || (!_unitSelected && SelectedBuilding != null));
+        if (_focusMarker.Visible)
+        {
+            Vector3 basePos = unitSel ? _selUnit.GlobalPosition : _selectRing.GlobalPosition;
+            float drop = 0.6f * _selectFlash * _selectFlash;
+            float bob = 0.04f * Mathf.Sin(Time.GetTicksMsec() * 0.004f);
+            _focusMarker.GlobalPosition = new Vector3(basePos.X, Mathf.Max(basePos.Y, 0f) + _markerHeight + bob + drop, basePos.Z);
+            _focusMarker.Rotation = new Vector3(0f, Time.GetTicksMsec() * 0.0015f, 0f);
+            float s = (unitSel ? 0.7f : 1.15f) * _camera.Size / IsoCamera.HomeSize * 1.6f;
+            s = Mathf.Clamp(s, unitSel ? 0.45f : 0.7f, 1.8f);
+            _focusMarker.Scale = Vector3.One * s;
+        }
+
+        // Z on a unit: keep it centred while it walks; panning, Home or a new selection ends the follow.
+        if (_follow != null)
+        {
+            if (!IsInstanceValid(_follow) || !_follow.Visible || !_camera.Focusing) _follow = null;
+            else _camera.UpdateFocus(UnitFocusPoint(_follow));
+        }
+        ApplyMarket();
 
         // Live numbers (speed under weather, hit points); the HUD applies the day/night card tint for every panel.
         var vp = GetViewport().GetVisibleRect().Size;
@@ -1066,6 +1373,10 @@ public partial class Main : Node3D
     /// <summary>Buildings whose moving parts stop when damaged (saws, wheels, cranes, press, bell).</summary>
     private static readonly HashSet<string> Machines = new() { "LumberCamp", "Quarry", "Sawmill", "MasonYard", "GoldMine", "Mint", "SiegeWorkshop", "Chapel" };
 
+    /// <summary>Board coordinate for the panels: column letter A–F (west to east) + row number 1–6 (north to south).</summary>
+    private static string TileName(int row, int col) =>
+        row < 0 || row >= Rows || col < 0 || col >= Cols ? "off board" : $"{(char)('A' + col)}{row + 1}";
+
     private static string Condition(WearStage s) => s switch { WearStage.Worn => "70%", WearStage.Damaged => "35%", _ => "100%" };
 
     private static string AttackText(Unit u) => u.Strike switch
@@ -1090,16 +1401,30 @@ public partial class Main : Node3D
         {
             var u = _selUnit;
             var c = enc?.Find(u);
-            string side = c == null ? $"[color=#{dim}]board unit[/color]" : $"[color=#{TeamHex(c.Team)}]{c.Team.ToString().ToLower()}[/color]";
+            var walker = _walkers.FirstOrDefault(w => w.Unit == u);
+            string side = c != null ? $"[color=#{TeamHex(c.Team)}]{c.Team.ToString().ToLower()}[/color]"
+                : walker != null ? $"[color=#{dim}]{(walker.Unit.Kind == "Spearman" ? "walking guard" : "townsfolk")}[/color]"
+                : $"[color=#{dim}]board unit[/color]";
             float speed = u.BaseSpeed * WeatherFx.WalkSpeed;
             string slowed = WeatherFx.WalkSpeed < 1f ? $" [color=#{dim}](×{WeatherFx.WalkSpeed:0.00} {WeatherFx.Current.ToString().ToLower()})[/color]" : "";
             string state = c != null
                 ? $"HP [color=#{TeamHex(c.Team)}]{Encounter.PipText(c.Down ? 0 : c.Hp, c.MaxHp)}[/color]  {c.Action}"
                 : $"Stance: {(u.Attacking ? "attacking" : u.CombatReady ? "ready" : "at ease")}{(u.Walking ? ", walking" : "")}";
-            _selectionPanel.SetHeader("Selected", $"[color=#{dim}]Esc building[/color]");
-            sel = $"[b][color=#{gold}]{UnitFactory.Display(u.Kind)}[/color][/b]  {side}\n" +
+            // What it is up to: walker route and stop, the scout's march, or its board post.
+            string doing;
+            if (walker != null) doing = $"Route: {walker.Route}\nNow: {walker.Doing}";
+            else if (c != null) doing = "";
+            else if (_unitRole.GetValueOrDefault(u) == "march" && _march != null)
+                doing = $"Duty: march — {_march.Current.ToString().ToLower()}{(string.IsNullOrEmpty(_march.Destination) ? "" : $" → {_march.Destination}")}";
+            else doing = $"Duty: {_unitRole.GetValueOrDefault(u, "-")}";
+            var gp = u.GlobalPosition;
+            string tile = TileName(Mathf.RoundToInt(gp.Z / TileSize) + OriginRow, Mathf.RoundToInt(gp.X / TileSize) + OriginCol);
+            bool following = _follow == u;
+            _selectionPanel.SetHeader("Selected", $"[color=#{dim}]{(following ? "following · " : "")}Z focus · Esc[/color]");
+            sel = $"[b][color=#{gold}]{UnitFactory.Display(u.Kind)}[/color][/b]  {side}  [color=#{dim}]tile {tile}[/color]\n" +
+                  (doing == "" ? "" : doing + "\n") +
                   $"Wear: {Wear.Get(u).ToString().ToLower()}  ·  Speed: {speed:0.00}{slowed}\n" +
-                  $"Attack: {AttackText(u)}\n" +
+                  (walker != null && walker.Unit.Kind != "Spearman" ? $"[color=#{dim}]Carries tools, not weapons[/color]\n" : $"Attack: {AttackText(u)}\n") +
                   state;
         }
         else
@@ -1112,11 +1437,45 @@ public partial class Main : Node3D
             if (b != null && _fires.ContainsKey(b)) flags.Add("[color=#ff9a55]on fire[/color]");
             if (b != null && _tileOmens.ContainsKey(b)) flags.Add("[color=#c9a2ff]omen overhead[/color]");
             bool machines = Machines.Contains(kind);
-            _selectionPanel.SetHeader("Selected", $"[color=#{dim}]Tab · V · click[/color]");
-            sel = $"[b][color=#{gold}]{name}[/color][/b]  [color=#{dim}]building[/color]\n" +
-                  $"Wear: {stage.ToString().ToLower()}  ·  {Condition(stage)}{(machines && stage == WearStage.Damaged ? $" [color=#{dim}](machines stopped)[/color]" : "")}\n" +
-                  BuildingRole.GetValueOrDefault(kind, "") +
-                  (flags.Count > 0 ? "\n" + string.Join(", ", flags) : "");
+            var lines = new List<string>
+            {
+                $"Wear: {stage.ToString().ToLower()}  ·  {Condition(stage)}{(machines && stage == WearStage.Damaged ? $" [color=#{dim}](machines stopped)[/color]" : "")}",
+                BuildingRole.GetValueOrDefault(kind, ""),
+            };
+            if (b != null)
+            {
+                // Activity: moving parts running / busy / stopped / paused, and whether its lights are lit.
+                var bits = new List<string>();
+                if (_ambient.HasMotion(b))
+                {
+                    float busy = _ambient.BoostLeft(b);
+                    bits.Add(_ambient.Paused ? "paused"
+                        : machines && stage == WearStage.Damaged ? "stopped"
+                        : busy > 0f ? $"[color=#{gold}]bustling {busy:0}s[/color]" : "running");
+                }
+                if (_ambient.HasLights(b)) bits.Add(DayCycle.Darkness > 0.35f ? "lights lit" : "lights dim by day");
+                if (bits.Count > 0) lines.Add($"Activity: {string.Join(" · ", bits)}");
+                if (kind == "Chapel")
+                    lines.Add(stage == WearStage.Damaged ? $"Bell: [color=#{dim}]silent (damaged)[/color]"
+                        : _ambient.BellRinging(b, out float next) ? $"Bell: [color=#{gold}]ringing[/color]"
+                        : $"Bell: next peal in {next:0}s  [color=#{dim}]B rings it[/color]");
+                if (kind == "Market")
+                    lines.Add($"Market: {(MarketOpenNow ? "[color=#8fd18a]open[/color]" : "[color=#e0a070]closed[/color]")}  [color=#{dim}]{(_marketMode == MarketMode.Auto ? "auto: open dawn & day" : "forced")}[/color]");
+
+                // Who is on this tile right now (board units, walkers, skirmishers).
+                var p = _placed[_selected];
+                var here = AllUnits().Where(u => u.Visible
+                    && Mathf.Abs(u.GlobalPosition.X - TileCenter(p.Row, p.Col).X) < TileSize / 2f
+                    && Mathf.Abs(u.GlobalPosition.Z - TileCenter(p.Row, p.Col).Z) < TileSize / 2f)
+                    .Select(u => UnitFactory.Display(u.Kind)).ToList();
+                if (here.Count > 0)
+                    lines.Add($"On tile: {string.Join(", ", here.Take(3))}{(here.Count > 3 ? $" +{here.Count - 3}" : "")}");
+            }
+            if (flags.Count > 0) lines.Add(string.Join(", ", flags));
+            string tileName = b == null ? "" : TileName(_placed[_selected].Row, _placed[_selected].Col);
+            _selectionPanel.SetHeader("Selected", $"[color=#{dim}]Tab · V · click · Z focus[/color]");
+            sel = $"[b][color=#{gold}]{name}[/color][/b]  [color=#{dim}]building · tile {tileName}[/color]\n" +
+                  string.Join("\n", lines.Where(l => l != ""));
         }
         _selectionPanel.SetText(sel);
 

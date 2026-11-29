@@ -2,6 +2,14 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Building test bench: a living hold, clearer selection and a focus camera (not in the game yet)
+
+- **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), townsfolk now walk the lanes: a villager carries water from the well to the farm and the market stall, a guard walks the walls inside the gate, a porter goes between the cottage and the market, and a woodcutter brings logs from the lumber camp to the sawmill (the saw speeds up when a log arrives). **X** hides or shows them.
+- **Buildings feel busier:** the chapel bell rings every so often with soft rings spreading from the tower (**B** rings it now), the sawmill saw moves more and throws sawdust, and the market puts covers over its stalls in the evening and opens again at dawn.
+- **Selecting is clearer:** the picked tile glows and pulses, a small gold marker floats above whatever you picked, and the Selected box tells you more — where it is on the board, whether it is working, when the bell rings next, whether the market is open, who is standing there, and for a walker where it is going.
+- **Focus:** press **Z** (or a Focus button) to swing the camera to what you picked; for a unit it keeps following. Move the camera or press **Home** to stop.
+- **New Life tab** in the bottom-left box: walkers on/off, ring the bell, sawmill rush, make the picked building (**J**) or every building (**Shift+J**) bustle for a few seconds, market hours, focus.
+
 ## 2026-11-29 — Building test bench: polished menu, gallery & cleaner board cards (not in the game yet)
 
 - **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), the title screen now features the heraldic crest, a subtle gold divider, a highlighted **Play** button, and a shortcut hint in the bottom-right corner, with smooth dark-walnut fades when entering or leaving the board.

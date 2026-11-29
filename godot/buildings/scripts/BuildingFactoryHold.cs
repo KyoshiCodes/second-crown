@@ -393,8 +393,19 @@ public static partial class BuildingFactory
         Box(root, "BellCourse", new Vector3(0.3f, 0.03f, 0.3f), tp + new Vector3(0f, 0.62f, 0f), "keep_stone");
         foreach (var (dx, dz, ry) in new[] { (0f, 0.141f, 0f), (0.141f, 0f, 90f) })
             Box(root, $"Louvre{ry}", new Vector3(0.1f, 0.12f, 0.02f), tp + new Vector3(dx, 0.73f, dz), "keep_slit", new Vector3(0f, ry, 0f));
-        var bell = Wave(Group(root, "Bell", tp + new Vector3(0f, 0.79f, 0.15f)), "sway", 26f, 2.0f, 0f, Vector3.Right, stopWhenDamaged: true);
+        // The bell hangs still and peals every Ambient.PealPeriod seconds (or when rung from the Life tab); phase 12 puts
+        // the first peal 6 s after the board opens. Soft rings spread from the belfry while it peals (fx, never exported).
+        var bell = Wave(Group(root, "Bell", tp + new Vector3(0f, 0.79f, 0.15f)), "bell", 34f, 3.4f, 12f, Vector3.Right, stopWhenDamaged: true);
         Cyl(bell, "BellBody", 0.022f, 0.038f, 0.05f, new Vector3(0f, -0.035f, 0f), "keep_gold", 8);
+        Sphere(bell, "Clapper", 0.008f, new Vector3(0f, -0.062f, 0f), "metal");
+        var chimes = Group(root, "Chimes", tp + new Vector3(0f, 0.74f, 0f));
+        chimes.SetMeta("fx", true);
+        for (int i = 0; i < 2; i++)
+        {
+            var chime = Wave(Group(chimes, $"Chime{i}"), "chime", i * 0.5f, 0.9f, 12f, stopWhenDamaged: true);
+            chime.Visible = false;
+            Ring(chime, "Ring", 0.16f, 0.175f, Vector3.Zero, "ripple", 18).CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        }
         var spire = Wear.IntactOnly(Group(root, "SpireGroup"));
         Cyl(spire, "Spire", 0f, 0.22f, 0.46f, tp + new Vector3(0f, 1.05f, 0f), "slate", 4, new Vector3(0f, 45f, 0f));
         Box(spire, "SpireCross", new Vector3(0.012f, 0.08f, 0.012f), tp + new Vector3(0f, 1.32f, 0f), "keep_gold");
@@ -607,6 +618,26 @@ public static partial class BuildingFactory
         stallC.Position = new Vector3(-0.52f, 0f, 0.32f);
         stallC.RotationDegrees = new Vector3(0f, 90f, 0f);
         root.AddChild(stallC);
+        // Open / closed: Main shows "MarketOpen" (a green trading pennant on a pole) by dawn and day and "MarketClosed"
+        // (cloth covers over the three counters) at dusk and night, or forces either from the Life tab. Both are fx:
+        // state dressing that is never exported.
+        var open = Group(root, "MarketOpen");
+        open.SetMeta("fx", true);
+        Cyl(open, "OpenPole", 0.009f, 0.009f, 0.46f, new Vector3(0.7f, 0.23f, -0.68f), "lumber_post", 5);
+        Sphere(open, "OpenFinial", 0.014f, new Vector3(0.7f, 0.47f, -0.68f), "keep_gold");
+        var pennant = Wave(Group(open, "OpenPennant", new Vector3(0.7f, 0.41f, -0.68f)), "flutter", 20f, 5.4f, 0.6f);
+        Box(pennant, "Cloth", new Vector3(0.13f, 0.065f, 0.006f), new Vector3(0.07f, 0f, 0f), "leaf");
+        Box(pennant, "Trim", new Vector3(0.13f, 0.012f, 0.007f), new Vector3(0.07f, -0.026f, 0f), "keep_gold");
+        var closed = Group(root, "MarketClosed");
+        closed.SetMeta("fx", true);
+        closed.Visible = false;
+        foreach (var stall in new[] { stallA, stallB, stallC })
+        {
+            var cover = Group(closed, $"Cover{stall.Name}", stall.Position, stall.RotationDegrees);
+            Box(cover, "Cloth", new Vector3(0.48f, 0.05f, 0.17f), new Vector3(0f, 0.18f, 0.08f), "farm_silo");
+            Box(cover, "Drape", new Vector3(0.48f, 0.1f, 0.012f), new Vector3(0f, 0.13f, 0.166f), "farm_silo");
+            Box(cover, "Rope", new Vector3(0.012f, 0.052f, 0.18f), new Vector3(0f, 0.181f, 0.08f), "quarry_rope");
+        }
         // Crates, barrels, sacks and a hand cart
         Crate(root, "CrateA", new Vector3(0.45f, 0f, 0.5f), 0.1f, 10f);
         Crate(root, "CrateB", new Vector3(0.58f, 0f, 0.55f), 0.08f, -15f, "plank_new");
@@ -1064,7 +1095,29 @@ public static partial class BuildingFactory
         foreach (float x in new[] { -0.12f, 0.12f })
             Box(root, $"SawUpright{x:0.00}", new Vector3(0.04f, 0.52f, 0.04f), fs + new Vector3(x, 0.26f, 0f), "lumber_post");
         Box(root, "SawHead", new Vector3(0.3f, 0.04f, 0.05f), fs + new Vector3(0f, 0.52f, 0f), "lumber_post");
-        var blade = Wave(Group(root, "SawFrame", fs + new Vector3(0f, 0.3f, 0f)), "slide", 0.075f, 5.2f, 0f, Vector3.Up, stopWhenDamaged: true);
+        var blade = Wave(Group(root, "SawFrame", fs + new Vector3(0f, 0.3f, 0f)), "slide", 0.1f, 5.6f, 0f, Vector3.Up, stopWhenDamaged: true);
+        // Sawdust spraying off the cut while the mill runs (Ambient stops it when damaged or paused; faster when busy).
+        var dust = new CpuParticles3D
+        {
+            Name = "SawdustSpray",
+            Position = fs + new Vector3(0f, 0.25f, 0.02f),
+            Amount = 14,
+            Lifetime = 0.7,
+            Mesh = new BoxMesh { Size = new Vector3(0.012f, 0.012f, 0.012f), Material = Palette.Get("sawdust") },
+            EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
+            EmissionBoxExtents = new Vector3(0.01f, 0.01f, 0.03f),
+            Direction = new Vector3(1f, 0.6f, 0.3f),
+            Spread = 35f,
+            Gravity = new Vector3(0f, -2.2f, 0f),
+            InitialVelocityMin = 0.18f,
+            InitialVelocityMax = 0.34f,
+            ScaleAmountMin = 0.6f,
+            ScaleAmountMax = 1.2f,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        dust.SetMeta("fx", true);
+        dust.SetMeta("activity", true);
+        root.AddChild(dust);
         Box(blade, "FrameTop", new Vector3(0.2f, 0.025f, 0.025f), new Vector3(0f, 0.12f, 0f), "lumber_wood");
         Box(blade, "FrameBottom", new Vector3(0.2f, 0.025f, 0.025f), new Vector3(0f, -0.08f, 0f), "lumber_wood");
         Box(blade, "Blade", new Vector3(0.006f, 0.2f, 0.03f), new Vector3(0f, 0.02f, 0f), "metal");

@@ -24,6 +24,48 @@ public partial class IsoCamera : Camera3D
 
     public bool IsOrthographic => Projection == ProjectionType.Orthogonal;
 
+    // Focus (Z in Main): glide the target and zoom toward a goal; panning or Home cancels it.
+    private bool _focusing;
+    private Vector3 _goal;
+    private float _goalSize;
+
+    /// <summary>True while the camera glides to (or keeps tracking) a focus goal.</summary>
+    public bool Focusing => _focusing;
+
+    /// <summary>Glides the view to centre <paramref name="target"/> at ortho size <paramref name="size"/> (FOV to match in perspective).</summary>
+    public void FocusOn(Vector3 target, float size)
+    {
+        _goal = Clamp(target);
+        _goalSize = size;
+        _focusing = true;
+    }
+
+    /// <summary>Moves the focus goal (used to follow a walking unit); does nothing when not focusing.</summary>
+    public void UpdateFocus(Vector3 target)
+    {
+        if (_focusing) _goal = Clamp(target);
+    }
+
+    public void CancelFocus() => _focusing = false;
+
+    private Vector3 Clamp(Vector3 t)
+    {
+        var c = HomeTarget;
+        t.X = Mathf.Clamp(t.X, c.X - PanLimit, c.X + PanLimit);
+        t.Z = Mathf.Clamp(t.Z, c.Z - PanLimit, c.Z + PanLimit);
+        return t;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!_focusing) return;
+        float k = 1f - Mathf.Exp(-(float)delta * 6f);
+        Target = Target.Lerp(_goal, k);
+        if (IsOrthographic) Size = Mathf.Lerp(Size, _goalSize, k);
+        else Fov = Mathf.Lerp(Fov, Mathf.Clamp(Mathf.RadToDeg(2f * Mathf.Atan(_goalSize / 80f)), 6f, 40f), k);
+        ApplyTransform();
+    }
+
     public override void _Ready()
     {
         Projection = ProjectionType.Orthogonal;
@@ -47,6 +89,8 @@ public partial class IsoCamera : Camera3D
             Size = Mathf.Clamp(Size * factor, 3f, 26f);
         else
             Fov = Mathf.Clamp(Fov * factor, 6f, 40f);
+        // Zooming while focused keeps the focus (and its follow) but takes the new zoom as the goal.
+        _goalSize = IsOrthographic ? Size : 80f * Mathf.Tan(Mathf.DegToRad(Fov) / 2f);
     }
 
     public void ToggleProjection()
@@ -62,6 +106,7 @@ public partial class IsoCamera : Camera3D
     public void Pan(Vector2 dir, float worldUnits)
     {
         if (dir.LengthSquared() < 1e-6f) return;
+        _focusing = false;
         float yaw = Mathf.DegToRad(YawDegrees);
         var right = new Vector3(Mathf.Cos(yaw), 0f, -Mathf.Sin(yaw));
         var away = new Vector3(-Mathf.Sin(yaw), 0f, -Mathf.Cos(yaw));
@@ -85,6 +130,7 @@ public partial class IsoCamera : Camera3D
     /// <summary>Back to the whole-board view: centred target, default zoom, default facing.</summary>
     public void ResetView()
     {
+        _focusing = false;
         Target = HomeTarget;
         Size = HomeSize;
         Fov = PerspectiveFov;
