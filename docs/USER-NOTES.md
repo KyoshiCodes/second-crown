@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Clearer unit placement in the Godot test bench
+
+- Press **I** for **Build → Train units**. Use **,** and **.** or the arrows to pick a unit. The preview turns slightly sideways so you can see the unit and its equipment. The green or red footprint shows exactly where it will stand.
+- Left-click a free tile. Watch the drill stakes light up, or read the step and percentage in **Selected**. When the unit is ready, the card shows **Trained** and its normal details. Units trained in snow arrive with snow on their gear.
+- **Esc**, **right-click** or **I** exits placement. **Backspace** dismisses your last unit while Train mode is active, and **Dismiss last** also works with placement off. **A** switches to buildings.
+
 ## 2026-11-29 — Train units in the Godot test bench (not in the game yet)
 
 - **Nothing changes in the game.** In the separate Godot test bench (`godot/buildings/`), the **Build** tab now has a **Train units** switch.

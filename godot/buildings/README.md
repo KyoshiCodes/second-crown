@@ -247,25 +247,26 @@ the board plays out the same way every run.
 - Free tiles on the default board: D4, E4 (field), A6, C6, E6 (grove), D6 (field). The meadow (C4), the west groves (B3,
   B4) and the south meadow (B6) hold the well, the campfire, the catapult and the market stall.
 
-**Train mode (Build tab ▸ Train units).** Place copies of units on empty tiles. Training is free and lasts for the
-current session.
+**Train mode (Build tab ▸ Train units).** Place copies of units on empty tiles. Training is free, and recruits stay
+for the current session.
 
 - **I** opens **Build ▸ Train units** and starts training. You can also click **Train units**, then **Start training**.
-  Use **,** / **.** or the **◂** / **▸** buttons to choose among all 20 unit kinds (the label shows `Spearman (2/20)`).
-- A see-through ghost of the unit, facing the camera, and the same tile frame as build mode follow the mouse.
-  **Green** means the tile is empty, **red** means a building, prop or unit is in the way, and the dock says which.
+  Use **,** / **.** or the **◂** / **▸** buttons to choose among all 20 unit kinds.
+- A three-quarter preview uses the unit's finished height and scale. A dark-edged ring at its feet and the shared
+  tile frame mark the spot in clear day and snowy night. **Green** means free, **red** means blocked, and the dock
+  names the building, prop or unit in the way. **Amber** marks a hovered training site. Pointing at the HUD clears
+  the preview.
 - **Left-click** an empty tile to train the unit there. It stands on the tile centre. Train mode stays on so you can
   train more.
-- **Training** takes about **2.8 seconds**: a column of gold light comes down and the unit rises out of it with a gold
-  sheen (**Mustering**), stands to in the ready stance while eight drill stakes light up round it (**Drilling**), then
-  the sheen fades, it goes back to the board's stance and a gold ring pops (**Reporting**).
-- The new unit is selected at once. **Selected** shows `In training NN%`, a bar and the step, then
-  `Trained just now · #n of n`, its duty (`trained on D4`), wear, speed, attack and stance.
+- **Training** takes about **2.8 seconds**. The unit settles at tile level (**Mustering**), takes its ready pose while
+  the stakes light up (**Drilling**), then adopts the current board stance with a brief gold ring (**Reporting**).
+- The new unit is selected at once. **Selected** shows `In training NN%`, a bar and the step. It then shows
+  **Trained just now** with duty, wear, speed, attack and stance. Newly placed units take on the current weather.
 - A trained unit is a normal board unit: **V** / click selects it, **R** stance, **C** clash, **U** wear and
   **Shift+O** omen all include it. Ambient walkers keep their loops.
-- **Backspace** while training, or **Dismiss last**, removes your newest unit, during training or after it.
-  **Esc**, **right-click**, **I** again or **Stop training** exits. **A** (build mode) and **I** take turns: starting one
-  stops the other.
+- **Backspace** in Train mode or **Dismiss last** removes your latest unit during or after training. The button also
+  works with placement off. **Esc**, **right-click**, **I** again or **Stop placing** puts away the placement tool.
+  Units already on the board finish their drills. **A** switches to buildings, and clicking the other section clears the active tool.
 - Empty tiles on the default board are the same as for building: D4, E4, A6, C6, D6 and E6. A trained unit blocks its
   tile for buildings and other units.
 
@@ -335,7 +336,7 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
   - **Tools:** march the scout, turn / reset the camera, ortho ↔ perspective, export buildings / units, save PNG.
   - **Build:** a **Buildings** / **Train units** switch at the top. Buildings: ◂ *building* ▸ ([ / ]), **Start placing** /
     **Stop placing** (A), **Undo last** (Backspace). Train units: ◂ *unit* ▸ (, / .), **Start training** /
-    **Stop training** (I), **Dismiss last** (Backspace while training). Both show a tile readout that names the blocker.
+    **Stop placing** (I), **Dismiss last** (Backspace in Train mode). Both show a tile readout that names the blocker.
   - The footer shows the scout's state and the last export or screenshot message. **H** hides the dock.
 - **Selected** (bottom right) and **Encounter** (top right, under the strip) share the dock's dark cards and gold edges.
   The Encounter header keeps the **K** action by the standing counts, with a compact eight-unit roster below.
@@ -377,9 +378,9 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 | **A** | Open Build and start placing, or stop if placement is active |
 | Left click (build mode) | Place the chosen building on a free tile |
 | **[** / **]** | Previous / next building to place |
-| **Backspace** | Undo the last placement and restore scenery, even with placement off |
+| **Backspace** (outside Train mode) | Undo the last building and restore its scenery |
 | **Esc** / right click (build mode) | Leave build mode |
-| **I** | Open Build ▸ Train units and start training, or stop if training is active |
+| **I** | Open Build ▸ Train units and start placing, or put away the placement tool |
 | Left click (train mode) | Train the chosen unit on an empty tile |
 | **,** / **.** | Previous / next unit to train |
 | **Backspace** (train mode) | Dismiss the last trained unit (during or after training) |
@@ -451,8 +452,8 @@ removes snow caps and puddles.
   construction. Needs a window.
 - **Train mode preview:** same exe with `-- --train` saves `train_ghost_free.png`, `train_ghost_blocked.png`,
   `train_training.png`, `train_trained.png`, and the snowy-night `train_night_ghost.png` and `train_night_training.png`.
-  It checks I / , / . / A hand-over, blocked and free tiles, the training panel lines, dismissal during and after
-  training, and that A, Backspace (outside training), Esc, Tab, V, R and right-click still work. Needs a window.
+  It checks the Spearman and Knight transforms against their previews, the six default free tile centers, weather,
+  training and dismissal, plus building placement and walker controls. Needs a window.
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run
   `dotnet build godot/buildings/SecondCrownBuildings.csproj` (or press F5 once in the editor) before a batch run.
 - Props (well, stall, campfire, banners) are not exported yet; they are board dressing for now.
@@ -480,7 +481,7 @@ scripts/MainPlacement.cs     Build mode (partial Main): ghost, free / blocked ti
                              --build batch preview
 scripts/MainTraining.cs      Train mode (partial Main): unit ghost, empty / blocked tiles, train, dismiss, Train units
                              section of the Build tab, Selected panel lines, --train batch preview
-scripts/TrainingSite.cs      Training state for a placed unit: light column, rise with gold sheen, drill stakes, pop
+scripts/TrainingSite.cs      Training state for a placed unit: ground-level arrival, ready pose, drill stakes, finish ring
 scripts/ConstructionSite.cs  Construction state for a placed building: pad, scaffolding, rise animation, dust, pop
 scripts/Encounter.cs         Skirmish (K): spawns both squads, advance / attack / hit / fall loop, outcome, team rings
 scripts/Hud.cs               HudPanel: corner card with BBCode text (Selected, Encounter), shared UiTheme card

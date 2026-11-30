@@ -298,12 +298,16 @@ public partial class Main
     }
 
     /// <summary>Green ghost and frame on a free tile, red where something stands (build and train mode alike).</summary>
-    private void TintGhost(bool free)
+    private void TintGhost(bool free, bool unit = false)
     {
         var color = free ? GhostOk : GhostBlocked;
-        _ghostMat.AlbedoColor = new Color(color, free ? 0.64f : 0.48f);
+        float opacity = free ? 0.64f : 0.48f;
+        var modelColor = unit ? color.Darkened(0.36f * (1f - DayCycle.Darkness)) : color;
+        _ghostMat.AlbedoColor = new Color(modelColor, unit ? opacity + 0.19f : opacity);
         _ghostMat.Emission = color;
-        _ghostMat.EmissionEnergyMultiplier = Mathf.Lerp(0.28f, 0.60f, DayCycle.Darkness);
+        _ghostMat.EmissionEnergyMultiplier = unit
+            ? Mathf.Lerp(0.25f, 0.76f, DayCycle.Darkness)
+            : Mathf.Lerp(0.28f, 0.60f, DayCycle.Darkness);
         _ghostFrameMat.AlbedoColor = color;
         _ghostFillMat.AlbedoColor = new Color(color, free ? 0.12f : 0.18f);
     }

@@ -1,4 +1,11 @@
-## 2026-11-29 — godot / unit placement & training mode
+## 2026-11-29 — Godot unit placement and training polish
+
+- `MainTraining.cs` keeps unit placement on the shared `PlacementTileAt`, `BlockReason` and tile frame. `TintGhost` gives units a stronger tint with separate day/night emission. A dark-edged footprint scales for foot, mounted or siege units. Preview and arrival share a 25° yaw offset from the camera. Hovering a recruit clears the duplicate ghost and shows amber during the drill.
+- `TrainingSite.cs` keeps the 2.8 s Mustering, Drilling and Reporting phases. It eases the rig to factory height, changes its stance and lights the eight stationary stakes before a small `FxStyle.Pop`. Unit materials stay visible throughout. `TrainUnit` applies `WeatherFx.ApplyTo` at spawn, and `Main.ToggleReady` stores the new stance on active sites. `Clash` skips active drills.
+- Selected shows the recruit's tile, progress and phase during training. The regular unit details return at completion. In the Build dock, clicking the other section clears the active placement tool. Picker keys leave the active Buildings section visible, and the F1 Placement group includes both modes.
+- `-- --train` checks the Spearman and Knight world transforms against their previews, all six default free tile centers, the rain and snowy-night keys, the drill pose during a clash, walker toggles, and dismissal during and after training.
+
+## 2026-11-29 — godot / initial unit placement & training mode
 
 - **`MainTraining.cs` (partial `Main`):** state `_training`, `_trainSection` (Build tab shows Train units), `_trainKind` into `UnitFactory.Kinds` (all 20, default Spearman), `_trained` (`TrainedRecord(Unit, Row, Col, FinishedAt)`, newest last), `_drills` (unit → `TrainingSite`). `UpdateTraining()` runs from `Main._Process` after `UpdatePlacement()` and reuses `PlacementTileAt`, `BlockReason`, `_hover` / `_hoverBlock` (the modes are exclusive: `StartPlacing` stops training and `StartTraining` stops placing).
 - **Ghost:** `UnitFactory.Create` → `Wear.Apply(Clean)` → `Ghostify` (the same shared `_ghostMat`). `EnsureGhost` was split: `EnsureGhostFrame()` builds the materials and frame for both modes, and `TintGhost(free)` sets the green / red colours. The unit ghost and new units face `_camera.YawDegrees`.

@@ -320,21 +320,15 @@ public sealed class GameHud
             ("B", "ring the Chapel bell"),
             ("J / Shift+J", "bustle: selected building / all"),
         }),
-        ("Build", new[]
+        ("Placement", new[]
         {
-            ("A", "open Build and toggle placement"),
-            ("[ / ]", "previous / next building to place"),
+            ("A", "toggle building placement"),
+            ("I", "toggle unit placement"),
+            ("[ / ]", "previous / next building"),
+            (", / .", "previous / next unit"),
             ("Left click", "place on a free tile"),
-            ("Backspace", "remove the last placed building"),
-            ("Esc / right-click", "stop placing"),
-        }),
-        ("Train", new[]
-        {
-            ("I", "open Train units and toggle training"),
-            (", / .", "previous / next unit to train"),
-            ("Left click", "train a unit on a free tile"),
-            ("Backspace", "dismiss last trained (while training)"),
-            ("Esc / right-click", "stop training"),
+            ("Backspace", "undo unit in Train mode, else building"),
+            ("Esc / right-click", "stop placement"),
         }),
         ("Camera & tools", new[]
         {

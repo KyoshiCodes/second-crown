@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 
@@ -20,7 +21,7 @@ public partial class Main
     private bool _training;
     private bool _trainSection;             // the Build tab shows Train units instead of Buildings
     private int _trainKind = 1;             // index into UnitFactory.Kinds (Spearman)
-    private Node3D _unitGhost;
+    private Unit _unitGhost;
     private string _unitGhostKind;
     private string _trainNote = "";
     private readonly List<TrainedRecord> _trained = new();
@@ -71,9 +72,11 @@ public partial class Main
         train.AddChild(_trainHint);
     }
 
-    /// <summary>The Buildings / Train units switch at the top of the Build tab.</summary>
+    /// <summary>Changing sections clears an active tool from the old section.</summary>
     private void ShowBuildSection(bool units)
     {
+        if (units && _placing) StopPlacing();
+        if (!units && _training) StopTraining();
         _trainSection = units;
         RefreshUi();
     }
@@ -81,9 +84,9 @@ public partial class Main
     private void RefreshTrainUi()
     {
         if (_trainButton == null) return;
-        _trainButton.Text = _training ? "Stop training" : "Start training";
+        _trainButton.Text = _training ? "Stop placing" : "Start training";
         _trainButton.SetPressedNoSignal(_training);
-        _trainKindLabel.Text = $"{UnitFactory.Display(TrainKindNow)}  ({_trainKind + 1}/{UnitFactory.Kinds.Length})";
+        _trainKindLabel.Text = UnitFactory.Display(TrainKindNow);
         _undoTrainButton.Disabled = _trained.Count == 0;
         _undoTrainButton.TooltipText = _trained.Count == 0 ? "No trained units to dismiss"
             : $"Backspace while training · Dismiss {UnitFactory.Display(_trained[^1].Unit.Kind)} from {TileName(_trained[^1].Row, _trained[^1].Col)}";
@@ -95,14 +98,22 @@ public partial class Main
         if (_trainStatus == null) return;
         if (_training && _hover is (int row, int col))
         {
+            var recruit = TrainedUnitAt(row, col);
+            if (recruit != null && _drills.ContainsKey(recruit))
+            {
+                _trainStatus.Text = $"{TileName(row, col)} · Training";
+                _trainStatus.AddThemeColorOverride("font_color", UiTheme.Gold);
+                _trainHint.Text = $"{UnitFactory.Display(recruit.Kind)} is in training.";
+                return;
+            }
             bool free = _hoverBlock == null;
             _trainStatus.Text = $"{TileName(row, col)} · {(free ? "Free tile" : "Blocked")}";
             _trainStatus.AddThemeColorOverride("font_color", free ? GhostOk : GhostBlocked.Lightened(0.2f));
-            _trainHint.Text = free ? $"Left-click to train a {UnitFactory.Display(TrainKindNow)}." : _hoverBlock + ".";
+            _trainHint.Text = free ? "Left-click to train here." : _hoverBlock + ".";
             return;
         }
 
-        _trainStatus.Text = _training ? "Choose a tile" : $"Training off · {_trained.Count} trained";
+        _trainStatus.Text = _training ? "Choose a tile" : "Placement off";
         _trainStatus.AddThemeColorOverride("font_color", _training ? UiTheme.Gold : UiTheme.Dim);
         _trainHint.Text = _trainNote != "" ? _trainNote
             : _training ? "Move the pointer onto an empty tile. Esc stops training."
@@ -141,9 +152,12 @@ public partial class Main
     {
         _trainKind = Mathf.PosMod(_trainKind + dir, UnitFactory.Kinds.Length);
         _trainNote = "";
-        _trainSection = true;
         if (_training) EnsureUnitGhost();
-        _hud.ShowTab(_buildPage);
+        if (!_placing)
+        {
+            _trainSection = true;
+            _hud.ShowTab(_buildPage);
+        }
         RefreshUi();
     }
 
@@ -168,11 +182,31 @@ public partial class Main
         _unitGhost.SetMeta("fx", true);
         Wear.Apply(_unitGhost, WearStage.Clean);
         Ghostify(_unitGhost);
+        float radius = TrainingSite.FootprintRadius(TrainKindNow);
+        var backing = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoColor = new Color(0.07f, 0.09f, 0.08f),
+        };
+        AddFootRing("FootprintBacking", radius - 0.09f, radius, 0.02f, backing);
+        AddFootRing("Footprint", radius - 0.071f, radius - 0.018f, 0.025f, _ghostFrameMat);
         AddChild(_unitGhost);
+
+        void AddFootRing(string name, float inner, float outer, float height, Material mat) =>
+            _unitGhost.AddChild(new MeshInstance3D
+            {
+                Name = name,
+                Mesh = new TorusMesh { InnerRadius = inner, OuterRadius = outer, Rings = 24, RingSegments = 6, Material = mat },
+                Scale = new Vector3(1f, 0.10f, 1f),
+                Position = new Vector3(0f, height, 0f),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            });
     }
 
-    /// <summary>Units face the camera when they arrive, so the new soldier reads straight away.</summary>
-    private float ArrivalYaw => _camera.YawDegrees;
+    /// <summary>Turn slightly toward the side so horses, siege engines and weapons have a readable silhouette.</summary>
+    private float ArrivalYaw => _camera.YawDegrees + 25f;
+
+    private Unit TrainedUnitAt(int row, int col) => _trained.Find(rec => rec.Row == row && rec.Col == col).Unit;
 
     /// <summary>Per frame while training: the unit ghost and the tile frame follow the tile under the mouse.</summary>
     private void UpdateTraining()
@@ -187,13 +221,18 @@ public partial class Main
             _hoverBlock = block;
             RefreshTrainStatus();
         }
-        bool show = hover != null;
-        _ghostFrame.Visible = show;
-        _unitGhost.Visible = show;
-        if (!show) return;
+        _ghostFrame.Visible = hover != null;
+        if (hover == null) { _unitGhost.Visible = false; return; }
 
         var (row, col) = hover.Value;
-        TintGhost(block == null);
+        var recruit = TrainedUnitAt(row, col);
+        _unitGhost.Visible = recruit == null;
+        if (recruit != null && _drills.ContainsKey(recruit))
+        {
+            _ghostFrameMat.AlbedoColor = UiTheme.Gold;
+            _ghostFillMat.AlbedoColor = Colors.Transparent;
+        }
+        else TintGhost(block == null, unit: true);
         _unitGhost.Position = _ghostFrame.Position = TileCenter(row, col);
         _unitGhost.RotationDegrees = new Vector3(0f, ArrivalYaw, 0f);
     }
@@ -224,18 +263,21 @@ public partial class Main
         u.RotationDegrees = new Vector3(0f, ArrivalYaw, 0f);
         units.AddChild(u);
         Wear.Apply(u, _unitWear);
-        u.SetReady(_combatReady); // the training site restores this stance when it finishes
+        WeatherFx.ApplyTo(u);
         _units.Add(u);
         _unitRole[u] = $"trained on {TileName(row, col)}";
         _trained.Add(new TrainedRecord(u, row, col, 0));
 
-        var site = new TrainingSite { Name = $"Training{_trained.Count}", Unit = u, Position = u.Position };
+        var site = new TrainingSite
+        {
+            Name = $"Training{_trained.Count}", Unit = u, Position = u.Position, ReadyAfterTraining = _combatReady,
+        };
         site.Finished += OnTrainingFinished;
         units.AddChild(site);
         _drills[u] = site;
 
         // The new unit becomes the selection, so the Selected panel shows it training.
-        _trainNote = $"Training {UnitFactory.Display(kind)} on {TileName(row, col)}.";
+        _trainNote = $"Placed {UnitFactory.Display(kind)} on {TileName(row, col)}.";
         SelectUnit(u);
         UpdateTraining();
         RefreshUi();
@@ -248,7 +290,6 @@ public partial class Main
         if (!IsInstanceValid(u)) return;
         int index = _trained.FindIndex(x => x.Unit == u);
         if (index >= 0) _trained[index] = _trained[index] with { FinishedAt = Time.GetTicksMsec() / 1000.0 };
-        _trainNote = $"{UnitFactory.Display(u.Kind)} trained on {TileName(_trained[index].Row, _trained[index].Col)}.";
         RefreshUi();
     }
 
@@ -291,25 +332,22 @@ public partial class Main
 
     // ---------------------------------------------------------------- selected panel
 
-    /// <summary>Extra Selected-panel lines for a unit trained in train mode: training progress, then when it finished.</summary>
-    private IEnumerable<string> TrainPanelLines(Unit u, string gold, string dim)
+    /// <summary>The progress and current drill phase for the Selected panel.</summary>
+    private static string TrainingProgressText(TrainingSite site, string gold, string dim)
+    {
+        int pct = Mathf.Min(99, Mathf.FloorToInt(site.Progress * 100f));
+        int filled = pct * 8 / 100;
+        return $"[color=#{gold}]In training[/color]  {pct}%\n" +
+               $"[color=#{gold}]{new string('■', filled)}[/color][color=#{dim}]{new string('□', 8 - filled)}  {site.Step}[/color]";
+    }
+
+    private string TrainedText(Unit u, string dim)
     {
         int i = _trained.FindIndex(x => x.Unit == u);
-        if (i < 0) yield break;
-        var rec = _trained[i];
-        if (_drills.TryGetValue(u, out var site) && IsInstanceValid(site))
-        {
-            int pct = Mathf.Min(99, Mathf.FloorToInt(site.Progress * 100f));
-            int filled = pct * 8 / 100;
-            yield return $"[color=#{gold}]In training[/color]  {pct}%";
-            yield return $"[color=#{gold}]{new string('■', filled)}[/color][color=#{dim}]{new string('□', 8 - filled)}  {site.Step}[/color]";
-        }
-        else
-        {
-            int age = (int)(Time.GetTicksMsec() / 1000.0 - rec.FinishedAt);
-            string ago = age < 5 ? "just now" : age < 60 ? $"{age}s ago" : $"{age / 60} min ago";
-            yield return $"[color=#8fd18a]Trained[/color]  [color=#{dim}]{ago} · #{i + 1} of {_trained.Count}[/color]";
-        }
+        if (i < 0) return "";
+        int age = (int)(Time.GetTicksMsec() / 1000.0 - _trained[i].FinishedAt);
+        string ago = age < 5 ? "just now" : age < 60 ? $"{age}s ago" : $"{age / 60} min ago";
+        return $"[color=#8fd18a]Trained[/color]  [color=#{dim}]{ago}[/color]\n";
     }
 
     // ---------------------------------------------------------------- batch preview
@@ -365,16 +403,26 @@ public partial class Main
         Check(TrainKindNow == "Spearman", ", returns to the previous unit");
         KeyPress(Key.A);
         Check(_placing && !_training && _buildingsBox.Visible, "A switches from training to build placement");
+        KeyPress(Key.Period);
+        Check(_placing && _buildingsBox.Visible && TrainKindNow == "Archer", "unit picker keeps the active building controls visible");
+        KeyPress(Key.Comma);
         KeyPress(Key.I);
         Check(_training && !_placing && _trainBox.Visible, "I switches back to training");
 
         Hover(3, 3);
         await Seconds(0.5f);
+        foreach (var (row, col) in new[] { (3, 3), (3, 4), (5, 0), (5, 2), (5, 3), (5, 4) })
+            Check(PlacementTileAt(ScreenTile(row, col), out int r, out int c) && (r, c) == (row, col)
+                  && BlockReason(row, col) == null, $"free tile {TileName(row, col)} is reachable at home");
         Check(_unitGhost.Visible && _unitGhost.Position.IsEqualApprox(TileCenter(3, 3)) && _ghostFrame.Visible,
             "the unit ghost and frame sit on D4");
+        var spearPreview = _unitGhost.GlobalTransform;
         Check(_trainStatus.Text.Contains("Free tile"), "the dock reports a free tile");
         await Shot("ghost_free");
 
+        Click(_segBuild.GetGlobalRect().GetCenter());
+        Check(!_training && _buildingsBox.Visible && !_unitGhost.Visible, "switching sections clears the active training tool");
+        KeyPress(Key.I);
         Hover(2, 3);
         await Seconds(0.2f);
         Click(_mouseOverride.Value);
@@ -386,36 +434,67 @@ public partial class Main
         Click(_mouseOverride.Value);
         var spear = _trained.Count == 1 ? _trained[0].Unit : null;
         Check(spear != null && spear.Kind == "Spearman" && _selUnit == spear && _unitSelected, "a click trains a Spearman and selects it");
-        Check(_drills.ContainsKey(spear) && _units.Contains(spear), "the new unit is training and on the board");
-        await Seconds(1.2f);
+        if (spear == null) { GetTree().Quit(1); return; }
+        Check(_drills.ContainsKey(spear) && _units.Contains(spear) && !_unitGhost.Visible && _ghostFrame.Visible,
+            "the placed unit occupies the tile without a second ghost");
+        KeyPress(Key.R);
+        KeyPress(Key.C);
+        await Seconds(0.42f);
+        Check(!spear.Attacking, "C skips a recruit still in training");
+        await Seconds(0.78f);
         RefreshPanels();
-        Check(_selectionPanel.Body.Text.Contains("In training") && _selectionPanel.Body.Text.Contains("Drilling"),
-            "Selected shows training progress and step");
+        Check(_selectionPanel.Body.Text.Contains("In training") && _selectionPanel.Body.Text.Contains("Drilling")
+            && !_selectionPanel.Body.Text.Contains("Stance:") && spear.CombatReady,
+            "training shows the current drill step while the unit holds its ready pose");
+        Check(_trainStatus.Text.Contains("· Training") && _ghostFrameMat.AlbedoColor.IsEqualApprox(UiTheme.Gold),
+            "the hovered drill shows training instead of the generic blocked state");
         await Shot("training");
         await Seconds(2.0f);
         RefreshPanels();
-        Check(!_drills.ContainsKey(spear) && spear.Visible, "training finishes");
+        Check(!_drills.ContainsKey(spear) && spear.Visible && spear.CombatReady, "training finishes in the current board stance");
+        Check(spear.GlobalTransform.IsEqualApprox(spearPreview), "a finished Spearman matches the preview transform");
         Check(_selectionPanel.Body.Text.Contains("Trained") && _selectionPanel.Body.Text.Contains("trained on D4"),
             "Selected switches to the trained state");
         Check(BlockReason(3, 3)?.Contains("Spearman") == true, "the trained unit occupies its tile");
         await Shot("trained");
 
-        // Stance follows R once trained.
+        // Once trained, R changes the stance immediately.
         KeyPress(Key.R);
-        Check(spear.CombatReady, "R puts the trained unit in the ready stance");
-        KeyPress(Key.R);
+        Check(!spear.CombatReady, "R returns a trained unit to the idle stance");
+        KeyPress(Key.X);
+        Check(!_walkersOn, "X hides the ambient walkers");
+        KeyPress(Key.X);
+        Check(_walkersOn, "X brings the ambient walkers back");
 
-        // Snowy night: a Knight (chosen with .) on D6, dismissed mid-training.
+        // Snowy night: a Knight (chosen with .) on D6.
         KeyPress(Key.N);
+        KeyPress(Key.Key2);
+        Check(WeatherFx.Current == Weather.Rain, "2 switches to rain while training");
         KeyPress(Key.Key3);
-        while (TrainKindNow != "Knight") KeyPress(Key.Period);
+        for (int i = 0; i < UnitFactory.Kinds.Length && TrainKindNow != "Knight"; i++) KeyPress(Key.Period);
         Hover(5, 3);
         await Seconds(2.8f);
         Check(DayCycle.Phase == DayPhase.Night && WeatherFx.Current == Weather.Snow, "N and 3 switch to snowy night");
+        var knightPreview = _unitGhost.GlobalTransform;
         await Shot("night_ghost");
         Click(_mouseOverride.Value);
-        await Seconds(0.9f);
+        var knight = _selUnit;
+        Check(knight != null && knight.Kind == "Knight" && _drills.ContainsKey(knight)
+            && GetTree().GetNodesInGroup(Parts.SnowGroup).Any(n => n is Node3D mesh && knight.IsAncestorOf(mesh) && mesh.Visible),
+            "a Knight spawned in snow starts with its snow caps");
+        if (knight == null || knight == spear) { GetTree().Quit(1); return; }
+        await Seconds(1.4f);
         await Shot("night_training");
+        await Seconds(1.8f);
+        Check(!_drills.ContainsKey(knight) && knight.GlobalTransform.IsEqualApprox(knightPreview),
+            "the finished Knight matches the mounted preview transform");
+        KeyPress(Key.Escape);
+        Click(_undoTrainButton.GetGlobalRect().GetCenter());
+        Check(_trained.Count == 1 && !_training, "Dismiss last works with placement off");
+
+        KeyPress(Key.I);
+        Click(_mouseOverride.Value);
+        Check(_drills.Count == 1, "another Knight can start training on the freed tile");
         KeyPress(Key.Backspace);
         Check(_trained.Count == 1 && _drills.Count == 0 && BlockReason(5, 3) == null && !_unitSelected,
             "Backspace while training dismisses the training Knight and frees its tile");

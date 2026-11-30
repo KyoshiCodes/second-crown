@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-29 — Godot unit placement and training polish
+
+- The unit preview uses a higher-contrast silhouette, a dark-edged ring at its feet, and a three-quarter view. The preview and trained model share a tile origin, facing and factory scale. Green marks a free tile, red marks a blocker, and amber marks a hovered training site.
+- Training runs for 2.8 seconds with a short ground-level arrival, a ready pose and stationary drill stakes that light in sequence. Selected shows the drill step and progress first, then shows completion and the normal unit details.
+- The Train units section puts the unit name between its arrow buttons and groups its shortcuts with building placement in Keys. Switching sections puts away the previous placement tool. **Backspace** dismisses the last unit in Train mode and undoes a building otherwise.
+- New units pick up the current weather immediately. While a unit drills, **R** sets its stance for completion and **C** skips it. The windowed `-- --train` check covers foot and mounted alignment, weather, section handover, training, walkers, and placement undo.
+
 ## 2026-11-29 — Godot prototype: unit placement / train mode (asset work only)
 
 - **Train mode (`MainTraining.cs`, new partial of `Main`):** **I** opens **Build ▸ Train units** and starts training. A see-through ghost of the chosen unit and the build-mode tile frame follow the mouse: green on an empty tile, red where a building, prop or unit stands (the dock names it). Left-click places a copy on the tile centre, facing the camera. **, / .** choose among all 20 unit kinds, **Backspace** while training (or **Dismiss last**) removes the newest trained unit, **Esc** / right-click / **I** leave train mode. **A** and **I** stop each other.

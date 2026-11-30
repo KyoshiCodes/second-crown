@@ -1054,7 +1054,11 @@ public partial class Main : Node3D
     private void ToggleReady()
     {
         _combatReady = !_combatReady;
-        foreach (var u in _units) u.SetReady(_combatReady);
+        foreach (var u in _units)
+        {
+            if (_drills.TryGetValue(u, out var site)) site.ReadyAfterTraining = _combatReady;
+            else u.SetReady(_combatReady);
+        }
         RefreshUi();
     }
 
@@ -1063,10 +1067,11 @@ public partial class Main : Node3D
     {
         foreach (var u in _units)
         {
+            if (_drills.ContainsKey(u)) continue;
             var unit = u;
             GetTree().CreateTimer(_rng.RandfRange(0f, 0.35f)).Timeout += () =>
             {
-                if (IsInstanceValid(unit)) unit.Attack();
+                if (IsInstanceValid(unit) && !unit.IsQueuedForDeletion()) unit.Attack();
             };
         }
     }
@@ -1368,7 +1373,8 @@ public partial class Main : Node3D
         float dt = (float)delta;
         float wave = Mathf.Sin(Time.GetTicksMsec() * 0.006f);
         _selectFlash = Mathf.MoveToward(_selectFlash, 0f, dt * 2.5f);
-        _unitMarker.Visible = _unitSelected && _selUnit.Visible && _ui.Visible;
+        bool unitSel = _unitSelected && _selUnit.Visible && _ui.Visible;
+        _unitMarker.Visible = unitSel && !_drills.ContainsKey(_selUnit);
         if (_unitMarker.Visible)
         {
             var p = _selUnit.GlobalPosition;
@@ -1383,7 +1389,6 @@ public partial class Main : Node3D
         Color selGold = WeatherFx.Current == Weather.Snow && DayCycle.Darkness < 0.5f
             ? new Color(1f, 0.72f, 0.12f)
             : new Color(1f, 0.85f, 0.35f).Lerp(new Color(1f, 0.92f, 0.50f), DayCycle.Darkness);
-        bool unitSel = _unitMarker.Visible;
         var selectedTile = _placed[_selected];
         bool previewOverSelection = _hover == (selectedTile.Row, selectedTile.Col);
         _unitMarkerMat.AlbedoColor = new Color(selGold, 0.88f);
@@ -1489,9 +1494,18 @@ public partial class Main : Node3D
 
         // ---- selection
         string sel;
-        if (_unitSelected && _selUnit != null && IsInstanceValid(_selUnit))
+        var selectedUnit = _unitSelected && IsInstanceValid(_selUnit) ? _selUnit : null;
+        if (selectedUnit != null && _drills.TryGetValue(selectedUnit, out var drill))
         {
-            var u = _selUnit;
+            var p = selectedUnit.GlobalPosition;
+            string tile = TileName(Mathf.RoundToInt(p.Z / TileSize) + OriginRow, Mathf.RoundToInt(p.X / TileSize) + OriginCol);
+            _selectionPanel.SetHeader("Selected", $"[color=#{dim}]{(_training ? "I / Esc stop placing" : "Z focus · Esc")}[/color]");
+            sel = $"[b][color=#{gold}]{UnitFactory.Display(selectedUnit.Kind)}[/color][/b]  [color=#{dim}]tile {tile}[/color]\n" +
+                  TrainingProgressText(drill, gold, dim);
+        }
+        else if (selectedUnit != null)
+        {
+            var u = selectedUnit;
             var c = enc?.Find(u);
             var walker = _walkers.FirstOrDefault(w => w.Unit == u);
             string side = c != null ? $"[color=#{TeamHex(c.Team)}]{c.Team.ToString().ToLower()}[/color]"
@@ -1514,7 +1528,6 @@ public partial class Main : Node3D
             string tile = TileName(Mathf.RoundToInt(gp.Z / TileSize) + OriginRow, Mathf.RoundToInt(gp.X / TileSize) + OriginCol);
             bool following = _follow == u;
             _selectionPanel.SetHeader("Selected", $"[color=#{dim}]{(_training ? "training · I / Esc stop" : $"{(following ? "following · " : "")}Z focus · Esc")}[/color]");
-            var trainLines = TrainPanelLines(u, gold, dim).ToList();
             string tail;
             if (walker != null && walker.Unit.Kind != "Spearman")
             {
@@ -1532,7 +1545,7 @@ public partial class Main : Node3D
                 tail = $"Attack: {AttackText(u)}\n{state}";
             }
             sel = $"[b][color=#{gold}]{UnitFactory.Display(u.Kind)}[/color][/b]  {side}  [color=#{dim}]tile {tile}[/color]\n" +
-                  (trainLines.Count == 0 ? "" : string.Join("\n", trainLines) + "\n") +
+                  TrainedText(u, dim) +
                   (doing == "" ? "" : doing + "\n") +
                   $"Wear: {Wear.Get(u).ToString().ToLower()}  ·  Speed: {speed:0.00}{slowed}\n" +
                   tail;
