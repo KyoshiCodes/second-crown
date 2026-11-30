@@ -2,6 +2,14 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-30 — A hero who fights while you are away (Godot test bench, not in the game yet)
+
+- **Nothing changes in the web game.** This is the separate Godot test bench (`godot/buildings/`).
+- A new **Hero** tab sits next to **You**. Your hero fights on their own. Watch the combat log, the hit-point bars and the four skills (Attack, Strength, Defence, Vitality) level up.
+- Pick what to train with **Attack**, **Strength** or **Defence**. Use **◂ / ▸** on the foe button to choose a tougher foe. **Rest** stops the fight so the hero heals faster.
+- Foes drop gold (it goes into your **Gold** on the top bar) and sometimes gear. Better gear is put on straight away.
+- Close the game and come back later: a **While you were away** card shows what your hero did. Up to **one hour** counts for now.
+
 ## 2026-11-30 — Upgrade notice on the website
 
 - A short **System upgrade in progress** strip now shows at the top of the game page. You can keep playing; some things may change or briefly misbehave while the upgrade runs.

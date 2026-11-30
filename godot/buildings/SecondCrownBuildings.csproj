@@ -5,4 +5,8 @@
     <RootNamespace>SecondCrownBuildings</RootNamespace>
     <LangVersion>12</LangVersion>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Pure character core (no Godot): skills, gear, combat tick, offline catch-up. See godot/core/. -->
+    <ProjectReference Include="../core/Game.Core/Game.Core.csproj" />
+  </ItemGroup>
 </Project>

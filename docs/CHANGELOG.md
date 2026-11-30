@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot prototype: pure character core, Hero tab and offline summary (asset work only)
+
+- **`godot/core/Game.Core/` (new, no Godot references):** `Rng` (seeded SplitMix64, whole state in one `ulong`), `Skills` (Attack, Strength, Defence, Vitality; integer xp curve, max level 60), `Equipment` (Weapon, Shield, Head, Body; 14 items with Attack / Strength / Defence bonuses and weapon speed), `Foes` (six foes, gold range, drop table), `Combat` (events and integer formulas), `Hero` (state and `Tick`), `Offline` (`Run` + `OfflineSummary`, 1-hour default cap), `HeroSave` (versioned JSON; the caller passes the save time in).
+- **`godot/core/Game.Core.Check/` (new):** console self-check (determinism, chunked vs single runs, live vs offline equality, cap, save round trip, refusals) and `offline <seconds> [seed]` summary runner.
+- **Godot bench (`MainHero.cs`, new partial `Main`):** player **Hero** tab with skills and xp bars, gear and bonuses, max hit and hit chance, **Attack / Strength / Defence** style, **◂ foe ▸**, **Rest / Fight**, both hp bars and a six-line idle combat log. The core ticks every 0.6 s of real time. Kill gold goes to the strip's **Gold** store. Level-ups and new gear show a toast.
+- **Return from offline:** the hero saves to `user://hero.json` every 15 s, on **Menu** and on window close. On open, the time away (capped at 1 hour) runs through the same `Hero.Tick` and a **While you were away** card lists time, kills, knock-downs, gold, xp, level-ups and gear. **Continue** / **Esc** closes it.
+- `SecondCrownBuildings.csproj` references `../core/Game.Core`. The Hero tab is added after the Server tab, so existing tab indices are unchanged. Batch runs other than `--hero` leave the hero still and never touch `hero.json`.
+- **Check:** `-- --hero` (new). `--shared`, `--login`, `--player`, `--save`, `--stores`, `--build`, `--train` still pass.
+
 ## 2026-11-30 — Web: system-upgrade notice
 
 - Added a dismissible **System upgrade in progress** notice at the top of the main page (`hud/SystemUpgradeNotice.tsx`, `hud/system-upgrade-notice.css`). It does not block play, uses the chrome tokens for Dusk, Night and Parchment, and **✕** hides it on that browser. No game systems, tabs or board behaviour changed.

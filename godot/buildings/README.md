@@ -358,7 +358,7 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
   change labels. Phase and weather are visible at 1280 px and up. In narrower windows, hover the clock for both.
 - **Player chip:** your display name sits above **Discord unlinked**, **Discord pending**, or **Discord verified**.
   The gold **STAFF** label appears when staff tools are unlocked. Hover the chip for the full name and status.
-- **Command dock (bottom left):** **Build · Stores · You** are the player tabs. The gold **Staff tools** button
+- **Command dock (bottom left):** **Build · Stores · You · Hero** are the player tabs. The gold **Staff tools** button
   appears for staff and opens a separate row (**◂ · World · Board · Units · Life · Tools · Server**) beneath the
   **Staff tools** heading. **◂** returns to the player tabs. Hover a button to see its key.
   - **World** *(staff)*: time of day (next), play / pause the cycle, day ↔ night; weather cycle plus Clear / Rain / Snow;
@@ -381,6 +381,9 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
   - **You:** **Name** and **Apply**, eight banner swatches with the selected colour named and checked, the
     marker's current target, then your Discord status with **Link Discord** / **Unlink** and **Sign out**. Hover the
     colour label for your profile path.
+  - **Hero:** the idle fighter from the character core (see **Hero and offline summary** below): four skills with
+    xp bars, worn gear and its bonuses, **Attack / Strength / Defence** training style, **◂ foe ▸**, **Rest** /
+    **Fight**, both hit-point bars and the last six lines of the combat log.
   - The footer shows the scout's state and the last export, screenshot or save / load message. **H** hides the dock
     (and the Players card with it).
 - **Players card (above the dock, left edge):** the header shows the player count. The **You** row shows your name,
@@ -599,6 +602,47 @@ This is groundwork for playing together. Nothing is sent to or received from a s
 - **Keys:** **F2** opens or closes the list while the board has keyboard input. Leave the name field to resume
   board shortcuts.
 
+## Hero and offline summary (character core)
+
+The **Hero** tab runs a small idle fighter. All of its numbers come from a **pure C# library** in
+`godot/core/Game.Core/` that has no Godot code in it. The board only shows the numbers and decides when to tick.
+
+- **Skills:** Attack (lands blows), Strength (bigger hits), Defence (turns blows aside), Vitality (more hit points).
+  Every blow that lands gives 4 xp per damage to the trained style and 2 xp per damage to Vitality.
+- **Gear:** four slots (Weapon, Shield, Head, Body). Each item adds Attack, Strength or Defence; a weapon also sets
+  the swing speed. Foes sometimes drop gear; anything better than what is worn is put on at once (a toast says so).
+- **Combat tick:** one tick every 0.6 s. The hero and the foe swing on their own timers. Hit chance and damage use
+  whole numbers and a seeded random generator, so the same hero and the same number of ticks always give the same
+  result. Kills pay gold into the **Gold** store on the top strip. If the hero drops to 0 hp they are knocked down
+  for a few ticks, then get back up at full health. **Rest** stops fighting and heals faster.
+- **Saving:** the hero lives in its own file, `user://hero.json` (Windows
+  `%APPDATA%\Godot\app_userdata\Second Crown Buildings\hero.json`), separate from the F5 board save. It is
+  written every 15 s, when you press **Menu**, and when you close the window.
+- **Return from offline:** when you open the board again, the time since the last save (at most **1 hour** in the
+  prototype) runs through the same combat tick. A **While you were away** card lists the time away, foes slain,
+  knock-downs, gold, xp, level-ups and the gear found and equipped. **Continue** or **Esc** closes it. Absences under
+  a minute catch up quietly (a line in the combat log only). If the clock went backwards, nothing is added.
+
+### Building the core and running an offline summary without Godot
+
+From PowerShell in the repo folder:
+
+```powershell
+dotnet build godot/core/Game.Core/Game.Core.csproj
+dotnet run --project godot/core/Game.Core.Check
+dotnet run --project godot/core/Game.Core.Check -- offline 3600
+```
+
+1. The first line builds the core library on its own. (Building the Godot project also builds it.)
+2. The second runs the core's self-check: about 40 lines ending in `Game.Core check passed`. It checks the random
+   generator, xp curve, gear, that ticks split any way give the same result, that live ticks and offline catch-up
+   end identical, the 1-hour cap and the save round trip.
+3. The third prints an offline summary for 3600 seconds away with a fresh hero. Change the number for another time
+   away (anything over 3600 is cut to one hour). Add a seed to try another hero: `-- offline 900 42`.
+
+In Godot: after `dotnet build godot/buildings/SecondCrownBuildings.csproj`, run the windowed **hero check** with
+`--path godot/buildings --resolution 1280x720 -- --hero` (see Exporting ▸ checks below).
+
 Weather changes fog colour and density, tints the shared materials (wet and
 darker in rain, frosted in snow), turns on rain or snow particles, and grows or
 removes snow caps and puddles.
@@ -692,6 +736,12 @@ removes snow caps and puddles.
   It also checks the scrollable Players card, **Hide** / **Show**, **F2**, **H**, clearance on all eight tabs, all six
   free tile centers and board shortcut routing. It saves `shared_day.png`, `shared_night_remote.png` and
   `shared_closed.png` in `godot/buildings/exports/`.
+- **Hero check:** same exe with `--resolution 1280x720 -- --hero`. It uses a disposable hero file. It checks that the
+  Hero tab shows the core's numbers and keeps the dock width, that real time turns into whole 0.6 s ticks, the log and
+  the Gold store, the style / foe / Rest buttons, a save from two hours ago catching up exactly one hour the same way
+  as the pure core, the away card and **Esc**, quiet short absences, a save from the future, refused files and board
+  shortcuts with the tab open. It saves `hero_tab.png` and `hero_offline.png`. Needs a window. Two warnings about a
+  damaged and a newer hero file are expected (they are the refusal tests).
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run
   `dotnet build godot/buildings/SecondCrownBuildings.csproj` (or press F5 once in the **editor**, where F5 runs the
   project; in the running game F5 saves the board) before a batch run.
@@ -704,7 +754,7 @@ removes snow caps and puddles.
 
 ```
 project.godot                Godot project settings (main scene, C# assembly name)
-SecondCrownBuildings.csproj  C# project (Godot.NET.Sdk 4.7.2, net8.0)
+SecondCrownBuildings.csproj  C# project (Godot.NET.Sdk 4.7.2, net8.0); references ../core/Game.Core
 scenes/menu.tscn             Start scene: one Control with MainMenu.cs
 scenes/main.tscn             Board scene: one Node3D with Main.cs (opened by Play)
 scripts/MainMenu.cs          Title screen (Play / Gallery / Quit), gallery list + wear / pose buttons, scene switch,
@@ -732,6 +782,12 @@ scripts/MainShared.cs        Shared time and players list (partial Main): ApplyS
                              ShowRemotePlayers, --shared batch check
 scripts/MainLogin.cs         Sign in panel, Link Discord, Sign out, staff lock (tabs, keys, store rows, Encounter
                              card), Staff ▸ Server tab, --login batch check (partial Main)
+scripts/MainHero.cs          Hero tab, live core ticks, user://hero.json, offline catch-up and the "While you were away"
+                             card, --hero batch check (partial Main). All numbers come from Game.Core
+../core/Game.Core/           Pure C# character core (no Godot): Rng (seeded SplitMix64), Skills (xp curve), Equipment
+                             (items, slots), Foes, Combat (events, formulas), Hero (state + Tick), Offline (catch-up +
+                             summary), HeroSave (JSON). Referenced by SecondCrownBuildings.csproj
+../core/Game.Core.Check/     Console self-check for the core and `offline <seconds> [seed]` summary runner
 scripts/OracleHooks.cs       IOracleServer (shared time, Discord link / verify, staff check, presence) and the
                              no-op OfflineOracle used by the prototype
 scripts/TrainingSite.cs      Training state for a placed unit: ground-level arrival, ready pose, drill stakes, finish ring

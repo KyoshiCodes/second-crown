@@ -143,6 +143,7 @@ public partial class Main : Node3D
         _march.Changed += RefreshUi;
         RefreshUi();
         InitLogin();
+        InitHero();
 
         var args = OS.GetCmdlineUserArgs();
         // Batch mode: `Godot --path godot/buildings -- --export` writes every building and every unit
@@ -185,6 +186,9 @@ public partial class Main : Node3D
         // `-- --login` checks the Sign in panel, Discord placeholder, the locked staff tools and the server hooks; quits.
         else if (args.Contains("--login"))
             CallDeferred(MethodName.BatchLogin);
+        // `-- --hero` checks the Hero tab, live ticks, save / load and the offline summary against the pure core; quits.
+        else if (args.Contains("--hero"))
+            CallDeferred(MethodName.BatchHero);
         // `-- --bridge` (or `-- --bridge=Farm`) writes one building to exports/bridge/<Kind>.glb + .json, then quits.
         else if (args.Any(a => a.StartsWith("--bridge")))
             CallDeferred(MethodName.BatchBridge);
@@ -251,6 +255,7 @@ public partial class Main : Node3D
     {
         if (_leaving) return;
         _leaving = true;
+        SaveHeroOnLeave();
         var veil = UiTheme.FadeVeil(_hud.Root, 0f);
         var fade = CreateTween();
         fade.TweenProperty(veil, "color:a", 1f, 0.16);
@@ -465,6 +470,7 @@ public partial class Main : Node3D
                 case Key.F1: _hud.ToggleHelp(); break;
                 case Key.F2: _hud.Players.Toggle(); break;
                 case Key.Escape when _hud.HelpOpen: _hud.CloseHelp(); break;
+                case Key.Escape when HeroSummaryOpen: CloseHeroSummary(); break;
                 case Key.Escape when _placing: StopPlacing(); break;
                 case Key.Escape when _training: StopTraining(); break;
                 case Key.A: TogglePlacing(); break;
@@ -1353,8 +1359,12 @@ public partial class Main : Node3D
         BuildPlayerUi();
         BuildAccountUi();
 
-        // Staff ▸ Server: Oracle server hooks and shared-time overrides. Then the Sign in panel on top of everything.
+        // Staff ▸ Server: Oracle server hooks and shared-time overrides.
         BuildServerTab();
+
+        // Hero: skills, gear, idle combat log and the "While you were away" card (MainHero, pure core in godot/core).
+        // Added after Server so the staff tab order stays the same. Then the Sign in panel on top of everything.
+        BuildHeroUi();
         BuildLoginUi();
     }
 
@@ -1501,6 +1511,7 @@ public partial class Main : Node3D
         _selectionPanel.Place(vp);
         _encounterPanel.Place(vp, _hud.TopInset);
         UpdatePresence(dt);
+        UpdateHero(delta);
     }
 
     // ---------------------------------------------------------------- info panels
