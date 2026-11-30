@@ -570,7 +570,7 @@ public partial class Main
             _selectionPanel.SetHeader("Guild hold", $"[color=#{dim}]Tier {_guild?.Tier} · Esc home[/color]");
             lines.Add($"[b][color=#{teal}]{EscapeBbcode(v.Owner)}[/color][/b]");
             lines.Add(v.Modifiers.IsEmpty ? $"[color=#{dim}]Guild bonus · Finish a hall[/color]" : $"[color=#{teal}]Guild bonus · {v.Modifiers.EffectText()}[/color]");
-            if (_guild?.Building is { } busy) lines.Add($"{GameCore.Guild.Hall(busy)!.Name} · {WallTimer.Countdown(_guild.HallState(busy).LeftMs(ClockNow))} left");
+            if (_guild?.Building is { } busy) lines.Add($"{GameCore.Guild.Hall(busy)!.Name} · {TimerCaption(_guild.HallState(busy).Build)}");
             lines.Add(pickLine.Length > 0 ? pickLine : $"[color=#{dim}]Click a tile · Build from Guild ▸ Halls[/color]");
         }
         else

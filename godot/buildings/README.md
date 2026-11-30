@@ -659,18 +659,19 @@ This is groundwork for playing together. Nothing is sent to or received from a s
 
 ## Real-world timers
 
-Timers count down in **real-world time** from absolute timestamps, because the game will mostly run online against a
-server. A timer stores when it started and when it ends (Unix milliseconds), never "time left", so it ends at the same
-real moment whether the game is open, closed, or catching up offline.
+Timers count down in **real-world time** from Unix-millisecond deadlines. Expedition, guild hall and skill deadlines
+are saved, so they finish on schedule while the game is closed. Building-action cooldowns use the same clock during
+the board session.
 
 | Timer | Length | Shows |
 |---|---|---|
-| **Expedition** | 60 s (42 s with the Stables) | Hero ▸ Kingdom: `Back in 42s` and a bar; the Barracks / Gate card and tooltips: `back in 42s (at 14:32:47) real time` |
-| **Guild hall build** | 20 s × target tier | Guild ▸ Halls: `Tier 2 · done in 31s` and a bar; tooltip: `finishes in 31s (at 14:33:10) real time, even while the game is closed`; Visit card: `Sanctum · 31s left` |
-| **Skill cooldowns** (Quick Strike, Guard, Second Wind) | 6 s, 12 s, 24 s (sets and Drilled shorten them) | Skill slots: `Guard · 9s`; tooltip: `Ready in 9s, at 14:32:14 real time` |
-| **Building actions** (Gather, Chop, Mint, …) | 2.5 s (1.5 s with Quartermaster) | Selected card: the cooldown counts down and the action buttons wait for it |
+| **Expedition** | 60 s (42 s with the Stables) | The Kingdom view and Barracks / Gate card show `42s left · 14:32:47`. The Kingdom bar tracks the same deadline. |
+| **Guild hall build** | 20 s × target tier | **Guild ▸ Halls** and the guild hold card show the remaining time and deadline. The Halls button shows the tier under construction. |
+| **Skill cooldowns** (Quick Strike, Guard, Second Wind) | 6 s, 12 s, 24 s (sets and Drilled shorten them) | The cooling slot shows a gold countdown such as `Guard · 9s`. |
+| **Building actions** (Gather, Chop, Mint, …) | 2.5 s (1.5 s with Quartermaster) | The Selected card shows tenths of a second and the local finish time. Both the card and dock buttons become ready at the same deadline. |
 | **Hero combat tick** | 0.6 s | Each tick is pinned to the clock: the hero plays every tick the clock has passed |
 
+- **Local deadlines.** Hover the timer or action for the date, precise local time and UTC offset. The visible deadline shows hours, minutes and seconds.
 - **One shared clock.** Every timer reads the same "now" (`ServerClock` in `godot/core/Game.Core/Clock.cs`, driven
   from `scripts/MainTime.cs`). It is sampled once per frame, so actions in the same frame agree to the millisecond,
   and it never runs backwards inside a session. Today it follows this PC's clock (**LOCAL**). A real server can take
@@ -678,8 +679,9 @@ real moment whether the game is open, closed, or catching up offline.
   follows. **Ask server time** already passes a `unixMs` field through if the Oracle server ever sends one.
 - **Offline progress** uses the real time from the hero's saved clock to now (see *Return from offline*). Guild
   builds started before you closed the game finish at their real finish time when you come back.
-- **Same input, same result.** The same start time and the same duration always give the same result. A hero that
-  starts tomorrow and plays 95 s ends exactly like one that starts today and plays 95 s.
+- **Same input, same result.** The same starting state, timestamp, duration and actions produce the same result. An
+  expedition can depart and return between combat ticks. The return is processed in the same event order when the
+  core catches up in a single batch.
 - **Test without waiting (staff):** **Staff tools ▸ Server ▸ Skip +1 min / Skip +10 min** move the clock forward.
   A 10-minute skip shows the **While you were away** card. The clock line shows the offset (`LOCAL +10m 00s`).
   Restart the prototype to return to the real time; timers that were pushed ahead keep the time they had left.
@@ -715,9 +717,9 @@ ticks, shows the resulting state and transfers earned gold to the resource strip
 - **Return from offline:** the real time between the hero's saved clock and now runs through the same combat tick,
   up to the offline limit saved with your hero. The base is **1 hour**, and the default board raises it to
   **1h 45m**. Past the limit the hero stops fighting, but the clock still moves on: an expedition due in that time
-  comes home with its rewards and cooldowns end. The **While you were away** card shows the real time away and the
-  time you came back, then combat totals above skill gains, level changes and gear. The counted time appears when the
-  saved limit applies. **Continue** or **Esc** closes it. Absences under a minute catch up quietly and appear in the
+  comes home with its rewards and cooldowns end. **While you were away** shows **Real time away** from the saved
+  timestamp and the local return time. **Combat counted** or **Rest counted** appears when the offline limit applies.
+  Combat totals, skill gains, level changes and gear appear below. **Continue** or **Esc** closes it. Absences under a minute catch up quietly and appear in the
   combat log when at least one tick runs. If the clock went backwards, nothing is added and running timers keep the
   time they had left. A gap of 10 s or more while the game is open (window frozen, PC asleep, a staff skip) counts as
   time away in the same way.
@@ -990,20 +992,22 @@ removes snow caps and puddles.
 - **Hero check** runs in a window with `--resolution 1280x720 -- --hero` and uses a disposable hero file.
   It checks the six free tiles, staff navigation, board shortcuts and wheel input over both lists. It compares
   the wear snapshots and expedition rewards with the pure core and tests the **1h 45m** default cap.
-  It writes day and night `hero_*.png` captures under `exports/`, including the expedition in flight and after
-  its return. It also checks skill queueing, replacement, cooldowns and the live log against the pure core.
+  It checks an expedition departing between combat ticks and compares the Selected and Kingdom countdowns. It writes
+  day and night `hero_*.png` captures under `exports/`, including the expedition in flight and after its return.
+  It also checks skill queueing, replacement, cooldowns and the live log against the pure core.
   Captures include the day and night overlay, `hero_active_cooldowns.png` and `hero_offline_resting.png`. Two expected
   warnings come from the damaged and newer save tests.
 - **Gear check** runs in a window with `--resolution 1280x720 -- --gear` and uses a disposable hero file. It compares
   slot changes and Warden's scripted Guard with the pure core. It checks stash previews, older gear, two full sets,
   mixed pieces from three sets, effective skill tooltips, Quartermaster's 1.5 s building action, and the Barracks and
-  Academy gates. It verifies that **Rally (0)** below 50% turns Drilled off. It also covers the v4 save, clearance of
+  Academy gates. It verifies that **Rally (0)** below 50% turns Drilled off. It also covers hero save round trips, clearance of
   the 6×6 board in day and snowy night, the six free tiles, active skills, Offline combat, expeditions and board shortcuts.
   It saves `gear_sets_day.png`, `gear_two_sets.png`, `gear_mastery_day.png`, `gear_mastery_night.png` and
   `gear_sets_night.png`.
 - **Guild check** runs in a window with `--resolution 1280x720 -- --guild` and uses disposable files under `exports/`.
   It checks rank permissions, short donations, the core's combined bonuses, and guild save/load with an in-progress
-  hall, a completed hall and a refused file. It opens the guild hold, Ashford Hold, a shared visit card and a board save.
+  hall, a completed hall and a refused file. It checks a hall at the halfway point and on both sides of the finish boundary.
+  It opens the guild hold, Ashford Hold, a shared visit card and a board save.
   It also checks day and snowy-night clearance, tile inspection, keyboard and staff button guards, same-name sharing,
   home restoration, and the earlier hero and board controls. Look for `guild_*.png` in `exports/`.
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run

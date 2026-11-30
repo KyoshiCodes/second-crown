@@ -480,8 +480,9 @@ public partial class Main
     /// <summary>Runs every whole tick between the hero's clock and the shared clock. Returns ticks run.</summary>
     private int CatchUpHero()
     {
+        bool wasOut = _hero.ExpeditionOut;
         int ticks = (int)_hero.CatchUp(ClockNow, OnHeroEvent);
-        if (ticks > 0) RefreshHeroUi();
+        if (ticks > 0 || wasOut != _hero.ExpeditionOut) RefreshHeroUi();
         return ticks;
     }
 
@@ -568,13 +569,15 @@ public partial class Main
         {
             int slot = ActiveSkills.Slot(def.Id);
             var b = _skillButtons[slot];
-            long cd = h.CooldownMs(def.Id);
+            long readyAt = h.ReadyAtUnixMs(def.Id);
+            long cd = System.Math.Max(0, readyAt - ClockNow);
             bool available = h.CanQueue(def.Id);
             bool queued = available && h.Queued == def.Id;
             b.Text = cd > 0 ? $"{def.Name} · {WallTimer.Countdown(cd)}"
                 : $"{slot + 7} · {(queued ? "▶ " : "")}{def.Name}";
             b.SetPressedNoSignal(queued);
             b.Disabled = !available;
+            b.AddThemeColorOverride("font_disabled_color", cd > 0 ? UiTheme.Gold : UiTheme.Dim);
             string effect = def.Id switch
             {
                 ActiveSkill.Guard when h.Gear.Has(GearPerk.GuardKeepsSwing) => $"Block blows for {ActiveSkills.GuardTicks * GameCore.Hero.TickMs / 1000.0:0.#}s and keep your swing",
@@ -582,7 +585,7 @@ public partial class Main
                 _ => def.Effect,
             };
             b.TooltipText = $"{def.Name} [{slot + 7}] · {effect}. Cooldown {h.CooldownFor(def.Id) * GameCore.Hero.TickMs / 1000.0:0.#}s.\n" +
-                            (cd > 0 ? $"Ready in {WallTimer.Countdown(cd)}, at {ClockTime(h.ReadyAtUnixMs(def.Id))} real time.\n" : "") +
+                            (cd > 0 ? $"Ready in {WallTimer.Countdown(cd)}\n{LocalDeadline(readyAt)}\n" : "") +
                             "Takes the next action once a foe is present. Press again to cancel.";
         }
         _nextActionLabel.Text = h.Down ? "Knocked down · skills unavailable"
@@ -636,7 +639,8 @@ public partial class Main
         string path = HeroFileOnDisk;
         if (!System.IO.File.Exists(path)) return false;
         GameCore.Hero loaded;
-        try { loaded = HeroSave.FromJson(System.IO.File.ReadAllText(path), out _); } // the hero's own clock says how long it was away
+        long savedAtUnixMs;
+        try { loaded = HeroSave.FromJson(System.IO.File.ReadAllText(path), out savedAtUnixMs); }
         catch (System.Exception e) when (e is System.FormatException or System.IO.IOException or System.UnauthorizedAccessException)
         {
             _heroSaveBlocked = true;
@@ -649,7 +653,7 @@ public partial class Main
         _hero = loaded;
         _heroLog.Clear();
         _heroLogText.Text = "";
-        CatchUpAway(nowUnixMs);
+        CatchUpAway(nowUnixMs, savedAtUnixMs);
         ResetKingdomFor(_hero); // catch-up used the kingdom saved in the file; from now on the board's own layout counts
         RefreshHeroUi();
         return true;
@@ -660,8 +664,9 @@ public partial class Main
     /// the cap, the log line and, for a minute or more, the "While you were away" card. Used on load and for a long
     /// live gap.
     /// </summary>
-    private void CatchUpAway(long nowUnixMs)
+    private void CatchUpAway(long nowUnixMs, long savedAtUnixMs = 0)
     {
+        long realAwayMs = System.Math.Max(0, nowUnixMs - (savedAtUnixMs > 0 ? savedAtUnixMs : _hero.ClockUnixMs));
         _lastOffline = Offline.CatchUp(_hero, nowUnixMs);
         if (_lastOffline.Gold > 0) _hud.Change("Gold", (int)System.Math.Min(_lastOffline.Gold, int.MaxValue));
         if (!_lastOffline.Empty)
@@ -670,15 +675,17 @@ public partial class Main
             if (_lastOffline.Gold > 0) result += $" · +{_lastOffline.Gold} Gold";
             AddHeroLog($"[color=#{UiTheme.Hex(UiTheme.Gold)}]{result}[/color]");
         }
-        if (_lastOffline.AwayMs >= HeroSummaryMinMs) ShowHeroSummary(_lastOffline);
+        if (realAwayMs >= HeroSummaryMinMs) ShowHeroSummary(_lastOffline, realAwayMs, nowUnixMs);
         RefreshHeroUi();
     }
 
-    private void ShowHeroSummary(OfflineSummary s)
+    private void ShowHeroSummary(OfflineSummary s, long realAwayMs, long returnedAtUnixMs)
     {
         string gold = UiTheme.Hex(UiTheme.Gold), dim = UiTheme.Hex(UiTheme.Dim);
-        var text = new System.Text.StringBuilder($"[color=#{dim}]Away {OfflineSummary.Duration(s.AwayMs)} real time · back at {ClockTime(ClockNow)}[/color]");
-        if (s.Capped) text.Append($"  [color=#{dim}]· Counted {OfflineSummary.Duration(s.SimulatedMs)} (offline cap)[/color]");
+        var text = new System.Text.StringBuilder($"[b]Real time away[/b]  [color=#{gold}]{OfflineSummary.Duration(realAwayMs)}[/color]");
+        text.AppendLine().Append($"[color=#{dim}]Returned {ClockTime(returnedAtUnixMs, "yyyy-MM-dd HH:mm:ss")} local time[/color]");
+        if (s.Capped)
+            text.AppendLine().Append($"[b]{(_hero.Fighting && !s.CombatSkipped ? "Combat" : "Rest")} counted[/b]  {OfflineSummary.Duration(s.SimulatedMs)} [color=#{dim}]· offline limit[/color]");
         if (s.CombatSkipped) text.AppendLine().Append("[b]Offline combat was off. Your hero rested.[/b]");
         text.AppendLine().AppendLine();
         text.AppendLine($"[b]Foes slain[/b] {s.Kills:N0}   ·   [b]Knocked down[/b] {s.Deaths:N0}");
@@ -1060,15 +1067,18 @@ public partial class Main
         await Frames(2);
         Check(_hero.ExpeditionOut && _hero.ExpeditionWait == 70 && _heroLog[0].Contains("sets out"), "5 on the Barracks sends a 42 s expedition (Stables)");
         RefreshStoresUi();
-        Check(_panelActions[0].Disabled && _panelActions[0].TooltipText.Contains("back in"), "the card waits while the expedition is out");
-        Check(_expeditionButton.Disabled && _expeditionLabel.Text == "Back in 42s" && _hero.ExpeditionTrip == WallTimer.Start(ClockNow, 42_000)
-              && _expeditionLabel.TooltipText.Contains($"at {ClockTime(ClockNow + 42_000)}"), "the Kingdom view shows the trip and its real return time");
+        Check(_panelActions[0].Disabled && _panelActions[0].TooltipText.Contains(_expeditionLabel.Text), "the Selected card and Kingdom view agree on the trip deadline");
+        Check(_expeditionButton.Disabled && _expeditionLabel.Text == $"42s left · {ClockTime(ClockNow + 42_000)}"
+              && _hero.ExpeditionTrip == WallTimer.Start(ClockNow, 42_000) && _expeditionLabel.TooltipText.Contains("local time"),
+            "the Kingdom view shows the trip and its real return time");
         Check(twin.StartExpedition(), "the pure core accepts the same request");
         Check(HeroSave.ToJson(_hero, 0) == HeroSave.ToJson(twin, 0), "sending only starts the expedition in the core");
         var tripEvents = new List<CombatEvent>();
         int firstHalf = AdvanceHero(35L * GameCore.Hero.TickMs);
         twin.Run(firstHalf, tripEvents.Add);
-        Check(_expeditionLabel.Text == "Back in 21s" && _expeditionBar.Value == 500, "the countdown and bar follow the core halfway");
+        RefreshStoresUi();
+        Check(_expeditionLabel.Text == $"21s left · {ClockTime(_hero.ExpeditionTrip.EndUnixMs)}" && _expeditionBar.Value == 500
+              && _panelActions[0].TooltipText.Contains(_expeditionLabel.Text), "the countdown and bar follow the core halfway");
         await Shot("kingdom_expedition");
         int goldBeforeReturn = _hud.Get("Gold");
         tripEvents.Clear();
@@ -1079,14 +1089,20 @@ public partial class Main
         Check(tripGold > 0 && _hud.Get("Gold") - goldBeforeReturn == tripEvents.Where(e => e.Kind is CombatEventKind.Gold or CombatEventKind.ExpeditionBack).Sum(e => e.Amount)
             && _expeditionLabel.Text == $"Returned · +{tripGold} Gold" && !_expeditionButton.Disabled, "the strip receives the core reward and Kingdom shows it");
         await Shot("kingdom_returned");
+        SkipClock(250);
         Click(_expeditionButton);
         await Frames(2);
-        Check(_hero.ExpeditionOut, "the Kingdom button can send the next one");
-        _hud.ShowTab(_heroPage);
-        Click(Find<Button>("HeroCombatView"));
+        Check(_hero.ExpeditionTrip.StartUnixMs == ClockNow && _hero.ClockUnixMs == ClockNow - 250,
+            "the Kingdom button starts the next trip on the shared frame timestamp between combat ticks");
         _sky.JumpTo(DayPhase.Night);
         _sky.SetWeather(Weather.Snow);
         await Frames(4);
+        Check(DockClear() && _expeditionLabel.GetThemeFont("font").GetStringSize(_expeditionLabel.Text,
+            fontSize: _expeditionLabel.GetThemeFontSize("font_size")).X <= _expeditionLabel.Size.X,
+            "the active deadline fits in the Kingdom dock at night");
+        await Shot("kingdom_expedition_night");
+        Click(Find<Button>("HeroCombatView"));
+        await Frames(2);
 
         // ---- save, then come back two hours later on the shared clock: the capped part is counted, like the pure core
         long twoHours = 2L * 60 * 60 * 1000;
@@ -1102,11 +1118,13 @@ public partial class Main
               && expected.OfflineCapMs == Offline.DefaultCapMs + 45L * 60 * 1000,
             $"two hours away count 1h 45m with the Granary and Cottage ({_lastOffline.Ticks} ticks)");
         Check(_lastOffline.Expeditions == 1 && _heroSummaryText.Text.Contains("Expeditions returned"), "the expedition out at save time returns offline");
-        Check(_lastOffline.AwayMs == twoHours && _hero.ClockUnixMs == now && _heroSummaryText.Text.Contains("Away 2h 00m real time"),
-            "time away is wall-clock time and the hero's clock lands on now");
+        Check(_lastOffline.AwayMs == twoHours + 250 && _hero.ClockUnixMs == now - 250
+              && _heroSummaryText.GetParsedText().Contains("Real time away  2h 00m")
+              && _heroSummaryText.GetParsedText().Contains("Combat counted  1h 45m"),
+            "the recap separates time away since saving from the counted combat window and carries the partial tick");
         Check(HeroSave.ToJson(_hero, 0) == HeroSave.ToJson(expected, 0), "offline catch-up on the board matches the pure core");
         Check(_lastOffline.Lines().SequenceEqual(expectedSummary.Lines()), "the summary numbers and drops match");
-        Check(HeroSummaryOpen && _heroSummaryText.Text.Contains("cap") && _heroSummaryText.Text.Contains("Foes slain"), "the away card shows what happened");
+        Check(HeroSummaryOpen && _heroSummaryText.Text.Contains("offline limit") && _heroSummaryText.Text.Contains("Foes slain"), "the away card shows what happened");
         await Frames(4);
         var summaryRect = _heroSummaryCard.GetGlobalRect();
         Check(GetViewport().GetVisibleRect().Encloses(summaryRect)

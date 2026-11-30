@@ -127,11 +127,14 @@ public sealed class Hero
     /// Gate or Barracks. It comes back at a fixed real-world time: <see cref="ClockUnixMs"/> plus
     /// <see cref="Expedition.Ticks"/> × <see cref="TickMs"/>.
     /// </summary>
-    public bool StartExpedition(Action<CombatEvent>? sink = null)
+    public bool StartExpedition(Action<CombatEvent>? sink = null) => StartExpedition(ClockUnixMs, sink);
+
+    /// <summary>Sends the expedition at the caller's sampled time after catching the hero up to that frame.</summary>
+    public bool StartExpedition(long nowUnixMs, Action<CombatEvent>? sink = null)
     {
         if (ExpeditionOut || !Kingdom.ExpeditionsOpen) return false;
         int ticks = Expedition.Ticks(Kingdom);
-        ExpeditionTrip = WallTimer.Start(ClockUnixMs, (long)ticks * TickMs);
+        ExpeditionTrip = WallTimer.Start(Math.Clamp(nowUnixMs, ClockUnixMs, ClockUnixMs + TickMs - 1), (long)ticks * TickMs);
         sink?.Invoke(new CombatEvent(TickCount, CombatEventKind.ExpeditionOut, ticks));
         return true;
     }
@@ -409,6 +412,8 @@ public sealed class Hero
     {
         long ticks = Math.Max(0, nowUnixMs - ClockUnixMs) / TickMs;
         Run(ticks, sink);
+        // Settle an off-grid return before the next combat tick. Use that tick's event number in both paths.
+        if (nowUnixMs >= ClockUnixMs && ExpeditionTrip.Done(nowUnixMs)) ReturnExpedition(TickCount + 1, sink);
         return ticks;
     }
 
@@ -418,10 +423,11 @@ public sealed class Hero
     /// </summary>
     public void SkipTime(long ms, Action<CombatEvent>? sink)
     {
-        long whole = Math.Max(0, ms) / TickMs * TickMs;
-        if (whole == 0) return;
+        long elapsed = Math.Max(0, ms);
+        long until = ClockUnixMs + elapsed;
+        long whole = elapsed / TickMs * TickMs;
         ClockUnixMs += whole;
-        if (ExpeditionTrip.Done(ClockUnixMs)) ReturnExpedition(TickCount, sink);
+        if (ExpeditionTrip.Done(until)) ReturnExpedition(TickCount + (whole == 0 ? 1 : 0), sink);
     }
 
     /// <summary>

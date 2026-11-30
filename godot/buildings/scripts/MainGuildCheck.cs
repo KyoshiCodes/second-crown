@@ -146,16 +146,31 @@ public partial class Main
         Check(_guild.Member(_guildActor)!.Rank == GuildRank.Officer, "act as the Officer");
         Check(!_guildBuildButton.Disabled && _guildHallButton.Text.StartsWith("War Hall"), "the officer may build the War Hall");
         int strBefore = _hero.StrengthBonus, attBefore = _hero.AttackBonus;
+        long startedAt = ClockNow;
         Click(_guildBuildButton);
         await Frames(2);
-        Check(_guild.Building == "war_hall" && _guildBuildButton.Disabled && _guildBuildLabel.Text.StartsWith("Tier 1 · done in"), "the War Hall starts; the bar counts down");
+        var warHallTimer = _guild.HallState("war_hall").Build;
+        Check(warHallTimer == WallTimer.Start(startedAt, GameCore.Guild.BuildMsPerTier) && _guildBuildButton.Disabled
+              && _guildBuildLabel.Text.StartsWith("20s left") && _guildBuildLabel.TooltipText.Contains("local time"),
+            "the War Hall starts on the shared clock and shows its finish time");
         Check(_hero.StrengthBonus == strBefore, "a hall under construction gives nothing");
         Click(Find<Button>("GuildViewHold"));
         await Frames(8);
         Check(Visiting && _visitIsGuild && HomeHidden() && _visitBuildings.Count == 2, "View hold: your board hides, the Guildhall and the War Hall site show");
         Check(_selectionPanel.Visible && CardClear() && DockClear(), "the guild hold card and dock clear the board");
         await Shot("hold_building_day");
-        SkipClock(GameCore.Guild.BuildMsPerTier + 50); // the build finishes at its real-world time on the shared clock
+        _sky.JumpTo(DayPhase.Night);
+        _sky.SetWeather(Weather.Snow);
+        SkipClock(GameCore.Guild.BuildMsPerTier / 2);
+        await Frames(18);
+        Check(_guildBuildLabel.Text == $"10s left · {ClockTime(warHallTimer.EndUnixMs)}" && _guildBuildBar.Value == 500
+              && _selectionPanel.Body.GetParsedText().Contains(_guildBuildLabel.Text) && CardClear() && DockClear(),
+            "both guild views agree at the halfway point in snowy night");
+        await Shot("hold_building_night");
+        SkipClock(GameCore.Guild.BuildMsPerTier / 2 - 1);
+        UpdateGuild(0);
+        Check(_guild.Building == "war_hall", "the hall is still building one millisecond before its deadline");
+        SkipClock(1);
         UpdateGuild(0);
         await Frames(6);
         Check(_guild.HallState("war_hall").Tier == 1 && _hero.StrengthBonus == strBefore + 2 && _hero.AttackBonus == attBefore + 1,
@@ -165,8 +180,6 @@ public partial class Main
         var twin = new GameCore.Hero(2026, ClockNow);
         twin.SetKingdom(KingdomModifierSnapshot.Combine(ReadKingdom(), _guild.Snapshot()));
         Check(twin.Kingdom.SameEffect(_hero.Kingdom), "the board publishes exactly Combine(board, guild)");
-        _sky.JumpTo(DayPhase.Night);
-        _sky.SetWeather(Weather.Snow);
         await Frames(30);
         Check(CardClear() && DockClear(), "the hold reads at night in snow (card and dock clear)");
         ClickAt(Screen(TileCenter(2, 3)));

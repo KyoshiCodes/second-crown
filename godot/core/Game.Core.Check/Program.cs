@@ -905,6 +905,9 @@ foreach (var sc in scenarios)
           && clock.NowUnixMs == 9_000_100, "a server sample sets the offset from the round trip's midpoint");
     clock.UseLocal();
     Check(clock.Source == TimeSource.Local && clock.NowUnixMs == 9_000_100, "back to local: time never runs back");
+    clock.Skip(60_000);
+    Check(clock.NowUnixMs == 9_060_100 && clock.Sample() == 9_060_100,
+        "a staff skip advances the shared clock even while it is held after a backwards correction");
     var manual = ServerClock.ManualAt(1_000);
     Check(manual.Manual && manual.Sample() == 1_000 && manual.Sample() == 1_000, "a manual clock stands still");
     manual.Skip(600);
@@ -940,6 +943,30 @@ foreach (var sc in scenarios)
     Check(e.ExpeditionOut && e.ExpeditionLeftMs == due - e.ClockUnixMs, "still out a moment before it is due");
     e.CatchUp(due, null);
     Check(!e.ExpeditionOut && e.Expeditions == 1, "home at its return time");
+
+    var between = new Hero(32, start);
+    between.SetKingdom(e.Kingdom);
+    long departingAt = start + 275;
+    between.StartExpedition(departingAt);
+    long offGridDue = departingAt + (long)Expedition.BaseTicks * Hero.TickMs;
+    string betweenSave = HeroSave.ToJson(between, departingAt);
+    var inOneBatch = HeroSave.FromJson(betweenSave, out _);
+    var sealedAway = HeroSave.FromJson(betweenSave, out _);
+    Check(inOneBatch.ExpeditionTrip == new WallTimer(departingAt, offGridDue), "an off-grid departure keeps its full timer through a save");
+    var splitEvents = new List<CombatEvent>();
+    var batchEvents = new List<CombatEvent>();
+    between.CatchUp(offGridDue - 1, splitEvents.Add);
+    Check(between.ExpeditionOut, "an off-grid expedition is still out one millisecond before its deadline");
+    Check(between.CatchUp(offGridDue, splitEvents.Add) == 0 && between.Expeditions == 1,
+        "crossing an off-grid deadline returns the expedition without advancing another combat tick");
+    long nextTick = start + (Expedition.BaseTicks + 1L) * Hero.TickMs;
+    between.CatchUp(nextTick, splitEvents.Add);
+    inOneBatch.CatchUp(nextTick, batchEvents.Add);
+    Check(HeroSave.ToJson(between, 0) == HeroSave.ToJson(inOneBatch, 0) && splitEvents.SequenceEqual(batchEvents),
+        "sampling an off-grid return between ticks preserves the same state and event order");
+    var sealedSummary = Offline.CatchUp(sealedAway, offGridDue, capMs: 0);
+    Check(!sealedSummary.Empty && sealedSummary.Ticks == 0 && sealedSummary.Expeditions == 1,
+        "offline catch-up records an off-grid return even with no counted combat ticks");
 
     // Cooldowns are absolute ready times.
     var c = new Hero(33, start);

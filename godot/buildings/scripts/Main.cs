@@ -1526,6 +1526,10 @@ public partial class Main : Node3D
         var vp = GetViewport().GetVisibleRect().Size;
         _clock.Advance(DayCycle.Time);
         _hud.Update(delta, vp, _clock, $"{_sky.Phase}{(_sky.Playing ? " ▸" : "")} · {_sky.Weather}");
+        // Like loading a save, catch up the hero against its prior snapshot before publishing completed halls.
+        UpdateHero(delta);
+        UpdateGuild(delta);
+        UpdateKingdom(delta);
         _hudTimer -= (float)delta;
         if (_hudTimer <= 0f)
         {
@@ -1536,9 +1540,6 @@ public partial class Main : Node3D
         _selectionPanel.Place(vp);
         _encounterPanel.Place(vp, _hud.TopInset);
         UpdatePresence(dt);
-        UpdateGuild(delta);
-        UpdateKingdom(delta);
-        UpdateHero(delta);
         UpdateVisit(); // last: keeps your own board hidden while you look at another hold
     }
 

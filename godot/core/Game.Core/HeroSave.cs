@@ -213,9 +213,10 @@ public static class HeroSave
         const long maxTripMs = (long)Expedition.BaseTicks * Hero.TickMs;
         if (dto.Version >= 5)
         {
-            // Trimmed, never trusted: a trip lasts at most the base length and cannot be due later than that from now.
-            long due = Math.Clamp(dto.ExpeditionDueUnixMs, 0, clock + maxTripMs);
-            long start = Math.Clamp(dto.ExpeditionStartUnixMs, due - maxTripMs, due);
+            // A departure can fall between the saved combat tick and the next one.
+            long start = Math.Min(dto.ExpeditionStartUnixMs, clock + Hero.TickMs - 1);
+            long due = Math.Clamp(dto.ExpeditionDueUnixMs, 0, Math.Max(clock, start) + maxTripMs);
+            start = Math.Clamp(start, due - maxTripMs, due);
             h.ExpeditionTrip = due > 0 && due > start ? new WallTimer(start, due) : WallTimer.None;
         }
         else

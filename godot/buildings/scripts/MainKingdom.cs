@@ -106,7 +106,7 @@ public partial class Main
     private string ExpeditionBlock()
     {
         if (_hero == null) return "No hero yet.";
-        if (_hero.ExpeditionOut) return $"Party out · back in {LeftAndAt(_hero.ExpeditionTrip)} real time";
+        if (_hero.ExpeditionOut) return $"Party out · {TimerCaption(_hero.ExpeditionTrip)}";
         if (!_hero.Kingdom.ExpeditionsOpen) return "Needs a working Barracks or Gate";
         return null;
     }
@@ -116,7 +116,7 @@ public partial class Main
     {
         if (_hero == null) return false;
         PublishKingdom(); // the very latest layout decides whether the gates are open
-        bool ok = _hero.StartExpedition(OnHeroEvent);
+        bool ok = _hero.StartExpedition(ClockNow, OnHeroEvent);
         RefreshHeroUi();
         return ok;
     }
@@ -214,14 +214,19 @@ public partial class Main
         }
         text += "\n" + KingdomMasteryLines(k); // MainGear: the Barracks / Academy gates on the mastery pool
         if (_kingdomSources.Text != text) _kingdomSources.Text = text;
+        RefreshExpeditionTimer();
+    }
 
+    private void RefreshExpeditionTimer()
+    {
+        var k = _hero.Kingdom;
         int length = Expedition.Ticks(k);
         if (_hero.ExpeditionOut)
         {
             _expeditionButton.Text = "Party out";
             _expeditionButton.Disabled = true;
             // The trip counts down on the shared real-time clock from its absolute return time.
-            _expeditionLabel.Text = $"Back in {WallTimer.Countdown(_hero.ExpeditionTrip.LeftMs(ClockNow))}";
+            _expeditionLabel.Text = TimerCaption(_hero.ExpeditionTrip);
             _expeditionBar.Value = _hero.ExpeditionTrip.Permille(ClockNow);
         }
         else
@@ -234,9 +239,11 @@ public partial class Main
         }
         bool highlighted = _hero.ExpeditionOut || (k.ExpeditionsOpen && _lastExpeditionGold.HasValue);
         _expeditionLabel.AddThemeColorOverride("font_color", highlighted ? UiTheme.Gold : UiTheme.Text);
-        _expeditionButton.TooltipText = k.ExpeditionsOpen
+        _expeditionButton.TooltipText = _hero.ExpeditionOut
+            ? $"{_expeditionLabel.Text}\n{LocalDeadline(_hero.ExpeditionTrip.EndUnixMs)}"
+            : k.ExpeditionsOpen
             ? $"Trip time {TripTime(length)} · {_hero.Expeditions} returned\nRewards: training XP, Vitality XP, Gold and sometimes gear."
             : "Repair or build a Barracks or the Gate to send expeditions.";
-        _expeditionLabel.TooltipText = ExpeditionBlock() ?? _expeditionButton.TooltipText;
+        _expeditionLabel.TooltipText = _expeditionButton.TooltipText;
     }
 }

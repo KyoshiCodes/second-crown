@@ -32,7 +32,7 @@ public sealed class OfflineSummary
     /// <summary>Skills the script used by itself (Warden set, Veteran checkpoint).</summary>
     public long ScriptSkills { get; init; }
 
-    public bool Empty => Ticks == 0;
+    public bool Empty => Ticks == 0 && Expeditions == 0;
 
     public static string Duration(long ms)
     {

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using GameCore;
 using Godot;
 
 namespace SecondCrownBuildings;
@@ -23,7 +24,7 @@ namespace SecondCrownBuildings;
 public partial class Main
 {
     private const int StoreStep = 25;
-    private const float ActionCooldown = 2.5f;
+    private const int ActionCooldownMs = 2500;
     private const float ActionBustle = 3f;
 
     /// <summary>
@@ -37,7 +38,7 @@ public partial class Main
             : string.Join(" · ", Gain.Select(g => $"+{g.Amount} {g.Store}").Concat(Cost.Select(c => $"−{c.Amount} {c.Store}")));
     }
 
-    private readonly record struct ActionUse(BuildingAction Action, double ReadyAt);
+    private readonly record struct ActionUse(BuildingAction Action, WallTimer Cooldown);
 
     private static (string, int)[] G(string store, int amount) => new[] { (store, amount) };
     private static readonly (string, int)[] NoCost = System.Array.Empty<(string, int)>();
@@ -76,8 +77,6 @@ public partial class Main
     private int _actionsTaken;
 
     /// <summary>The shared real-time clock in seconds (MainTime): action cooldowns end at an absolute time.</summary>
-    private double Now => ClockNow / 1000.0;
-
     // ---------------------------------------------------------------- UI
 
     /// <summary>Stores tab in the dock and the two action buttons on the Selected card.</summary>
@@ -128,11 +127,13 @@ public partial class Main
     {
         if (_storesNote == null) return;
         if (_guildMainView?.IsVisibleInTree() == true) RefreshGuildDonations();
+        if (_kingdomView?.IsVisibleInTree() == true && _hero?.ExpeditionOut == true) RefreshExpeditionTimer();
         var b = _unitSelected ? null : SelectedBuilding;
         var actions = b == null ? null : BuildingActions.GetValueOrDefault(b.Name);
         string why = ActionBlock(b);
         var recent = b == null ? default : _lastAction.GetValueOrDefault(b);
-        double wait = recent.ReadyAt - Now;
+        long wait = recent.Cooldown.LeftMs(ClockNow);
+        string ready = wait > 0 ? $"Ready in {ActionSeconds(wait)} · {ClockTime(recent.Cooldown.EndUnixMs)}" : "";
         bool hasActions = actions != null && !_sites.ContainsKey(b) && !Visiting;
         for (int i = 0; i < 2; i++)
         {
@@ -140,20 +141,22 @@ public partial class Main
             bool show = a != null && hasActions;
             string text = a == null ? "" : $"{a.Label} · {i + 5}";
             string tip = a == null ? "" : $"{a.Transfer}\nShortcut: {i + 5}{(why != null ? $"\n{why}" : "")}";
+            if (a?.Expedition == true && _hero?.ExpeditionOut == true) tip += $"\n{LocalDeadline(_hero.ExpeditionTrip.EndUnixMs)}";
+            else if (a != null && wait > 0) tip += $"\n{ready}\n{LocalDeadline(recent.Cooldown.EndUnixMs)}";
             var p = _panelActions[i];
             p.Visible = show;
             if (p.Text != text) p.Text = text;
-            p.Disabled = why != null || wait > 0f;
+            p.Disabled = why != null || wait > 0;
             p.TooltipText = tip;
 
             var d = _dockActions[i];
             d.Visible = show || i == 0;
             d.Text = show ? text : "No building action";
-            d.Disabled = !show || why != null || wait > 0f;
+            d.Disabled = !show || why != null || wait > 0;
             d.TooltipText = a == null ? "Select a Farm, Lumber Camp, Quarry, Gold Mine, Market, Keep … (shortcut 5 / 6)" : tip;
         }
-        string hint = !hasActions ? "" : why ?? (wait > 0.0
-            ? $"{recent.Action.Transfer}  ·  Ready in {System.Math.Max(0.1, wait):0.0}s"
+        string hint = !hasActions ? "" : why ?? (wait > 0
+            ? $"{ready}\n{recent.Action.Transfer}"
             : string.Join("\n", actions.Select((a, i) =>
             {
                 var shortOf = a.Cost.Where(c => _hud.Get(c.Store) < c.Amount).Select(c => $"{c.Amount} {c.Store}");
@@ -163,6 +166,8 @@ public partial class Main
         _selectionPanel.RefreshActions(hint);
         if (_bridgeButton != null) _bridgeButton.TooltipText = $"F7 · Export {BuildingFactory.Display((string)BridgeTarget().Name)} to exports/bridge/";
     }
+
+    private static string ActionSeconds(long leftMs) => $"{System.Math.Ceiling(leftMs / 100.0) / 10:0.0}s";
 
     /// <summary>Why the selected building cannot act right now (null when it can).</summary>
     private string ActionBlock(Node3D b)
@@ -219,10 +224,10 @@ public partial class Main
         }
         var a = actions[index];
         string why = ActionBlock(b);
-        double wait = _lastAction.GetValueOrDefault(b).ReadyAt - Now;
-        if (why != null || wait > 0.0)
+        long wait = _lastAction.GetValueOrDefault(b).Cooldown.LeftMs(ClockNow);
+        if (why != null || wait > 0)
         {
-            _storesNote.Text = why ?? $"{SelectedName} is busy ({wait:0.0}s).";
+            _storesNote.Text = why ?? $"{SelectedName} · Ready in {ActionSeconds(wait)}";
             RefreshUi();
             return;
         }
@@ -242,7 +247,7 @@ public partial class Main
         }
         foreach (var c in a.Cost) _hud.Change(c.Store, -c.Amount);
         foreach (var g in a.Gain) _hud.Change(g.Store, g.Amount);
-        _lastAction[b] = new ActionUse(a, Now + ActionCooldownNow); // 1.5 s with the hero's Quartermaster checkpoint
+        _lastAction[b] = new ActionUse(a, WallTimer.Start(ClockNow, ActionCooldownNowMs));
         _actionsTaken++;
         PlayActionFx(b, a);
         _storesNote.Text = $"{SelectedName} · {a.Transfer}";
@@ -518,7 +523,10 @@ public partial class Main
         food = _hud.Get("Food");
         KeyPress(Key.Key5);
         Check(_hud.Get("Food") < food + 40 && _panelActions[0].Disabled, "the action cools down");
-        SkipClock((long)((ActionCooldown + 0.3f) * 1000)); // the cooldown runs on the shared real-time clock
+        SkipClock(ActionCooldownMs - 1);
+        RefreshStoresUi();
+        Check(_panelActions[0].Disabled && _panelActions[0].TooltipText.Contains("Ready in 0.1s"), "the last real millisecond still shows a cooldown");
+        SkipClock(1);
         RefreshStoresUi();
         Check(!_panelActions[0].Disabled, "the action is ready again after the cooldown");
 
@@ -556,7 +564,7 @@ public partial class Main
         Check(_hud.Get("Gold") >= gold + 20, "Sell wood pays 20 Gold once Wood is there");
         await Seconds(0.2f);
         await Shot("market_trade");
-        SkipClock((long)((ActionCooldown + 0.2f) * 1000));
+        SkipClock(ActionCooldownMs);
         gold = _hud.Get("Gold");
         food = _hud.Get("Food");
         KeyPress(Key.Key6);

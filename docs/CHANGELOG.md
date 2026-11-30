@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot wall-clock timer polish
+
+- Matched expedition and hall countdowns across the dock and board cards. Cooling skills have higher contrast and short building actions show a tenth-second countdown. Timer tooltips include the dated local deadline.
+- Anchored departures to the shared frame sample and settled expedition returns at the exact deadline, including between combat ticks and after the offline cap. Hero, guild and building-action checks cover the last millisecond before completion.
+- Split the away recap into elapsed real time, local return time and the counted combat or rest window when capped. A live catch-up uses the prior hero snapshot before the guild publishes a finished hall, just as save/load does.
+
 ## 2026-11-30 — Godot prototype: wall-clock timers and a shared clock (asset work only)
 
 - **Core (`godot/core/Game.Core/Clock.cs`):** `WallTimer` (absolute start / end in Unix ms, `LeftMs(now)`, `Permille`, `Countdown`) and `ServerClock` (one sample per frame, never backwards in a session, manual mode for checks, `Skip`, `ApplyServerTime` from a round trip, `UseLocal`).

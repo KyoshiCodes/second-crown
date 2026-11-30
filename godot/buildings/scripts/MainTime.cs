@@ -31,6 +31,8 @@ public partial class Main
     /// <summary>The shared clock's now for this frame (Unix ms).</summary>
     private long ClockNow => _serverTime.NowUnixMs;
 
+    private double Now => ClockNow / 1000.0;
+
     /// <summary>Kept for older call sites: the shared clock's now (not the raw system clock).</summary>
     private long UnixMsNow() => ClockNow;
 
@@ -50,26 +52,27 @@ public partial class Main
     /// <summary>Moves the shared clock forward (staff skip and batch checks).</summary>
     private void SkipClock(long ms) => _serverTime.Skip(ms);
 
-    /// <summary>"Real time 14:32:05 · LOCAL +10m 00s".</summary>
-    private string ServerTimeText() => $"Real time {ClockTime(ClockNow)} · {_serverTime.Describe()}";
+    private string ServerTimeText() => $"Timer clock {ClockTime(ClockNow)} · {_serverTime.Describe()}";
 
     /// <summary>The local time of day for a Unix-ms timestamp, "14:32:05".</summary>
-    private static string ClockTime(long unixMs)
-    {
-        var local = System.DateTimeOffset.FromUnixTimeMilliseconds(System.Math.Max(0, unixMs)).ToLocalTime();
-        return local.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
-    }
+    private static string ClockTime(long unixMs, string format = "HH:mm:ss") =>
+        System.DateTimeOffset.FromUnixTimeMilliseconds(System.Math.Clamp(unixMs, 0, 253_402_300_799_999)).ToLocalTime()
+            .ToString(format, System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>"42s (at 14:32:05)": time left on a timer and the real time it ends.</summary>
-    private string LeftAndAt(WallTimer t) => $"{WallTimer.Countdown(t.LeftMs(ClockNow))} (at {ClockTime(t.EndUnixMs)})";
+    private string TimerCaption(WallTimer timer) => $"{WallTimer.Countdown(timer.LeftMs(ClockNow))} left · {ClockTime(timer.EndUnixMs)}";
+
+    private static string LocalDeadline(long endUnixMs) => $"Ends {ClockTime(endUnixMs, "yyyy-MM-dd HH:mm:ss.fff zzz")} local time";
 
     /// <summary>Server tab: the clock line and the staff skip buttons.</summary>
     private void BuildServerTimeUi(VBoxContainer page)
     {
         _serverTimeLabel = UiTheme.Caption(ServerTimeText());
         _serverTimeLabel.Name = "ServerTimeLabel";
-        _serverTimeLabel.TooltipText = "The shared real-time clock that expeditions, cooldowns and guild builds count down on.";
+        _serverTimeLabel.TooltipText = "Expeditions, cooldowns and guild builds use this real-world clock. The board's day and night follow the sky clock.";
         _serverTimeLabel.MouseFilter = Control.MouseFilterEnum.Pass;
+        _serverTimeLabel.ClipText = true;
+        _serverTimeLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _serverTimeLabel.AddThemeColorOverride("font_color", UiTheme.Text);
         page.AddChild(_serverTimeLabel);
         var row = GameHud.Row(page);
         Btn(row, () => StaffSkipTime(60_000), "button only · moves the shared clock forward one minute", "Skip +1 min").Name = "SkipMinute";

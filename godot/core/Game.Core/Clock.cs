@@ -108,8 +108,10 @@ public sealed class ServerClock
     public void Skip(long ms)
     {
         if (ms <= 0) return;
+        long target = _now + ms;
         OffsetMs += ms;
         Sample();
+        _now = Math.Max(_now, target);
     }
 
     /// <summary>Manual clocks only: sets "now" outright (may go back, to test a clock that was set back).</summary>

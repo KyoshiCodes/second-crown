@@ -5,9 +5,9 @@ Newest first. Plain language for playtesters.
 ## 2026-11-30 — Timers now run on real-world time (Godot test bench)
 
 - **Expeditions, guild hall builds and skill cooldowns count down in real time.** Each one remembers the real moment it ends, so closing the game does not pause it: a hall that was due at 14:33 is finished when you come back at 15:00.
-- **See when it ends.** Hover an expedition, a hall build or a cooling skill to see the time left and the clock time it ends, for example `back in 42s (at 14:32:47)`.
-- **While you were away** now shows the real time you were gone and when you came back. Your hero still only fights for the offline limit (1 hour plus your kingdom's bonus), but an expedition that was due later still comes home with its rewards.
-- **Staff:** **Staff tools ▸ Server** shows the real-time clock and has **Skip +1 min** and **Skip +10 min** to test timers without waiting.
+- **See when it ends.** Expeditions and hall builds show the time left beside their local finish time, for example `42s left · 14:32:47`. Gold skill labels count down until ready. Building actions show tenths of a second, and hovering a timer gives its dated local deadline.
+- **While you were away** shows how long you were gone and when you came back. If you hit the offline limit, the card gives the time counted for combat or rest on its own line. The limit is one hour plus your kingdom bonus. Expeditions due after the limit still come home with their rewards.
+- **Staff.** Use **Staff tools ▸ Server ▸ Skip +1 min** or **Skip +10 min** to move the timer clock forward. The board's day/night clock follows the sky cycle.
 - Older hero and guild saves still load and keep the time they had left.
 
 ## 2026-11-30 — A guild of your own, and visiting other kingdoms (Godot test bench)

@@ -32,8 +32,8 @@ public partial class Main
     private readonly ColorRect[] _masteryTicks = new ColorRect[4];
 
     /// <summary>Building actions recharge time: the Quartermaster checkpoint (character → board) shortens it.</summary>
-    private float ActionCooldownNow => _hero != null && _hero.MasteryOn(MasteryCheckpoint.Quartermaster)
-        ? Mastery.QuartermasterActionSeconds : ActionCooldown;
+    private int ActionCooldownNowMs => _hero != null && _hero.MasteryOn(MasteryCheckpoint.Quartermaster)
+        ? (int)(Mastery.QuartermasterActionSeconds * 1000f) : ActionCooldownMs;
 
     // ---------------------------------------------------------------- build
 
@@ -530,12 +530,12 @@ public partial class Main
         _selected = _placed.FindIndex(p => p.Node.Name == "Farm");
         _unitSelected = false;
         RefreshStoresUi();
-        double pressed = Now;
+        long pressed = ClockNow;
         KeyPress(Key.Key5);
         await Frames(2);
         var farm = _placed[_selected].Node;
-        double wait = _lastAction[farm].ReadyAt - pressed;
-        Check(wait >= Mastery.QuartermasterActionSeconds - 0.01 && wait < ActionCooldown - 0.1, $"Quartermaster: building actions recharge in 1.5 s ({wait:0.00}s)");
+        var cooldown = _lastAction[farm].Cooldown;
+        Check(cooldown == WallTimer.Start(pressed, 1500), $"Quartermaster: building actions recharge in 1.5 s ({cooldown.DurationMs} ms)");
 
         // A damaged Barracks closes the 50% gate (reached but off); repaired, it opens again.
         _selected = _placed.FindIndex(p => p.Node.Name == "Barracks");

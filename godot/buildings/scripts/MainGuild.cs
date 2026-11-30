@@ -452,10 +452,9 @@ public partial class Main
         string why = g.Can(_guildActor, GuildAction.StartBuild, def.Id);
         if (st.Building)
         {
-            long total = GameCore.Guild.BuildMsPerTier * (st.Tier + 1);
-            _guildBuildButton.Text = "Building…";
+            _guildBuildButton.Text = $"Building {GameCore.Guild.Roman(st.Tier + 1)}";
             _guildBuildButton.Disabled = true;
-            _guildBuildLabel.Text = $"Tier {st.Tier + 1} · done in {WallTimer.Countdown(st.LeftMs(ClockNow))}";
+            _guildBuildLabel.Text = TimerCaption(st.Build);
             _guildBuildBar.Value = st.Build.Permille(ClockNow);
         }
         else
@@ -467,8 +466,9 @@ public partial class Main
                 : CostLine(GameCore.Guild.BuildCost(def, st.Tier + 1), g);
             _guildBuildBar.Value = st.Tier * 1000 / GameCore.Guild.MaxTier;
         }
+        _guildBuildLabel.AddThemeColorOverride("font_color", st.Building ? UiTheme.Gold : UiTheme.Dim);
         _guildBuildLabel.TooltipText = st.Building
-            ? $"Tier {st.Tier + 1} finishes in {LeftAndAt(st.Build)} real time, even while the game is closed."
+            ? $"{def.Name} · Tier {st.Tier + 1}\n{LocalDeadline(st.Build.EndUnixMs)}\nConstruction continues while the game is closed."
             : st.Tier >= GameCore.Guild.MaxTier ? "" :
             $"Tier {st.Tier + 1} costs {GameCore.Guild.CostText(GameCore.Guild.BuildCost(def, st.Tier + 1))} and takes {OfflineSummary.Duration(GameCore.Guild.BuildMsPerTier * (st.Tier + 1))}.\n{why ?? "Ready."}";
         _guildBuildButton.TooltipText = _guildBuildLabel.TooltipText;
