@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-11-29 — Godot prototype: shared clock and players list (asset work only)
+
+- **Shared clock (`SharedClock.cs`):** the top strip shows `Day n · hh:mm` and a **LOCAL** tag. Dawn is 06:00, noon 12:00, dusk 18:00 and night 00:00; the hour runs while the cycle plays, the day goes up at midnight (and back with Shift+T, never below Day 1), and a load keeps the day. The tooltip explains the future server role and gives the phase and weather.
+- **Server hook:** `Main.ApplySharedTime({version, day, time})` moves the sky and switches the tag to green **SERVER**; bad or newer snapshots are refused. `SharedClock.ToWire()` is the snapshot, `Main.UseLocalTime()` goes back. Nothing is sent or received yet.
+- **Players card (`PresenceList.cs`):** a 150 px card on the dock's top-left edge with your colour, name *(you)* and marker target, plus a placeholder line for other players (`Main.ShowRemotePlayers(rows)`). **F2** or **Hide** / **Show** folds it; **H** hides it with the dock. It stays left of the board's west corner.
+- **Strip:** below 1440 px the phase and weather words move into the clock tooltip, and the hold name hides below 1340 px, so the clock fits at 1280.
+- **Check:** `-- --shared` (clock, server hook, list, dock and card off the board on all eight tabs, every shortcut). Other board checks still pass.
+
 ## 2026-11-29 — Godot player identity and presence polish
 
 - The strip chip gives the banner colour and name a stable space. **You** keeps the name field, **Apply**, the named colour, a checkmark on the selected swatch, and the marker target in the compact dock.

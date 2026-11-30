@@ -6,10 +6,12 @@ namespace SecondCrownBuildings;
 /// <summary>
 /// The board's permanent interface, laid out so the 6x6 diamond stays clear (the board's corners point up, down, left
 /// and right, so the screen corners are free):
-///   Top strip     full width, 36 px: crest + hold name, prototype stores (Food, Wood, Stone, Gold), time / weather
-///                 readout, the player chip (colour dot + name; click opens the You tab), Keys and Menu.
-///   Command dock  bottom-left card with tabs (World · Board · Units · Life · Tools · Build · Stores · You), plus a
-///                 two-line status footer (scout, view, last export). H hides it.
+///   Top strip     full width, 36 px: crest + hold name, prototype stores (Food, Wood, Stone, Gold), the shared
+///                 clock (Day n · hh:mm, a LOCAL / SERVER tag, then phase and weather; see <see cref="SharedClock"/>),
+///                 the player chip (colour dot + name; click opens the You tab), Keys and Menu.
+///   Command dock  bottom-left card with tabs (World · Board · Units · Life · Tools · Build · Stores · You) and a
+///                 two-line status footer (scout, view, last export), with the narrow Players card
+///                 (<see cref="PresenceList"/>, F2 folds it) perched on its top-left edge. H hides both.
 ///   Key help      centred card listing every shortcut (F1 or the Keys button; Esc / F1 closes it).
 /// The Selected (bottom-right) and Encounter (top-right, under the strip) cards are <see cref="HudPanel"/>s that Main
 /// places using <see cref="TopInset"/>. All of it shares <see cref="UiTheme"/>, and <see cref="Update"/> applies the
@@ -27,6 +29,7 @@ public sealed class GameHud
     public PanelContainer Dock { get; }
     public Label Status { get; }
     public Label ScoutStatus { get; }
+    public PresenceList Players { get; }
     public bool HelpOpen => _helpOverlay.Visible;
 
     /// <summary>Clicking the player chip on the strip.</summary>
@@ -42,6 +45,9 @@ public sealed class GameHud
     private readonly ColorRect _helpOverlay;
     private readonly PanelContainer _help;
     private readonly Label _clock;
+    private readonly Label _clockTag;
+    private readonly StyleBoxFlat _clockTagStyle;
+    private readonly Label _conditions;
     private readonly Label _holdName;
     private readonly Label _titleName;
     private readonly StyleBoxFlat _phaseDotStyle;
@@ -126,9 +132,13 @@ public sealed class GameHud
         clockBox.AddThemeConstantOverride("separation", 6);
         row.AddChild(clockBox);
         clockBox.AddChild(MakePhaseDot(out _phaseDotStyle));
-        _clock = new Label { VerticalAlignment = VerticalAlignment.Center };
+        _clock = new Label { Name = "SharedClock", VerticalAlignment = VerticalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Pass };
         _clock.AddThemeColorOverride("font_color", UiTheme.Gold);
         clockBox.AddChild(_clock);
+        clockBox.AddChild(MakeClockTag(out _clockTag, out _clockTagStyle));
+        _conditions = UiTheme.Caption();
+        _conditions.VerticalAlignment = VerticalAlignment.Center;
+        clockBox.AddChild(_conditions);
 
         _playerChip = MakePlayerChip(out _playerDotStyle, out _playerName);
         row.AddChild(_playerChip);
@@ -170,6 +180,9 @@ public sealed class GameHud
         Status = UiTheme.Caption();
         Status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         col.AddChild(Status);
+
+        // Players card: part of the dock, perched on its top-left edge (see PresenceList for why it is a separate card).
+        Players = new PresenceList(Root);
 
         PanelRoot = new Control { Name = "Panels", MouseFilter = Control.MouseFilterEnum.Ignore };
         PanelRoot.SetAnchorsPreset(Control.LayoutPreset.FullRect);
@@ -236,6 +249,7 @@ public sealed class GameHud
 
     public bool CoversPresence(Rect2 rect) => HelpOpen || rect.Position.Y < TopInset
         || (Dock.Visible && Dock.GetGlobalRect().Grow(4f).Intersects(rect))
+        || (Players.Root.Visible && Players.Root.GetGlobalRect().Grow(4f).Intersects(rect))
         || (_toast.Visible && _toast.GetGlobalRect().Grow(4f).Intersects(rect));
 
     // ---------------------------------------------------------------- tabs
@@ -285,11 +299,20 @@ public sealed class GameHud
 
     // ---------------------------------------------------------------- per frame
 
-    /// <summary>Call every frame: tint, placement, resource tick, clock readout.</summary>
-    public void Update(double delta, Vector2 viewport, string clock)
+    /// <summary>Text of the shared clock on the strip ("Day 1 · 12:00").</summary>
+    public string ClockText => _clock.Text;
+
+    /// <summary>"LOCAL" or "SERVER" beside the clock.</summary>
+    public string ClockTag => _clockTag.Text;
+
+    /// <summary>
+    /// Call every frame: tint, placement, resource tick, clock readout. <paramref name="clock"/> is the shared time,
+    /// <paramref name="conditions"/> the phase and weather.
+    /// </summary>
+    public void Update(double delta, Vector2 viewport, SharedClock clock, string conditions)
     {
         UiTheme.SetDarkness(DayCycle.Darkness);
-        _holdName.Visible = viewport.X >= 1150f;
+        _holdName.Visible = viewport.X >= 1340f; // the shared clock and its LOCAL / SERVER tag need the room
         _titleName.Visible = viewport.X >= 1040f;
         _playerName.Visible = viewport.X >= 950f;
         foreach (var r in _resources)
@@ -302,7 +325,23 @@ public sealed class GameHud
                 r.Delta.Modulate = new Color(1f, 1f, 1f, Mathf.Min(1f, r.DeltaLeft / 0.30f));
             }
         }
-        _clock.Text = clock;
+        _clock.Text = clock.Text;
+        bool server = clock.Source == ClockSource.Server;
+        if (_clockTag.Text != clock.SourceTag)
+        {
+            _clockTag.Text = clock.SourceTag;
+            var tint = server ? GainColor : UiTheme.Dim;
+            _clockTag.AddThemeColorOverride("font_color", tint);
+            _clockTagStyle.BorderColor = new Color(tint, 0.55f);
+        }
+        string tip = (server
+            ? "Shared clock · driven by the server, so every player sees the same day and hour."
+            : "Shared clock · driven by this computer's day cycle for now.\nLater a server can send the day and hour so every player sees the same time.")
+            + $"\n\nNow: {conditions}";
+        _clock.TooltipText = tip;
+        _clockTag.TooltipText = tip;
+        _conditions.Text = conditions;
+        _conditions.Visible = viewport.X >= 1440f; // no room at 1280: the phase dot and the tooltip still give it
         _phaseDotStyle.BgColor = DayCycle.Phase switch
         {
             DayPhase.Dawn => new Color(1.00f, 0.72f, 0.50f),
@@ -322,6 +361,9 @@ public sealed class GameHud
 
         Dock.ResetSize();
         Dock.Position = new Vector2(UiTheme.Margin, viewport.Y - Dock.Size.Y - UiTheme.Margin);
+        Players.Root.Visible = Dock.Visible;
+        Players.Root.ResetSize();
+        Players.Root.Position = new Vector2(UiTheme.Margin, Dock.Position.Y - Players.Root.Size.Y - 4f);
         _help.ResetSize();
         _help.Position = (viewport - _help.Size) * 0.5f;
     }
@@ -411,6 +453,28 @@ public sealed class GameHud
         style.SetCornerRadiusAll(4);
         dot.AddThemeStyleboxOverride("panel", style);
         holder.AddChild(dot);
+        return holder;
+    }
+
+    private static Control MakeClockTag(out Label label, out StyleBoxFlat style)
+    {
+        var holder = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        var tag = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        style = new StyleBoxFlat
+        {
+            BgColor = new Color(0f, 0f, 0f, 0.25f),
+            BorderColor = new Color(UiTheme.Dim, 0.55f),
+            ContentMarginLeft = 4f,
+            ContentMarginRight = 4f,
+        };
+        style.SetBorderWidthAll(1);
+        style.SetCornerRadiusAll(3);
+        tag.AddThemeStyleboxOverride("panel", style);
+        label = new Label { Name = "ClockSource", MouseFilter = Control.MouseFilterEnum.Pass, VerticalAlignment = VerticalAlignment.Center };
+        label.AddThemeFontSizeOverride("font_size", 10);
+        label.AddThemeColorOverride("font_color", UiTheme.Dim);
+        tag.AddChild(label);
+        holder.AddChild(tag);
         return holder;
     }
 
@@ -568,6 +632,7 @@ public sealed class GameHud
         }),
         ("You", new[]
         {
+            ("F2 · Players button", "show / hide the players list"),
             ("You tab · strip chip", "name (Enter) and colour"),
             ("Click tile / building / unit", "moves your marker"),
         }),

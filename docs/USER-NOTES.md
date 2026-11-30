@@ -2,6 +2,14 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — A clock and a players list in the Godot test bench (not in the game yet)
+
+- **Nothing changes in the game.** This is the separate Godot test bench (`godot/buildings/`).
+- The top bar now shows a clock like **Day 1 · 12:00**. It follows the day and night: dawn is 6:00, noon 12:00, dusk 18:00 and night midnight. A new day starts at midnight.
+- The small **LOCAL** tag means the time comes from your computer. Later a server could set it so everyone sees the same time, and the tag would say **SERVER**. Hover the clock to read this and see the weather.
+- A small **Players** card sits on top of the command box (bottom left). It shows your colour, your name and what you are pointing at. Other players will show up there one day; for now a grey line marks the spot.
+- Press **F2**, or the card's **Hide** / **Show** button, to fold it. **H** hides it along with the command box. All the other keys work as before.
+
 ## 2026-11-29 — Clearer player identity in the Godot test bench
 
 - Click your name in the top bar or open **You**. Press **Enter** or **Apply** to keep a name, or **Esc** to cancel. A checkmark and label show which banner colour you picked.

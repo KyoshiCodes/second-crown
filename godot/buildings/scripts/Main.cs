@@ -178,6 +178,9 @@ public partial class Main : Node3D
         // `-- --player` checks the player identity, the presence marker and every shortcut's routing; quits.
         else if (args.Contains("--player"))
             CallDeferred(MethodName.BatchPlayer);
+        // `-- --shared` checks the shared clock, the players list, the dock staying off the board and every shortcut; quits.
+        else if (args.Contains("--shared"))
+            CallDeferred(MethodName.BatchShared);
         // `-- --bridge` (or `-- --bridge=Farm`) writes one building to exports/bridge/<Kind>.glb + .json, then quits.
         else if (args.Any(a => a.StartsWith("--bridge")))
             CallDeferred(MethodName.BatchBridge);
@@ -450,6 +453,7 @@ public partial class Main : Node3D
                 case Key.Home: _camera.ResetView(); break;
                 case Key.H: _hud.ToggleDock(); break;
                 case Key.F1: _hud.ToggleHelp(); break;
+                case Key.F2: _hud.Players.Toggle(); break;
                 case Key.Escape when _hud.HelpOpen: _hud.CloseHelp(); break;
                 case Key.Escape when _placing: StopPlacing(); break;
                 case Key.Escape when _training: StopTraining(); break;
@@ -1468,7 +1472,8 @@ public partial class Main : Node3D
 
         // Live numbers (speed under weather, hit points); the HUD applies the day/night card tint for every panel.
         var vp = GetViewport().GetVisibleRect().Size;
-        _hud.Update(delta, vp, $"{_sky.Phase}{(_sky.Playing ? " ▸" : "")}  ·  {_sky.Weather}");
+        _clock.Advance(DayCycle.Time);
+        _hud.Update(delta, vp, _clock, $"{_sky.Phase}{(_sky.Playing ? " ▸" : "")} · {_sky.Weather}");
         _hudTimer -= (float)delta;
         if (_hudTimer <= 0f)
         {

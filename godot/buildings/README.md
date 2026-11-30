@@ -353,9 +353,10 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 
 ## Board interface
 
-- **Top strip (36 px):** crest, time and weather, your **player chip** (a dot in your colour and your name; click it to
-  open the **You** tab), **Keys**, **Menu**, and four right-aligned store totals with separate change labels. Narrow
-  windows give the totals priority over the hold and title text.
+- **Top strip (36 px):** crest, the **shared clock** (see Shared time below), your **player chip** (a dot in your
+  colour and your name; click it to open the **You** tab), **Keys**, **Menu**, and four store totals with separate
+  change labels. Narrow windows give the totals priority over the hold and title text; below 1440 px wide the phase
+  and weather words move into the clock's tooltip (the coloured dot still shows the phase).
 - **Command dock (bottom left):** matching serif-gold header and eight tabs. Hover a button to see its key.
   - **World:** time of day (next), play / pause the cycle, day ↔ night; weather cycle plus Clear / Rain / Snow;
     fireflies & leaves.
@@ -373,7 +374,14 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
     **Spend all −25** (-, all or nothing), the selected building's two actions (5 / 6) and a note line with the last change.
   - **You:** **Name** and **Apply**, eight banner swatches with the selected colour named and checked, and the
     marker's current target. Hover the colour label for your profile path.
-  - The footer shows the scout's state and the last export, screenshot or save / load message. **H** hides the dock.
+  - The footer shows the scout's state and the last export, screenshot or save / load message. **H** hides the dock
+    (and the Players card with it).
+- **Players card (on top of the dock, left edge):** a narrow card titled **Players · 1** with your colour dot, your
+  name with *(you)*, and what your marker points at (for example `Barracks · D3`). Under it a dim line says
+  *Other players appear here once a server is connected*: that is the spot where other players' rows will go.
+  **Hide** / **Show** on the card, or **F2**, folds it to its title row. It is a separate 150 px card rather than more
+  rows inside the dock because the dock's top-right corner is already close to the board's west edge; at that width
+  the card stays left of the board's west corner, open or closed.
 - **Save notices:** a short upper-left card gives the outcome and a detail for about 3.4 s, even with the dock hidden.
 - **Selected** (bottom right) and **Encounter** (top right, under the strip) share the dock's dark cards and gold edges.
   The Encounter header keeps the **K** action by the standing counts, with a compact eight-unit roster below.
@@ -430,6 +438,7 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 | **Home** | Reset the view: whole 6x6 board (`Size 13.2`), default zoom and facing |
 | **H** | Hide / show the command dock (bottom left) |
 | **F1** | Show / hide the key list (Esc, Close button, or clicking outside also closes it) |
+| **F2** | Show / hide the Players list (same as its **Hide** / **Show** button) |
 | **=** / **-** | Gather 25 of every store / spend 25 of every store (all or nothing) |
 | **5** / **6** | First / second action of the selected finished building (Gather, Chop, Sell wood …) |
 | **F5** | Save the board to `user://board_save.json` (see Save and load below) |
@@ -494,6 +503,23 @@ Your profile and marker are local to the prototype.
 - **Stored in:** `user://player.json`, separate from the board save. On Windows that is
   `%APPDATA%\Godot\app_userdata\Second Crown Buildings\player.json`. It holds the version, id, name and banner
   colour. Loading a board leaves the profile as it was.
+
+## Shared time and the players list
+
+This is groundwork for playing together. Nothing is sent to or received from a server yet.
+
+- **Shared clock (top strip, left of your name):** `Day 1 · 12:00` with a small **LOCAL** tag. It follows the
+  existing day/night cycle: dawn is 06:00, day (noon) 12:00, dusk 18:00 and night 00:00, and the hours in between
+  run while the cycle plays (**Y**). Passing midnight starts the next day; **Shift+T** back past midnight goes back a
+  day (never below Day 1). Loading a save keeps the day number and moves the hour.
+- **LOCAL / SERVER:** today the clock is driven by this computer, so the tag says **LOCAL**. Hover the clock for an
+  explanation and the current phase and weather. Later a server can send the day and time so every player sees the
+  same hour; the tag then turns green and says **SERVER**. The code hook is `Main.ApplySharedTime({day, time})`, the
+  snapshot shape is `SharedClock.ToWire()`, and `Main.UseLocalTime()` switches back.
+- **Players list:** see the Players card under Board interface. Your row updates when you rename yourself, change
+  colour or move your marker. Other players will be added by `Main.ShowRemotePlayers(rows)`; while that list is
+  empty the placeholder line shows instead.
+- **Keys:** **F2** opens / closes the list. Every other shortcut works as before (checked by `-- --shared`).
 
 Weather changes fog colour and density, tints the shared materials (wet and
 darker in rain, frosted in snow), turns on rain or snow particles, and grows or
@@ -580,6 +606,12 @@ removes snow caps and puddles.
 - **Player check:** same exe with `-- --player` checks the strip chip, compact dock, six free tile centers,
   day/night marker, editing and shortcut routing, profile round trip and a failed profile write on Windows. It
   uses a disposable file and saves `player_day.png`, `player_unit_night.png` and `player_tab.png`. Needs a window.
+- **Shared check:** same exe with `-- --shared` uses a disposable profile. It checks the clock (06:00 / 12:00 /
+  18:00 / 00:00, the day count forward and back, play, jumps), the LOCAL / SERVER tag and the server snapshot hook
+  (bad snapshots refused), the players list (your row, two sample remote rows, the placeholder, **Hide** / **Show**,
+  **F2**, **H**), that neither the dock nor the Players card touches the board on any of the eight tabs, the six free
+  tile centers, and that every board shortcut still works. It saves `shared_day.png`, `shared_night_remote.png` and
+  `shared_closed.png`. Needs a window.
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run
   `dotnet build godot/buildings/SecondCrownBuildings.csproj` (or press F5 once in the **editor**, where F5 runs the
   project; in the running game F5 saves the board) before a batch run.
@@ -614,6 +646,10 @@ scripts/MainPlayer.cs        Player identity and presence (partial Main): You ta
                              PresenceWire, --player batch check
 scripts/PlayerIdentity.cs    Player id / name / colour, name cleaning, user://player.json, Presence record + ToWire
 scripts/PresenceMarker.cs    Coloured pennant + name label for one player's presence (reusable for remote players)
+scripts/SharedClock.cs       Shared time: day cycle → Day n · hh:mm, LOCAL / SERVER source, ToWire / TryReadWire
+scripts/PresenceList.cs      Players card above the dock: your row, remote-player slot + placeholder, Hide / Show (F2)
+scripts/MainShared.cs        Shared time and players list (partial Main): ApplySharedTime, UseLocalTime,
+                             ShowRemotePlayers, --shared batch check
 scripts/TrainingSite.cs      Training state for a placed unit: ground-level arrival, ready pose, drill stakes, finish ring
 scripts/ConstructionSite.cs  Construction state for a placed building: pad, scaffolding, rise animation, dust, pop
 scripts/Encounter.cs         Skirmish (K): spawns both squads, advance / attack / hit / fall loop, outcome, team rings

@@ -34,7 +34,7 @@ public partial class Main
     private void InitPlayer()
     {
         var args = OS.GetCmdlineUserArgs();
-        if (args.Contains("--player"))
+        if (args.Contains("--player") || args.Contains("--shared"))
             _player = PlayerIdentity.LoadOrCreate($"{ExportDir()}/player_check_{System.Guid.NewGuid():N}.json");
         else if (MainMenu.IsBoardBatch(args))
             _player = PlayerIdentity.CreateNew();
@@ -200,6 +200,7 @@ public partial class Main
             _swatches[i].Text = selected ? "✓" : "";
         }
         _playerColorLabel.Text = $"Banner colour · {_player.ColorName}";
+        RefreshPlayersList();
     }
 
     // ---------------------------------------------------------------- presence
@@ -255,6 +256,7 @@ public partial class Main
         _presence = now;
         _presenceMoved = false;
         if (changed && _presenceInfo != null) _presenceInfo.Text = PresenceText(now);
+        if (changed) RefreshPlayersList();
 
         bool unitHidden = now.Kind == PresenceKind.Unit && (!_selUnit.Visible || _drills.ContainsKey(_selUnit));
         if (!_ui.Visible || _hud.HelpOpen || now.Kind == PresenceKind.None || unitHidden || _hover == (now.Row, now.Col))
