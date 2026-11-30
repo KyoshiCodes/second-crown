@@ -24,6 +24,7 @@ public sealed class HudPanel
     private readonly float _width;
     private readonly Label _title;
     private readonly RichTextLabel _meta;
+    private readonly Label _actionHint;
 
     public HudPanel(Node parent, string name, Corner corner, string title, float width = 250f)
     {
@@ -77,16 +78,23 @@ public sealed class HudPanel
         Actions = new HBoxContainer { Name = "Actions", MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
         Actions.AddThemeConstantOverride("separation", 4);
         col.AddChild(Actions);
+
+        _actionHint = UiTheme.Caption();
+        _actionHint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _actionHint.Visible = false;
+        col.AddChild(_actionHint);
     }
 
-    /// <summary>Shows the action row when any of its buttons is visible and re-fits the card.</summary>
-    public void RefreshActions()
+    /// <summary>Shows the action row and its current cost, result or availability.</summary>
+    public void RefreshActions(string hint)
     {
         bool any = false;
         foreach (var child in Actions.GetChildren())
             if (child is Control { Visible: true }) any = true;
-        if (Actions.Visible == any) return;
+        if (Actions.Visible == any && _actionHint.Text == hint) return;
         Actions.Visible = any;
+        _actionHint.Text = hint;
+        _actionHint.Visible = any && hint.Length > 0;
         Panel.Size = new Vector2(_width + 2 * UiTheme.Pad, 0f);
         Panel.ResetSize();
     }

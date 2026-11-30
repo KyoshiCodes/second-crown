@@ -247,11 +247,11 @@ the board plays out the same way every run.
 - Free tiles on the default board: D4, E4 (field), A6, C6, E6 (grove), D6 (field). The meadow (C4), the west groves (B3,
   B4) and the south meadow (B6) hold the well, the campfire, the catapult and the market stall.
 
-**Stores & building actions (Stores tab, Selected card).** Prototype values only; the game's economy lives in
-`packages/sim` and is not touched.
+**Stores & building actions (Stores tab, Selected card).** These stores belong to the Godot test bench.
 
-- The top strip shows **Food, Wood, Stone, Gold**. **=** gathers 25 of each, **-** spends 25 of each (only if every
-  store has 25; short stores flash red). The **Stores** tab adds or spends 25 of one store at a time.
+- The top strip shows steady **Food, Wood, Stone, Gold** totals with green gains, amber spends and a red **Short**
+  beside a refused spend. **=** gathers 25 of each. **-** spends 25 of each when all stores can cover it.
+  The **Stores** tab adds or spends 25 of one store at a time.
 - Select a **finished** building (Tab or click). If it has an action, the **Selected** card shows one or two buttons;
   **5** and **6** press them too:
 
@@ -270,10 +270,10 @@ the board plays out the same way every run.
   | Keep | Collect taxes +20 Gold | |
   | Chapel | Tithe +10 Gold (the bell peals) | |
 
-- An action makes the building bustle for 3 s. The model squashes and springs, a ring pops at its base, chunks in the
-  store colour fly out and "+40 Food" floats up (readable at any zoom). The button then counts down a **2.5 s** rest.
-- A trade you can't afford is refused (the short store flashes red, the note says what is missing). **Damaged**
-  buildings have no output (G to repair), and buildings still **under construction** show no action until they finish.
+- A successful action gives the building a small lift, one pulse at its base, and a floating gain or cost. The
+  building bustles for 3 s. **Selected** confirms the transfer and counts down the **2.5 s** cooldown.
+- **Selected** lists action costs and shortages. Damaged buildings have their actions disabled. A new building
+  gets its actions when construction finishes. The Market's **Stalls** line describes its visual opening hours.
 
 **Train mode (Build tab ▸ Train units).** Place copies of units on empty tiles. Training is free, and recruits stay
 for the current session.
@@ -352,8 +352,9 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 
 ## Board interface
 
-- **Top strip (36 px):** shared crest and name, "The Old Hold", the prototype stores (**Food, Wood, Stone, Gold** — numbers that trickle up slowly and change with the Stores tab and building actions, not game data; a gain flashes green, a spend amber, a refused spend red) framed by vertical dividers, a phase-tinted dot + time of day and weather, **Keys** (toggleable shortcut list, same as F1), and **Menu** (back to the title).
-- **Command dock (bottom left):** matching serif-gold header + hairline divider and six tabs. Hover any button to see its key.
+- **Top strip (36 px):** crest, time and weather, **Keys**, **Menu**, and four right-aligned store totals with separate
+  change labels. Narrow windows give the totals priority over the hold and title text.
+- **Command dock (bottom left):** matching serif-gold header and seven tabs. Hover a button to see its key.
   - **World:** time of day (next), play / pause the cycle, day ↔ night; weather cycle plus Clear / Rain / Snow;
     fireflies & leaves.
   - **Board:** previous / next building + **Focus**, wear on the selected building and wear on all side by side, fire, omen, pause animations.
@@ -361,7 +362,7 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
   - **Life:** ambient walkers on / off, **Ring bell**, **Sawmill rush** (or **Sawmill down**), **Bustle:** selected
     building + **Busy all ▸** on one row, **Market hours** (auto / open / closed), **Focus camera** / **Focused** /
     **Following** on the selection.
-  - **Tools:** march the scout, turn / reset the camera, ortho ↔ perspective, export buildings / units, save PNG.
+  - **Tools:** march the scout, turn / reset the camera, ortho ↔ perspective, bridge export, export buildings / units, save PNG.
   - **Build:** a **Buildings** / **Train units** switch at the top. Buildings: ◂ *building* ▸ ([ / ]), **Start placing** /
     **Stop placing** (A), **Undo last** (Backspace). Train units: ◂ *unit* ▸ (, / .), **Start training** /
     **Stop placing** (I), **Dismiss last** (Backspace in Train mode). Both show a tile readout that names the blocker.
@@ -448,14 +449,15 @@ removes snow caps and puddles.
   under construction is selected, to:
 
   ```
-  godot/buildings/exports/bridge/<Kind>.glb     e.g. exports/bridge/Keep.glb, exports/bridge/Farm.glb
-  godot/buildings/exports/bridge/<Kind>.json    kind, wear stage, size, bounds, axes
+  godot/buildings/exports/bridge/<Kind>.glb
+  godot/buildings/exports/bridge/<Kind>.json
   ```
 
-  The file name never changes, so a test can point at it. The model keeps its palette materials and its current wear
-  stage, in clear-weather colours. Snow, puddles, smoke, fire, omens, the grime overlay and the action effects are
-  left out, and moving parts sit in their rest pose. Axes: y up, origin at the tile centre on the ground, 1 tile = 2
-  units. From a terminal in the repo folder (no window needed):
+  A selected Farm writes `godot/buildings/exports/bridge/Farm.glb` and `godot/buildings/exports/bridge/Farm.json`.
+  The terminal prints the absolute paths. Standalone builds use `user://exports/bridge/`. The model keeps its
+  palette and current wear geometry in clear-weather colours. Transient effects are stripped, moving parts return
+  to rest, and the JSON records the exported model's bounds, y-up axes and tile scale (1 tile = 2 units).
+  From a terminal in the repo folder, run:
 
   ```
   dotnet build godot/buildings/SecondCrownBuildings.csproj
@@ -507,9 +509,9 @@ removes snow caps and puddles.
   at the default view, the finished building matches the preview transform, and undo works during and after
   construction. Needs a window.
 - **Stores check:** same exe with `-- --stores` checks the store strip, = / -, the Farm, Lumber Camp and Market
-  actions, cooldown, refusals, damaged and under-construction buildings, and the bridge export (Keep fallback and F7
-  on the Farm). It saves `stores_farm_gather_close.png`, `stores_chop_board.png` and `stores_market_trade.png`.
-  Needs a window.
+  actions, cooldown, refusals, the six free tile centers, and both bridge paths. Godot reads the F7 Farm GLB back.
+  It saves `stores_farm_gather_close.png`, `stores_chop_board.png`, `stores_market_short.png` and
+  `stores_market_trade.png`. Needs a window.
 - **Train mode preview:** same exe with `-- --train` saves `train_ghost_free.png`, `train_ghost_blocked.png`,
   `train_training.png`, `train_trained.png`, and the snowy-night `train_night_ghost.png` and `train_night_training.png`.
   It checks the Spearman and Knight transforms against their previews, the six default free tile centers, weather,

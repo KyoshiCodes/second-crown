@@ -52,10 +52,10 @@ public static class UiTheme
     private static readonly StyleBoxFlat _btnHover = ButtonBox(BtnHoverDay, new Color(Gold, 0.72f));
     private static readonly StyleBoxFlat _btnPressed = ButtonBox(BtnPressDay, Gold);
     private static readonly StyleBoxFlat _btnHoverPressed = ButtonBox(BtnHoverPressDay, Gold);
-    public static StyleBoxFlat TabNormal { get; } = ButtonBox(BtnDay, new Color(Gold, 0.24f), padX: 4f);
-    public static StyleBoxFlat TabHover { get; } = ButtonBox(BtnHoverDay, new Color(Gold, 0.72f), padX: 4f);
-    public static StyleBoxFlat TabPressed { get; } = ButtonBox(BtnPressDay, Gold, padX: 4f);
-    public static StyleBoxFlat TabHoverPressed { get; } = ButtonBox(BtnHoverPressDay, Gold, padX: 4f);
+    public static StyleBoxFlat TabNormal { get; } = ButtonBox(BtnDay, new Color(Gold, 0.24f), padX: 2f);
+    public static StyleBoxFlat TabHover { get; } = ButtonBox(BtnHoverDay, new Color(Gold, 0.72f), padX: 2f);
+    public static StyleBoxFlat TabPressed { get; } = ButtonBox(BtnPressDay, Gold, padX: 2f);
+    public static StyleBoxFlat TabHoverPressed { get; } = ButtonBox(BtnHoverPressDay, Gold, padX: 2f);
     private static readonly StyleBoxFlat _primaryNormal = ButtonBox(new Color(0.26f, 0.20f, 0.11f, 0.96f), new Color(Gold, 0.72f));
     private static readonly StyleBoxFlat _primaryHover = ButtonBox(new Color(0.35f, 0.27f, 0.14f, 1f), Gold);
     private static readonly StyleBoxFlat _tooltip = MakeTooltip();

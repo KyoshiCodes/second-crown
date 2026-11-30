@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-29 — Godot stores, building feedback and bridge polish
+
+- The 36 px strip keeps larger, steady Food, Wood, Stone and Gold totals beside signed changes. Green marks a gain, amber marks a spend, and a red **Short** marks a refused spend. Seven shorter dock tabs fit around the default board.
+- Building actions keep their three-second bustle and 2.5-second cooldown. A small lift, one tile-level pulse and readable amounts make a successful action visible. **Selected** shows the numbered actions and their costs or shortages, then confirms the exchange and counts down.
+- **F7** writes a single finished building (or the Keep) to `godot/buildings/exports/bridge/<Kind>.glb` and writes the companion JSON from the stripped, rest-pose model. The dock reports both files, and the terminal prints both paths.
+- The windowed `-- --stores` check covers the strip and dock dimensions, clear day and snowy-night transactions, the 5/6 keys and action gates, and reading the exported Farm meshes back from the GLB.
+
 ## 2026-11-29 — Godot prototype: stores, building actions, bridge export (asset work only)
 
 - **Store strip (`GameHud.cs`):** the top strip shows Food, Wood, Stone and Gold (Folk removed). The values are prototype numbers with a slow trickle. `GameHud.Change(store, amount)` adds or spends and refuses an overspend. `Get`, `CanPay` and `Refuse` are also new. Counters flash green on a gain, amber on a spend and red on a refusal, with a small scale pulse.

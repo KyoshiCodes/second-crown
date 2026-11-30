@@ -8,15 +8,14 @@ namespace SecondCrownBuildings;
 /// and right, so the screen corners are free):
 ///   Top strip     full width, 36 px: crest + hold name, prototype stores (Food, Wood, Stone, Gold), time / weather
 ///                 readout, Keys and Menu.
-///   Command dock  bottom-left card with tabs (World · Board · Units · Life · Tools · Build), plus a
+///   Command dock  bottom-left card with tabs (World · Board · Units · Life · Tools · Build · Stores), plus a
 ///                 two-line status footer (scout, view, last export). H hides it.
 ///   Key help      centred card listing every shortcut (F1 or the Keys button; Esc / F1 closes it).
 /// The Selected (bottom-right) and Encounter (top-right, under the strip) cards are <see cref="HudPanel"/>s that Main
 /// places using <see cref="TopInset"/>. All of it shares <see cref="UiTheme"/>, and <see cref="Update"/> applies the
 /// day/night tint every frame.
 /// Stores are prototype values only (no link to packages/sim): they trickle up slowly and change through
-/// <see cref="Change"/> (Stores tab, building actions). A gain flashes green, a spend flashes amber, and a refused spend
-/// flashes red.
+/// <see cref="Change"/> (Stores tab, building actions). A short-lived signed change sits beside the steady total.
 /// </summary>
 public sealed class GameHud
 {
@@ -34,6 +33,8 @@ public sealed class GameHud
     private readonly ColorRect _helpOverlay;
     private readonly PanelContainer _help;
     private readonly Label _clock;
+    private readonly Label _holdName;
+    private readonly Label _titleName;
     private readonly StyleBoxFlat _phaseDotStyle;
     private readonly Button _keysButton;
     private readonly HBoxContainer _tabBar;
@@ -45,16 +46,14 @@ public sealed class GameHud
     private sealed class Stock
     {
         public string Name;
-        public double Value, PerSecond, Cap;
-        public Label Label;
-        public Color Base;
-        public Color FlashColor;
-        public float Flash; // 1 right after a change, fades to 0
+        public double Value, PerSecond;
+        public Label Total, Delta;
+        public float DeltaLeft;
     }
 
     public static readonly Color GainColor = new(0.56f, 0.95f, 0.50f);
     public static readonly Color SpendColor = new(1f, 0.74f, 0.38f);
-    public static readonly Color RefuseColor = new(1f, 0.36f, 0.30f);
+    public static readonly Color RefuseColor = new(1f, 0.53f, 0.47f);
 
     /// <summary>The four store names, in strip order.</summary>
     public static readonly string[] StoreNames = { "Food", "Wood", "Stone", "Gold" };
@@ -86,23 +85,22 @@ public sealed class GameHud
         _strip.AddChild(row);
 
         row.AddChild(UiTheme.Crest());
-        row.AddChild(UiTheme.Heading("Second Crown", 16));
-        var hold = UiTheme.Caption("The Old Hold");
-        hold.VerticalAlignment = VerticalAlignment.Center;
-        hold.MouseFilter = Control.MouseFilterEnum.Pass;
-        hold.TooltipText = "Prototype board — stores are prototype values, not game data";
-        row.AddChild(hold);
+        _titleName = UiTheme.Heading("Second Crown", 16);
+        row.AddChild(_titleName);
+        _holdName = UiTheme.Caption("The Old Hold");
+        _holdName.VerticalAlignment = VerticalAlignment.Center;
+        row.AddChild(_holdName);
 
         row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
         row.AddChild(new VSeparator());
 
         var resRow = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        resRow.AddThemeConstantOverride("separation", 12);
+        resRow.AddThemeConstantOverride("separation", 10);
         row.AddChild(resRow);
-        AddResource(resRow, "Food", StoreColor("Food"), 260, 0.8, 0);
-        AddResource(resRow, "Wood", StoreColor("Wood"), 180, 0.5, 0);
-        AddResource(resRow, "Stone", StoreColor("Stone"), 120, 0.3, 0);
-        AddResource(resRow, "Gold", StoreColor("Gold"), 90, 0.2, 0);
+        AddResource(resRow, "Food", 260, 0.8);
+        AddResource(resRow, "Wood", 180, 0.5);
+        AddResource(resRow, "Stone", 120, 0.3);
+        AddResource(resRow, "Gold", 90, 0.2);
 
         row.AddChild(new VSeparator());
         row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
@@ -140,7 +138,7 @@ public sealed class GameHud
         col.AddChild(new HSeparator());
 
         _tabBar = new HBoxContainer();
-        _tabBar.AddThemeConstantOverride("separation", 3);
+        _tabBar.AddThemeConstantOverride("separation", 2);
         col.AddChild(_tabBar);
         _pages = new VBoxContainer();
         col.AddChild(_pages);
@@ -178,7 +176,7 @@ public sealed class GameHud
     }
 
     /// <summary>Height the top strip takes (cards in the top-right corner start below it).</summary>
-    public float TopInset => _strip.Visible ? StripHeight : 0f;
+    public float TopInset => _strip.Visible ? _strip.Size.Y : 0f;
 
     // ---------------------------------------------------------------- tabs
 
@@ -197,6 +195,7 @@ public sealed class GameHud
         tab.AddThemeStyleboxOverride("hover", UiTheme.TabHover);
         tab.AddThemeStyleboxOverride("pressed", UiTheme.TabPressed);
         tab.AddThemeStyleboxOverride("hover_pressed", UiTheme.TabHoverPressed);
+        tab.AddThemeFontSizeOverride("font_size", UiTheme.Small);
         int index = _tabs.Count;
         tab.Pressed += () => ShowTab(index);
         _tabs.Add((tab, page));
@@ -230,14 +229,17 @@ public sealed class GameHud
     public void Update(double delta, Vector2 viewport, string clock)
     {
         UiTheme.SetDarkness(DayCycle.Darkness);
+        _holdName.Visible = viewport.X >= 1000f;
+        _titleName.Visible = viewport.X >= 900f;
         foreach (var r in _resources)
         {
             r.Value += r.PerSecond * delta;
-            if (r.Cap > 0) r.Value = System.Math.Min(r.Value, r.Cap);
-            r.Label.Text = r.Cap > 0 ? $"{(int)r.Value}/{(int)r.Cap}" : $"{(int)r.Value:N0}";
-            r.Flash = Mathf.Max(0f, r.Flash - (float)delta * 1.6f);
-            r.Label.AddThemeColorOverride("font_color", r.Base.Lerp(r.FlashColor, r.Flash));
-            r.Label.Scale = Vector2.One * (1f + 0.14f * r.Flash * r.Flash);
+            r.Total.Text = $"{(int)r.Value:N0}";
+            if (r.DeltaLeft > 0f)
+            {
+                r.DeltaLeft = Mathf.Max(0f, r.DeltaLeft - (float)delta);
+                r.Delta.Modulate = new Color(1f, 1f, 1f, Mathf.Min(1f, r.DeltaLeft / 0.30f));
+            }
         }
         _clock.Text = clock;
         _phaseDotStyle.BgColor = DayCycle.Phase switch
@@ -270,7 +272,7 @@ public sealed class GameHud
 
     /// <summary>
     /// Adds <paramref name="amount"/> to a store (negative spends). A spend that would go below zero is refused: nothing
-    /// changes, the counter flashes red and the call returns false.
+    /// changes, the counter shows a shortage and the call returns false.
     /// </summary>
     public bool Change(string name, int amount)
     {
@@ -282,18 +284,24 @@ public sealed class GameHud
             return false;
         }
         r.Value += amount;
-        r.FlashColor = amount >= 0 ? GainColor : SpendColor;
-        r.Flash = 1f;
+        ShowDelta(r, amount.ToString("+0;−0;0"), amount >= 0 ? GainColor : SpendColor);
         return true;
     }
 
-    /// <summary>Flashes a counter red (a spend it could not cover).</summary>
+    /// <summary>Marks a store that could not cover a spend.</summary>
     public void Refuse(string name)
     {
         var r = Find(name);
         if (r == null) return;
-        r.FlashColor = RefuseColor;
-        r.Flash = 1f;
+        ShowDelta(r, "Short", RefuseColor);
+    }
+
+    private static void ShowDelta(Stock stock, string text, Color color)
+    {
+        stock.Delta.Text = text;
+        stock.Delta.AddThemeColorOverride("font_color", color);
+        stock.Delta.Modulate = Colors.White;
+        stock.DeltaLeft = 1.65f;
     }
 
     private Stock Find(string name) => _resources.Find(r => r.Name == name);
@@ -326,19 +334,29 @@ public sealed class GameHud
         return holder;
     }
 
-    private void AddResource(HBoxContainer row, string name, Color color, double start, double perSecond, double cap)
+    private void AddResource(HBoxContainer row, string name, double start, double perSecond)
     {
-        var box = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass, TooltipText = $"{name} (prototype value, not game data; Stores tab and building actions change it)" };
-        box.AddThemeConstantOverride("separation", 5);
+        var box = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass, TooltipText = $"{name} · Stores and building actions" };
+        box.AddThemeConstantOverride("separation", 4);
         row.AddChild(box);
-        box.AddChild(Gem(color));
+        box.AddChild(Gem(StoreColor(name)));
         var n = UiTheme.Caption(name);
         n.VerticalAlignment = VerticalAlignment.Center;
         box.AddChild(n);
-        var v = new Label { VerticalAlignment = VerticalAlignment.Center, CustomMinimumSize = new Vector2(cap > 0 ? 40f : 44f, 0f) };
-        v.Resized += () => v.PivotOffset = new Vector2(0f, v.Size.Y * 0.5f);
+        var v = new Label
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            CustomMinimumSize = new Vector2(46f, 0f),
+            Text = $"{(int)start:N0}",
+        };
+        v.AddThemeFontSizeOverride("font_size", 16);
         box.AddChild(v);
-        _resources.Add(new Stock { Name = name, Value = start, PerSecond = perSecond, Cap = cap, Label = v, Base = UiTheme.Text });
+        var change = UiTheme.Caption();
+        change.VerticalAlignment = VerticalAlignment.Center;
+        change.CustomMinimumSize = new Vector2(35f, 0f);
+        box.AddChild(change);
+        _resources.Add(new Stock { Name = name, Value = start, PerSecond = perSecond, Total = v, Delta = change });
     }
 
     /// <summary>A small rounded colour swatch (no icon font needed).</summary>

@@ -452,6 +452,7 @@ public partial class Main
             site.QueueFree();
         }
         _fires.Remove(b); // the fire is a child of the building and goes with it
+        _lastAction.Remove(b);
         if (_tileOmens.Remove(b, out var omen) && IsInstanceValid(omen)) omen.End();
         _ambient.Unregister(b);
         int idx = _placed.FindIndex(p => p.Node == b);

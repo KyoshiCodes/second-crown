@@ -11,7 +11,7 @@ namespace SecondCrownBuildings;
 ///   Stores tab     gain / spend 25 of a store, gather / spend all (= / -), the selected building's actions, a note.
 ///   Selected card  one or two action buttons for a finished building (Farm "Gather", Lumber Camp "Chop", Market
 ///                  trades ...). 5 / 6 press them. An action adds to the store strip, makes the building bustle for 3 s,
-///                  squashes and springs the model, pops a ring in the store colour and floats "+40 Food" above it,
+///                  gives the model a small lift, marks the tile and floats "+40 Food" above it,
 ///                  then cools down for 2.5 s. Damaged buildings and sites still under construction have no actions.
 ///   Bridge export  F7 / Tools ▸ Bridge export writes the selected finished building (or the Keep) to
 ///                  exports/bridge/&lt;Kind&gt;.glb plus a small &lt;Kind&gt;.json sidecar for the live Pixi board test.
@@ -27,8 +27,10 @@ public partial class Main
     /// <summary>One building action: what it pays and what it costs (both may hold several stores).</summary>
     private sealed record BuildingAction(string Label, (string Store, int Amount)[] Gain, (string Store, int Amount)[] Cost)
     {
-        public string Tooltip => string.Join("  ·  ", Gain.Select(g => $"+{g.Amount} {g.Store}").Concat(Cost.Select(c => $"-{c.Amount} {c.Store}")));
+        public string Transfer => string.Join(" · ", Gain.Select(g => $"+{g.Amount} {g.Store}").Concat(Cost.Select(c => $"−{c.Amount} {c.Store}")));
     }
+
+    private readonly record struct ActionUse(BuildingAction Action, double ReadyAt);
 
     private static (string, int)[] G(string store, int amount) => new[] { (store, amount) };
     private static readonly (string, int)[] NoCost = System.Array.Empty<(string, int)>();
@@ -54,8 +56,7 @@ public partial class Main
         ["Chapel"] = new[] { new BuildingAction("Tithe", G("Gold", 10), NoCost) },
     };
 
-    private readonly Dictionary<Node3D, double> _actionReadyAt = new();  // building → time (s) its actions are ready again
-    private readonly Dictionary<Node3D, Vector3> _actionScale = new();   // building → rest scale while it springs
+    private readonly Dictionary<Node3D, ActionUse> _lastAction = new();
     private readonly Button[] _panelActions = new Button[2];
     private readonly Button[] _dockActions = new Button[2];
     private Label _storesNote;
@@ -86,6 +87,7 @@ public partial class Main
         var allRow = GameHud.Row(page);
         Btn(allRow, () => ChangeAllStores(StoreStep), "=", $"Gather all +{StoreStep}");
         Btn(allRow, () => ChangeAllStores(-StoreStep), "-", $"Spend all −{StoreStep}");
+        page.AddChild(new HSeparator());
         var actRow = GameHud.Row(page);
         _dockActions[0] = Btn(actRow, () => RunBuildingAction(0), "5");
         _dockActions[1] = Btn(actRow, () => RunBuildingAction(1), "6");
@@ -114,13 +116,15 @@ public partial class Main
         var b = _unitSelected ? null : SelectedBuilding;
         var actions = b == null ? null : BuildingActions.GetValueOrDefault(b.Name);
         string why = ActionBlock(b);
-        float wait = b == null ? 0f : (float)System.Math.Max(0.0, _actionReadyAt.GetValueOrDefault(b) - Now);
+        var recent = b == null ? default : _lastAction.GetValueOrDefault(b);
+        double wait = recent.ReadyAt - Now;
+        bool hasActions = actions != null && !_sites.ContainsKey(b);
         for (int i = 0; i < 2; i++)
         {
             var a = actions != null && i < actions.Length ? actions[i] : null;
-            bool show = a != null && (b == null || !_sites.ContainsKey(b));
-            string text = a == null ? "" : wait > 0f ? $"{a.Label} {wait:0.0}s" : a.Label;
-            string tip = a == null ? "" : $"{a.Tooltip}  —  shortcut {(i == 0 ? "5" : "6")}{(why != null ? $"\n{why}" : "")}";
+            bool show = a != null && hasActions;
+            string text = a == null ? "" : $"{a.Label} · {i + 5}";
+            string tip = a == null ? "" : $"{a.Transfer}\nShortcut: {i + 5}{(why != null ? $"\n{why}" : "")}";
             var p = _panelActions[i];
             p.Visible = show;
             if (p.Text != text) p.Text = text;
@@ -128,11 +132,20 @@ public partial class Main
             p.TooltipText = tip;
 
             var d = _dockActions[i];
-            d.Text = a == null ? (i == 0 ? "No action here" : "—") : $"{a.Label}: {SelectedName}";
+            d.Visible = show || i == 0;
+            d.Text = show ? text : "No building action";
             d.Disabled = !show || why != null || wait > 0f;
             d.TooltipText = a == null ? "Select a Farm, Lumber Camp, Quarry, Gold Mine, Market, Keep … (shortcut 5 / 6)" : tip;
         }
-        _selectionPanel.RefreshActions();
+        string hint = !hasActions ? "" : why ?? (wait > 0.0
+            ? $"{recent.Action.Transfer}  ·  Ready in {System.Math.Max(0.1, wait):0.0}s"
+            : string.Join("\n", actions.Select((a, i) =>
+            {
+                var shortOf = a.Cost.Where(c => _hud.Get(c.Store) < c.Amount).Select(c => $"{c.Amount} {c.Store}");
+                string need = string.Join(", ", shortOf);
+                return $"{i + 5} · {(need.Length > 0 ? $"Need {need}" : a.Transfer)}";
+            })));
+        _selectionPanel.RefreshActions(hint);
         if (_bridgeButton != null) _bridgeButton.Text = $"Bridge export: {BuildingFactory.Display((string)BridgeTarget().Name)} .glb";
     }
 
@@ -141,7 +154,7 @@ public partial class Main
     {
         if (b == null) return "No building selected.";
         if (_sites.ContainsKey(b)) return "Still under construction.";
-        if (Wear.Get(b) == WearStage.Damaged) return "Damaged: no output until repaired (G).";
+        if (Wear.Get(b) == WearStage.Damaged) return "Damaged · G cycles condition";
         return null;
     }
 
@@ -187,7 +200,7 @@ public partial class Main
         }
         var a = actions[index];
         string why = ActionBlock(b);
-        double wait = _actionReadyAt.GetValueOrDefault(b) - Now;
+        double wait = _lastAction.GetValueOrDefault(b).ReadyAt - Now;
         if (why != null || wait > 0.0)
         {
             _storesNote.Text = why ?? $"{SelectedName} is busy ({wait:0.0}s).";
@@ -204,26 +217,24 @@ public partial class Main
         }
         foreach (var c in a.Cost) _hud.Change(c.Store, -c.Amount);
         foreach (var g in a.Gain) _hud.Change(g.Store, g.Amount);
-        _actionReadyAt[b] = Now + ActionCooldown;
+        _lastAction[b] = new ActionUse(a, Now + ActionCooldown);
         _actionsTaken++;
         PlayActionFx(b, a);
-        _storesNote.Text = $"{SelectedName} — {a.Label}: {a.Tooltip}";
+        _storesNote.Text = $"{SelectedName} · {a.Transfer}";
         RefreshUi();
     }
 
-    /// <summary>Bustle, squash-and-spring, a pop ring in the store colour and floating "+40 Food" text.</summary>
+    /// <summary>Bustle, a small lift, one tile-level pulse and the floating transfer.</summary>
     private void PlayActionFx(Node3D b, BuildingAction a)
     {
         _ambient.Boost(b, ActionBustle);
         var main = a.Gain.Length > 0 ? a.Gain[0] : a.Cost[0];
         var color = GameHud.StoreColor(main.Store);
 
-        if (!_actionScale.TryGetValue(b, out var rest)) _actionScale[b] = rest = b.Scale;
+        var rest = b.Scale;
         var spring = b.CreateTween();
-        spring.TweenProperty(b, "scale", rest * new Vector3(1.05f, 0.9f, 1.05f), 0.08).SetEase(Tween.EaseType.Out);
-        spring.TweenProperty(b, "scale", rest * new Vector3(0.97f, 1.08f, 0.97f), 0.12).SetEase(Tween.EaseType.Out);
-        spring.TweenProperty(b, "scale", rest, 0.32).SetTrans(Tween.TransitionType.Elastic).SetEase(Tween.EaseType.Out);
-        spring.TweenCallback(Callable.From(() => _actionScale.Remove(b)));
+        spring.TweenProperty(b, "scale", rest * new Vector3(1f, 1.045f, 1f), 0.11).SetEase(Tween.EaseType.Out);
+        spring.TweenProperty(b, "scale", rest, 0.25).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
 
         var top = LocalBounds(b);
         float height = Mathf.Clamp(top.End.Y, 0.4f, 1.3f);
@@ -233,22 +244,21 @@ public partial class Main
             var holder = new Node3D { Name = "ActionFx", Position = ground };
             holder.SetMeta("fx", true);
             Effects.Root.AddChild(holder);
-            FxStyle.Pop(holder, Vector3.Zero, color, 2.2f);
-            FxStyle.Pop(holder, new Vector3(0f, height * 0.6f, 0f), color, 1.1f);
+            FxStyle.Pop(holder, Vector3.Zero, color, 1.35f);
             var free = holder.CreateTween();
             free.TweenInterval(1.2);
             free.TweenCallback(Callable.From(holder.QueueFree));
 
-            Chunks(holder, new Vector3(0f, height * 0.55f, 0f), color, 8);
+            Chunks(holder, new Vector3(0f, height * 0.6f, 0f), color, 5);
 
             // Text stays readable at any zoom: about 20 px tall on screen, one line per store.
-            float px = _camera.UnitsPerPixel() * 0.6f;
-            float lineH = px * 40f;
+            float px = _camera.UnitsPerPixel() * 0.55f;
+            float lineH = px * 52f;
             int line = 0;
-            foreach (var g in a.Gain)
-                StoreText(b.GlobalPosition + new Vector3(0f, height + 0.1f + lineH * line++, 0f), $"+{g.Amount} {g.Store}", GameHud.StoreColor(g.Store), px, lineH);
             foreach (var c in a.Cost)
                 StoreText(b.GlobalPosition + new Vector3(0f, height + 0.1f + lineH * line++, 0f), $"−{c.Amount} {c.Store}", GameHud.SpendColor, px, lineH);
+            foreach (var g in a.Gain)
+                StoreText(b.GlobalPosition + new Vector3(0f, height + 0.1f + lineH * line++, 0f), $"+{g.Amount} {g.Store}", GameHud.StoreColor(g.Store).Lightened(0.25f), px, lineH);
         }
     }
 
@@ -262,13 +272,13 @@ public partial class Main
             Emission = color,
             EmissionEnergyMultiplier = 0.35f * FxStyle.NightBoost(2.5f),
         };
-        var mesh = new BoxMesh { Size = Vector3.One * 0.085f, Material = mat };
+        var mesh = new BoxMesh { Size = Vector3.One * 0.055f, Material = mat };
         for (int i = 0; i < count; i++)
         {
             float ang = Mathf.Tau * i / count + 0.4f;
             float reach = 0.35f + 0.12f * (i % 3);
             var end = from + new Vector3(Mathf.Cos(ang) * reach, -from.Y + 0.05f, Mathf.Sin(ang) * reach);
-            var peak = from.Y + 0.45f + 0.1f * (i % 2);
+            var peak = from.Y + 0.32f + 0.08f * (i % 2);
             var chunk = new MeshInstance3D
             {
                 Name = "Chunk",
@@ -298,20 +308,19 @@ public partial class Main
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             NoDepthTest = true,
             FontSize = 34,
-            OutlineSize = 11,
+            OutlineSize = 9,
             OutlineModulate = new Color(0.04f, 0.03f, 0.03f, 0.96f),
             PixelSize = pixelSize,
             Modulate = color,
             Position = at,
-            Scale = Vector3.One * 0.6f,
+            Scale = Vector3.One * 0.8f,
         };
         l.SetMeta("fx", true);
         Effects.Root.AddChild(l);
         var pop = l.CreateTween();
-        pop.TweenProperty(l, "scale", Vector3.One * 1.15f, 0.12);
-        pop.TweenProperty(l, "scale", Vector3.One, 0.14);
+        pop.TweenProperty(l, "scale", Vector3.One, 0.15).SetEase(Tween.EaseType.Out);
         var t = l.CreateTween().SetParallel();
-        t.TweenProperty(l, "position:y", at.Y + rise * 1.6f, 1.4);
+        t.TweenProperty(l, "position:y", at.Y + rise * 0.9f, 1.4);
         t.TweenProperty(l, "modulate:a", 0f, 0.6).SetDelay(0.8);
         t.Chain().TweenCallback(Callable.From(l.QueueFree));
     }
@@ -350,13 +359,21 @@ public partial class Main
         string kind = building.Name;
         string dir = BridgeDir();
         string glb = $"{dir}/{kind}.glb";
+        string sidecar = $"{dir}/{kind}.json";
         var stage = Wear.Get(building);
-        var bounds = LocalBounds(building);
+        Aabb bounds = default;
 
         Palette.ApplyWeather(Weather.Clear);
-        var copy = (Node3D)building.Duplicate();
-        bool ok = WriteGlb(copy, glb);
-        _sky.ReapplyMaterials();
+        bool ok;
+        try
+        {
+            var copy = (Node3D)building.Duplicate();
+            ok = WriteGlb(copy, glb, prepared => bounds = LocalBounds(prepared));
+        }
+        finally
+        {
+            _sky.ReapplyMaterials();
+        }
 
         if (ok)
         {
@@ -373,13 +390,27 @@ public partial class Main
                 ["materials"] = "flat palette colours (clear weather), no textures",
                 ["exportedAt"] = Time.GetDatetimeStringFromSystem(),
             };
-            using var f = FileAccess.Open($"{dir}/{kind}.json", FileAccess.ModeFlags.Write);
-            f?.StoreString(Json.Stringify(info, "  "));
+            using var f = FileAccess.Open(sidecar, FileAccess.ModeFlags.Write);
+            if (f == null)
+            {
+                _hud.Status.Text = $"Saved {kind}.glb · metadata write failed";
+                GD.PushError($"Could not open {sidecar}: {FileAccess.GetOpenError()}");
+                return null;
+            }
+            f.StoreString(Json.Stringify(info, "  "));
+            f.Flush();
+            if (f.GetError() != Error.Ok)
+            {
+                _hud.Status.Text = $"Saved {kind}.glb · metadata write failed";
+                GD.PushError($"Could not write {sidecar}: {f.GetError()}");
+                return null;
+            }
         }
         _hud.Status.Text = ok
-            ? $"Bridge export: {BuildingFactory.Display(kind)} ({stage.ToString().ToLower()}) →\n{glb}"
+            ? $"Exported {kind}.glb + .json"
             : $"Bridge export failed for {kind}.";
-        GD.Print(_hud.Status.Text);
+        if (ok) GD.Print($"Bridge export ({stage.ToString().ToLower()}):\n{glb}\n{sidecar}");
+        else GD.PushError($"Bridge export failed: {glb}");
         return ok ? glb : null;
     }
 
@@ -388,7 +419,7 @@ public partial class Main
     {
         string arg = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--bridge"));
         string kind = arg != null && arg.Contains('=') ? arg[(arg.IndexOf('=') + 1)..] : "Keep";
-        var b = Building(kind);
+        var b = _placed.FirstOrDefault(p => p.Node.Name == kind && !p.Node.HasMeta("variant")).Node;
         if (b == null) GD.PushError($"Bridge export: no '{kind}' on the board (use a kind such as Keep, Farm, LumberCamp).");
         string path = b == null ? null : ExportBridge(b);
         GetTree().Quit(path != null ? 0 : 1);
@@ -448,7 +479,8 @@ public partial class Main
         Select("Farm");
         FocusSelection();
         await Seconds(1.2f);
-        Check(_panelActions[0].Visible && _panelActions[0].Text == "Gather" && !_panelActions[1].Visible, "the Farm shows one Gather action");
+        Check(_panelActions[0].Visible && _panelActions[0].Text == "Gather · 5" && !_panelActions[1].Visible,
+            "the Farm shows one Gather action and its shortcut");
         food = _hud.Get("Food");
         _panelActions[0].EmitSignal(BaseButton.SignalName.Pressed);
         Check(_hud.Get("Food") >= food + 40 && _ambient.BoostLeft(SelectedBuilding) > 0f, "Gather adds 40 Food and the Farm bustles");
@@ -470,18 +502,37 @@ public partial class Main
         await Seconds(0.3f);
         await Shot("chop_board");
 
+        KeyPress(Key.N);
+        KeyPress(Key.Key3);
+        await Seconds(2.8f);
+        Check(DayCycle.Phase == DayPhase.Night && WeatherFx.Current == Weather.Snow, "N and 3 switch to snowy night");
         Select("Market");
+        _hud.ShowTab(_storesPage);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        Check(_hud.TopInset <= GameHud.StripHeight && _hud.Dock.Size.X <= GameHud.DockWidth + 1,
+            "the strip stays 36 px high and seven tabs fit the compact dock");
         Check(_panelActions[0].Visible && _panelActions[1].Visible, "the Market shows two trades");
+        foreach (var (row, col) in new[] { (3, 3), (3, 4), (5, 0), (5, 2), (5, 3), (5, 4) })
+        {
+            var screen = _camera.UnprojectPosition(TileCenter(row, col));
+            Check(PlacementTileAt(screen, out int r, out int c) && (r, c) == (row, col),
+                $"the Stores dock and action card leave {TileName(row, col)} reachable");
+        }
         _hud.Change("Wood", -_hud.Get("Wood"));
         gold = _hud.Get("Gold");
         KeyPress(Key.Key5);
         Check(_hud.Get("Gold") < gold + 20, "Sell wood is refused without 30 Wood");
+        await Shot("market_short");
         _hud.Change("Wood", 60);
         KeyPress(Key.Key5);
         Check(_hud.Get("Gold") >= gold + 20, "Sell wood pays 20 Gold once Wood is there");
         await Seconds(0.2f);
-        _hud.ShowTab(_storesPage);
         await Shot("market_trade");
+        await Seconds(ActionCooldown + 0.2f);
+        gold = _hud.Get("Gold");
+        food = _hud.Get("Food");
+        KeyPress(Key.Key6);
+        Check(_hud.Get("Food") >= food + 30 && _hud.Get("Gold") <= gold - 15, "6 buys food with gold");
 
         Select("Barracks");
         Check(!_panelActions[0].Visible && !_selectionPanel.Actions.Visible, "the Barracks has no actions");
@@ -519,7 +570,14 @@ public partial class Main
         ClearUnitSelection();
         Select("Farm");
         KeyPress(Key.F7);
-        Check(FileAccess.FileExists($"{BridgeDir()}/Farm.glb"), "F7 writes the selected Farm");
+        string farm = $"{BridgeDir()}/Farm.glb";
+        Check(_hud.Status.Text == "Exported Farm.glb + .json" && FileAccess.FileExists(farm),
+            "F7 writes the selected Farm and reports success");
+        var doc = new GltfDocument();
+        var exportState = new GltfState();
+        Check(doc.AppendFromFile(farm, exportState) == Error.Ok && exportState.GetMeshes().Count > 0,
+            "Godot reads the exported Farm meshes back from the GLB");
+        Check(DayCycle.Phase == DayPhase.Night && WeatherFx.Current == Weather.Snow, "export preserves the board's weather and time");
         Check(_encounter == null || IsInstanceValid(_encounter), "the encounter is untouched");
 
         if (passed) GD.Print($"Stores checks passed: strip, {_actionsTaken} actions, cooldown, refusals, construction gate, bridge export.");

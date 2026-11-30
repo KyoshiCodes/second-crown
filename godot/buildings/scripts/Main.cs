@@ -1615,8 +1615,8 @@ public partial class Main : Node3D
                         : $"Bell: next peal in {next:0}s  [color=#{dim}]B rings it[/color]");
                 if (kind == "Market")
                     lines.Add(stage == WearStage.Damaged
-                        ? $"Market: [color=#e0a070]closed (damaged)[/color]"
-                        : $"Market: {(MarketOpenNow ? "[color=#8fd18a]open[/color]" : "[color=#e0a070]closed[/color]")}  [color=#{dim}]{(_marketMode == MarketMode.Auto ? "auto: open dawn & day" : "forced")}[/color]");
+                        ? $"Stalls: [color=#e0a070]closed (damaged)[/color]"
+                        : $"Stalls: {(MarketOpenNow ? "[color=#8fd18a]open[/color]" : "[color=#e0a070]closed[/color]")}  [color=#{dim}]{(_marketMode == MarketMode.Auto ? "auto: open dawn & day" : "forced")}[/color]");
 
                 // Who is on this tile right now (board units, walkers, skirmishers).
                 var p = _placed[_selected];
@@ -1740,11 +1740,12 @@ public partial class Main : Node3D
         GD.Print(_hud.Status.Text);
     }
 
-    private bool WriteGlb(Node3D node, string path)
+    private bool WriteGlb(Node3D node, string path, System.Action<Node3D> readPreparedModel = null)
     {
         node.Transform = Transform3D.Identity;
         _exportHolder.AddChild(node);
         StripForExport(node);
+        readPreparedModel?.Invoke(node);
         var doc = new GltfDocument();
         var state = new GltfState();
         bool ok = doc.AppendFromScene(node, state) == Error.Ok && doc.WriteToFilesystem(state, path) == Error.Ok;

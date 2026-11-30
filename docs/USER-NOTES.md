@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Clearer stores and building actions in the Godot test bench
+
+- Food, Wood, Stone and Gold totals stay steady while changes appear beside them. Look for a green **+**, an amber **−**, or a red **Short** if a store cannot cover a spend.
+- Pick a finished building such as the Farm or Market. **Selected** shows what you receive and what the action costs. Click an action or use **5** or **6**. The building gives a small lift and shows the amounts over its tile. The card shows when you can act again.
+- **F7** saves one model and its size information. For a selected Farm, the files are `godot/buildings/exports/bridge/Farm.glb` and `godot/buildings/exports/bridge/Farm.json`.
+
 ## 2026-11-29 — Stores and building actions in the Godot test bench (not in the game yet)
 
 - **Nothing changes in the game.** This is the separate Godot test bench (`godot/buildings/`).
