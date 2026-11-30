@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Clearer save and load in the Godot test bench
+
+- Open **Tools** for **Save board · F5** and **Load board · F6**. A short notice in the upper-left corner tells you what happened in daylight or at night. Hover a button to see the exact file path.
+- Loading brings back placed buildings, recruits and their facing, stores, time and weather. Construction and training pick up from the saved step. The test bench starts on the default board each time, and **F6** opens the saved one.
+- If a save cannot be replaced, the previous file is kept. If a file is missing, damaged or from a newer version, the current board stays open.
+
 ## 2026-11-29 — Save and load in the Godot test bench (not in the game yet)
 
 - **Nothing changes in the game.** This is the separate Godot test bench (`godot/buildings/`).

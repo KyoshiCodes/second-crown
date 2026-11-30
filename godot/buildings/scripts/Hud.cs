@@ -136,6 +136,7 @@ public sealed class HudPanel
     /// </summary>
     public void Place(Vector2 viewport, float top = 0f, float bottom = 0f)
     {
+        Panel.ResetSize(); // The rich text can finish measuring after SetText returns.
         var s = Panel.Size;
         float m = UiTheme.Margin;
         Panel.Position = _corner switch

@@ -228,7 +228,7 @@ the board plays out the same way every run.
   building. Worn buildings (78%) and rain/snow (88% / 68%) slow machines naturally; damaged machines stay stopped and
   **Space** (pause) still freezes everything.
 
-**Build mode (Build tab).** Place copies of buildings on free tiles. Placement is free and lasts for the current session.
+**Build mode (Build tab).** Place copies of buildings on free tiles. Use **F5** to keep them for a later session.
 
 - **A** opens the **Build** tab and starts placing. You can also click **Start placing** there. Use **[** / **]** or the
   **◂** / **▸** buttons to choose among 18 buildings. The Keep, Walls and Gate belong to the starting board.
@@ -275,8 +275,8 @@ the board plays out the same way every run.
 - **Selected** lists action costs and shortages. Damaged buildings have their actions disabled. A new building
   gets its actions when construction finishes. The Market's **Stalls** line describes its visual opening hours.
 
-**Train mode (Build tab ▸ Train units).** Place copies of units on empty tiles. Training is free, and recruits stay
-for the current session.
+**Train mode (Build tab ▸ Train units).** Place copies of units on empty tiles. Training is free. Use **F5** to keep
+your recruits for a later session.
 
 - **I** opens **Build ▸ Train units** and starts training. You can also click **Train units**, then **Start training**.
   Use **,** / **.** or the **◂** / **▸** buttons to choose among all 20 unit kinds.
@@ -362,16 +362,15 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
   - **Life:** ambient walkers on / off, **Ring bell**, **Sawmill rush** (or **Sawmill down**), **Bustle:** selected
     building + **Busy all ▸** on one row, **Market hours** (auto / open / closed), **Focus camera** / **Focused** /
     **Following** on the selection.
-  - **Tools:** march the scout, turn / reset the camera, ortho ↔ perspective, bridge export, export buildings / units, save PNG,
-    and **Save board** (F5) / **Load board** (F6) side by side at the bottom.
+  - **Tools:** **Save board · F5** and **Load board · F6** sit above the scout and camera controls. The last row
+    exports building GLBs, unit GLBs, a board PNG or one bridge GLB.
   - **Build:** a **Buildings** / **Train units** switch at the top. Buildings: ◂ *building* ▸ ([ / ]), **Start placing** /
     **Stop placing** (A), **Undo last** (Backspace). Train units: ◂ *unit* ▸ (, / .), **Start training** /
     **Stop placing** (I), **Dismiss last** (Backspace in Train mode). Both show a tile readout that names the blocker.
   - **Stores:** **+Food +Wood +Stone +Gold** and **−Food −Wood −Stone −Gold** (25 each), **Gather all +25** (=) and
     **Spend all −25** (-, all or nothing), the selected building's two actions (5 / 6) and a note line with the last change.
   - The footer shows the scout's state and the last export, screenshot or save / load message. **H** hides the dock.
-- **Toast (under the strip, centred):** a short green line when a save or load works, or a red one when it fails
-  (no save yet, damaged file, disk error). It fades after about 2.5 s and shows even with the dock hidden.
+- **Save notices:** a short upper-left card gives the outcome and a detail for about 3.4 s, even with the dock hidden.
 - **Selected** (bottom right) and **Encounter** (top right, under the strip) share the dock's dark cards and gold edges.
   The Encounter header keeps the **K** action by the standing counts, with a compact eight-unit roster below.
   Panels, buttons, tooltips and dividers shift from walnut to night slate with a brighter gold rim as night falls.
@@ -446,23 +445,22 @@ below). Batch flags skip the title screen.
 
 ## Save and load
 
-- **F5** (or Tools ▸ **Save board**) saves; **F6** (or Tools ▸ **Load board**) loads. Hover either button to see the
-  full file path. A toast under the top strip says whether it worked; the dock footer repeats it with the path.
+- **F5** or **Tools ▸ Save board** saves. **F6** or **Tools ▸ Load board** replaces the current board with the saved one.
+  The upper-left notice shows the result. The button tooltips and console show the full path.
 - **Save file:** `user://board_save.json`. On Windows that is
   `%APPDATA%\Godot\app_userdata\Second Crown Buildings\board_save.json`
   (for example `C:\Users\<you>\AppData\Roaming\Godot\app_userdata\Second Crown Buildings\board_save.json`).
-  It is plain JSON, outside the repo, and the same file whether you run from the editor or the command line.
-  Delete it to start over.
+  The editor and command line use the same JSON file. A successful save replaces the one slot. If the write fails,
+  the previous file stays available.
 - **Saved:** buildings you placed (kind, tile, wear, and how far construction had got), units you trained (kind, tile,
-  and how far training had got), Food / Wood / Stone / Gold, the exact time of day and whether the cycle was playing,
+  facing and training progress), Food / Wood / Stone / Gold, the exact time of day and whether the cycle was playing,
   the weather, the wear of every starting building, unit wear (U) and the combat stance (R).
 - **Not saved:** camera, selection, fires and omens, a running skirmish (loading ends it), walkers and the scout,
   action cooldowns and Market hours.
-- **Loading** replaces your placed buildings and trained units with the saved ones. A building or unit that was still
-  going up carries on from where it was. Placement, training, skirmish (K) and every other key work as normal after a load.
-- The board always opens as the default board; nothing loads by itself. With no save yet, F6 says
-  "No save yet · press F5 to save" and changes nothing. A damaged file, or one from a newer version, is refused the
-  same way: the board is only touched once the whole file has been read and checked.
+- Construction and training resume in their saved pose. Stores and weather update as soon as the board loads.
+  Existing version 1 saves still load, including saves made before unit facing was stored.
+- The board opens with its default layout. Press **F6** when you want to load. Missing, damaged or newer saves each
+  have a message, and the current board stays open when loading fails.
 
 Weather changes fog colour and density, tints the shared materials (wet and
 darker in rain, frosted in snow), turns on rain or snow particles, and grows or
@@ -471,7 +469,7 @@ removes snow caps and puddles.
 ## Exporting
 
 - **Bridge export (one building, for testing in the live Pixi board later).** On the board press **F7** (or Tools ▸
-  **Bridge export**). It writes the **selected finished building**, or the **Keep** if a unit, a wall corner or a site
+  **Bridge**). It writes the **selected finished building**, or the **Keep** if a unit, a wall corner or a site
   under construction is selected, to:
 
   ```
@@ -542,11 +540,10 @@ removes snow caps and puddles.
   `train_training.png`, `train_trained.png`, and the snowy-night `train_night_ghost.png` and `train_night_training.png`.
   It checks the Spearman and Knight transforms against their previews, the six default free tile centers, weather,
   training and dismissal, plus building placement and walker controls. Needs a window.
-- **Save check:** same exe with `-- --save` builds a board (finished Chapel, trained Spearman, Mint still going up,
-  stores, snowy night, wear, stance), saves, changes everything, loads twice, and checks it all comes back. It then
-  checks that construction, training, placement, the skirmish and other keys work after the load, that undo brings the
-  scenery back, and that a damaged file is refused. It uses its own file, `user://board_save_check.json`, so your save
-  is never touched. Saves `save_saved.png`, `save_loaded.png` and `save_refused.png`. Needs a window.
+- **Save check:** same exe with `-- --save` uses a disposable file in the batch output folder. It checks the default
+  board, a failed overwrite on Windows, the save round trip with finished and ongoing work, refusal of invalid files,
+  and the board controls after a load. It saves `save_day_saved.png`, `save_saved.png`, `save_loaded.png` and
+  `save_refused.png`. Needs a window.
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run
   `dotnet build godot/buildings/SecondCrownBuildings.csproj` (or press F5 once in the **editor**, where F5 runs the
   project; in the running game F5 saves the board) before a batch run.

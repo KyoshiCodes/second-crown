@@ -1,4 +1,11 @@
-## 2026-11-29 — Godot save / load
+## 2026-11-29 — Godot save and load polish
+
+- `MainSave.cs` keeps version 1 and the existing parse-then-apply flow. A unique sibling temp file is closed before the same-directory overwrite move. There is no remove-before-rename step. Parsing requires all four stores, finite numbers, valid progress and free, unique tiles across buildings and units. Diagnostics include the path and specific failure in the console.
+- The optional unit `yaw` field preserves facing. Older saves without it use the existing arrival facing. Loaded units and buildings detach the previous copies immediately. Weather effects snap to the saved state, stores are restored without deltas, and site poses initialize at saved progress.
+- The upper-left `GameHud.Toast` card uses the shared theme. The compact Tools tab puts F5/F6 first, with a short result in the dock footer. The Selected card remeasures after rich-text layout so a fresh board opens with its normal compact card.
+- `-- --save` uses a unique disposable JSON in the batch output folder. It exercises the Tools buttons and shortcuts, the six default free tiles, a locked destination on Windows, twice loading in the same frame, ongoing work, legacy facing, missing/damaged/future saves, and post-load gameplay.
+
+## 2026-11-29 — Godot initial save / load
 
 - **`MainSave.cs` (partial `Main`)**: `SaveBoard()` (F5) builds a `Godot.Collections.Dictionary` and writes `Json.Stringify` to `<save>.tmp`, then removes the old file and renames the temp file into place. `LoadBoard()` (F6) parses with `Json.Parse`, converts with `ReadSave` into C# records (`BoardSave`, `SavedBuilding`, `SavedUnit`, `SavedWear`) and only then calls `ApplySave`. `ReadSave` throws `SaveFormatException` on a missing field, wrong type, unknown kind or enum, off-board tile, or `version > SaveVersion` (1). Optional fields (`playing`, `unitWear`, `combatReady`, `wear`, per-item `progress` / `wear`) default, so the format can grow without a version bump.
 - **Path:** `_savePath` defaults to `user://board_save.json`; the batch switches it to `user://board_save_check.json`. `user://` resolves to `%APPDATA%/Godot/app_userdata/Second Crown Buildings/` in the editor and from the CLI (no custom user dir set in `project.godot`).

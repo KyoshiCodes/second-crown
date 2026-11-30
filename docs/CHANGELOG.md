@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-29 — Godot save and load polish
+
+- **Save board · F5** and **Load board · F6** sit at the top of the compact Tools tab. A brief upper-left notice shows the outcome and detail in day or night. The dock keeps the short result, and the tooltips and console give the full file path.
+- F5 writes a temporary file beside `user://board_save.json` and replaces the previous save in one move. A failed replacement leaves the previous save available. F6 checks the whole snapshot, including numeric fields and tile conflicts, before restoring the board.
+- Loading restores placed buildings and units, unit facing, stores and weather. Unfinished sites start in their saved pose. Valid version 1 saves from before the facing field still load. Fresh boards open with the default layout and load only on request.
+- The `-- --save` batch uses its own temporary file in `exports/`. It checks the default layout, a locked replacement on Windows, both buttons and keys, repeated loads, active sites, refused files, and the board controls after loading.
+
 ## 2026-11-29 — Godot prototype: save and load the board (asset work only)
 
 - **Save / load (`MainSave.cs`, new partial of `Main`):** **F5** / Tools ▸ **Save board** writes `user://board_save.json` (Windows: `%APPDATA%\Godot\app_userdata\Second Crown Buildings\board_save.json`). **F6** / Tools ▸ **Load board** restores it. The JSON (version 1) holds placed buildings (kind, tile, wear, construction progress), trained units (kind, tile, training progress), Food / Wood / Stone / Gold, the exact time of day and play state, weather, the wear of every starting building, unit wear and stance.

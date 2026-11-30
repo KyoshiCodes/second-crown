@@ -25,7 +25,7 @@ public partial class ConstructionSite : Node3D
     public float Progress => Mathf.Clamp(_t / Duration, 0f, 1f);
 
     /// <summary>Set before adding the site to resume part-way (loading a save): 0..1 of <see cref="Duration"/>.</summary>
-    public float StartProgress { set => _t = Mathf.Clamp(value, 0f, 0.99f) * Duration; }
+    public float StartProgress { set => _t = Mathf.Clamp(value, 0f, 1f) * Duration; }
 
     /// <summary>What the panel shows for the current step.</summary>
     public string Step => Progress < ScaffoldUp ? "Preparing site"
@@ -50,7 +50,6 @@ public partial class ConstructionSite : Node3D
         SetMeta("fx", true);
         Mute(Building);
         _fullScale = Building.Scale;
-        Building.Scale = _fullScale * new Vector3(1f, 0.02f, 1f);
 
         // Footprint of the building, padded a little, kept inside the tile.
         const float pad = 0.07f, lim = 0.9f;
@@ -61,9 +60,8 @@ public partial class ConstructionSite : Node3D
 
         BuildPad(x0, x1, z0, z1);
         BuildScaffold(x0, x1, z0, z1, h);
-        _pad.Scale = new Vector3(1f, 0.001f, 1f);
-        _scaffold.Scale = new Vector3(1f, 0.001f, 1f);
-        Effects.Clash(GlobalPosition + new Vector3(0f, 0.04f, 0f), 0.85f, sparks: false);
+        Pose(Progress);
+        if (_t == 0f) Effects.Clash(GlobalPosition + new Vector3(0f, 0.04f, 0f), 0.85f, sparks: false);
     }
 
     public override void _Process(double delta)
@@ -72,15 +70,7 @@ public partial class ConstructionSite : Node3D
         float dt = (float)delta;
         _t += dt;
         float p = Progress;
-
-        // Scaffolding goes up first, the building grows inside it, then the scaffolding drops away.
-        float up = Mathf.SmoothStep(0f, ScaffoldUp, p);
-        float down = Mathf.SmoothStep(ScaffoldDown, 1f, p);
-        _scaffold.Scale = new Vector3(1f, Mathf.Max(0.001f, up * (1f - down)), 1f);
-        _pad.Scale = new Vector3(1f, Mathf.Max(0.001f, Mathf.SmoothStep(0f, 0.08f, p) * (1f - down)), 1f);
-
-        float grow = Mathf.SmoothStep(ScaffoldUp, ScaffoldDown, p);
-        Building.Scale = _fullScale * new Vector3(1f, Mathf.Lerp(0.02f, 1f, grow), 1f);
+        Pose(p);
 
         // Dust kicks up at each corner in turn while the walls rise.
         _nextDust -= dt;
@@ -92,6 +82,16 @@ public partial class ConstructionSite : Node3D
         }
 
         if (_t >= Duration) Finish();
+    }
+
+    private void Pose(float progress)
+    {
+        float up = Mathf.SmoothStep(0f, ScaffoldUp, progress);
+        float down = Mathf.SmoothStep(ScaffoldDown, 1f, progress);
+        _scaffold.Scale = new Vector3(1f, Mathf.Max(0.001f, up * (1f - down)), 1f);
+        _pad.Scale = new Vector3(1f, Mathf.Max(0.001f, Mathf.SmoothStep(0f, 0.08f, progress) * (1f - down)), 1f);
+        float grow = Mathf.SmoothStep(ScaffoldUp, ScaffoldDown, progress);
+        Building.Scale = _fullScale * new Vector3(1f, Mathf.Lerp(0.02f, 1f, grow), 1f);
     }
 
     private void Finish()

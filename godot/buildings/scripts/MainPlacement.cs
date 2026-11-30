@@ -350,17 +350,26 @@ public partial class Main
             constructing = _sites.ContainsKey(b);
             return constructing ? $"{BuildingFactory.Display(b.Name)} is going up here" : $"{BuildingFactory.Display(b.Name)} stands here";
         }
+        var prop = PropAtTile(row, col);
+        if (prop != null) return $"{PropName(prop.Name)} stands here";
         var center = TileCenter(row, col);
-        bool Inside(Vector3 p) => Mathf.Abs(p.X - center.X) < 0.85f && Mathf.Abs(p.Z - center.Z) < 0.85f;
-        if (GetNodeOrNull<Node3D>("Props") is Node3D props)
-            foreach (var child in props.GetChildren())
-                if (child is Node3D prop && Inside(prop.GlobalPosition))
-                    return $"{PropName(prop.Name)} stands here";
         foreach (var u in AllUnits())
-            if (u.Visible && Inside(u.GlobalPosition))
+            if (u.Visible && NearTileCenter(u.GlobalPosition, center))
                 return $"a {UnitFactory.Display(u.Kind)} is standing here";
         return null;
     }
+
+    private Node3D PropAtTile(int row, int col)
+    {
+        var center = TileCenter(row, col);
+        foreach (var child in GetNode<Node3D>("Props").GetChildren())
+            if (child is Node3D prop && NearTileCenter(prop.GlobalPosition, center))
+                return prop;
+        return null;
+    }
+
+    private static bool NearTileCenter(Vector3 position, Vector3 center) =>
+        Mathf.Abs(position.X - center.X) < 0.85f && Mathf.Abs(position.Z - center.Z) < 0.85f;
 
     private static string PropName(string name) => name switch
     {

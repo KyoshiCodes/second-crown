@@ -258,13 +258,13 @@ public partial class Main
     /// Puts a unit on a tile centre. <paramref name="progress"/> below 1 starts (or, from a save, resumes) training;
     /// 1 places it trained. <paramref name="select"/> makes it the selection (off while loading a save).
     /// </summary>
-    private Unit TrainUnit(string kind, int row, int col, float progress = 0f, bool select = true)
+    private Unit TrainUnit(string kind, int row, int col, float progress = 0f, bool select = true, float? yaw = null)
     {
         var units = GetNode<Node3D>("Units");
         var u = UnitFactory.Create(kind);
         u.Name = $"Trained{kind}{_trained.Count + 1}";
         u.Position = TileCenter(row, col);
-        u.RotationDegrees = new Vector3(0f, ArrivalYaw, 0f);
+        u.RotationDegrees = new Vector3(0f, yaw ?? ArrivalYaw, 0f);
         units.AddChild(u);
         Wear.Apply(u, _unitWear);
         WeatherFx.ApplyTo(u);
@@ -345,7 +345,7 @@ public partial class Main
             Effects.Clash(u.GlobalPosition + new Vector3(0f, 0.04f, 0f), 0.7f, sparks: false);
             _trainNote = $"Dismissed {UnitFactory.Display(u.Kind)} from {TileName(rec.Row, rec.Col)}.";
         }
-        u.Visible = false; // frees at the end of the frame; hidden now so the tile reads as free straight away
+        u.GetParent()?.RemoveChild(u); // free the name as well as the tile for an immediate reload
         u.QueueFree();
         UpdateTraining();
         RefreshUi();

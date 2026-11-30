@@ -146,7 +146,7 @@ public partial class Main
                 return $"{i + 5} · {(need.Length > 0 ? $"Need {need}" : a.Transfer)}";
             })));
         _selectionPanel.RefreshActions(hint);
-        if (_bridgeButton != null) _bridgeButton.Text = $"Bridge export: {BuildingFactory.Display((string)BridgeTarget().Name)} .glb";
+        if (_bridgeButton != null) _bridgeButton.TooltipText = $"F7 · Export {BuildingFactory.Display((string)BridgeTarget().Name)} to exports/bridge/";
     }
 
     /// <summary>Why the selected building cannot act right now (null when it can).</summary>

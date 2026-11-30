@@ -19,7 +19,7 @@ public partial class TrainingSite : Node3D
     public float Progress => Mathf.Clamp(_t / Duration, 0f, 1f);
 
     /// <summary>Set before adding the site to resume part-way (loading a save): 0..1 of <see cref="Duration"/>.</summary>
-    public float StartProgress { set => _t = Mathf.Clamp(value, 0f, 0.99f) * Duration; }
+    public float StartProgress { set => _t = Mathf.Clamp(value, 0f, 1f) * Duration; }
 
     /// <summary>What the panel shows for the current step.</summary>
     public string Step => Progress < MusterEnd ? "Mustering" : Progress < DrillEnd ? "Drilling" : "Reporting";
@@ -47,17 +47,21 @@ public partial class TrainingSite : Node3D
         SetMeta("fx", true);
         _fullScale = Unit.Scale;
         _radius = FootprintRadius(Unit.Kind);
-        Unit.Scale = _fullScale * MusterScale;
         BuildRing();
-        Effects.Clash(GlobalPosition + new Vector3(0f, 0.03f, 0f), 0.42f, sparks: false);
+        Pose(Progress);
+        if (_t == 0f) Effects.Clash(GlobalPosition + new Vector3(0f, 0.03f, 0f), 0.42f, sparks: false);
     }
 
     public override void _Process(double delta)
     {
         if (Unit == null || !IsInstanceValid(Unit)) { QueueFree(); return; }
         _t += (float)delta;
-        float p = Progress;
+        Pose(Progress);
+        if (_t >= Duration) Finish();
+    }
 
+    private void Pose(float p)
+    {
         // Keep the feet on the tile as the rig comes up to its factory height.
         Unit.Scale = _fullScale * MusterScale.Lerp(Vector3.One, Mathf.SmoothStep(0f, MusterEnd, p));
         Unit.SetReady(p >= DrillEnd ? ReadyAfterTraining : p >= MusterEnd);
@@ -70,7 +74,6 @@ public partial class TrainingSite : Node3D
         float settle = 1f - Mathf.SmoothStep(DrillEnd, 1f, p);
         _ring.Scale = new Vector3(1f, Mathf.Max(0.01f, settle), 1f);
 
-        if (_t >= Duration) Finish();
     }
 
     private void Finish()

@@ -18,7 +18,7 @@ namespace SecondCrownBuildings;
 /// anything on the board changes, so a missing, damaged or newer file leaves the board as it was.
 /// File: user://board_save.json (on Windows %APPDATA%\Godot\app_userdata\Second Crown Buildings\board_save.json).
 /// `-- --save` checks the round trip (and that construction, training, placement and skirmish still work after a load)
-/// against a separate file, user://board_save_check.json, so it never touches your own save.
+/// against its own temporary file in the batch output folder.
 /// </summary>
 public partial class Main
 {
@@ -27,7 +27,7 @@ public partial class Main
     private string _savePath = DefaultSavePath;
 
     private sealed record SavedBuilding(string Kind, int Row, int Col, float Progress, WearStage Wear);
-    private sealed record SavedUnit(string Kind, int Row, int Col, float Progress);
+    private sealed record SavedUnit(string Kind, int Row, int Col, float Progress, float? Yaw);
     private sealed record SavedWear(int Row, int Col, WearStage Wear);
     private sealed record BoardSave(
         Dictionary<string, int> Stores, float Time, Weather Weather, bool Playing, WearStage UnitWear, bool CombatReady,
@@ -35,32 +35,37 @@ public partial class Main
 
     private sealed class SaveFormatException : System.Exception
     {
-        public SaveFormatException(string message) : base(message) { }
+        public SaveFormatException(string message, string title = "Save file is damaged") : base(message) => Title = title;
+        public string Title { get; }
     }
 
     /// <summary>Absolute path of the save file on this machine (shown in tooltips and messages).</summary>
     private string SaveFileOnDisk => ProjectSettings.GlobalizePath(_savePath);
+    private VBoxContainer _saveTools;
+    private Button _saveButton, _loadButton;
 
     // ---------------------------------------------------------------- UI
 
     /// <summary>Tools tab: Save board (F5) and Load board (F6).</summary>
     private void BuildSaveUi(VBoxContainer tools)
     {
+        _saveTools = tools;
         var row = GameHud.Row(tools);
-        var save = Btn(row, () => SaveBoard(), "F5", "Save board");
-        var load = Btn(row, () => LoadBoard(), "F6", "Load board");
-        save.Alignment = load.Alignment = HorizontalAlignment.Center;
-        save.TooltipText = $"Shortcut: F5 — buildings, units, stores, time and weather to\n{SaveFileOnDisk}";
-        load.TooltipText = $"Shortcut: F6 — restore the board from\n{SaveFileOnDisk}";
+        _saveButton = Btn(row, () => SaveBoard(), "F5", "Save board · F5");
+        _loadButton = Btn(row, () => LoadBoard(), "F6", "Load board · F6");
+        _saveButton.Alignment = _loadButton.Alignment = HorizontalAlignment.Center;
+        _saveButton.TooltipText = $"F5 · Save buildings, units, stores, time and weather to\n{SaveFileOnDisk}";
+        _loadButton.TooltipText = $"F6 · Replace the current board using\n{SaveFileOnDisk}";
     }
 
     /// <summary>Toast under the top strip, the dock status line and the console.</summary>
-    private void ReportSave(string text, bool ok, string detail = null)
+    private void ReportSave(string title, string message, bool? ok, string diagnostic = null)
     {
-        _hud.Toast(text, ok);
-        _hud.Status.Text = detail == null ? text : $"{text}\n{detail}";
-        if (ok) GD.Print(_hud.Status.Text);
-        else GD.PushWarning(_hud.Status.Text);
+        _hud.Toast(title, message, ok);
+        _hud.Status.Text = title;
+        string log = $"{title} · {message}\n{SaveFileOnDisk}";
+        if (ok == false) GD.PushWarning($"{log}\n{diagnostic}");
+        else GD.Print(log);
     }
 
     // ---------------------------------------------------------------- save
@@ -97,6 +102,7 @@ public partial class Main
             units.Add(new Godot.Collections.Dictionary
             {
                 ["kind"] = r.Unit.Kind, ["row"] = r.Row, ["col"] = r.Col, ["progress"] = progress,
+                ["yaw"] = r.Unit.RotationDegrees.Y,
             });
         }
 
@@ -119,31 +125,23 @@ public partial class Main
 
         // Write next to the save first, then swap it in, so a failed write never leaves half a file behind.
         string path = SaveFileOnDisk;
-        string tmp = path + ".tmp";
-        DirAccess.MakeDirRecursiveAbsolute(path.GetBaseDir());
-        using (var f = FileAccess.Open(tmp, FileAccess.ModeFlags.Write))
+        string tmp = $"{path}.{System.Guid.NewGuid():N}.tmp";
+        try
         {
-            if (f == null)
-            {
-                ReportSave("Save failed", false, $"Could not open {tmp}: {FileAccess.GetOpenError()}");
-                return false;
-            }
-            f.StoreString(Json.Stringify(data, "  "));
-            f.Flush();
-            if (f.GetError() != Error.Ok)
-            {
-                ReportSave("Save failed", false, $"Could not write {tmp}: {f.GetError()}");
-                return false;
-            }
+            System.IO.Directory.CreateDirectory(path.GetBaseDir());
+            System.IO.File.WriteAllText(tmp, Json.Stringify(data, "  "));
+            System.IO.File.Move(tmp, path, overwrite: true);
         }
-        if (FileAccess.FileExists(path)) DirAccess.RemoveAbsolute(path);
-        var err = DirAccess.RenameAbsolute(tmp, path);
-        if (err != Error.Ok)
+        catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException)
         {
-            ReportSave("Save failed", false, $"Could not move the save into place ({err}): {path}");
+            ReportSave("Could not save", "Check file access and try again.", false, e.Message);
             return false;
         }
-        ReportSave($"Board saved · {Counted()}", true, path);
+        finally
+        {
+            if (FileAccess.FileExists(tmp)) DirAccess.RemoveAbsolute(tmp);
+        }
+        ReportSave("Board saved", Counted(), true);
         return true;
     }
 
@@ -158,7 +156,7 @@ public partial class Main
         string path = SaveFileOnDisk;
         if (!FileAccess.FileExists(path))
         {
-            ReportSave("No save yet · press F5 to save", false, path);
+            ReportSave("No save yet", "Press F5 to save this board.", null);
             return false;
         }
         string text;
@@ -166,7 +164,7 @@ public partial class Main
         {
             if (f == null)
             {
-                ReportSave("Load failed · could not open the save", false, $"{path}: {FileAccess.GetOpenError()}");
+                ReportSave("Could not open save", "Check file access and try again.", false, FileAccess.GetOpenError().ToString());
                 return false;
             }
             text = f.GetAsText();
@@ -174,7 +172,7 @@ public partial class Main
         var json = new Json();
         if (json.Parse(text) != Error.Ok)
         {
-            ReportSave("Load failed · save file is damaged", false, $"{path}: line {json.GetErrorLine()}: {json.GetErrorMessage()}");
+            ReportSave("Save file is damaged", "Your current board is still open.", false, $"Line {json.GetErrorLine()}: {json.GetErrorMessage()}");
             return false;
         }
         BoardSave save;
@@ -184,54 +182,72 @@ public partial class Main
         }
         catch (SaveFormatException e)
         {
-            ReportSave("Load failed · save file is damaged", false, $"{path}: {e.Message}");
+            ReportSave(e.Title, "Your current board is still open.", false, e.Message);
             return false;
         }
-        int skipped = ApplySave(save);
-        ReportSave($"Board loaded · {Counted()}", true,
-            skipped > 0 ? $"{path}\n{skipped} saved building(s) skipped: their tile is taken." : path);
+        ApplySave(save);
+        ReportSave("Board loaded", Counted(), true);
         return true;
     }
 
     /// <summary>Checks and converts the parsed JSON; throws <see cref="SaveFormatException"/> on anything unexpected.</summary>
-    private static BoardSave ReadSave(Variant root)
+    private BoardSave ReadSave(Variant root)
     {
         var d = Obj(root, "save");
         int version = Int(Field(d, "version"), "version");
-        if (version > SaveVersion) throw new SaveFormatException($"version {version} is newer than this build reads ({SaveVersion})");
+        if (version > SaveVersion)
+            throw new SaveFormatException($"version {version} is newer than this build reads ({SaveVersion})", "Save needs a newer build");
         if (version < 1) throw new SaveFormatException($"unknown version {version}");
 
         var storesIn = Obj(Field(d, "stores"), "stores");
         var stores = new Dictionary<string, int>();
         foreach (var s in GameHud.StoreNames)
-            if (storesIn.TryGetValue(s, out var v)) stores[s] = Mathf.Max(0, Int(v, $"stores.{s}"));
+        {
+            int amount = Int(Field(storesIn, s), $"stores.{s}");
+            if (amount < 0) throw new SaveFormatException($"'stores.{s}' cannot be negative");
+            stores[s] = amount;
+        }
 
         var sky = Obj(Field(d, "sky"), "sky");
-        float time = (float)Num(Field(sky, "time"), "sky.time");
+        float time = (float)(Num(Field(sky, "time"), "sky.time") % 4d);
         var weather = Enum<Weather>(Field(sky, "weather"), "sky.weather");
         bool playing = sky.TryGetValue("playing", out var pl) && Bool(pl, "sky.playing");
 
         var unitWear = d.TryGetValue("unitWear", out var uw) ? Enum<WearStage>(uw, "unitWear") : WearStage.Clean;
         bool ready = d.TryGetValue("combatReady", out var cr) && Bool(cr, "combatReady");
 
+        var builtNodes = _built.Select(r => r.Node).ToHashSet();
+        var defaultTiles = _placed.Where(p => !builtNodes.Contains(p.Node)).Select(p => (p.Row, p.Col)).ToHashSet();
+        var wornTiles = new HashSet<(int, int)>();
         var wear = new List<SavedWear>();
         if (d.TryGetValue("wear", out var wv))
             foreach (var item in Arr(wv, "wear"))
             {
                 var w = Obj(item, "wear[]");
-                wear.Add(new SavedWear(Int(Field(w, "row"), "wear.row"), Int(Field(w, "col"), "wear.col"), Enum<WearStage>(Field(w, "wear"), "wear.wear")));
+                var (row, col) = Tile(w, "wear");
+                if (!defaultTiles.Contains((row, col)) || !wornTiles.Add((row, col)))
+                    throw new SaveFormatException($"unexpected wear entry at {TileName(row, col)}");
+                wear.Add(new SavedWear(row, col, Enum<WearStage>(Field(w, "wear"), "wear.wear")));
             }
 
+        var occupied = new HashSet<(int, int)>(defaultTiles);
+        (int Row, int Col) ClaimTile(Godot.Collections.Dictionary item, string what)
+        {
+            var (row, col) = Tile(item, what);
+            if (!occupied.Add((row, col)) || PropAtTile(row, col) != null)
+                throw new SaveFormatException($"more than one occupant at {TileName(row, col)}");
+            return (row, col);
+        }
         var buildings = new List<SavedBuilding>();
         foreach (var item in Arr(Field(d, "buildings"), "buildings"))
         {
             var b = Obj(item, "buildings[]");
             string kind = Str(Field(b, "kind"), "buildings.kind");
             if (!BuildKinds.Contains(kind)) throw new SaveFormatException($"'{kind}' is not a building build mode can place");
-            var (row, col) = Tile(b, "buildings");
-            float progress = b.TryGetValue("progress", out var pv) ? (float)Num(pv, "buildings.progress") : 1f;
+            var (row, col) = ClaimTile(b, "buildings");
+            float progress = ReadProgress(b, "buildings.progress");
             var stage = b.TryGetValue("wear", out var bw) ? Enum<WearStage>(bw, "buildings.wear") : WearStage.Clean;
-            buildings.Add(new SavedBuilding(kind, row, col, Mathf.Clamp(progress, 0f, 1f), stage));
+            buildings.Add(new SavedBuilding(kind, row, col, progress, stage));
         }
 
         var units = new List<SavedUnit>();
@@ -240,15 +256,15 @@ public partial class Main
             var u = Obj(item, "units[]");
             string kind = Str(Field(u, "kind"), "units.kind");
             if (!UnitFactory.Kinds.Contains(kind)) throw new SaveFormatException($"'{kind}' is not a unit kind");
-            var (row, col) = Tile(u, "units");
-            float progress = u.TryGetValue("progress", out var pv) ? (float)Num(pv, "units.progress") : 1f;
-            units.Add(new SavedUnit(kind, row, col, Mathf.Clamp(progress, 0f, 1f)));
+            var (row, col) = ClaimTile(u, "units");
+            float? yaw = u.TryGetValue("yaw", out var yv) ? (float)(Num(yv, "units.yaw") % 360d) : null;
+            units.Add(new SavedUnit(kind, row, col, ReadProgress(u, "units.progress"), yaw));
         }
         return new BoardSave(stores, time, weather, playing, unitWear, ready, wear, buildings, units);
     }
 
-    /// <summary>Replaces the board's placed buildings, trained units, stores, sky and wear with the save. Returns how many buildings were skipped.</summary>
-    private int ApplySave(BoardSave save)
+    /// <summary>Replaces the board's placed buildings, trained units, stores, sky and wear with the validated save.</summary>
+    private void ApplySave(BoardSave save)
     {
         // Leave any tool, drop the skirmish and transient events, forget the selection.
         if (_placing) StopPlacing();
@@ -267,6 +283,8 @@ public partial class Main
         while (_built.Count > 0) RemoveNewestBuilt(fx: false);
         while (_trained.Count > 0) RemoveNewestTrained(fx: false);
 
+        _lastWeather = save.Weather;
+        WeatherFx.Apply(GetTree(), save.Weather, instant: true);
         _sky.Restore(save.Time, save.Weather, save.Playing);
 
         // Stance and unit wear first, so the units trained below start in them.
@@ -280,16 +298,15 @@ public partial class Main
             if (p.Node != null) Wear.Apply(p.Node, w.Wear);
         }
 
-        int skipped = 0;
         foreach (var b in save.Buildings)
         {
-            if (_placed.Any(p => p.Row == b.Row && p.Col == b.Col)) { skipped++; continue; }
             var node = PlaceBuilding(b.Kind, b.Row, b.Col, b.Progress, select: false);
             Wear.Apply(node, b.Wear);
         }
-        foreach (var u in save.Units) TrainUnit(u.Kind, u.Row, u.Col, u.Progress, select: false);
+        foreach (var u in save.Units) TrainUnit(u.Kind, u.Row, u.Col, u.Progress, select: false, yaw: u.Yaw);
 
         foreach (var (store, amount) in save.Stores) _hud.Set(store, amount);
+        _storesNote.Text = "";
 
         _marketOpenShown = null;
         ApplyMarket();
@@ -298,11 +315,10 @@ public partial class Main
         _unitSelected = false;
         MoveSelectRing();
         RefreshUi();
-        return skipped;
     }
 
     private string Counted() =>
-        $"{_built.Count} building{(_built.Count == 1 ? "" : "s")}, {_trained.Count} unit{(_trained.Count == 1 ? "" : "s")}";
+        $"{_built.Count} placed building{(_built.Count == 1 ? "" : "s")} · {_trained.Count} recruited unit{(_trained.Count == 1 ? "" : "s")}";
 
     // ---------------------------------------------------------------- JSON helpers
 
@@ -315,10 +331,30 @@ public partial class Main
     private static Godot.Collections.Array Arr(Variant v, string what) =>
         v.VariantType == Variant.Type.Array ? v.AsGodotArray() : throw new SaveFormatException($"'{what}' should be a list");
 
-    private static double Num(Variant v, string what) =>
-        v.VariantType is Variant.Type.Float or Variant.Type.Int ? v.AsDouble() : throw new SaveFormatException($"'{what}' should be a number");
+    private static double Num(Variant v, string what)
+    {
+        if (v.VariantType is Variant.Type.Float or Variant.Type.Int)
+        {
+            double number = v.AsDouble();
+            if (double.IsFinite(number)) return number;
+        }
+        throw new SaveFormatException($"'{what}' should be a finite number");
+    }
 
-    private static int Int(Variant v, string what) => Mathf.RoundToInt(Num(v, what));
+    private static int Int(Variant v, string what)
+    {
+        double number = Num(v, what);
+        if (number < int.MinValue || number > int.MaxValue || number != System.Math.Truncate(number))
+            throw new SaveFormatException($"'{what}' should be a whole number in range");
+        return (int)number;
+    }
+
+    private static float ReadProgress(Godot.Collections.Dictionary item, string what)
+    {
+        double progress = item.TryGetValue("progress", out var v) ? Num(v, what) : 1d;
+        if (progress < 0d || progress > 1d) throw new SaveFormatException($"'{what}' should be between 0 and 1");
+        return (float)progress;
+    }
 
     private static bool Bool(Variant v, string what) =>
         v.VariantType == Variant.Type.Bool ? v.AsBool() : throw new SaveFormatException($"'{what}' should be true or false");
@@ -345,8 +381,8 @@ public partial class Main
     /// </summary>
     private async void BatchSave()
     {
-        _savePath = "user://board_save_check.json";
         string dir = ExportDir();
+        _savePath = $"{dir}/board_save_check_{System.Guid.NewGuid():N}.json";
         bool passed = true;
         void Check(bool condition, string description)
         {
@@ -371,12 +407,15 @@ public partial class Main
             GetViewport().PushInput(new InputEventKey { Keycode = key, Pressed = true, ShiftPressed = shift });
             GetViewport().PushInput(new InputEventKey { Keycode = key, Pressed = false, ShiftPressed = shift });
         }
-        void ClickTile(int row, int col)
+        void Click(Vector2 at)
         {
-            var at = _camera.UnprojectPosition(TileCenter(row, col));
-            _mouseOverride = at;
             GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = at, Pressed = true });
             GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = at, Pressed = false });
+        }
+        void ClickTile(int row, int col)
+        {
+            _mouseOverride = _camera.UnprojectPosition(TileCenter(row, col));
+            Click(_mouseOverride.Value);
         }
         void Select(string kind)
         {
@@ -390,17 +429,30 @@ public partial class Main
                 .Any(n => n.Name != "Ground" && n.Visible && !_buildings.Contains(n) && !n.HasMeta("fx"));
         Node3D BuiltAt(int row, int col) => _built.FirstOrDefault(r => r.Row == row && r.Col == col).Node;
 
-        if (FileAccess.FileExists(SaveFileOnDisk)) DirAccess.RemoveAbsolute(SaveFileOnDisk);
         _sky.JumpTo(DayPhase.Day);
+        _hud.ShowTab(_saveTools);
         await Seconds(0.3f);
 
-        // No save yet: F6 says so and changes nothing.
+        // No save yet: the normal board and its six free tiles are ready for play.
         int food0 = _hud.Get("Food");
+        int startingBuildings = _placed.Count;
         KeyPress(Key.F6);
-        Check(_hud.ToastText.StartsWith("No save yet") && _built.Count == 0 && _hud.Get("Food") >= food0,
+        Check(_hud.ToastText == "No save yet" && _built.Count == 0 && _trained.Count == 0
+              && _placed.Count == startingBuildings && _hud.Get("Food") == food0 && WeatherFx.Current == Weather.Clear,
             "F6 without a save reports it and keeps the default board");
+        Check(_hud.Dock.Size.X <= GameHud.DockWidth + 1 && _saveButton.IsVisibleInTree() && _loadButton.IsVisibleInTree(),
+            "both save buttons fit the Tools dock");
+        foreach (var (row, col) in new[] { (3, 3), (3, 4), (5, 0), (5, 2), (5, 3), (5, 4) })
+            Check(PlacementTileAt(_camera.UnprojectPosition(TileCenter(row, col)), out int r, out int c)
+                  && (r, c) == (row, col) && BlockReason(row, col) == null, $"{TileName(row, col)} is free with the Tools dock open");
+        Click(_saveButton.GetGlobalRect().GetCenter());
+        Check(FileAccess.FileExists(SaveFileOnDisk) && _hud.ToastText == "Board saved", "the Tools button saves the default board");
+        await Shot("day_saved");
+        var dock = _hud.Dock.GetGlobalRect();
+        Check(!TileAt(new Vector2(dock.End.X - 1f, dock.Position.Y + 1f), out _, out _)
+            && _selectionPanel.Panel.Size.Y < 260f, "the Tools dock and Selected card clear the default board");
 
-        // Build a board: a finished Chapel, a trained Spearman, a Mint still going up.
+        // Build a board with finished pieces and active sites.
         _buildKind = System.Array.IndexOf(BuildKinds, "Chapel");
         KeyPress(Key.A);
         await Seconds(0.2f);
@@ -411,38 +463,68 @@ public partial class Main
         ClickTile(3, 4);
         await Seconds(3.8f);
         Check(_built.Count == 1 && _sites.Count == 0 && _trained.Count == 1 && _drills.Count == 0, "Chapel built and Spearman trained");
-        _buildKind = System.Array.IndexOf(BuildKinds, "Mint");
-        KeyPress(Key.A);
-        await Seconds(0.2f);
-        ClickTile(5, 3);
-        await Seconds(1.2f);
         KeyPress(Key.Escape);
         _mouseOverride = null;
-        Check(_sites.Count == 1, "the Mint is under construction");
 
         // Stores, sky, wear and stance.
         KeyPress(Key.Equal);
         KeyPress(Key.Equal);
         KeyPress(Key.Key3);
         KeyPress(Key.N);
-        await Seconds(1.9f);
+        await Seconds(2.3f);
         Select("Farm");
         KeyPress(Key.G);
         KeyPress(Key.U);
         KeyPress(Key.R);
         Check(DayCycle.Phase == DayPhase.Night && WeatherFx.Current == Weather.Snow, "snowy night before saving");
-        var storesAtSave = GameHud.StoreNames.ToDictionary(s => s, s => _hud.Get(s));
-        float timeAtSave = DayCycle.Time;
-        float mintProgress = _sites.Values.First().Progress;
 
+        _buildKind = System.Array.IndexOf(BuildKinds, "Mint");
+        KeyPress(Key.A);
+        await Seconds(0.2f);
+        ClickTile(5, 3);
+        _trainKind = System.Array.IndexOf(UnitFactory.Kinds, "Knight");
+        KeyPress(Key.I);
+        await Seconds(0.2f);
+        ClickTile(5, 0);
+        await Seconds(1.0f);
+        KeyPress(Key.Escape);
+        _mouseOverride = null;
+        Check(_sites.Count == 1 && _drills.Count == 1, "the save has both a construction site and a drill");
+        if (_sites.Count != 1 || _drills.Count != 1)
+        {
+            DirAccess.RemoveAbsolute(SaveFileOnDisk);
+            GetTree().Quit(1);
+            return;
+        }
+
+        _sky.Restore(3.15f, Weather.Snow, playing: true);
+        var storesAtSave = GameHud.StoreNames.ToDictionary(s => s, s => _hud.Get(s));
+        foreach (var (store, amount) in storesAtSave) _hud.Set(store, amount);
+        float timeAtSave = DayCycle.Time;
+        float mintProgress = _sites.Values.Single().Progress;
+        float knightProgress = _drills.Values.Single().Progress;
+        var mintScale = BuiltAt(5, 3).Scale;
+        var spearTransform = _trained[0].Unit.GlobalTransform;
+
+        KeyPress(Key.H);
         KeyPress(Key.F5);
-        Check(FileAccess.FileExists(SaveFileOnDisk) && _hud.ToastText.StartsWith("Board saved"), "F5 writes the save and confirms it");
+        Check(FileAccess.FileExists(SaveFileOnDisk) && _hud.ToastText == "Board saved" && !_hud.Dock.Visible,
+            "F5 replaces the save and confirms it with the dock hidden");
         await Shot("saved");
+        KeyPress(Key.H);
+        string savedText = FileAccess.GetFileAsString(SaveFileOnDisk);
+        if (System.OperatingSystem.IsWindows())
+        {
+            using (System.IO.File.Open(SaveFileOnDisk, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read))
+                Check(!SaveBoard() && _hud.ToastText == "Could not save", "saving reports a locked destination");
+            Check(FileAccess.GetFileAsString(SaveFileOnDisk) == savedText, "a failed replacement leaves the previous save intact");
+        }
 
         // Change everything.
         KeyPress(Key.Backspace);
         KeyPress(Key.Backspace);
         KeyPress(Key.I);
+        KeyPress(Key.Backspace);
         KeyPress(Key.Backspace);
         KeyPress(Key.Escape);
         KeyPress(Key.Key1);
@@ -453,36 +535,44 @@ public partial class Main
         KeyPress(Key.U);
         KeyPress(Key.R);
         KeyPress(Key.K);
+        KeyPress(Key.Q);
+        _hud.ShowTab(_saveTools);
         await Seconds(0.3f);
         Check(_built.Count == 0 && _trained.Count == 0 && SceneryShown(3, 3) && _encounter != null, "board changed before loading");
 
         // Load twice in a row (the second load replaces the first's nodes on the same tiles in one frame).
+        Click(_loadButton.GetGlobalRect().GetCenter());
+        Check(_hud.ToastText == "Board loaded", "the Tools button loads the board");
         KeyPress(Key.F6);
-        KeyPress(Key.F6);
-        Check(_hud.ToastText.StartsWith("Board loaded"), "F6 confirms the load");
+        Check(_hud.ToastText == "Board loaded", "F6 confirms the load");
         Check(_encounter == null, "loading clears the skirmish");
         var chapel = BuiltAt(3, 3);
         var mint = BuiltAt(5, 3);
         Check(_built.Count == 2 && chapel?.Name == "Chapel" && !_sites.ContainsKey(chapel) && _ambient.HasMotion(chapel),
             "the Chapel comes back finished with its bell running");
-        Check(mint?.Name == "Mint" && _sites.TryGetValue(mint, out var mintSite) && Mathf.Abs(mintSite.Progress - mintProgress) < 0.05f,
-            "the Mint comes back under construction at the saved progress");
+        Check(mint?.Name == "Mint" && _sites.TryGetValue(mint, out var mintSite) && Mathf.Abs(mintSite.Progress - mintProgress) < 0.01f
+              && mint.Scale.IsEqualApprox(mintScale), "the Mint immediately restores its saved construction pose");
         Check(_hiddenScenery.TryGetValue((3, 3), out var hidden) && !_buildings.Contains(hidden) && !SceneryShown(3, 3),
             "the loaded Chapel hides its tile's scenery (and remembers the scenery, not a building)");
-        var spear = _trained.Count == 1 ? _trained[0].Unit : null;
-        Check(spear?.Kind == "Spearman" && _trained[0].Row == 3 && _trained[0].Col == 4 && !_drills.ContainsKey(spear) && _units.Contains(spear),
-            "the Spearman comes back trained on its tile");
+        var spear = _trained.Count == 2 ? _trained[0].Unit : null;
+        var knight = _trained.Count == 2 ? _trained[1].Unit : null;
+        Check(spear?.Kind == "Spearman" && spear.Name == "TrainedSpearman1" && !_drills.ContainsKey(spear)
+              && spear.GlobalTransform.IsEqualApprox(spearTransform), "the Spearman keeps its name, tile and facing after both loads");
+        Check(knight?.Kind == "Knight" && _drills.TryGetValue(knight, out var drill) && Mathf.Abs(drill.Progress - knightProgress) < 0.01f,
+            "the Knight resumes its saved drill");
         Check(GameHud.StoreNames.All(s => _hud.Get(s) == storesAtSave[s]), "stores match the save");
         Check(WeatherFx.Current == Weather.Snow && _sky.Weather == Weather.Snow && Mathf.Abs(DayCycle.Time - timeAtSave) < 0.01f
-              && DayCycle.Phase == DayPhase.Night, "weather and time of day match the save");
+              && DayCycle.Phase == DayPhase.Night && _sky.Playing, "weather, exact time and cycle state match the save");
         Check(Wear.Get(Building("Farm")) == WearStage.Worn && _unitWear == WearStage.Worn && _combatReady && spear != null && spear.CombatReady,
             "building wear, unit wear and stance match the save");
         await Seconds(0.3f);
+        KeyPress(Key.Home);
         await Shot("loaded");
 
         // Construction finishes after a load.
         await Seconds(3.2f);
-        Check(!_sites.ContainsKey(mint) && _ambient.HasMotion(mint), "the loaded Mint finishes construction and its press runs");
+        Check(mint != null && !_sites.ContainsKey(mint) && _ambient.HasMotion(mint), "the loaded Mint finishes construction and its press runs");
+        Check(knight != null && !_drills.ContainsKey(knight) && knight.CombatReady, "the loaded Knight finishes training in the saved stance");
 
         // Placement and training still work after a load.
         _buildKind = System.Array.IndexOf(BuildKinds, "Farm");
@@ -495,7 +585,7 @@ public partial class Main
         KeyPress(Key.I);
         await Seconds(0.2f);
         ClickTile(5, 2);
-        Check(_trained.Count == 2 && _drills.Count == 1, "training places a new unit after the load");
+        Check(_trained.Count == 3 && _drills.Count == 1, "training places a new unit after the load");
         await Seconds(3.8f);
         Check(_sites.Count == 0 && _drills.Count == 0, "the new Farm and unit finish after the load");
         KeyPress(Key.Escape);
@@ -529,15 +619,24 @@ public partial class Main
             Check(SceneryShown(row, col), $"Backspace brings back the scenery on {TileName(row, col)}");
 
         // A damaged file is refused and the board is left alone.
-        using (var f = FileAccess.Open(SaveFileOnDisk, FileAccess.ModeFlags.Write)) f.StoreString("{ \"version\": 1, \"stores\": ");
+        System.IO.File.WriteAllText(SaveFileOnDisk, "{ \"version\": 1, \"stores\": ");
         int trainedBefore = _trained.Count;
         KeyPress(Key.F6);
         Check(_hud.ToastText.Contains("damaged") && _built.Count == 0 && _trained.Count == trainedBefore, "a damaged save is refused without touching the board");
-        using (var f = FileAccess.Open(SaveFileOnDisk, FileAccess.ModeFlags.Write))
-            f.StoreString("{ \"version\": 1, \"stores\": {}, \"sky\": { \"time\": 1, \"weather\": \"clear\" }, \"buildings\": [ { \"kind\": \"Dragon\", \"row\": 3, \"col\": 3 } ], \"units\": [] }");
+        var saved = Json.ParseString(savedText).AsGodotDictionary();
+        var legacyUnits = saved["units"].AsGodotArray();
+        foreach (var u in legacyUnits) u.AsGodotDictionary().Remove("yaw");
+        Check(ReadSave(saved).Units.All(u => u.Yaw == null), "older version 1 saves without facing still parse");
+        legacyUnits.Add(legacyUnits[0]);
+        System.IO.File.WriteAllText(SaveFileOnDisk, Json.Stringify(saved));
         KeyPress(Key.F6);
-        Check(_hud.ToastText.Contains("damaged") && _built.Count == 0, "an unknown building kind is refused");
+        Check(_hud.ToastText.Contains("damaged") && _built.Count == 0 && _trained.Count == trainedBefore,
+            "duplicate saved tiles are refused without a partial load");
         await Shot("refused");
+        saved["version"] = SaveVersion + 1;
+        System.IO.File.WriteAllText(SaveFileOnDisk, Json.Stringify(saved));
+        KeyPress(Key.F6);
+        Check(_hud.ToastText == "Save needs a newer build" && _trained.Count == trainedBefore, "newer saves get a specific message");
         DirAccess.RemoveAbsolute(SaveFileOnDisk);
 
         if (passed) GD.Print("Save checks passed: save, load, resume construction/training, placement, skirmish, keys, refusals.");

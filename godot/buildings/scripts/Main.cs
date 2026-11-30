@@ -1294,18 +1294,23 @@ public partial class Main : Node3D
 
         // Tools: scout, camera, export.
         var tools = _hud.AddTab("Tools");
-        Btn(tools, () => _march.MarchNext(), "M", "March scout to next stop");
+        BuildSaveUi(tools);
+        tools.AddChild(new HSeparator());
+        var viewRow = GameHud.Row(tools);
+        Btn(viewRow, () => _march.MarchNext(), "M · March to next stop", "March scout");
+        _viewButton = Btn(viewRow, () => { _camera.ToggleProjection(); RefreshUi(); }, "P · Switch camera projection");
         var camRow = GameHud.Row(tools);
         Btn(camRow, () => _camera.SnapRotate(-1), "Q", "◂ Turn");
         Btn(camRow, () => _camera.SnapRotate(1), "E", "Turn ▸");
         Btn(camRow, () => _camera.ResetView(), "Home", "Reset");
-        _viewButton = Btn(tools, () => { _camera.ToggleProjection(); RefreshUi(); }, "P");
         var exportRow = GameHud.Row(tools);
-        Btn(exportRow, ExportGltf, "F9", "Export buildings");
-        Btn(exportRow, ExportUnits, "F8", "Export units");
-        Btn(tools, SaveScreenshot, "F10", "Save PNG of the board");
-        _bridgeButton = Btn(tools, () => ExportBridge(), "F7 — selected finished building, else the Keep → exports/bridge/");
-        BuildSaveUi(tools); // Save board (F5) · Load board (F6)
+        Btn(exportRow, ExportGltf, "F9 · Export building GLBs", "Buildings").SizeFlagsStretchRatio = 1.2f;
+        Btn(exportRow, ExportUnits, "F8 · Export unit GLBs", "Units").SizeFlagsStretchRatio = 0.85f;
+        Btn(exportRow, SaveScreenshot, "F10 · Save a screenshot", "PNG").SizeFlagsStretchRatio = 0.7f;
+        _bridgeButton = Btn(exportRow, () => ExportBridge(), "F7", "Bridge");
+        _bridgeButton.SizeFlagsStretchRatio = 1.25f;
+        foreach (var child in exportRow.GetChildren())
+            if (child is Button button) button.Alignment = HorizontalAlignment.Center;
 
         // Build: placement mode (ghost, click to place, construction), building choice, undo.
         BuildBuildTab();
@@ -1353,7 +1358,7 @@ public partial class Main : Node3D
         _unitOmenButton.Text = _omenUnit >= 0 && _omenUnit < _units.Count
             ? $"Unit omen: {UnitFactory.Display(_units[_omenUnit].Kind)} ({_omenUnit + 1}/{_units.Count}) ▸"
             : "Omen over a unit ▸";
-        _viewButton.Text = $"View: {(_camera.IsOrthographic ? "orthographic" : "low perspective")} — switch";
+        _viewButton.Text = _camera.IsOrthographic ? "Orthographic" : "Perspective";
         _walkersButton.Text = $"Ambient walkers: {(_walkersOn ? "on" : "off")} ({_walkers.Count})";
         var chapel = Building("Chapel");
         _bellButton.Text = chapel != null && Wear.Get(chapel) == WearStage.Damaged ? "Bell down" : "Ring bell";

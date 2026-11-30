@@ -47,8 +47,9 @@ public sealed class GameHud
     private readonly List<Stock> _resources = new();
     private readonly PanelContainer _toast;
     private readonly Label _toastLabel;
+    private readonly Label _toastDetail;
     private float _toastLeft;
-    private const float ToastSeconds = 2.6f;
+    private const float ToastSeconds = 3.4f;
 
     private sealed class Stock
     {
@@ -184,22 +185,30 @@ public sealed class GameHud
         // ---------------------------------------------------------------- toast (save / load confirmations)
         _toast = new PanelContainer { Name = "Toast", MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false, ZIndex = 5 };
         _toast.AddThemeStyleboxOverride("panel", UiTheme.Card);
-        _toastLabel = new Label { HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
-        _toast.AddChild(_toastLabel);
+        var notice = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        notice.AddThemeConstantOverride("separation", 2);
+        _toastLabel = UiTheme.Heading("", 15);
+        _toastDetail = UiTheme.Caption();
+        notice.AddChild(_toastLabel);
+        notice.AddChild(_toastDetail);
+        _toast.AddChild(notice);
         Root.AddChild(_toast);
     }
 
     /// <summary>
-    /// A short message centred under the top strip that fades after a few seconds (visible even with the dock hidden).
-    /// Green for success, red for a failure.
+    /// A short notice below the left end of the strip, clear of the default board and visible with the dock hidden.
     /// </summary>
-    public void Toast(string text, bool ok)
+    public void Toast(string text, string detail, bool? ok)
     {
         _toastLabel.Text = text;
-        _toastLabel.AddThemeColorOverride("font_color", ok ? GainColor : RefuseColor);
+        _toastLabel.AddThemeColorOverride("font_color", ok == null ? UiTheme.Gold : ok.Value ? GainColor : RefuseColor);
+        _toastDetail.Text = detail;
+        _toastDetail.Visible = detail.Length > 0;
         _toastLeft = ToastSeconds;
         _toast.Visible = true;
         _toast.Modulate = Colors.White;
+        _toast.ResetSize();
+        _toast.Position = new Vector2(UiTheme.Margin, TopInset + UiTheme.Margin);
     }
 
     /// <summary>Height the top strip takes (cards in the top-right corner start below it).</summary>
@@ -283,8 +292,7 @@ public sealed class GameHud
             _toastLeft = Mathf.Max(0f, _toastLeft - (float)delta);
             _toast.Modulate = new Color(1f, 1f, 1f, Mathf.Min(1f, _toastLeft / 0.4f));
             _toast.Visible = _toastLeft > 0f;
-            _toast.ResetSize();
-            _toast.Position = new Vector2((viewport.X - _toast.Size.X) * 0.5f, TopInset + UiTheme.Margin);
+            _toast.Position = new Vector2(UiTheme.Margin, TopInset + UiTheme.Margin);
         }
 
         Dock.ResetSize();
