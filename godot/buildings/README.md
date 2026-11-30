@@ -623,17 +623,18 @@ ticks, shows the resulting state and transfers earned gold to the resource strip
   `%APPDATA%\Godot\app_userdata\Second Crown Buildings\hero.json`), separate from the F5 board save. It is
   written every 15 s, when you press **Menu**, and when you close the window. If the file cannot be read or uses a
   newer save version, the prototype preserves it and pauses hero saves for that session.
-- **Return from offline:** when you open the board again, the time since the last save (at most **1 hour** in the
-  prototype, plus the Granary / Cottage bonus below) runs through the same combat tick. The **While you were away** card puts time and combat totals above
-  skill gains, level changes and gear. The counted time appears when the one-hour cap applies.
+- **Return from offline:** time since the last save runs through the same combat tick, up to the offline limit
+  saved with your hero. The base is **1 hour**, and the default board raises it to **1h 45m**. The
+  **While you were away** card puts time and combat totals above skill gains, level changes and gear. The counted
+  time appears when the saved limit applies.
   **Continue** or **Esc** closes it. Absences under a minute catch up quietly and appear in the combat log when at
   least one tick runs. If the clock went backwards, nothing is added.
 
 ### How the board affects the hero (kingdom modifiers)
 
-The board never changes the hero directly. Every 0.25 s `scripts/MainKingdom.cs` reads the placed buildings into a
-plain **`KingdomModifierSnapshot`** (`godot/core/Game.Core/Kingdom.cs`) and hands it to the core with
-`Hero.SetKingdom`. The core applies it on every tick. If nothing changed, nothing is sent.
+`scripts/MainKingdom.cs` reads building types and condition into a plain **`KingdomModifierSnapshot`** every 0.25 s.
+It publishes changes through `Hero.SetKingdom`. The pure core owns stat changes and expedition rewards. The board
+also refreshes the snapshot after loading a board save and before writing a hero save.
 
 | Building | Gives the hero |
 |---|---|
@@ -655,15 +656,17 @@ plain **`KingdomModifierSnapshot`** (`godot/core/Game.Core/Kingdom.cs`) and hand
 - **How the core uses it:** XP from hits and expeditions is multiplied by `(100 + bonus) / 100`. Attack, Strength and
   Defence are added to the gear bonuses in hit chance and max hit. Max HP goes up (and HP is trimmed if it goes down).
   Offline catch-up counts `1 h + offline bonus`. The default board gives **1h 45m**.
-- **See it:** **Hero ▸ Kingdom** shows the total in gold, then one line per bonus building (worn, damaged and
-  being-built buildings are marked), then the expedition. **Skills & gear** shows the combat totals including the
-  kingdom. A change while you play adds a `Kingdom: …` line to the combat log.
+- **See it:** **Hero ▸ Kingdom** groups skill XP, maximum HP and combat stats, then shows the effective offline
+  limit and travel-time reduction. Scroll the building list for each source and its condition. A worn Cottage
+  adds **7m 30s**, and the whole default board worn gives an offline limit of **1h 22m 30s**.
+  **Skills & gear** shows combat totals including gear and kingdom bonuses. Effect changes also appear in the log.
 - **Expedition (the active part):** select the **Barracks** or the **Gate** and press **Expedition** on the Selected
   card (or **5**), or press **Send expedition** in Hero ▸ Kingdom. It needs a working (not damaged) Barracks or Gate,
   takes **60 s** (**42 s** with the Stables), and one can be out at a time. It comes back inside the core tick, even
   while resting, knocked down or away, with XP for the trained style plus half as much Vitality (both with the XP
   bonus), 10–25 gold + your total level, and a 25% chance of one drop from the current foe. The gold goes to the
-  **Gold** store with a toast. **While you were away** lists expeditions that came back.
+  **Gold** store. The Kingdom view shows the countdown and progress bar while the party is away, then shows the
+  returned Gold from the core event. **While you were away** counts expeditions that came back offline.
 - **Saving:** `hero.json` is now version 2. It keeps the kingdom's effect and the expedition in flight, so offline
   catch-up uses the kingdom you left, and the current board takes over once the board is open. Version 1 files still
   load with no kingdom.
@@ -680,9 +683,8 @@ dotnet run --project godot/core/Game.Core.Check -- offline 3600
 
 1. The first line builds the core library on its own. (Building the Godot project also builds it.)
 2. The second runs the core's self-check and ends with `Game.Core check passed`. It checks the random generator,
-   XP curve, gear, tick batching, the one-hour cap and the save round trip. It compares the final state and full
-   event sequence for live ticks and offline catch-up. It also checks the kingdom table (worn, damaged, building,
-   caps), how the hero applies it, expeditions and version 1 saves.
+   XP curve, gear, tick batching, offline limits and save round trips. It compares the final state and full
+   event sequence for live ticks and offline catch-up with modifiers and expeditions.
 3. The third prints an offline summary for 3600 seconds away with a fresh hero. Change the number for another time
    away (anything over 3600 is cut to one hour). Add a seed to try another hero: `-- offline 900 42`.
 
@@ -782,13 +784,11 @@ removes snow caps and puddles.
   It also checks the scrollable Players card, **Hide** / **Show**, **F2**, **H**, clearance on all eight tabs, all six
   free tile centers and board shortcut routing. It saves `shared_day.png`, `shared_night_remote.png` and
   `shared_closed.png` in `godot/buildings/exports/`.
-- **Hero check** runs in a window with `--resolution 1280x720 -- --hero` and uses a disposable hero file. It checks
-  day and night dock clearance, scroll input, all six free tiles, staff navigation, board shortcuts, and agreement
-  between Godot and the pure core for live and capped offline combat. It also checks the kingdom snapshot of the
-  default board, the Kingdom view, worn → half → nothing → repaired, the Barracks **Expedition** against the pure
-  core and the 1h 45m cap, and saves `hero_kingdom_night.png`, `hero_kingdom_damaged.png` and
-  `hero_kingdom_expedition.png`. It writes day and night `hero_*.png` captures
-  under `exports/`. Two expected warnings come from the damaged and newer save tests.
+- **Hero check** runs in a window with `--resolution 1280x720 -- --hero` and uses a disposable hero file.
+  It checks the six free tiles, staff navigation, board shortcuts and wheel input over both lists. It compares
+  the wear snapshots and expedition rewards with the pure core and tests the **1h 45m** default cap.
+  It writes day and night `hero_*.png` captures under `exports/`, including the expedition in flight and after
+  its return. Two expected warnings come from the damaged and newer save tests.
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run
   `dotnet build godot/buildings/SecondCrownBuildings.csproj` (or press F5 once in the **editor**, where F5 runs the
   project; in the running game F5 saves the board) before a batch run.

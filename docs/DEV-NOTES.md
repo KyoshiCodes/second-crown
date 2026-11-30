@@ -1,4 +1,11 @@
-## 2026-11-30 — Godot kingdom modifier snapshot and expeditions
+## 2026-11-30 — Godot Kingdom and expedition polish
+
+- `MainKingdom.cs` shows totals in three short rows, a scrollable source list and a single expedition control row. State and source text come from the snapshot. The board's input is the list of building types and conditions.
+- `SaveHero` publishes the latest layout before writing `hero.json`. `ApplySave` publishes after restoring the board. Offline catch-up uses the serialized kingdom before the current board snapshot is applied.
+- `StartExpedition` validates and starts a trip in the core. `Hero.Tick` owns XP, loot and Gold. `MainHero.OnHeroEvent` forwards the reward to the Gold strip and retains the last returned amount for display.
+- `OfflineSummary.Duration` retains seconds for partial-minute caps. `--hero` compares serialized heroes after wear changes, verifies the countdown halfway through a trip, and checks the exact Gold delta against core events. It also checks source scrolling and board clearance in both themes.
+
+## 2026-11-30 — Initial Godot kingdom modifier snapshot and expeditions
 
 - **Direction of data:** board → `KingdomModifierSnapshot` → `Hero.SetKingdom` → `Hero.Tick`. The board never writes skills, gear, HP or gold. `SetKingdom` changes only the input (and trims HP if the maximum fell). The snapshot type and its rules table live in `Game.Core/Kingdom.cs`, so `Game.Core.Check` tests them without Godot. The board supplies only `KingdomBuilding(kind, state)` pairs from `_placed` (`_sites` → `Building`, `Wear.Get` → `Ready` / `Worn` / `Damaged`).
 - **Whole numbers:** worn = bonus · 1 / 2 (rounded down). XP scaling is `xp · (100 + pct) / 100`. Caps: xp +100%, each stat +30, HP +40, offline +3 h, expedition −60 ticks (minimum 20). `SameEffect` compares effect fields only. `Sources` is display-only and not saved.

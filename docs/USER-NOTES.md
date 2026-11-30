@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-30 — Clearer Kingdom bonuses and expeditions
+
+- Open **Hero ▸ Kingdom** for the current bonuses and your offline time limit. Scroll the building list to see where the bonuses come from and which buildings are worn, damaged or unfinished.
+- **Send expedition** shows the trip time before launch and a countdown after launch. When the party comes back, the view shows the Gold earned. You can also select the Barracks or Gate and press **5**.
+- The default board counts up to **1h 45m** offline. A worn Cottage contributes **7m 30s** to the limit.
+
 ## 2026-11-30 — Your kingdom helps your hero (Godot test bench, not in the game yet)
 
 - **Nothing changes in the web game.** This is the separate Godot test bench.

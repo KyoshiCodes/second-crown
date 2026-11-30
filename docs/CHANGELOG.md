@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot Kingdom view and expedition polish
+
+- Grouped the Hero tab's active modifiers by skill, combat and time. The scrollable building list highlights worn, damaged and unfinished sources.
+- Made the expedition countdown and the returned Gold visible in Kingdom. The board asks the core to start a trip, and the core event pays the Gold strip on return.
+- Kept seconds in offline durations, including the worn Cottage's 7m 30s bonus.
+- Refreshed the board snapshot after a board load and immediately before a hero save. The Hero batch compares wear changes and expedition rewards against a separate core hero.
+
 ## 2026-11-30 — Godot prototype: kingdom modifiers feed the hero, plus expeditions (asset work only)
 
 - **`godot/core/Game.Core/Kingdom.cs` (new, pure C#):** `KingdomModifierSnapshot` — skill xp bonus %, Attack / Strength / Defence bonus, max HP bonus, offline-cap bonus, expeditions open, expedition ticks saved, plus a display-only `Sources` list. `FromBuildings` reads `(kind, Ready / Worn / Damaged / Building)` pairs: ready buildings give the full bonus, worn ones half, damaged buildings and construction sites nothing, then caps apply. Table: Academy +10% xp, Chapel +5% xp, Archery Range Atk +4, Barracks Str +4 and opens expeditions, Watchtower Def +3, Gate Def +2 and opens expeditions, Infirmary +6 max HP, Granary +30 min offline cap, Cottage +15 min, Stables expeditions 18 s faster.

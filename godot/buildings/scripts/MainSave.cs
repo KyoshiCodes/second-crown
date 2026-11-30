@@ -315,6 +315,7 @@ public partial class Main
         _selected = Mathf.Max(0, _placed.FindIndex(p => p.Node.Name == "Keep"));
         _unitSelected = false;
         MoveSelectRing();
+        PublishKingdom();
         RefreshUi();
     }
 

@@ -32,6 +32,7 @@ public partial class Main
     private Button _expeditionButton;
     private ProgressBar _expeditionBar;
     private Label _expeditionLabel;
+    private int? _lastExpeditionGold;
 
     // ---------------------------------------------------------------- read and publish
 
@@ -90,6 +91,7 @@ public partial class Main
     {
         _kingdomAnnounce = false;
         _kingdomKey = "";
+        _lastExpeditionGold = null;
         if (hero == _hero) PublishKingdom(force: true);
     }
 
@@ -101,7 +103,7 @@ public partial class Main
     private string ExpeditionBlock()
     {
         if (_hero == null) return "No hero yet.";
-        if (_hero.ExpeditionOut) return $"Expedition out · back in {TripTime(_hero.ExpeditionWait)}";
+        if (_hero.ExpeditionOut) return $"Party out · back in {TripTime(_hero.ExpeditionWait)}";
         if (!_hero.Kingdom.ExpeditionsOpen) return "Needs a working Barracks or Gate";
         return null;
     }
@@ -131,6 +133,7 @@ public partial class Main
         _kingdomTotal = HeroText("KingdomTotal", 0f);
         _kingdomTotal.FitContent = true;
         view.AddChild(_kingdomTotal);
+        view.AddChild(new HSeparator());
 
         _kingdomSources = HeroText("KingdomSources", 38f);
         _kingdomSources.ScrollActive = true;
@@ -144,25 +147,21 @@ public partial class Main
         _expeditionButton = Btn(row, OnExpeditionButton, "button only", "Send expedition");
         _expeditionButton.Name = "HeroExpedition";
         _expeditionButton.Alignment = HorizontalAlignment.Center;
+        _expeditionButton.SizeFlagsHorizontal = Control.SizeFlags.Fill;
+        _expeditionButton.CustomMinimumSize = new Vector2(134f, 0f);
+        UiTheme.AccentButton(_expeditionButton);
         var cell = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         cell.AddThemeConstantOverride("separation", 1);
         row.AddChild(cell);
         _expeditionLabel = UiTheme.Caption("", UiTheme.Small);
         _expeditionLabel.ClipText = true;
         _expeditionLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _expeditionLabel.MouseFilter = Control.MouseFilterEnum.Pass;
         cell.AddChild(_expeditionLabel);
         _expeditionBar = Bar(UiTheme.Gold, 6f);
         cell.AddChild(_expeditionBar);
         return view;
     }
-
-    private static string StateWord(BuildingState s) => s switch
-    {
-        BuildingState.Worn => "worn, half",
-        BuildingState.Damaged => "damaged",
-        BuildingState.Building => "being built",
-        _ => "",
-    };
 
     /// <summary>Called from RefreshHeroUi.</summary>
     private void RefreshKingdomUi()
@@ -170,27 +169,36 @@ public partial class Main
         if (_kingdomTotal == null || _hero == null) return;
         var k = _hero.Kingdom;
         string gold = UiTheme.Hex(UiTheme.Gold), dim = UiTheme.Hex(UiTheme.Dim);
-        _kingdomTotal.Text = k.IsEmpty
-            ? $"[color=#{dim}]No kingdom bonuses · repair or build an Academy, Barracks …[/color]"
-            : $"[color=#{gold}][b]Kingdom[/b] {k.EffectText()}[/color]";
+        string amber = UiTheme.Hex(GameHud.SpendColor), red = UiTheme.Hex(GameHud.RefuseColor);
+        string Bonus(string label, string value) => $"{label} [color=#{gold}][b]{value}[/b][/color]";
+        string offline = Bonus("Offline limit", OfflineSummary.Duration(_hero.OfflineCapMs));
+        if (k.ExpeditionTicksSaved > 0) offline += $"  ·  {Bonus("Trips", $"−{TripTime(k.ExpeditionTicksSaved)}")}";
+        string modifierText = k.IsEmpty
+            ? $"[color=#{dim}]No kingdom bonuses[/color]\n{offline}"
+            : $"{Bonus("Skill XP", $"+{k.XpBonusPercent}%")}  ·  {Bonus("Max HP", $"+{k.MaxHpBonus}")}\n" +
+              $"{Bonus("Attack", $"+{k.AttackBonus}")}  ·  {Bonus("Strength", $"+{k.StrengthBonus}")}  ·  {Bonus("Defence", $"+{k.DefenceBonus}")}\n{offline}";
+        if (_kingdomTotal.Text != modifierText) _kingdomTotal.Text = modifierText;
         var lines = new List<string>();
-        foreach (var s in k.Sources)
+        foreach (var s in k.Sources.OrderBy(s => s.State).ThenBy(s => s.Kind, System.StringComparer.Ordinal))
         {
             string name = BuildingFactory.Display(s.Kind);
-            string state = StateWord(s.State);
-            lines.Add(s.Effect == "nothing"
-                ? $"[color=#{dim}]{name} · {state}: nothing[/color]"
-                : $"{name} · {s.Effect}{(state.Length > 0 ? $" [color=#{dim}]({state})[/color]" : "")}");
+            lines.Add(s.State switch
+            {
+                BuildingState.Worn => $"{name} · {s.Effect} [color=#{amber}](worn)[/color]",
+                BuildingState.Damaged => $"[color=#{dim}]{name}[/color] · [color=#{red}]damaged, inactive[/color]",
+                BuildingState.Building => $"[color=#{dim}]{name}[/color] · [color=#{amber}]under construction[/color]",
+                _ => $"{name} · [color=#{gold}]{s.Effect}[/color]",
+            });
         }
-        string text = lines.Count == 0 ? $"[color=#{dim}]No building on the board gives the hero anything.[/color]" : string.Join("\n", lines);
+        string text = lines.Count == 0 ? $"[color=#{dim}]No modifier sources on the board.[/color]" : string.Join("\n", lines);
         if (_kingdomSources.Text != text) _kingdomSources.Text = text;
 
         int length = Expedition.Ticks(k);
         if (_hero.ExpeditionOut)
         {
-            _expeditionButton.Text = "Out";
+            _expeditionButton.Text = "Party out";
             _expeditionButton.Disabled = true;
-            _expeditionLabel.Text = $"Expedition back in {TripTime(_hero.ExpeditionWait)}";
+            _expeditionLabel.Text = $"Back in {TripTime(_hero.ExpeditionWait)}";
             int total = System.Math.Max(1, _hero.ExpeditionLength);
             _expeditionBar.Value = (total - _hero.ExpeditionWait) * 1000 / total;
         }
@@ -198,13 +206,15 @@ public partial class Main
         {
             _expeditionButton.Text = "Send expedition";
             _expeditionButton.Disabled = !k.ExpeditionsOpen;
-            _expeditionLabel.Text = k.ExpeditionsOpen
-                ? $"{TripTime(length)} · xp + gold · {_hero.Expeditions} back"
-                : "Needs Barracks or Gate";
-            _expeditionBar.Value = 0;
+            _expeditionLabel.Text = !k.ExpeditionsOpen ? "Needs Barracks or Gate"
+                : _lastExpeditionGold is int goldReturned ? $"Returned · +{goldReturned} Gold" : $"{TripTime(length)} · XP + Gold";
+            _expeditionBar.Value = k.ExpeditionsOpen && _lastExpeditionGold.HasValue ? 1000 : 0;
         }
+        bool highlighted = _hero.ExpeditionOut || (k.ExpeditionsOpen && _lastExpeditionGold.HasValue);
+        _expeditionLabel.AddThemeColorOverride("font_color", highlighted ? UiTheme.Gold : UiTheme.Text);
         _expeditionButton.TooltipText = k.ExpeditionsOpen
-            ? $"Send a party out from the Barracks or Gate ({TripTime(length)}). It returns with xp for the trained style, half as much Vitality, gold and sometimes gear."
+            ? $"Trip time {TripTime(length)} · {_hero.Expeditions} returned\nRewards: training XP, Vitality XP, Gold and sometimes gear."
             : "Repair or build a Barracks or the Gate to send expeditions.";
+        _expeditionLabel.TooltipText = ExpeditionBlock() ?? _expeditionButton.TooltipText;
     }
 }

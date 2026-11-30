@@ -176,6 +176,10 @@ void Check(bool ok, string what)
     Check(many.XpBonusPercent == KingdomModifierSnapshot.MaxXpBonusPercent, "bonuses are capped");
     var reordered = KingdomModifierSnapshot.FromBuildings(new[] { B("Stables"), B("Granary"), B("Watchtower"), B("Barracks"), B("Academy"), B("Chapel", BuildingState.Worn) });
     Check(reordered.SameEffect(k) && !reordered.SameEffect(none), "order does not change the effect");
+    var wornCottage = KingdomModifierSnapshot.FromBuildings(new[] { B("Cottage", BuildingState.Worn) });
+    Check(wornCottage.OfflineCapBonusMs == 450_000 && wornCottage.Sources[0].Effect.Contains("+7m 30s")
+        && OfflineSummary.Duration(Offline.DefaultCapMs + wornCottage.OfflineCapBonusMs) == "1h 07m 30s",
+        "duration text retains the worn Cottage's half minute");
 
     // The hero applies it: combat bonuses, max hp, xp, offline cap.
     var bare = new Hero(11);

@@ -142,6 +142,8 @@ public partial class Main
             gear.AddChild(label);
         }
         _heroBonuses = HeroText("HeroBonuses", 20f);
+        _heroBonuses.MouseFilter = Control.MouseFilterEnum.Pass;
+        _heroBonuses.TooltipText = "Combat totals include gear and active Kingdom modifiers.";
         skills.AddChild(_heroBonuses);
 
         var styleRow = GameHud.Row(combat);
@@ -356,8 +358,9 @@ public partial class Main
         {
             case CombatEventKind.Gold: _hud.Change("Gold", e.Amount); break;
             case CombatEventKind.ExpeditionBack:
+                _lastExpeditionGold = e.Amount;
                 _hud.Change("Gold", e.Amount);
-                _hud.Toast("Expedition back", $"+{e.Amount} gold · xp for {_hero.Style} and Vitality", true);
+                _hud.Toast("Expedition returned", $"+{e.Amount} Gold · {_hero.Style} and Vitality XP", true);
                 break;
             case CombatEventKind.LevelUp: _hud.Toast($"{e.Skill} level {e.Amount}", "Hero", true); break;
             case CombatEventKind.Equipped: _hud.Toast($"Equipped {Items.Find(e.ItemId)?.Name}", Items.Find(e.ItemId)?.BonusText ?? "", true); break;
@@ -392,8 +395,7 @@ public partial class Main
             _gearLabels[i].TooltipText = _gearLabels[i].Text;
         }
         _heroBonuses.Text =
-            $"[color=#{gold}]Atk +{h.AttackBonus} · Str +{h.StrengthBonus} · Def +{h.DefenceBonus} · Hit {h.HitChance / 10}% · Max {h.MaxHit}[/color]" +
-            (h.Kingdom.IsEmpty ? "" : $"\n[color=#{dim}]incl. kingdom: {h.Kingdom.EffectText()}[/color]");
+            $"[color=#{gold}]Atk +{h.AttackBonus} · Str +{h.StrengthBonus} · Def +{h.DefenceBonus} · Hit {h.HitChance / 10}% · Max {h.MaxHit}[/color]";
         for (int i = 0; i < _styleButtons.Length; i++) _styleButtons[i].SetPressedNoSignal((int)h.Style == i);
         _foeButton.Text = $"{h.Foe.Name} (lv {h.Foe.Level}) ▸";
         _fightButton.Text = h.Fighting ? "Rest" : "Fight";
@@ -415,6 +417,7 @@ public partial class Main
     private bool SaveHero(long nowUnixMs)
     {
         if (_hero == null || _heroSaveBlocked) return false;
+        PublishKingdom();
         string path = HeroFileOnDisk, tmp = $"{path}.{System.Guid.NewGuid():N}.tmp";
         try
         {
@@ -560,6 +563,12 @@ public partial class Main
             GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = at, Pressed = true });
             GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = at, Pressed = false });
         }
+        void ScrollDown(Control control)
+        {
+            Vector2 at = control.GetGlobalRect().GetCenter();
+            GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.WheelDown, Position = at, Pressed = true });
+            GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.WheelDown, Position = at, Pressed = false });
+        }
         T Find<T>(string name) where T : Node => (T)_hud.Root.FindChild(name, recursive: true, owned: false);
         Vector2 Screen(Vector3 point) => _camera.UnprojectPosition(point);
         bool DockClear()
@@ -657,18 +666,7 @@ public partial class Main
         await Frames(3);
         Check(Find<Control>("HeroCombat").Visible, "Combat reopens");
         float cameraSize = _camera.Size;
-        GetViewport().PushInput(new InputEventMouseButton
-        {
-            ButtonIndex = MouseButton.WheelDown,
-            Position = _heroLogText.GetGlobalRect().GetCenter(),
-            Pressed = true,
-        });
-        GetViewport().PushInput(new InputEventMouseButton
-        {
-            ButtonIndex = MouseButton.WheelDown,
-            Position = _heroLogText.GetGlobalRect().GetCenter(),
-            Pressed = false,
-        });
+        ScrollDown(_heroLogText);
         await Frames(2);
         Check(_heroLogText.GetVScrollBar().Value > 0 && _camera.Size == cameraSize, "the combat log scrolls without zooming the camera");
         _heroLogText.ScrollToLine(0);
@@ -687,37 +685,53 @@ public partial class Main
         Click(Find<Button>("HeroKingdomView"));
         await Frames(3);
         Check(_kingdomView.Visible && !Find<Control>("HeroCombat").Visible, "the Kingdom view opens");
-        Check(_kingdomTotal.Text.Contains("+15% skill xp") && _kingdomSources.Text.Contains("Academy") && _kingdomSources.Text.Contains("Stables"),
+        Check(_kingdomTotal.Text.Contains("+15%") && _kingdomTotal.Text.Contains("1h 45m")
+            && _kingdomSources.Text.Contains("Academy") && _kingdomSources.Text.Contains("Stables"),
             "the Kingdom view lists the total and each building");
-        Check(DockClear(), "the Kingdom view clears the board");
+        Check(DockClear(), "the Kingdom view clears the board at night");
         await Shot("kingdom_night");
+        cameraSize = _camera.Size;
+        ScrollDown(_kingdomSources);
+        await Frames(2);
+        Check(_kingdomSources.GetVScrollBar().Value > 0 && _camera.Size == cameraSize, "the building list scrolls without zooming the camera");
+        _kingdomSources.ScrollToLine(0);
         _sky.JumpTo(DayPhase.Day);
         _sky.SetWeather(Weather.Clear);
         await Frames(4);
+        Check(DockClear(), "the Kingdom view clears the board in daylight");
+        foreach (var (row, col) in new[] { (3, 3), (3, 4), (5, 0), (5, 2), (5, 3), (5, 4) })
+            Check(PlacementTileAt(Screen(TileCenter(row, col)), out int r, out int c) && (row, col) == (r, c),
+                $"free tile {TileName(row, col)} is reachable with Kingdom open");
+        await Shot("kingdom_day");
 
         // The board's wear reaches the hero only through a new snapshot; skills and gear stay as they are.
-        string heroBefore = HeroSave.ToJson(_hero, 0);
-        string skillsBefore = string.Join(",", SkillSet.All.Select(k => _hero.Skills.Xp(k))) + _hero.Gear.Attack;
+        var expectedWear = HeroSave.FromJson(HeroSave.ToJson(_hero, 0), out _);
         _selected = _placed.FindIndex(p => p.Node.Name == "Keep");
         _unitSelected = false;
         CycleWearAll();
-        PublishKingdom();
+        Check(SaveHero(0), "saving publishes the changed layout immediately");
+        var wornSnapshot = ReadKingdom();
+        expectedWear.SetKingdom(wornSnapshot);
+        Check(HeroSave.ToJson(_hero, 0) == HeroSave.ToJson(expectedWear, 0)
+            && System.IO.File.ReadAllText(HeroFileOnDisk) == HeroSave.ToJson(expectedWear, 0), "the saved hero only reflects the core applying the worn snapshot");
         Check(_hero.Kingdom.XpBonusPercent == 7 && _hero.Kingdom.DefenceBonus == 2 && _hero.Kingdom.ExpeditionsOpen,
             $"worn buildings give half ({_hero.Kingdom.EffectText()})");
+        Check(_kingdomTotal.Text.Contains("1h 22m 30s"), "the worn offline limit shows the remaining seconds");
         Check(_heroLog[0].Contains("Kingdom:"), "a kingdom change is logged");
         CycleWearAll();
         PublishKingdom();
+        expectedWear.SetKingdom(ReadKingdom());
         Check(_hero.Kingdom.IsEmpty && !_hero.Kingdom.ExpeditionsOpen, "damaged buildings give nothing");
         await Frames(2);
         Check(_expeditionButton.Disabled && _kingdomTotal.Text.Contains("No kingdom bonuses") && _kingdomSources.Text.Contains("damaged"),
             "the Kingdom view shows the loss and closes expeditions");
         Check(!SendExpedition() && !_hero.ExpeditionOut, "no expedition without a working Barracks or Gate");
-        Check(string.Join(",", SkillSet.All.Select(k => _hero.Skills.Xp(k))) + _hero.Gear.Attack == skillsBefore, "publishing never touched skills or gear");
+        Check(HeroSave.ToJson(_hero, 0) == HeroSave.ToJson(expectedWear, 0), "the damaged layout only changes state through the core snapshot");
         await Shot("kingdom_damaged");
         CycleWearAll();
         PublishKingdom();
-        Check(_hero.Kingdom.SameEffect(board) && string.Join(",", SkillSet.All.Select(k => _hero.Skills.Xp(k))) + _hero.Gear.Attack == skillsBefore
-              && _hero.TickCount == HeroSave.FromJson(heroBefore, out _).TickCount, "repaired: the same snapshot back, and no hidden ticks or xp");
+        expectedWear.SetKingdom(board);
+        Check(HeroSave.ToJson(_hero, 0) == HeroSave.ToJson(expectedWear, 0), "the repaired layout only changes state through the core snapshot");
 
         // ---- the active interaction: an expedition from the Barracks card, rewarded through the core
         _selected = _placed.FindIndex(p => p.Node.Name == "Barracks");
@@ -725,21 +739,31 @@ public partial class Main
         await Frames(2);
         Check(_panelActions[0].Visible && !_panelActions[0].Disabled && _panelActions[0].Text.StartsWith("Expedition"), "the Barracks card offers an Expedition");
         var twin = HeroSave.FromJson(HeroSave.ToJson(_hero, 0), out _);
-        int goldBeforeTrip = _hud.Get("Gold");
         KeyPress(Key.Key5);
         await Frames(2);
         Check(_hero.ExpeditionOut && _hero.ExpeditionWait == 70 && _heroLog[0].Contains("sets out"), "5 on the Barracks sends a 42 s expedition (Stables)");
         RefreshStoresUi();
         Check(_panelActions[0].Disabled && _panelActions[0].TooltipText.Contains("back in"), "the card waits while the expedition is out");
-        Check(_expeditionButton.Disabled && _expeditionLabel.Text.Contains("back in"), "the Kingdom view shows the trip");
-        await Shot("kingdom_expedition");
+        Check(_expeditionButton.Disabled && _expeditionLabel.Text == "Back in 42s", "the Kingdom view shows the trip");
         Check(twin.StartExpedition(), "the pure core accepts the same request");
-        int tripTicks = AdvanceHero(70L * GameCore.Hero.TickMs);
-        twin.Run(tripTicks, null);
+        Check(HeroSave.ToJson(_hero, 0) == HeroSave.ToJson(twin, 0), "sending only starts the expedition in the core");
+        var tripEvents = new List<CombatEvent>();
+        int firstHalf = AdvanceHero(35L * GameCore.Hero.TickMs);
+        twin.Run(firstHalf, tripEvents.Add);
+        Check(_expeditionLabel.Text == "Back in 21s" && _expeditionBar.Value == 500, "the countdown and bar follow the core halfway");
+        await Shot("kingdom_expedition");
+        int goldBeforeReturn = _hud.Get("Gold");
+        tripEvents.Clear();
+        twin.Run(AdvanceHero(35L * GameCore.Hero.TickMs), tripEvents.Add);
         Check(!_hero.ExpeditionOut && _hero.Expeditions == 1, "the expedition comes back after 70 ticks");
         Check(HeroSave.ToJson(_hero, 0) == HeroSave.ToJson(twin, 0), "the board's expedition matches the pure core tick for tick");
-        Check(_hud.Get("Gold") > goldBeforeTrip && _hud.ToastText.Length > 0, "the reward pays into the Gold store");
-        Check(SendExpedition() && _hero.ExpeditionOut, "the Kingdom button can send the next one");
+        int tripGold = tripEvents.FirstOrDefault(e => e.Kind == CombatEventKind.ExpeditionBack).Amount;
+        Check(tripGold > 0 && _hud.Get("Gold") - goldBeforeReturn == tripEvents.Where(e => e.Kind is CombatEventKind.Gold or CombatEventKind.ExpeditionBack).Sum(e => e.Amount)
+            && _expeditionLabel.Text == $"Returned · +{tripGold} Gold" && !_expeditionButton.Disabled, "the strip receives the core reward and Kingdom shows it");
+        await Shot("kingdom_returned");
+        Click(_expeditionButton);
+        await Frames(2);
+        Check(_hero.ExpeditionOut, "the Kingdom button can send the next one");
         _hud.ShowTab(_heroPage);
         Click(Find<Button>("HeroCombatView"));
         _sky.JumpTo(DayPhase.Night);

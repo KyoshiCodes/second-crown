@@ -32,7 +32,8 @@ public sealed class OfflineSummary
         if (s < 60) return $"{s}s";
         long m = s / 60;
         if (m < 60) return $"{m}m {s % 60:00}s";
-        return $"{m / 60}h {m % 60:00}m";
+        string hours = $"{m / 60}h {m % 60:00}m";
+        return s % 60 == 0 ? hours : $"{hours} {s % 60:00}s";
     }
 
     /// <summary>"Wool Hood ×3, Ash Cudgel" in first-found order.</summary>

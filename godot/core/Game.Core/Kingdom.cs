@@ -150,17 +150,10 @@ public sealed record KingdomModifierSnapshot
         if (StrengthBonus != 0) parts.Add($"Str +{StrengthBonus}");
         if (DefenceBonus != 0) parts.Add($"Def +{DefenceBonus}");
         if (MaxHpBonus != 0) parts.Add($"+{MaxHpBonus} max HP");
-        if (OfflineCapBonusMs != 0) parts.Add($"+{Minutes(OfflineCapBonusMs)} offline cap");
+        if (OfflineCapBonusMs != 0) parts.Add($"+{OfflineSummary.Duration(OfflineCapBonusMs)} offline cap");
         if (ExpeditionTicksSaved != 0) parts.Add($"expeditions {ExpeditionTicksSaved * Hero.TickMs / 1000}s faster");
         if (ExpeditionsOpen && parts.Count == 0) parts.Add("expeditions open");
         return parts.Count == 0 ? "nothing" : string.Join(" · ", parts);
-    }
-
-    /// <summary>"45m", "1h", "1h 30m".</summary>
-    private static string Minutes(long ms)
-    {
-        long m = ms / 60_000;
-        return m < 60 ? $"{m}m" : m % 60 == 0 ? $"{m / 60}h" : $"{m / 60}h {m % 60}m";
     }
 
     /// <summary>Applies the xp bonus to a gain (whole numbers, rounded down).</summary>
