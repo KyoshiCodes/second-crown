@@ -6,6 +6,7 @@ import { ResourceHud } from "./hud/ResourceHud";
 import { SlotPips } from "./hud/SlotPip";
 import { SpeedControls } from "./HudControls";
 import { TutorialBanner } from "./TutorialBanner";
+import { SystemUpgradeNotice } from "./hud/SystemUpgradeNotice";
 import { ProvinceInspect } from "./ProvinceInspect";
 import { BoardLiving } from "./BoardLiving";
 import { BoardInfoFold, BoardMarchTag } from "./hud/BoardInfo";
@@ -131,7 +132,8 @@ export function AppShell() {
       <ActionFlash />
       <WeatherOverlay season={season} holiday={holidayId} />
       <div className="sc-panel">
-        {/* Above the board: one header row, the stores strip, the primer (foldable), status, tabs. */}
+        {/* Above the board: upgrade notice, one header row, the stores strip, the primer (foldable), status, tabs. */}
+        <SystemUpgradeNotice />
         <div className="sc-head-row">
           <h1 className="sc-title">Second Crown</h1>
           <SpeedControls paused={paused} speed={speed} onPauseToggle={() => setPaused((p) => !p)} onSpeed={(n) => { setPaused(false); setSpeed(n); }} />

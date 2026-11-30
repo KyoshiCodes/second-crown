@@ -1,0 +1,39 @@
+/* System-upgrade announcement. Uses the chrome tokens so it reads in Dusk, Night and Parchment. */
+.sc-upgrade-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid var(--chrome-btn-border-hover, #d4a72c);
+  border-left-width: 4px;
+  border-radius: 6px;
+  background: var(--chrome-bar-bg-open, rgba(10, 8, 6, 0.96));
+  color: var(--chrome-btn-text, #f5ead8);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.sc-upgrade-notice-icon {
+  color: var(--chrome-accent, #fef08a);
+  font-size: 15px;
+  flex: none;
+}
+.sc-upgrade-notice-text { flex: 1; min-width: 0; }
+.sc-upgrade-notice-text strong { color: var(--chrome-accent, #fef08a); }
+.sc-upgrade-notice-close {
+  flex: none;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--chrome-btn-border, #6b542e);
+  border-radius: 4px;
+  background: var(--chrome-btn-bg, #1c1814);
+  color: var(--chrome-btn-text, #f5ead8);
+  cursor: pointer;
+  font-size: 12px;
+}
+.sc-upgrade-notice-close:hover,
+.sc-upgrade-notice-close:focus-visible {
+  border-color: var(--chrome-btn-border-hover, #d4a72c);
+  background: var(--chrome-btn-bg-hover, #2a2219);
+}

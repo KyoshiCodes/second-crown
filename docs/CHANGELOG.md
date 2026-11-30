@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-11-30 — Web: system-upgrade notice
+
+- Added a dismissible **System upgrade in progress** notice at the top of the main page (`hud/SystemUpgradeNotice.tsx`, `hud/system-upgrade-notice.css`). It does not block play, uses the chrome tokens for Dusk, Night and Parchment, and **✕** hides it on that browser. No game systems, tabs or board behaviour changed.
+
 ## 2026-11-30 — Godot sign-in and staff tools polish
 
 - Gave **Enter the hold** a stronger primary button and kept Discord feedback and errors inside the sign-in card.

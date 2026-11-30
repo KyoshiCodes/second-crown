@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-30 — Upgrade notice on the website
+
+- A short **System upgrade in progress** strip now shows at the top of the game page. You can keep playing; some things may change or briefly misbehave while the upgrade runs.
+- Click **✕** to hide it. It stays hidden on that browser until a new notice goes up.
+
 ## 2026-11-30 — Clearer sign-in in the Godot test bench
 
 - Enter a display name and press **Enter** or click **Enter the hold**. The card explains the Discord status and shows any errors beside the form.

@@ -1,3 +1,9 @@
+## 2026-11-30 — Web system-upgrade notice
+
+- `SystemUpgradeNotice` renders first inside `.sc-panel` in `AppShell`, above the header row. `role="status"`, no overlay, so nothing is blocked.
+- Dismissal writes `SYSTEM_UPGRADE_NOTICE_ID` to `localStorage["sc-notice-hidden"]`. Bump the id to show a new announcement to players who hid the old one; delete the component and its `AppShell` line to retire it. Storage errors (private mode) hide it for the visit only.
+- Colours come from the `--chrome-*` tokens in `theme.css`, so Dusk / Night / Parchment are covered without per-theme rules. Test: `hud/SystemUpgradeNotice.test.tsx`. `packages/sim`, `render`, `server/` and `godot/` untouched.
+
 ## 2026-11-30 — Godot sign-in and staff polish
 
 - `MainLogin` uses the modal card for sign-in and link feedback. The sign-in name field owns text input while the modal is visible. The board name field and held-arrow camera pan are gated during that time.
