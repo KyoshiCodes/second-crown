@@ -41,9 +41,8 @@ public partial class Main
     private VBoxContainer _guildPage, _guildMainView, _guildHallsView, _visitView;
     private Button _guildFoundButton, _guildActorButton, _guildTierButton, _guildHallButton, _guildBuildButton, _guildHoldButton;
     private readonly Button[] _donateButtons = new Button[4];
-    private HBoxContainer _guildDonateRow, _guildActorRow;
-    private Label _guildHeader, _guildTierLabel, _guildBuildLabel;
-    private RichTextLabel _guildText, _guildHallText;
+    private Label _guildHeader, _guildTierLabel, _guildBuildLabel, _guildBonus;
+    private RichTextLabel _guildTreasury, _guildText, _guildHallText;
     private ProgressBar _guildBuildBar;
 
     private string GuildFileOnDisk => ProjectSettings.GlobalizePath(_guildPath);
@@ -74,6 +73,11 @@ public partial class Main
             var b = UiTheme.Button(views, title, () =>
             {
                 foreach (var v in all) v.Visible = v == show;
+                if (show == _visitView)
+                {
+                    ScanVisitSources();
+                    RefreshVisitView();
+                }
                 RefreshGuildUi();
             }, fill: true);
             b.Name = name;
@@ -84,7 +88,7 @@ public partial class Main
             b.AddThemeFontSizeOverride("font_size", UiTheme.Small);
             CompactButton(b);
         }
-        View("Guild", "GuildMainView", _guildMainView);
+        View("Treasury", "GuildMainView", _guildMainView);
         View("Halls", "GuildHallsView", _guildHallsView);
         View("Visit", "GuildVisitView", _visitView);
         foreach (var v in all)
@@ -95,6 +99,7 @@ public partial class Main
 
         // ---- Guild: header, act-as, donations, treasury + bonus + log, tier
         var main = _guildMainView;
+        main.AddThemeConstantOverride("separation", 1);
         _guildHeader = UiTheme.Caption("", UiTheme.Small);
         _guildHeader.Name = "GuildHeader";
         _guildHeader.ClipText = true;
@@ -102,23 +107,24 @@ public partial class Main
         _guildHeader.AddThemeColorOverride("font_color", GuildColor);
         main.AddChild(_guildHeader);
 
-        _guildActorRow = GameHud.Row(main);
-        _guildFoundButton = Btn(_guildActorRow, FoundGuild, "button only", "Found guild");
+        var actors = GameHud.Row(main);
+        _guildFoundButton = Btn(actors, FoundGuild, "button only", "Found guild");
         _guildFoundButton.Name = "GuildFound";
         _guildFoundButton.Alignment = HorizontalAlignment.Center;
         _guildFoundButton.TooltipText = "Start a local guild with you as Guild Master (saved to guild.json).";
         UiTheme.AccentButton(_guildFoundButton);
-        _guildActorButton = Btn(_guildActorRow, CycleGuildActor, "button only");
+        CompactButton(_guildFoundButton);
+        _guildActorButton = Btn(actors, CycleGuildActor, "button only");
         _guildActorButton.Name = "GuildActor";
         _guildActorButton.Alignment = HorizontalAlignment.Center;
-        _guildActorButton.TooltipText = "Who presses the guild buttons ▸\nMembers donate · Officers also build · the Guild Master also unlocks tiers.";
+        CompactButton(_guildActorButton);
 
-        _guildDonateRow = GameHud.Row(main);
-        _guildDonateRow.AddThemeConstantOverride("separation", 2);
+        var donations = GameHud.Row(main);
+        donations.AddThemeConstantOverride("separation", 2);
         for (int i = 0; i < GameCore.Guild.Stores.Length; i++)
         {
             string store = GameCore.Guild.Stores[i];
-            var b = Btn(_guildDonateRow, () => DonateToGuild(store), "button only", $"+{GameCore.Guild.DonateStep} {store}");
+            var b = Btn(donations, () => DonateToGuild(store), "button only", $"+{GameCore.Guild.DonateStep} {store}");
             b.Name = $"GuildDonate{store}";
             b.Alignment = HorizontalAlignment.Center;
             b.AddThemeFontSizeOverride("font_size", UiTheme.Small);
@@ -131,7 +137,20 @@ public partial class Main
             _donateButtons[i] = b;
         }
 
-        _guildText = HeroText("GuildText", 38f);
+        _guildTreasury = HeroText("GuildTreasury", 16f);
+        _guildTreasury.AutowrapMode = TextServer.AutowrapMode.Off;
+        _guildTreasury.MouseFilter = Control.MouseFilterEnum.Pass;
+        main.AddChild(_guildTreasury);
+
+        _guildBonus = UiTheme.Caption();
+        _guildBonus.Name = "GuildBonus";
+        _guildBonus.ClipText = true;
+        _guildBonus.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _guildBonus.MouseFilter = Control.MouseFilterEnum.Pass;
+        _guildBonus.AddThemeColorOverride("font_color", GuildColor);
+        main.AddChild(_guildBonus);
+
+        _guildText = HeroText("GuildText", 18f);
         _guildText.ScrollActive = true;
         _guildText.MouseFilter = Control.MouseFilterEnum.Stop;
         _guildText.MouseForcePassScrollEvents = false;
@@ -145,6 +164,7 @@ public partial class Main
         _guildTierButton.Alignment = HorizontalAlignment.Center;
         _guildTierButton.CustomMinimumSize = new Vector2(108f, 0f);
         _guildTierButton.SizeFlagsHorizontal = Control.SizeFlags.Fill;
+        CompactButton(_guildTierButton);
         _guildTierLabel = UiTheme.Caption("", UiTheme.Small);
         _guildTierLabel.ClipText = true;
         _guildTierLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
@@ -161,6 +181,7 @@ public partial class Main
         _guildHallButton = Btn(pick, () => CycleGuildHall(1), "button only");
         _guildHallButton.Name = "GuildHallPick";
         _guildHallButton.Alignment = HorizontalAlignment.Center;
+        prev.TooltipText = "Previous hall";
         _guildHoldButton = Btn(pick, ToggleGuildHold, "button only", "View hold");
         _guildHoldButton.Name = "GuildViewHold";
         _guildHoldButton.Alignment = HorizontalAlignment.Center;
@@ -286,7 +307,7 @@ public partial class Main
 
     private void FoundGuild()
     {
-        if (_guild != null) return;
+        if (_guild != null || _guildSaveBlocked) return;
         string me = _player?.Name ?? "You";
         _guild = GameCore.Guild.Founded($"{me}'s Guild", _player?.Id ?? "me", me);
         _guildActor = _guild.Master!.Id;
@@ -347,8 +368,9 @@ public partial class Main
     private void OnGuildChanged(string note, bool toast)
     {
         _guildNote = note;
-        if (toast) _hud.Toast("Guild", note, true);
-        if (_guildLive) SaveGuild(UnixMsNow());
+        if (_guildLive && !SaveGuild(UnixMsNow()))
+            _hud.Toast("Guild changes pending", "Could not save guild.json. Changes will be retried.", false);
+        else if (toast) _hud.Toast("Guild", note, true);
         PublishKingdom();
         RefreshGuildHold(); // MainVisit
         RefreshGuildUi();
@@ -364,19 +386,21 @@ public partial class Main
     private void RefreshGuildUi()
     {
         if (_guildText == null) return;
-        RefreshVisitView(); // MainVisit
-        string dim = UiTheme.Hex(UiTheme.Dim), gold = UiTheme.Hex(UiTheme.Gold), teal = GuildHex;
+        string dim = UiTheme.Hex(UiTheme.Dim), gold = UiTheme.Hex(UiTheme.Gold);
         bool has = _guild != null;
         _guildFoundButton.Visible = !has;
+        _guildFoundButton.Disabled = _guildSaveBlocked;
         _guildActorButton.Visible = has;
-        foreach (var b in _donateButtons) b.Disabled = !has;
+        RefreshGuildDonations();
+        _guildTreasury.Visible = _guildBonus.Visible = has;
         _guildTierButton.Disabled = !has;
         _guildBuildButton.Disabled = !has;
         _guildHoldButton.Disabled = !has;
         if (!has)
         {
-            _guildHeader.Text = "No guild yet";
-            _guildText.Text = $"[color=#{dim}]Found a local guild to pool stores, raise halls and earn guild bonuses for your hero.[/color]";
+            _guildHeader.Text = _guildSaveBlocked ? "Guild save unavailable" : "No guild yet";
+            _guildText.Text = _guildSaveBlocked ? $"[color=#{dim}]Existing guild file kept[/color]"
+                : $"[color=#{dim}]Pool stores and build halls[/color]";
             _guildTierLabel.Text = "";
             _guildTierButton.Text = "Unlock tier 2";
             _guildHallButton.Text = GameCore.Guild.Halls[_guildHall].Name;
@@ -389,21 +413,25 @@ public partial class Main
         SyncGuildMaster();
         if (g.Member(_guildActor) == null) _guildActor = g.Master?.Id;
         var actor = g.Member(_guildActor);
-        string hdr = $"{g.Name} · Tier {g.Tier} · {g.Members.Count} members";
+        string hdr = $"{g.Name} · Tier {g.Tier}";
         if (_guildHeader.Text != hdr) _guildHeader.Text = hdr;
-        _guildHeader.TooltipText = hdr;
-        string act = actor == null ? "Act as ▸" : $"Act as {actor.Name} · {GameCore.Guild.RankName(actor.Rank)} ▸";
+        _guildHeader.TooltipText = $"{hdr} · {g.Members.Count} members";
+        string act = actor == null ? "Act as ▸" : $"{GameCore.Guild.RankName(actor.Rank)} · {actor.Name} ▸";
         if (_guildActorButton.Text != act) _guildActorButton.Text = act;
+        _guildActorButton.TooltipText = "Act as a local guild member. Click to switch roles.\n" +
+            "Member · Donate\nOfficer · Donate, build and upgrade\nGuild Master · Donate, build, upgrade and unlock tiers\n\n" +
+            string.Join("\n", g.Members.Select(m => $"{m.Name} · {GameCore.Guild.RankName(m.Rank)} · {m.Donated:N0} donated"));
 
         var snap = g.Snapshot();
-        var lines = new List<string>
-        {
-            $"[b]Treasury[/b] {string.Join(" · ", GameCore.Guild.Stores.Select(s => $"[color=#{UiTheme.Hex(GameHud.StoreColor(s))}]{g.Treasury(s)}[/color] {s}"))}",
-            snap.IsEmpty ? $"[color=#{dim}]Guild bonus: none yet (finish a hall)[/color]" : $"[color=#{teal}]Guild bonus: {snap.EffectText()}[/color]",
-        };
+        string treasury = "[b]Treasury[/b]  " + string.Join(" · ", GameCore.Guild.Stores.Select(s =>
+            $"{s[0]} [color=#{UiTheme.Hex(GameHud.StoreColor(s))}]{g.Treasury(s):N0}[/color]"));
+        if (_guildTreasury.Text != treasury) _guildTreasury.Text = treasury;
+        _guildTreasury.TooltipText = string.Join("\n", GameCore.Guild.Stores.Select(s => $"{s} · {g.Treasury(s):N0}"));
+        _guildBonus.Text = snap.IsEmpty ? "Guild bonus · Finish a hall" : $"Guild bonus · {snap.EffectText()}";
+        _guildBonus.TooltipText = _guildBonus.Text + "\nFinished hall bonuses contribute to Hero ▸ Kingdom.";
+        var lines = new List<string>();
         if (_guildNote.Length > 0) lines.Add($"[color=#{gold}]{_guildNote}[/color]");
-        lines.AddRange(g.Log.Select(l => $"[color=#{dim}]{l}[/color]"));
-        lines.Add($"[color=#{dim}]Roster: {string.Join(", ", g.Members.Select(m => $"{m.Name} ({GameCore.Guild.RankName(m.Rank)}, gave {m.Donated})"))}[/color]");
+        lines.AddRange(g.Log.Select(l => $"[color=#{dim}]{EscapeBbcode(l)}[/color]"));
         string text = string.Join("\n", lines);
         if (_guildText.Text != text) _guildText.Text = text;
 
@@ -415,8 +443,7 @@ public partial class Main
             : CostLine(GameCore.Guild.TierCost(g.Tier + 1), g);
         _guildTierLabel.TooltipText = maxed ? "" : $"Tier {g.Tier + 1} costs {GameCore.Guild.CostText(GameCore.Guild.TierCost(g.Tier + 1))} from the treasury.\n" +
                                                  $"It lets halls reach tier {Mathf.Min(g.Tier + 1, GameCore.Guild.MaxTier)} and opens tier-{g.Tier + 1} halls.\n{tierWhy ?? "Ready."}";
-        foreach (var b in _donateButtons)
-            b.TooltipText = $"Give {GameCore.Guild.DonateStep} from your stores to the treasury (as {actor?.Name}). Every rank can donate.";
+        _guildTierButton.TooltipText = _guildTierLabel.TooltipText;
 
         // Halls view
         var def = GameCore.Guild.Halls[_guildHall];
@@ -443,9 +470,23 @@ public partial class Main
         }
         _guildBuildLabel.TooltipText = st.Tier >= GameCore.Guild.MaxTier ? "" :
             $"Tier {st.Tier + 1} costs {GameCore.Guild.CostText(GameCore.Guild.BuildCost(def, st.Tier + 1))} and takes {OfflineSummary.Duration(GameCore.Guild.BuildMsPerTier * (st.Tier + 1))}.\n{why ?? "Ready."}";
+        _guildBuildButton.TooltipText = _guildBuildLabel.TooltipText;
         string hallText = HallList(g);
         if (_guildHallText.Text != hallText) _guildHallText.Text = hallText;
         _guildHoldButton.Text = _visitIsGuild ? "Leave hold" : "View hold";
+    }
+
+    private void RefreshGuildDonations()
+    {
+        if (_guildActorButton == null) return;
+        for (int i = 0; i < _donateButtons.Length; i++)
+        {
+            string store = GameCore.Guild.Stores[i];
+            int stock = _hud.Get(store), amount = GameCore.Guild.DonateStep;
+            var b = _donateButtons[i];
+            b.Disabled = _guild == null || stock < amount;
+            b.TooltipText = $"Donate {amount} {store} from your stores. Every rank can donate.\nYour {store} · {stock:N0}";
+        }
     }
 
     private string HallList(GameCore.Guild g)
@@ -461,9 +502,11 @@ public partial class Main
             string effect = st.Tier == 0 ? $"each tier {d.PerTier.EffectText()}" : $"{Scaled(d.PerTier, st.Tier).EffectText()}";
             string building = st.Building ? $" [color=#{amber}](building {GameCore.Guild.Roman(st.Tier + 1)})[/color]" : "";
             string gate = g != null && g.Tier < d.MinGuildTier ? $" [color=#{dim}](guild tier {d.MinGuildTier})[/color]" : "";
-            lines.Add(st.Tier == 0
+            string line = st.Tier == 0
                 ? $"{mark}[color=#{dim}]{d.Name} · {tier} · {effect}[/color]{building}{gate}"
-                : $"{mark}{d.Name} {GameCore.Guild.Roman(st.Tier)} · [color=#{teal}]{effect}[/color]{building}");
+                : $"{mark}{d.Name} {GameCore.Guild.Roman(st.Tier)} · [color=#{teal}]{effect}[/color]{building}";
+            if (i == _guildHall) lines.Insert(0, line);
+            else lines.Add(line);
         }
         return string.Join("\n", lines);
     }

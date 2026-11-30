@@ -126,6 +126,7 @@ public partial class Main
     private void RefreshStoresUi()
     {
         if (_storesNote == null) return;
+        if (_guildMainView?.IsVisibleInTree() == true) RefreshGuildDonations();
         var b = _unitSelected ? null : SelectedBuilding;
         var actions = b == null ? null : BuildingActions.GetValueOrDefault(b.Name);
         string why = ActionBlock(b);
@@ -176,6 +177,7 @@ public partial class Main
 
     private void ChangeStores(string store, int amount)
     {
+        if (VisitRefuses()) return;
         bool ok = _hud.Change(store, amount);
         _storesNote.Text = ok
             ? $"{(amount >= 0 ? "+" : "−")}{System.Math.Abs(amount)} {store}  →  {_hud.Get(store)}"
@@ -185,6 +187,7 @@ public partial class Main
     /// <summary>= gathers 25 of every store; - spends 25 of every store (all or nothing: short stores flash red).</summary>
     private void ChangeAllStores(int amount)
     {
+        if (VisitRefuses()) return;
         if (amount < 0)
         {
             var shortOf = GameHud.StoreNames.Where(s => _hud.Get(s) < -amount).ToList();

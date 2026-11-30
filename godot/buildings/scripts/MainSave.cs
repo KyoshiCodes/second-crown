@@ -128,6 +128,7 @@ public partial class Main
     /// <summary>F5: writes the board to the save file. Returns false (and says why) if the file could not be written.</summary>
     private bool SaveBoard()
     {
+        if (VisitRefuses()) return false;
         var data = BoardSaveData();
 
         // Write next to the save first, then swap it in, so a failed write never leaves half a file behind.
@@ -160,6 +161,7 @@ public partial class Main
     /// </summary>
     private bool LoadBoard()
     {
+        if (VisitRefuses()) return false;
         string path = SaveFileOnDisk;
         if (!FileAccess.FileExists(path))
         {

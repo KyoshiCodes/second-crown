@@ -1277,6 +1277,9 @@ public partial class Main : Node3D
 
         _hud = new GameHud(layer, GoToMenu);
 
+        Button BoardTool(Container parent, System.Action action, string shortcut, string text = "") =>
+            Btn(parent, () => { if (!VisitRefuses()) action(); }, shortcut, text);
+
         // Staff tabs (World, Board, Units, Life, Tools, Server) hold the testing tools: hidden unless staff (MainLogin).
         // World: time of day, weather, fireflies.
         var world = _hud.AddTab("World", staff: true);
@@ -1302,62 +1305,62 @@ public partial class Main : Node3D
         // Board: building selection, wear, events, animations.
         var board = _hud.AddTab("Board", staff: true);
         var selRow = GameHud.Row(board);
-        Btn(selRow, () => SelectNext(-1), "Shift+Tab", "◂ Prev").SizeFlagsStretchRatio = 0.45f;
-        Btn(selRow, () => SelectNext(1), "Tab", "Next building ▸");
-        Btn(selRow, FocusSelection, "Z", "Focus").SizeFlagsStretchRatio = 0.5f;
+        BoardTool(selRow, () => SelectNext(-1), "Shift+Tab", "◂ Prev").SizeFlagsStretchRatio = 0.45f;
+        BoardTool(selRow, () => SelectNext(1), "Tab", "Next building ▸");
+        BoardTool(selRow, FocusSelection, "Z", "Focus").SizeFlagsStretchRatio = 0.5f;
         var wearRow = GameHud.Row(board);
-        _wearButton = Btn(wearRow, CycleWearSelected, "G");
+        _wearButton = BoardTool(wearRow, CycleWearSelected, "G");
         _wearButton.SizeFlagsStretchRatio = 0.62f;
-        _wearAllButton = Btn(wearRow, CycleWearAll, "Shift+G", "All wear ▸");
+        _wearAllButton = BoardTool(wearRow, CycleWearAll, "Shift+G", "All wear ▸");
         _wearAllButton.SizeFlagsStretchRatio = 0.38f;
-        _fireButton = Btn(board, ToggleFire, "F (Shift+F puts out all)");
-        _omenButton = Btn(board, ToggleTileOmen, "O");
-        _pauseButton = Btn(board, () => { _ambient.Paused = !_ambient.Paused; RefreshUi(); }, "Space");
+        _fireButton = BoardTool(board, ToggleFire, "F (Shift+F puts out all)");
+        _omenButton = BoardTool(board, ToggleTileOmen, "O");
+        _pauseButton = BoardTool(board, () => { _ambient.Paused = !_ambient.Paused; RefreshUi(); }, "Space");
 
         // Units: skirmish first, then selection, stance, wear, omen.
         var units = _hud.AddTab("Units", staff: true);
-        _encounterButton = Btn(units, ToggleEncounter, "K");
+        _encounterButton = BoardTool(units, ToggleEncounter, "K");
         var unitRow = GameHud.Row(units);
-        Btn(unitRow, () => SelectNextUnit(-1), "Shift+V", "◂ Prev").SizeFlagsStretchRatio = 0.45f;
-        Btn(unitRow, () => SelectNextUnit(1), "V (or click a unit)", "Next unit ▸");
-        Btn(unitRow, FocusSelection, "Z (follows the unit)", "Focus").SizeFlagsStretchRatio = 0.5f;
-        _readyButton = Btn(units, ToggleReady, "R");
+        BoardTool(unitRow, () => SelectNextUnit(-1), "Shift+V", "◂ Prev").SizeFlagsStretchRatio = 0.45f;
+        BoardTool(unitRow, () => SelectNextUnit(1), "V (or click a unit)", "Next unit ▸");
+        BoardTool(unitRow, FocusSelection, "Z (follows the unit)", "Focus").SizeFlagsStretchRatio = 0.5f;
+        _readyButton = BoardTool(units, ToggleReady, "R");
         var fightRow = GameHud.Row(units);
-        Btn(fightRow, Clash, "C", "Clash").SizeFlagsStretchRatio = 0.6f;
-        _unitWearButton = Btn(fightRow, CycleUnitWear, "U");
-        _unitOmenButton = Btn(units, NextUnitOmen, "Shift+O");
+        BoardTool(fightRow, Clash, "C", "Clash").SizeFlagsStretchRatio = 0.6f;
+        _unitWearButton = BoardTool(fightRow, CycleUnitWear, "U");
+        _unitOmenButton = BoardTool(units, NextUnitOmen, "Shift+O");
 
         // Life: ambient walkers, building activity events, market hours, focus.
         var life = _hud.AddTab("Life", staff: true);
-        _walkersButton = Btn(life, ToggleWalkers, "X");
+        _walkersButton = BoardTool(life, ToggleWalkers, "X");
         var eventRow = GameHud.Row(life);
-        _bellButton = Btn(eventRow, RingBell, "B", "Ring bell");
-        _sawmillButton = Btn(eventRow, SawmillRush, "button only", "Sawmill rush");
+        _bellButton = BoardTool(eventRow, RingBell, "B", "Ring bell");
+        _sawmillButton = BoardTool(eventRow, SawmillRush, "button only", "Sawmill rush");
         var bustleRow = GameHud.Row(life);
-        _bustleButton = Btn(bustleRow, BustleSelected, "J");
+        _bustleButton = BoardTool(bustleRow, BustleSelected, "J");
         _bustleButton.SizeFlagsStretchRatio = 0.62f;
-        var busyAllBtn = Btn(bustleRow, BusyHold, "Shift+J", "Busy all ▸");
+        var busyAllBtn = BoardTool(bustleRow, BusyHold, "Shift+J", "Busy all ▸");
         busyAllBtn.SizeFlagsStretchRatio = 0.38f;
         busyAllBtn.TooltipText = "Shortcut: Shift+J — every building bustles for 8 s";
-        _marketButton = Btn(life, CycleMarket, "button only");
-        _focusButton = Btn(life, FocusSelection, "Z");
+        _marketButton = BoardTool(life, CycleMarket, "button only");
+        _focusButton = BoardTool(life, FocusSelection, "Z");
 
         // Tools: scout, camera, export.
         var tools = _hud.AddTab("Tools", staff: true);
         BuildSaveUi(tools);
         tools.AddChild(new HSeparator());
         var viewRow = GameHud.Row(tools);
-        Btn(viewRow, () => _march.MarchNext(), "M · March to next stop", "March scout");
+        BoardTool(viewRow, () => _march.MarchNext(), "M · March to next stop", "March scout");
         _viewButton = Btn(viewRow, () => { _camera.ToggleProjection(); RefreshUi(); }, "P · Switch camera projection");
         var camRow = GameHud.Row(tools);
         Btn(camRow, () => _camera.SnapRotate(-1), "Q", "◂ Turn");
         Btn(camRow, () => _camera.SnapRotate(1), "E", "Turn ▸");
         Btn(camRow, () => _camera.ResetView(), "Home", "Reset");
         var exportRow = GameHud.Row(tools);
-        Btn(exportRow, ExportGltf, "F9 · Export building GLBs", "Buildings").SizeFlagsStretchRatio = 1.2f;
-        Btn(exportRow, ExportUnits, "F8 · Export unit GLBs", "Units").SizeFlagsStretchRatio = 0.85f;
+        BoardTool(exportRow, ExportGltf, "F9 · Export building GLBs", "Buildings").SizeFlagsStretchRatio = 1.2f;
+        BoardTool(exportRow, ExportUnits, "F8 · Export unit GLBs", "Units").SizeFlagsStretchRatio = 0.85f;
         Btn(exportRow, SaveScreenshot, "F10 · Save a screenshot", "PNG").SizeFlagsStretchRatio = 0.7f;
-        _bridgeButton = Btn(exportRow, () => ExportBridge(), "F7", "Bridge");
+        _bridgeButton = BoardTool(exportRow, () => ExportBridge(), "F7", "Bridge");
         _bridgeButton.SizeFlagsStretchRatio = 1.25f;
         foreach (var child in exportRow.GetChildren())
             if (child is Button button) button.Alignment = HorizontalAlignment.Center;

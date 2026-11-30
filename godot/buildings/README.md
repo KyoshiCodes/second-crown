@@ -319,13 +319,15 @@ unit shoulders, helmets and the horse's back; units walk at 60% speed. Rain: pud
 on paths and yards, surfaces turn dark and glossy, units walk at 85%, flags and smoke get
 more wind. Clear: the snow melts and the puddles dry up.
 
-**Guild kingdom (Guild tab ▸ Guild / Halls).** A small kingdom you build with others, separate from your board.
+**Guild kingdom (Guild ▸ Treasury / Halls).** A local guild with its own treasury and board.
 
-- **Found guild** creates the guild with you as **Guild Master**. Two local stand-ins, **Bryn (Officer)** and **Odo
-  (Member)**, let you try every rank on one machine: **Act as …** cycles who presses the buttons.
-- **+25 Food / Wood / Stone / Gold** move 25 from your stores into the **treasury**. Every rank can donate.
-- **Halls** (◂ / ▸ to pick, **Build** / **Upgrade**): Officers and the Guild Master start builds, paid from the treasury.
-  One hall builds at a time; a build takes 20 s × the target tier and keeps going while the game is closed.
+- **Found guild** creates the guild with you as **Guild Master**. Click the current rank and name to cycle through
+  yourself and the local stand-ins **Bryn (Officer)** and **Odo (Member)**. Hover for permissions and the roster.
+- **+25 Food / Wood / Stone / Gold** move 25 from your home stores into the **treasury**. Every rank can donate.
+  Hover a donation button for the available home stock. Treasury balances and the guild bonus stay above the activity log.
+- In **Halls**, use **◂ / ▸** to pick a hall. The selected hall appears first in the list. Officers and the Guild Master can
+  **Build** or **Upgrade** using the treasury. Hover the action for the full cost and reason if unavailable. One hall
+  builds at a time. A build takes 20 s × the target tier and keeps going while the game is closed.
 
   | Hall | Model | Each tier | Needs guild tier |
   |---|---|---|---|
@@ -338,28 +340,25 @@ more wind. Clear: the snow melts and the puddles dry up.
 
 - **Unlock tier 2 / 3** (Guild Master only, paid from the treasury) lets halls reach that tier and opens the tier-2 halls.
   The cost line reads `F120 W120 S160 G250` (✗ marks a store the treasury cannot cover; the tooltip spells it out).
-- **The hero gets the bonus.** The guild emits its own modifier snapshot (pure core, `godot/core/Game.Core/Guild.cs`);
-  the board adds it to its own (`KingdomModifierSnapshot.Combine`, same caps) before handing one snapshot to the hero.
-  **Hero ▸ Kingdom** lists the guild's part first, in teal; the totals' tooltip says when they include the guild.
-- **View hold** draws the guild kingdom on its own board: the Guildhall (Keep) and every hall, gold pips for tiers,
-  construction sites on a dirt pad. **Esc** or **Leave hold** goes back.
+- **The hero gets the bonus.** `KingdomModifierSnapshot.Combine` adds the completed halls to the personal hold's
+  bonuses and applies the core's caps. **Hero ▸ Kingdom** shows the combined total above the labeled **Guild bonus**
+  and **Personal hold** sources.
+- **View hold** shows the guild board with gold tier pips and construction sites on dirt pads. Click a hall to inspect
+  its condition and tier. The card also shows the guild bonus and a build's remaining time. **Esc** or **Leave hold** goes back.
 - Saved to `user://guild.json` (Windows `%APPDATA%\Godot\app_userdata\Second Crown Buildings\guild.json`) after every
-  action, every 15 s, on Menu and on quit.
+  action, every 15 s, on Menu and on quit. A damaged or unreadable guild save is kept and founding is paused for the session.
 
 **Visiting (Guild tab ▸ Visit).** Look around someone else's kingdom without changing it.
 
-- **◂ / ▸** pick a hold: **Sample · Ashford Hold** (built in), every `.json` in the **visits** folder
-  (`%APPDATA%\Godot\app_userdata\Second Crown Buildings\visits\`: visit cards, board saves or hero saves) and your own
-  last board / hero save. The box under the buttons previews the owner, presence and kingdom bonus.
-- **Visit** hides your board and draws theirs in its place: their buildings with wear, construction sites and trained
-  units, under your sky (so it reads by day and by night). The **Visiting** card (bottom right) shows the owner, a
-  presence line (*Last active 12m ago · expedition out, back in ~20s · fighting Grey Wolf*), their kingdom bonus, hero
-  and stores. **Left-click** a tile to inspect it.
-- **Read-only:** build, train, building actions, wear, events, save / load and Tab are refused with a short notice. Camera
-  keys, the wheel, **Q / E**, **H**, **F1**, **F2** and your own hero's skill keys still work. The file is only read.
-  **Esc** or **Leave visit** goes home; your board, hero and guild kept running meanwhile.
-- **Share mine** writes a visit card (your board, hero and name) to the visits folder. Send the file to a friend; they
-  put it in their own visits folder.
+- **◂ / ▸** browse the built-in Ashford Hold sample, cards and saves in `user://visits/`, and your own last board or
+  hero save. On Windows the folder is `%APPDATA%\Godot\app_userdata\Second Crown Buildings\visits\`.
+- **Open snapshot** shows the saved buildings, wear, construction sites and trained units under your sky. The **Read-only**
+  card shows the owner, activity, bonuses, hero and stores. **Hold bonuses** come from the saved board. For a hero-only
+  file, the card labels the values **Saved hero bonuses** and shows the default layout. Left-click a tile to outline and inspect it.
+- Build, training, building actions, staff board controls, save/load and board selection shortcuts are blocked during a visit.
+  Camera controls, help, weather and your hero controls are still available. **Esc** or **Leave visit** returns to your running hold.
+- From home, **Share mine** writes a new card with your board, hero and name. If that name already has a card, the new file
+  gets a numeric suffix. Send the `.json` to a friend to put in their visits folder.
 
 **Dock footer.** A save, load or export message replaces the scout line for 10 s, so the dock never grows into the board.
 
@@ -432,9 +431,9 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
     **Kingdom** for the board's bonuses and expeditions. While **Combat** is open, the **combat
     overlay** sits at the bottom centre of the screen, under the board: three skill slots and the **Offline combat**
     switch (see *Active combat overlay* below).
-  - **Guild** opens **Guild** (found, act as, donations, treasury, guild bonus, log, roster, unlock tier), **Halls**
-    (pick, build / upgrade with a progress bar, the hall list, **View hold**) or **Visit** (pick a hold, **Visit** /
-    **Leave visit**, **Share mine**, a preview). See *Guild kingdom* and *Visiting* above.
+  - **Guild** opens **Treasury** (found, pick a local role, donate, see balances and bonuses, unlock tier), **Halls**
+    (pick, build / upgrade with a progress bar, the hall list, **View hold**) or **Visit** (browse and preview saves,
+    **Open snapshot**, **Leave visit**, **Share mine**). See *Guild kingdom* and *Visiting* above.
   - The footer shows the scout's state, or for 10 s the last export, screenshot or save / load message instead. **H**
     hides the dock (and the Players card with it).
 - **Players card (above the dock, left edge):** the header shows the player count. The **You** row shows your name,
@@ -965,15 +964,11 @@ removes snow caps and puddles.
   the 6×6 board in day and snowy night, the six free tiles, active skills, Offline combat, expeditions and board shortcuts.
   It saves `gear_sets_day.png`, `gear_two_sets.png`, `gear_mastery_day.png`, `gear_mastery_night.png` and
   `gear_sets_night.png`.
-- **Guild check** runs in a window with `--resolution 1280x720 -- --guild` and uses throwaway guild, hero, board and
-  visits files under `exports/`. It founds a guild, donates and builds as each rank (a member is refused), finishes the
-  War Hall and checks the hero's bonus against `Combine(board, guild)` in the pure core, unlocks tier 2 as the Guild
-  Master only, and round-trips guild.json. It opens the guild hold, the sample, your own visit card, your board save and
-  a damaged file; checks that board keys and dock buttons are refused while visiting, that a click only inspects, that
-  the files are unchanged afterwards and that your board comes back. Dock and visit card clearance is checked by day and
-  snowy night, then the board, hero, gear, mastery, skills, Offline combat, expeditions and staff keys again. It saves
-  `guild_hold_building_day.png`, `guild_hold_night.png`, `guild_guild_day.png`, `guild_hero_kingdom_guild.png`,
-  `guild_visit_day.png` and `guild_visit_night.png`.
+- **Guild check** runs in a window with `--resolution 1280x720 -- --guild` and uses disposable files under `exports/`.
+  It checks rank permissions, short donations, the core's combined bonuses, and guild save/load with an in-progress
+  hall, a completed hall and a refused file. It opens the guild hold, Ashford Hold, a shared visit card and a board save.
+  It also checks day and snowy-night clearance, tile inspection, keyboard and staff button guards, same-name sharing,
+  home restoration, and the earlier hero and board controls. Look for `guild_*.png` in `exports/`.
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run
   `dotnet build godot/buildings/SecondCrownBuildings.csproj` (or press F5 once in the **editor**, where F5 runs the
   project; in the running game F5 saves the board) before a batch run.

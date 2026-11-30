@@ -203,14 +203,14 @@ public partial class Main
             var g = new List<string>
             {
                 guild.IsEmpty
-                    ? $"[color=#{teal}]Guild · {_guild?.Name}[/color] [color=#{dim}]· no hall finished yet[/color]"
-                    : $"[color=#{teal}][b]Guild · {_guild?.Name}[/b] adds {guild.EffectText()}[/color]",
+                    ? $"[color=#{teal}]Guild bonus · Finish a hall[/color]"
+                    : $"[color=#{teal}][b]Guild bonus[/b] · {guild.EffectText()}[/color]",
             };
             foreach (var s in guild.Sources)
                 g.Add(s.State == BuildingState.Building
                     ? $"[color=#{dim}]{s.Kind}[/color] · [color=#{amber}]under construction[/color]"
                     : $"{s.Kind} · [color=#{teal}]{s.Effect}[/color]");
-            text = string.Join("\n", g) + "\n" + text;
+            text = string.Join("\n", g) + "\n[b]Personal hold[/b]\n" + text;
         }
         text += "\n" + KingdomMasteryLines(k); // MainGear: the Barracks / Academy gates on the mastery pool
         if (_kingdomSources.Text != text) _kingdomSources.Text = text;

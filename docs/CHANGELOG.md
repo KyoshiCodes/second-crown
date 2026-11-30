@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot guild and visit polish
+
+- Pinned the treasury balances and guild bonus, made the acting rank visible, and added home stock counts to donation tooltips. The selected hall's tier and bonus appear first in Halls. Hero ▸ Kingdom labels guild and personal hold sources.
+- Made the visit card the single place for snapshot activity and added a slim tile outline for inspection. Board-changing buttons and staff shortcuts respect the read-only guard. Sharing from home creates a new visit card without overwriting an existing one.
+- Expanded `-- --guild` to cover short donations, snowy-night Treasury and visit views, elapsed construction on reload, staff button refusals and preservation of existing visit cards.
+
 ## 2026-11-30 — Godot prototype: local guild kingdom and kingdom visiting (asset work only)
 
 - **Guild core (`godot/core/Game.Core/Guild.cs`, `GuildSave.cs`):** a guild with a name, tier 1–3, a four-store treasury, a roster (Guild Master, Officer, Member) and six halls with per-tier bonuses. `Guild.Can` gates every action by rank, tier, treasury and the one-build-at-a-time rule; a refused action changes nothing. `Advance(ms)` finishes builds (20 s × target tier). `Snapshot()` returns the guild's own `KingdomModifierSnapshot` (opens no expeditions or mastery gates). `GuildSave` v1 trims hand-edited tiers and refuses unknown halls, stores and ranks.

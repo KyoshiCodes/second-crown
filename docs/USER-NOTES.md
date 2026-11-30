@@ -5,13 +5,13 @@ Newest first. Plain language for playtesters.
 ## 2026-11-30 — A guild of your own, and visiting other kingdoms (Godot test bench)
 
 - **Nothing changes in the web game.** This is the separate Godot test bench.
-- **Found a guild.** Open the new **Guild** tab and press **Found guild**. You are the **Guild Master**. Two stand-in members, Bryn (Officer) and Odo (Member), let you try the other ranks: press **Act as …** to switch who is pressing the buttons.
-- **Fill the treasury.** The four **+25** buttons give 25 of a store from your own stores to the guild. Anyone can donate.
+- **Found a guild.** Open **Guild ▸ Treasury** and press **Found guild**. You are the **Guild Master**. Click the button showing your current rank and name to switch between yourself and the two local stand-ins, Bryn (Officer) and Odo (Member). Hover it for each rank's permissions and the roster's contribution totals.
+- **Fill the treasury.** The four **+25** buttons give 25 of a store from your own board to the guild. Every rank can donate. Hover a button to see how much you have at home. The guild balances stay visible above the activity log.
 - **Raise guild halls (Guild ▸ Halls).** Pick a hall with **◂ ▸** and press **Build** or **Upgrade**. Officers and the Guild Master can build; members cannot. One hall builds at a time, and it keeps building while the game is closed. The War Hall, Sanctum, Hospice and Bastion are open from the start; the Caravanserai and Storehouse need guild tier 2.
 - **Unlock tiers.** Only the Guild Master can raise the guild to tier 2 and 3. A hall can't go above the guild's tier.
-- **Your hero gets the bonus.** Finished halls add to your kingdom's bonus. **Hero ▸ Kingdom** lists the guild's part first, in teal. **View hold** shows the guild's own little kingdom with gold pips for each tier.
-- **Visit someone (Guild ▸ Visit).** Pick a hold with **◂ ▸** and press **Visit**. Your own board steps aside and theirs appears. The card at the bottom right says who lives there, when they were last active, whether their party is out and what their hero is fighting. Click a tile to see what's on it. You can look around with the arrows, mouse wheel and **Q / E**, but you can't change anything. **Esc** or **Leave visit** takes you home.
-- **Share your kingdom.** **Share mine** writes a file with your board and hero into your visits folder (`%APPDATA%\Godot\app_userdata\Second Crown Buildings\visits\`). Send it to a friend; they drop it into the same folder on their machine. A sample hold is always there to try.
+- **Your hero gets the bonus.** Finished halls add to your kingdom's bonus. **Treasury** shows it above the activity log and **Hero ▸ Kingdom** labels it separately from your personal hold's bonuses. **View hold** shows the guild board with gold tier pips. Click a hall to see its condition and tier.
+- **Visit someone (Guild ▸ Visit).** Pick a hold with **◂ / ▸** and choose **Open snapshot**. The **Read-only** card shows the owner, activity, bonuses, hero and saved stores. Click a tile to inspect it. The outline marks the tile you picked. Use the arrows, mouse wheel and **Q / E** to look around, then **Esc** or **Leave visit** to return home.
+- **Share your kingdom.** From home, **Share mine** creates a new file with your board and hero in `%APPDATA%\Godot\app_userdata\Second Crown Buildings\visits\`. A friend can put the file in the same folder on their machine. Try the built-in Ashford Hold snapshot to see how it works.
 - **Small fix:** after saving or loading, the message at the bottom of the dock now replaces the scout line for 10 seconds instead of making the dock taller.
 
 ## 2026-11-30 — Gear sets, sidegrades and a mastery pool (Godot test bench)

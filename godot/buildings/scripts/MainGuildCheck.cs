@@ -98,6 +98,17 @@ public partial class Main
         Check(DockClear(), $"the Guild tab clears the board (dock {_hud.Dock.GetGlobalRect()})");
         Check(_donateButtons.All(Fits) && Fits(_guildTierButton) && Fits(_guildFoundButton), "donation and tier buttons show their whole labels");
         Check(Fits(Find<Button>("GuildTab")) && Fits(Find<Button>("HeroTab")) && Fits(Find<Button>("BuildTab")), "the five player tabs fit the dock");
+        const string unreadableGuild = "{ not json";
+        System.IO.File.WriteAllText(GuildFileOnDisk, unreadableGuild);
+        Check(!LoadGuild(UnixMsNow()), "a malformed guild save is refused");
+        RefreshGuildUi();
+        FoundGuild();
+        Check(_guildFoundButton.Disabled && _guild == null && System.IO.File.ReadAllText(GuildFileOnDisk) == unreadableGuild,
+            "founding cannot overwrite the refused guild file");
+        System.IO.File.Delete(GuildFileOnDisk);
+        _guildSaveBlocked = false;
+        RefreshGuildUi();
+        await Frames(2);
 
         // ---- found it; ranks act through the core
         Click(_guildFoundButton);
@@ -107,14 +118,20 @@ public partial class Main
         Check(_guildHeader.Text.Contains("Tier 1") && _guildActorButton.Text.Contains("Guild Master"), "header and act-as name the tier and your rank");
         int wood = _hud.Get("Wood");
         Click(Find<Button>("GuildDonateWood"));
-        await Frames(2);
-        Check(_donateButtons.All(Fits) && Fits(_guildActorButton), "with a guild, every donation label fits");
         Check(_hud.Get("Wood") == wood - 25 && _guild.Treasury("Wood") == 25 && _guild.Member(_player.Id)!.Donated == 25,
             "donating moves 25 Wood from your strip to the treasury");
+        await Frames(2);
+        Check(_donateButtons.All(Fits) && Fits(_guildActorButton), "with a guild, every donation label fits");
+        _hud.Set("Wood", 0);
+        RefreshStoresUi();
+        Check(Find<Button>("GuildDonateWood").Disabled && Find<Button>("GuildDonateWood").TooltipText.Contains("Your Wood · 0"),
+            "a short home store disables its donation and explains why");
+        _hud.Set("Wood", wood - 25);
         Click(_guildActorButton);
         Click(_guildActorButton);
         await Frames(2);
-        Check(_guild.Member(_guildActor)!.Rank == GuildRank.Member && _guildActorButton.Text.Contains("Odo · Member"), "act as the Member");
+        Check(_guild.Member(_guildActor)!.Rank == GuildRank.Member && _guildActorButton.Text.StartsWith("Member · Odo")
+              && _guildActorButton.TooltipText.Contains("Member · Donate"), "act as the Member, with permissions on hover");
         foreach (var s in GameCore.Guild.Stores)
             for (int i = 0; i < 8; i++) DonateToGuild(s);
         Check(_guild.Treasury("Stone") == 200 && _guild.Member("local-member")!.Donated == 800, "the member donates (8 × 25 of each)");
@@ -151,6 +168,10 @@ public partial class Main
         _sky.SetWeather(Weather.Snow);
         await Frames(30);
         Check(CardClear() && DockClear(), "the hold reads at night in snow (card and dock clear)");
+        ClickAt(Screen(TileCenter(2, 3)));
+        await Frames(3);
+        Check(_selectionPanel.Body.GetParsedText().Contains("War Hall · clean · tier I") && _visitPickMark.Visible && CardClear(),
+            "inspecting a guild hall shows its tier and outlines the tile");
         await Shot("hold_night");
         _sky.JumpTo(DayPhase.Day);
         _sky.SetWeather(Weather.Clear);
@@ -170,8 +191,16 @@ public partial class Main
         Click(_guildTierButton);
         await Frames(2);
         Check(_guild.Tier == 2 && _guildHeader.Text.Contains("Tier 2"), "tier 2 unlocked");
-        Check(DockClear() && TextFits(_guildText), "the Guild view clears the board");
+        Check(DockClear() && _guildTreasury.GetLineCount() == 1 && _guildBonus.Text == "Guild bonus · Atk +1 · Str +2",
+            $"Treasury pins the balance and active bonus clear of the board ({_hud.Dock.GetGlobalRect()})");
         await Shot("guild_day");
+        _sky.JumpTo(DayPhase.Night);
+        _sky.SetWeather(Weather.Snow);
+        await Frames(16);
+        Check(DockClear() && _guildBonus.IsVisibleInTree(), "Treasury remains readable at night in snow");
+        await Shot("guild_night");
+        _sky.JumpTo(DayPhase.Day);
+        _sky.SetWeather(Weather.Clear);
 
         // Hero ▸ Kingdom lists the guild part.
         _hud.ShowTab(_heroPage);
@@ -179,8 +208,9 @@ public partial class Main
         Click(Find<Button>("HeroKingdomView"));
         await Frames(3);
         Check(_kingdomView.Visible, "Hero ▸ Kingdom opens");
-        Check(_kingdomSources.Text.Contains("Guild · ") && _kingdomSources.Text.Contains("War Hall I") && _kingdomTotal.TooltipText.Contains("include your guild"),
-            "Hero ▸ Kingdom shows the guild's bonus first");
+        Check(_kingdomSources.GetParsedText().StartsWith("Guild bonus · Atk +1 · Str +2") && _kingdomSources.Text.Contains("War Hall I")
+              && _kingdomSources.Text.Contains("Personal hold") && _kingdomTotal.TooltipText.Contains("include your guild"),
+            "Hero ▸ Kingdom separates the guild bonus and personal hold sources");
         Check(DockClear(), "the Kingdom view still clears the board");
         await Shot("hero_kingdom_guild");
 
@@ -190,6 +220,13 @@ public partial class Main
         Check(savedJson.Contains("\"war_hall\"") && savedJson.Contains("\"tier\": 2") && savedJson.Contains("GuildMaster"), "guild.json holds tier, halls and ranks");
         var before = GuildSave.ToJson(_guild, 0);
         Check(LoadGuild(UnixMsNow()) && GuildSave.ToJson(_guild, 0) == before && _hero.StrengthBonus == strBefore + 2, "loading gives the same guild and bonus");
+        long savedAt = UnixMsNow();
+        int xpBefore = _hero.Kingdom.XpBonusPercent;
+        Check(_guild.StartBuild(_guildActor, "sanctum").Ok && SaveGuild(savedAt), "save a Sanctum in progress");
+        Check(LoadGuild(savedAt + 5_000) && _guild.HallState("sanctum").BuildLeftMs == GameCore.Guild.BuildMsPerTier - 5_000,
+            "loading resumes construction from the saved time");
+        Check(LoadGuild(savedAt + GameCore.Guild.BuildMsPerTier) && _guild.HallState("sanctum").Tier == 1
+              && _hero.Kingdom.XpBonusPercent == xpBefore + 5, "loading after completion restores the finished hall and publishes its bonus");
 
         // ---- visits: a shared card, the sample, a raw board save
         _hud.ShowTab(_guildPage);
@@ -208,7 +245,7 @@ public partial class Main
 
         // Sample first.
         _visitSourceIndex = 0;
-        RefreshGuildUi();
+        RefreshVisitView();
         Check(_visitText.Text.Contains("Rowan of Ashford") && _visitText.Text.Contains("Last active"), "the sample previews its owner and presence");
         int boardBuildings = _placed.Count;
         Click(_visitGoButton);
@@ -218,7 +255,9 @@ public partial class Main
         string card = _selectionPanel.Body.GetParsedText();
         Check(card.Contains("Last active just now") && card.Contains("expedition out, back in") && card.Contains("fighting Grey Wolf"),
             $"the card shows presence and activity ({card.Split('\n').ElementAtOrDefault(1)})");
-        Check(card.Contains("Kingdom: ") && card.Contains("Hero: total level") && card.Contains("Food"), "the card shows their bonus, hero and stores");
+        Check(card.Contains("Hold bonuses · ") && card.Contains("Hero: total level") && card.Contains("Food"), "the card shows their bonus, hero and stores");
+        Check(_visitText.GetParsedText().StartsWith("Read-only snapshot") && _visitShareButton.Disabled && _visitSourceButton.Disabled,
+            "the dock shows a read-only snapshot with sharing and browsing off");
         Check(CardClear() && DockClear(), "card and dock clear the visited board (day)");
         await Shot("visit_day");
         // Read-only: board shortcuts are refused, nothing on your board or theirs changes.
@@ -233,6 +272,20 @@ public partial class Main
         StartPlacing();
         RunBuildingAction(0);
         Check(!_placing && _placed.Count == boardBuildings && _lastAction.Count == actionsBefore, $"the dock's build and action entry points refuse too (placing {_placing}, {_placed.Count} vs {boardBuildings})");
+        blocked = _visitKeysBlocked;
+        _hud.ShowTab((Control)_encounterButton.GetParent());
+        await Frames(2);
+        Click(_encounterButton);
+        _hud.ShowTab(_saveTools);
+        await Frames(2);
+        Click(_saveButton);
+        Click(_loadButton);
+        ShareVisitCard();
+        Check(_visitKeysBlocked == blocked + 4 && _encounter == null && HomeHidden()
+              && System.IO.Directory.GetFiles(VisitDirOnDisk, "*.json").Length == 1,
+            "staff skirmish, Save, Load and sharing also respect the visit guard");
+        _hud.ShowTab(_guildPage);
+        await Frames(2);
         var tilesBefore = _visit.Tiles;
         ClickAt(Screen(TileCenter(3, 3)));
         await Frames(3);
@@ -249,10 +302,12 @@ public partial class Main
             Check(_keysRouted == r + 1, $"camera key {key} works while visiting");
         }
         _sky.JumpTo(DayPhase.Night);
+        _sky.SetWeather(Weather.Snow);
         await Frames(30);
         Check(CardClear() && DockClear(), "card and dock clear the visited board (night)");
         await Shot("visit_night");
         _sky.JumpTo(DayPhase.Day);
+        _sky.SetWeather(Weather.Clear);
 
         // The shared card: switch straight from one visit to another.
         Click(_visitGoButton); // leave
@@ -279,10 +334,13 @@ public partial class Main
         await Frames(3);
         Check(System.IO.File.ReadAllText(cardPath ?? SaveFileOnDisk) == cardText && System.IO.File.GetLastWriteTimeUtc(cardPath ?? SaveFileOnDisk) == cardTime
               && System.IO.File.ReadAllText(SaveFileOnDisk) == boardText, "visiting never writes the files it reads");
+        ShareVisitCard();
+        Check(System.IO.Directory.GetFiles(VisitDirOnDisk, "*.json").Length == 2 && System.IO.File.ReadAllText(cardPath ?? SaveFileOnDisk) == cardText,
+            "sharing from home creates a fresh copy and leaves existing cards intact");
         System.IO.File.WriteAllText($"{VisitDirOnDisk}/broken.json", "{ not json");
         ScanVisitSources();
         _visitSourceIndex = _visitSources.FindIndex(s => s.Label == "broken");
-        RefreshGuildUi();
+        RefreshVisitView();
         Click(_visitGoButton);
         await Frames(2);
         Check(!Visiting && _visitText.Text.Contains("Cannot visit"), "a damaged file is refused and you stay home");

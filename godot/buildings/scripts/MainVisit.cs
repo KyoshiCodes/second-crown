@@ -39,14 +39,15 @@ public partial class Main
     private bool _visitIsGuild;            // the guild hold rather than someone's kingdom
     private string _visitKey = "";         // guild hold: redraw when its tiles change
     private Node3D _visitRoot;
-    private MeshInstance3D _visitPickMark;
+    private Node3D _visitPickMark;
+    private StandardMaterial3D _visitPickMaterial;
     private (int Row, int Col)? _visitPick;
     private readonly List<Node3D> _visitBuildings = new();
     private readonly List<Node3D> _homeHidden = new();
     private int _visitKeysBlocked;         // refused board shortcuts while visiting (checked by -- --guild)
     private double _visitToastAt = -10.0;
 
-    private Button _visitSourceButton, _visitGoButton, _visitShareButton;
+    private Button _visitPrevButton, _visitSourceButton, _visitGoButton, _visitShareButton;
     private RichTextLabel _visitText;
 
     private bool Visiting => _visit != null;
@@ -58,9 +59,10 @@ public partial class Main
     {
         var view = new VBoxContainer { Name = "GuildVisit", Visible = false };
         var pick = GameHud.Row(view);
-        var prev = UiTheme.Button(pick, "◂", () => CycleVisitSource(-1), "button only");
-        prev.Alignment = HorizontalAlignment.Center;
-        prev.CustomMinimumSize = new Vector2(26f, 0f);
+        _visitPrevButton = UiTheme.Button(pick, "◂", () => CycleVisitSource(-1), "button only");
+        _visitPrevButton.Alignment = HorizontalAlignment.Center;
+        _visitPrevButton.CustomMinimumSize = new Vector2(26f, 0f);
+        _visitPrevButton.TooltipText = "Previous kingdom snapshot";
         _visitSourceButton = Btn(pick, () => CycleVisitSource(1), "button only");
         _visitSourceButton.Name = "VisitSource";
         _visitSourceButton.Alignment = HorizontalAlignment.Center;
@@ -83,6 +85,7 @@ public partial class Main
         _visitText.GetVScrollBar().FocusMode = Control.FocusModeEnum.None;
         view.AddChild(_visitText);
         ScanVisitSources();
+        RefreshVisitView();
         return view;
     }
 
@@ -105,10 +108,10 @@ public partial class Main
     {
         ScanVisitSources();
         _visitSourceIndex = (_visitSourceIndex + dir + _visitSources.Count) % _visitSources.Count;
-        RefreshGuildUi();
+        RefreshVisitView();
     }
 
-    /// <summary>Called from RefreshGuildUi: the picked source's preview and the Visit / Leave button.</summary>
+    /// <summary>Updates the preview when the source or visit changes.</summary>
     private void RefreshVisitView()
     {
         if (_visitText == null) return;
@@ -117,27 +120,35 @@ public partial class Main
         _visitSourceButton.Text = $"{src?.Label ?? "Nothing to visit"} ({_visitSourceIndex + 1}/{_visitSources.Count}) ▸";
         _visitSourceButton.TooltipText = src == null ? "" : src.Sample ? "A built-in sample hold" : src.Path;
         bool away = Visiting && !_visitIsGuild;
-        _visitGoButton.Text = away ? "Leave visit" : "Visit";
+        _visitPrevButton.Disabled = _visitSourceButton.Disabled = away || _visitSources.Count <= 1;
+        _visitShareButton.Disabled = Visiting;
+        _visitShareButton.TooltipText = Visiting ? "Return home to share your own hold."
+            : "Save a copy of your board and hero in the visits folder. Send the file to a friend to open in their Visit tab.";
+        _visitGoButton.Text = away ? "Leave visit" : "Open snapshot";
         string text;
         if (away)
-            text = $"[color=#{gold}]Visiting {_visit.Owner}[/color] · read-only\n{_visit.Presence(UnixMsNow())}\n" +
-                   $"[color=#{dim}]Look around with the arrows, wheel, Q / E. Click a tile to inspect it. Esc goes home.[/color]";
+            text = $"[color=#{gold}][b]Read-only snapshot[/b][/color]\nClick a tile to inspect it.\n" +
+                   $"[color=#{dim}]Esc returns to your hold.[/color]";
         else if (src == null) text = $"[color=#{dim}]No saves to visit.[/color]";
         else
         {
             try
             {
                 var v = LoadVisit(src);
-                text = $"[b]{v.Owner}[/b] [color=#{dim}]· {v.Source}[/color]\n{v.Presence(UnixMsNow())}\n" +
-                       $"[color=#{GuildHex}]Kingdom: {v.Modifiers.EffectText()}[/color]";
+                text = $"[b]{EscapeBbcode(v.Owner)}[/b] [color=#{dim}]· {v.Source}[/color]\n" +
+                       $"[color=#{GuildHex}]{VisitBonusLabel(v)} · {v.Modifiers.EffectText()}[/color]\n{v.Presence(UnixMsNow())}";
             }
             catch (System.Exception e) when (e is SaveFormatException or System.FormatException or System.IO.IOException or System.UnauthorizedAccessException)
             {
-                text = $"[color=#{UiTheme.Hex(GameHud.RefuseColor)}]Cannot visit: {e.Message}[/color]";
+                text = $"[color=#{UiTheme.Hex(GameHud.RefuseColor)}]Cannot visit · {EscapeBbcode(e.Message)}[/color]";
             }
         }
         if (_visitText.Text != text) _visitText.Text = text;
     }
+
+    private static string EscapeBbcode(string value) => value.Replace("[", "[lb]");
+
+    private static string VisitBonusLabel(KingdomVisit visit) => visit.Source.StartsWith("hero save") ? "Saved hero bonuses" : "Hold bonuses";
 
     // ---------------------------------------------------------------- reading a snapshot (never writes)
 
@@ -239,10 +250,12 @@ public partial class Main
 
     private void ShareVisitCard()
     {
+        if (VisitRefuses()) return;
         string name = _player?.Name ?? "You";
         string safe = new string(name.Select(ch => char.IsLetterOrDigit(ch) ? ch : '_').ToArray()).Trim('_');
         if (safe.Length == 0) safe = "my_kingdom";
         string path = $"{VisitDirOnDisk}/{safe}.json";
+        string tmp = $"{VisitDirOnDisk}/{System.Guid.NewGuid():N}.tmp";
         long now = UnixMsNow();
         PublishKingdom();
         var data = new Godot.Collections.Dictionary
@@ -258,18 +271,24 @@ public partial class Main
         try
         {
             System.IO.Directory.CreateDirectory(VisitDirOnDisk);
-            System.IO.File.WriteAllText(path, Json.Stringify(data, "  "));
+            for (int copy = 2; System.IO.File.Exists(path); copy++) path = $"{VisitDirOnDisk}/{safe}_{copy}.json";
+            System.IO.File.WriteAllText(tmp, Json.Stringify(data, "  "));
+            System.IO.File.Move(tmp, path);
         }
         catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException)
         {
             _hud.Toast("Could not share", e.Message, false);
             return;
         }
+        finally
+        {
+            if (FileAccess.FileExists(tmp)) DirAccess.RemoveAbsolute(tmp);
+        }
         ScanVisitSources();
         _visitSourceIndex = System.Math.Max(0, _visitSources.FindIndex(s => s.Path.Replace('\\', '/') == path.Replace('\\', '/')));
-        _hud.Toast("Visit card written", $"{safe}.json in your visits folder", true);
+        _hud.Toast("Visit card written", $"{path.GetFile()} in your visits folder", true);
         GD.Print($"Visit card: {path}");
-        RefreshGuildUi();
+        RefreshVisitView();
     }
 
     // ---------------------------------------------------------------- entering and leaving
@@ -322,6 +341,7 @@ public partial class Main
         RefreshPanels();
         RefreshStoresUi();
         RefreshGuildUi();
+        RefreshVisitView();
     }
 
     private void LeaveVisit()
@@ -338,6 +358,7 @@ public partial class Main
         RefreshPanels();
         RefreshStoresUi();
         RefreshGuildUi();
+        RefreshVisitView();
         RefreshUi();
     }
 
@@ -357,12 +378,8 @@ public partial class Main
     {
         if (!Visiting) return;
         HideHome();
-        if (_visitPickMark != null && IsInstanceValid(_visitPickMark))
-        {
-            var mat = (StandardMaterial3D)_visitPickMark.MaterialOverride;
-            float wave = Mathf.Sin(Time.GetTicksMsec() * 0.006f);
-            mat.AlbedoColor = new Color(1f, 0.86f, 0.4f, 0.18f + 0.08f * wave + 0.12f * DayCycle.Darkness);
-        }
+        if (_visitPickMaterial != null)
+            _visitPickMaterial.AlbedoColor = new Color(1f, 0.85f, 0.42f, 0.7f + 0.2f * DayCycle.Darkness);
     }
 
     // ---------------------------------------------------------------- drawing the visited hold
@@ -374,6 +391,7 @@ public partial class Main
         if (_visitRoot != null && IsInstanceValid(_visitRoot)) _visitRoot.QueueFree();
         _visitRoot = null;
         _visitPickMark = null;
+        _visitPickMaterial = null;
         _visitKey = "";
     }
 
@@ -462,16 +480,26 @@ public partial class Main
             unit.Position = TileCenter(u.Row, u.Col);
             root.AddChild(unit);
         }
-        _visitPickMark = new MeshInstance3D
+        _visitPickMark = new Node3D { Name = "VisitPick", Visible = false };
+        _visitPickMaterial = new StandardMaterial3D
         {
-            Name = "VisitPick", Visible = false,
-            Mesh = new BoxMesh { Size = new Vector3(TileSize - 0.16f, 0.02f, TileSize - 0.16f) },
-            MaterialOverride = new StandardMaterial3D
-            {
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                AlbedoColor = new Color(1f, 0.86f, 0.4f, 0.25f), NoDepthTest = false,
-            },
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoColor = new Color(1f, 0.85f, 0.42f, 0.7f),
         };
+        float half = TileSize * 0.5f - 0.12f;
+        foreach (float side in new[] { -half, half })
+        {
+            _visitPickMark.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(half * 2, 0.02f, 0.035f) },
+                MaterialOverride = _visitPickMaterial, Position = new Vector3(0f, 0f, side),
+            });
+            _visitPickMark.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(0.035f, 0.02f, half * 2) },
+                MaterialOverride = _visitPickMaterial, Position = new Vector3(side, 0f, 0f),
+            });
+        }
         root.AddChild(_visitPickMark);
         if (_visitPick is { } p) MoveVisitPick(p.Row, p.Col);
         WeatherFx.ApplyTo(root);
@@ -509,7 +537,7 @@ public partial class Main
         {
             _visitToastAt = Time.GetTicksMsec() / 1000.0;
             _hud.Toast(_visitIsGuild ? "Guild hold" : "Read-only visit",
-                _visitIsGuild ? "Manage halls from Guild ▸ Halls. Esc goes home." : $"You cannot change {_visit.Owner}'s kingdom. Esc goes home.", null);
+                _visitIsGuild ? "Manage halls from Guild ▸ Halls. Esc goes home." : "Inspect tiles here. Esc returns to your hold.", null);
         }
         return true;
     }
@@ -539,18 +567,18 @@ public partial class Main
         }
         if (_visitIsGuild)
         {
-            _selectionPanel.SetHeader("Guild hold", $"[color=#{dim}]Esc home[/color]");
-            lines.Add($"[b][color=#{teal}]{v.Owner}[/color][/b]  [color=#{dim}]tier {_guild?.Tier} · {_guild?.Members.Count} members[/color]");
-            lines.Add(v.Modifiers.IsEmpty ? $"[color=#{dim}]No guild bonus yet[/color]" : $"[color=#{teal}]Guild bonus: {v.Modifiers.EffectText()}[/color]");
-            if (_guild?.Building is { } busy) lines.Add($"Building: {GameCore.Guild.Hall(busy)!.Name} · {OfflineSummary.Duration(_guild.HallState(busy).BuildLeftMs + 999)} left");
-            lines.Add(pickLine.Length > 0 ? pickLine : $"[color=#{dim}]Click a hall to inspect it · manage from Guild ▸ Halls[/color]");
+            _selectionPanel.SetHeader("Guild hold", $"[color=#{dim}]Tier {_guild?.Tier} · Esc home[/color]");
+            lines.Add($"[b][color=#{teal}]{EscapeBbcode(v.Owner)}[/color][/b]");
+            lines.Add(v.Modifiers.IsEmpty ? $"[color=#{dim}]Guild bonus · Finish a hall[/color]" : $"[color=#{teal}]Guild bonus · {v.Modifiers.EffectText()}[/color]");
+            if (_guild?.Building is { } busy) lines.Add($"{GameCore.Guild.Hall(busy)!.Name} · {OfflineSummary.Duration(_guild.HallState(busy).BuildLeftMs + 999)} left");
+            lines.Add(pickLine.Length > 0 ? pickLine : $"[color=#{dim}]Click a tile · Build from Guild ▸ Halls[/color]");
         }
         else
         {
-            _selectionPanel.SetHeader("Visiting", $"[color=#{dim}]read-only · Esc home[/color]");
-            lines.Add($"[b][color=#{gold}]{v.Owner}[/color][/b]  [color=#{dim}]{v.Source}[/color]");
-            lines.Add(v.Presence(UnixMsNow()));
-            lines.Add(v.Modifiers.IsEmpty ? $"[color=#{dim}]Kingdom bonus: none[/color]" : $"[color=#{teal}]Kingdom: {v.Modifiers.EffectText()}[/color]");
+            _selectionPanel.SetHeader("Visiting", $"[color=#{gold}]Read-only[/color] [color=#{dim}]· Esc home[/color]");
+            lines.Add($"[b][color=#{gold}]{EscapeBbcode(v.Owner)}[/color][/b]  [color=#{dim}]· {v.Source}[/color]");
+            lines.Add($"[color=#{dim}]{v.Presence(UnixMsNow())}[/color]");
+            lines.Add($"[color=#{teal}]{VisitBonusLabel(v)} · {v.Modifiers.EffectText()}[/color]");
             if (v.Hero is { } h)
                 lines.Add($"Hero: total level {h.TotalLevel} · {h.Kills:N0} slain · {h.Style}" + (h.Gear.Count > 0 ? $" · {string.Join(", ", h.Gear.Take(2))}" : ""));
             if (v.Stores.Count > 0)
