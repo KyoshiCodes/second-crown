@@ -3,9 +3,12 @@ using System;
 namespace GameCore;
 
 /// <summary>
-/// The hero and the fight in progress. <see cref="Tick"/> is the only thing that moves time: online play calls it once
-/// per <see cref="TickMs"/> of real time, offline catch-up calls it many times in a row. Nothing here reads a clock,
-/// touches files or knows about Godot, so the same state and the same number of ticks always give the same result.
+/// The hero and the fight in progress. <see cref="Tick"/> is the only thing that moves the fight: each tick is pinned to
+/// the wall clock (<see cref="ClockUnixMs"/> moves on by <see cref="TickMs"/>), online play runs every tick the shared
+/// clock has passed (<see cref="CatchUp"/>) and offline catch-up runs many in a row. The long timers (the expedition
+/// and the skill cooldowns) are absolute Unix-millisecond timestamps (<see cref="WallTimer"/>), so they end at the same
+/// real-world moment whether the game is open, closed or capped offline. Nothing here reads a clock, touches files or
+/// knows about Godot: the same start time and the same elapsed time always give the same result.
 /// </summary>
 public sealed class Hero
 {
@@ -23,6 +26,8 @@ public sealed class Hero
     public Rng Rng { get; }
 
     public long TickCount { get; internal set; }
+    /// <summary>The wall-clock time (Unix ms) the hero has been simulated up to. Each tick adds <see cref="TickMs"/>.</summary>
+    public long ClockUnixMs { get; internal set; }
     public Style Style { get; set; } = Style.Attack;
     public bool Fighting { get; set; } = true;
 
@@ -48,10 +53,14 @@ public sealed class Hero
     /// </summary>
     public KingdomModifierSnapshot Kingdom { get; private set; } = KingdomModifierSnapshot.None;
 
-    /// <summary>Ticks until the expedition comes back (0 = none out).</summary>
-    public int ExpeditionWait { get; internal set; }
-    /// <summary>Length of the expedition that is out (for a progress bar); 0 when none is out.</summary>
-    public int ExpeditionLength { get; internal set; }
+    /// <summary>The expedition out, as absolute real-world start and return times (<see cref="WallTimer.None"/> = none out).</summary>
+    public WallTimer ExpeditionTrip { get; internal set; }
+    /// <summary>Real time until the expedition comes back (0 = none out).</summary>
+    public long ExpeditionLeftMs => ExpeditionTrip.LeftMs(ClockUnixMs);
+    /// <summary>Ticks until the expedition comes back, rounded up (0 = none out).</summary>
+    public int ExpeditionWait => (int)((ExpeditionLeftMs + TickMs - 1) / TickMs);
+    /// <summary>Length of the expedition that is out in ticks (for a progress bar); 0 when none is out.</summary>
+    public int ExpeditionLength => (int)(ExpeditionTrip.DurationMs / TickMs);
     public long Expeditions { get; internal set; }
 
     // ---- active layer (see ActiveSkills): inputs and timers, all advanced inside Tick
@@ -62,7 +71,8 @@ public sealed class Hero
     public int GuardWait { get; internal set; }
     /// <summary>Skills used so far (a counter for summaries and saves).</summary>
     public long SkillsUsed { get; internal set; }
-    private readonly int[] _cooldowns = new int[ActiveSkills.All.Length];
+    /// <summary>When each skill is ready again (Unix ms; at or before <see cref="ClockUnixMs"/> = ready).</summary>
+    private readonly long[] _readyAt = new long[ActiveSkills.All.Length];
 
     /// <summary>
     /// Whether offline catch-up may fight. On: the away time runs the same tick with the idle script (no skills, so
@@ -78,9 +88,12 @@ public sealed class Hero
     /// <summary>Herbalist's Cloak: the hero stepped back to rest and will fight again at full HP.</summary>
     public bool SteppedBack { get; internal set; }
 
-    public Hero(ulong seed)
+    /// <param name="seed">Rng seed (the same seed and start time give the same hero).</param>
+    /// <param name="startUnixMs">The wall-clock time the hero starts at (the shared clock's now).</param>
+    public Hero(ulong seed, long startUnixMs = 0)
     {
         Rng = new Rng(seed);
+        ClockUnixMs = Math.Max(0, startUnixMs);
         Gear.Equip(Items.Find("hood")!);
         Gear.Equip(Items.Find("tunic")!);
         Hp = MaxHp;
@@ -89,7 +102,7 @@ public sealed class Hero
 
     public FoeDef Foe => Foes.Find(FoeId) ?? Foes.All[0];
     public int MaxHp => BaseHp + HpPerVitality * Skills.Level(SkillId.Vitality) + Kingdom.MaxHpBonus;
-    public bool ExpeditionOut => ExpeditionWait > 0;
+    public bool ExpeditionOut => ExpeditionTrip.Active;
 
     /// <summary>Combat bonuses = gear + kingdom.</summary>
     public int AttackBonus => Gear.Attack + Kingdom.AttackBonus;
@@ -111,20 +124,28 @@ public sealed class Hero
 
     /// <summary>
     /// Sends an expedition out. False (and nothing changes) when one is already out or the kingdom has no working
-    /// Gate or Barracks. It comes back after <see cref="Expedition.Ticks"/> ticks.
+    /// Gate or Barracks. It comes back at a fixed real-world time: <see cref="ClockUnixMs"/> plus
+    /// <see cref="Expedition.Ticks"/> × <see cref="TickMs"/>.
     /// </summary>
     public bool StartExpedition(Action<CombatEvent>? sink = null)
     {
         if (ExpeditionOut || !Kingdom.ExpeditionsOpen) return false;
-        ExpeditionLength = ExpeditionWait = Expedition.Ticks(Kingdom);
-        sink?.Invoke(new CombatEvent(TickCount, CombatEventKind.ExpeditionOut, ExpeditionWait));
+        int ticks = Expedition.Ticks(Kingdom);
+        ExpeditionTrip = WallTimer.Start(ClockUnixMs, (long)ticks * TickMs);
+        sink?.Invoke(new CombatEvent(TickCount, CombatEventKind.ExpeditionOut, ticks));
         return true;
     }
     public bool Down => DownWait > 0;
     public bool Guarding => GuardWait > 0;
 
-    /// <summary>Ticks until <paramref name="skill"/> can be queued again (0 = ready).</summary>
-    public int Cooldown(ActiveSkill skill) => skill == ActiveSkill.None ? 0 : _cooldowns[ActiveSkills.Slot(skill)];
+    /// <summary>Real time until <paramref name="skill"/> can be queued again (0 = ready).</summary>
+    public long CooldownMs(ActiveSkill skill) => skill == ActiveSkill.None ? 0 : Math.Max(0, _readyAt[ActiveSkills.Slot(skill)] - ClockUnixMs);
+
+    /// <summary>When <paramref name="skill"/> is ready again (Unix ms; 0 = never used).</summary>
+    public long ReadyAtUnixMs(ActiveSkill skill) => skill == ActiveSkill.None ? 0 : _readyAt[ActiveSkills.Slot(skill)];
+
+    /// <summary>Ticks until <paramref name="skill"/> can be queued again, rounded up (0 = ready).</summary>
+    public int Cooldown(ActiveSkill skill) => (int)((CooldownMs(skill) + TickMs - 1) / TickMs);
 
     /// <summary>The name of what the hero does next: the queued skill, or the script's swing.</summary>
     public string NextAction => ActiveSkills.Find(Queued)?.Name ?? ActiveSkills.ScriptAction;
@@ -165,7 +186,7 @@ public sealed class Hero
     {
         get
         {
-            foreach (int c in _cooldowns) if (c > 0) return true;
+            foreach (long r in _readyAt) if (r > ClockUnixMs) return true;
             return false;
         }
     }
@@ -178,7 +199,7 @@ public sealed class Hero
     public bool Rally(Action<CombatEvent>? sink = null)
     {
         if (!CanRally) return false;
-        for (int i = 0; i < _cooldowns.Length; i++) _cooldowns[i] = 0;
+        for (int i = 0; i < _readyAt.Length; i++) _readyAt[i] = Math.Min(_readyAt[i], ClockUnixMs);
         sink?.Invoke(new CombatEvent(TickCount, CombatEventKind.Rally, Mastery.RallyCost));
         AddPool(-Mastery.RallyCost, TickCount, sink);
         return true;
@@ -273,11 +294,11 @@ public sealed class Hero
     public void Tick(Action<CombatEvent>? sink)
     {
         TickCount++;
+        ClockUnixMs += TickMs;
         long t = TickCount;
 
-        // The expedition travels on its own clock, whatever the hero is doing.
-        if (ExpeditionWait > 0 && --ExpeditionWait == 0) ReturnExpedition(t, sink);
-        for (int i = 0; i < _cooldowns.Length; i++) if (_cooldowns[i] > 0) _cooldowns[i]--;
+        // The expedition travels on the wall clock, whatever the hero is doing; cooldowns end at their ready time.
+        if (ExpeditionTrip.Done(ClockUnixMs)) ReturnExpedition(t, sink);
         if (GuardWait > 0) GuardWait--;
 
         if (DownWait > 0)
@@ -380,6 +401,44 @@ public sealed class Hero
         for (long i = 0; i < ticks; i++) Tick(sink);
     }
 
+    /// <summary>
+    /// Live play: runs every whole tick between <see cref="ClockUnixMs"/> and <paramref name="nowUnixMs"/> (the shared
+    /// clock). A partial tick waits for the next call. Returns the ticks run (0 when the clock is behind the hero).
+    /// </summary>
+    public long CatchUp(long nowUnixMs, Action<CombatEvent>? sink)
+    {
+        long ticks = Math.Max(0, nowUnixMs - ClockUnixMs) / TickMs;
+        Run(ticks, sink);
+        return ticks;
+    }
+
+    /// <summary>
+    /// Moves the hero's clock forward by whole ticks without fighting (offline time past the cap). Absolute timers still
+    /// count it: an expedition due in that time comes home, and cooldowns end. Nothing else changes.
+    /// </summary>
+    public void SkipTime(long ms, Action<CombatEvent>? sink)
+    {
+        long whole = Math.Max(0, ms) / TickMs * TickMs;
+        if (whole == 0) return;
+        ClockUnixMs += whole;
+        if (ExpeditionTrip.Done(ClockUnixMs)) ReturnExpedition(TickCount, sink);
+    }
+
+    /// <summary>
+    /// The wall clock went back (a save "from the future", the OS clock set back): moves the hero's clock and every
+    /// absolute timer back together, so the time left on each is kept. No effect when the hero is not ahead of
+    /// <paramref name="nowUnixMs"/>.
+    /// </summary>
+    public void Rebase(long nowUnixMs)
+    {
+        long shift = Math.Max(0, nowUnixMs) - ClockUnixMs;
+        if (shift >= 0) return;
+        ClockUnixMs += shift;
+        ExpeditionTrip = ExpeditionTrip.Shift(shift);
+        for (int i = 0; i < _readyAt.Length; i++)
+            if (_readyAt[i] > 0) _readyAt[i] = Math.Max(0, _readyAt[i] + shift);
+    }
+
     /// <summary>One swing at the foe. True when it slew the foe (the tick ends there).</summary>
     private bool Swing(FoeDef foe, long t, Action<CombatEvent>? sink)
     {
@@ -402,7 +461,7 @@ public sealed class Hero
     /// <summary>A queued skill takes the action: it starts its cooldown and does its part (Quick Strike's swing follows).</summary>
     private void UseSkill(ActiveSkill skill, bool auto, long t, Action<CombatEvent>? sink)
     {
-        _cooldowns[ActiveSkills.Slot(skill)] = CooldownFor(skill);
+        _readyAt[ActiveSkills.Slot(skill)] = ClockUnixMs + (long)CooldownFor(skill) * TickMs;
         SkillsUsed++;
         int healed = 0;
         switch (skill)
@@ -471,7 +530,7 @@ public sealed class Hero
     private void ReturnExpedition(long t, Action<CombatEvent>? sink)
     {
         Expeditions++;
-        ExpeditionLength = 0;
+        ExpeditionTrip = WallTimer.None;
         int total = Skills.TotalLevel();
         int gold = Rng.Range(Expedition.GoldMin, Expedition.GoldMax) + total;
         Gold += gold;
@@ -498,5 +557,5 @@ public sealed class Hero
 
     internal void RestoreKingdom(KingdomModifierSnapshot k) => Kingdom = k;
 
-    internal void RestoreCooldown(ActiveSkill skill, int ticks) => _cooldowns[ActiveSkills.Slot(skill)] = ticks;
+    internal void RestoreReadyAt(ActiveSkill skill, long readyAtUnixMs) => _readyAt[ActiveSkills.Slot(skill)] = Math.Max(0, readyAtUnixMs);
 }

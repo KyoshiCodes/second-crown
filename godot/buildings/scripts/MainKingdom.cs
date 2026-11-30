@@ -106,7 +106,7 @@ public partial class Main
     private string ExpeditionBlock()
     {
         if (_hero == null) return "No hero yet.";
-        if (_hero.ExpeditionOut) return $"Party out · back in {TripTime(_hero.ExpeditionWait)}";
+        if (_hero.ExpeditionOut) return $"Party out · back in {LeftAndAt(_hero.ExpeditionTrip)} real time";
         if (!_hero.Kingdom.ExpeditionsOpen) return "Needs a working Barracks or Gate";
         return null;
     }
@@ -220,9 +220,9 @@ public partial class Main
         {
             _expeditionButton.Text = "Party out";
             _expeditionButton.Disabled = true;
-            _expeditionLabel.Text = $"Back in {TripTime(_hero.ExpeditionWait)}";
-            int total = System.Math.Max(1, _hero.ExpeditionLength);
-            _expeditionBar.Value = (total - _hero.ExpeditionWait) * 1000 / total;
+            // The trip counts down on the shared real-time clock from its absolute return time.
+            _expeditionLabel.Text = $"Back in {WallTimer.Countdown(_hero.ExpeditionTrip.LeftMs(ClockNow))}";
+            _expeditionBar.Value = _hero.ExpeditionTrip.Permille(ClockNow);
         }
         else
         {

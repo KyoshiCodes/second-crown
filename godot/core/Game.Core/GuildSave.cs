@@ -10,10 +10,12 @@ namespace GameCore;
 /// Guild save as JSON text (the local guild file, user://guild.json in the prototype). Like <see cref="HeroSave"/>, the
 /// core only converts; the caller owns the file and passes the wall-clock time in.
 /// Values out of range are trimmed, unknown halls / stores / ranks are refused with <see cref="FormatException"/>.
+/// Version 2 stores a running build as absolute real-world start and finish times; a version 1 file's "time left" is
+/// counted from its save time.
 /// </summary>
 public static class GuildSave
 {
-    public const int Version = 1;
+    public const int Version = 2;
 
     private sealed class Dto
     {
@@ -38,10 +40,12 @@ public static class GuildSave
     private sealed class HallDto
     {
         [JsonPropertyName("tier")] public int Tier { get; set; }
-        [JsonPropertyName("buildLeftMs")] public long BuildLeftMs { get; set; }
+        [JsonPropertyName("buildLeftMs")] public long? BuildLeftMs { get; set; }
+        [JsonPropertyName("buildStartUnixMs")] public long BuildStartUnixMs { get; set; }
+        [JsonPropertyName("buildDoneUnixMs")] public long BuildDoneUnixMs { get; set; }
     }
 
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     public static string ToJson(Guild g, long savedAtUnixMs)
     {
@@ -58,7 +62,7 @@ public static class GuildSave
         foreach (var h in Guild.Halls)
         {
             var st = g.HallState(h.Id);
-            dto.Halls[h.Id] = new HallDto { Tier = st.Tier, BuildLeftMs = st.BuildLeftMs };
+            dto.Halls[h.Id] = new HallDto { Tier = st.Tier, BuildStartUnixMs = st.Build.StartUnixMs, BuildDoneUnixMs = st.Build.EndUnixMs };
         }
         return JsonSerializer.Serialize(dto, Options);
     }
@@ -91,9 +95,25 @@ public static class GuildSave
         {
             if (Guild.Hall(id) is not { } def) throw new FormatException($"unknown guild hall '{id}'");
             int tier = Math.Clamp(h.Tier, 0, Math.Min(Guild.MaxTier, g.Tier));
-            long left = tier >= g.Tier || building ? 0 : Math.Clamp(h.BuildLeftMs, 0, Guild.BuildMsPerTier * (tier + 1));
-            building |= left > 0;
-            g.RestoreHall(def.Id, tier, left);
+            long longest = Guild.BuildMsPerTier * (tier + 1);
+            var build = WallTimer.None;
+            if (tier < g.Tier && !building)
+            {
+                if (dto.Version >= 2)
+                {
+                    // Trimmed, never trusted: a build lasts exactly its tier's length.
+                    long done = Math.Max(0, h.BuildDoneUnixMs);
+                    if (dto.SavedAtUnixMs > 0) done = Math.Min(done, dto.SavedAtUnixMs + longest);
+                    if (done > 0 && h.BuildStartUnixMs < done) build = new WallTimer(done - longest, done);
+                }
+                else
+                {
+                    long left = Math.Clamp(h.BuildLeftMs ?? 0, 0, longest);
+                    if (left > 0) build = new WallTimer(dto.SavedAtUnixMs + left - longest, dto.SavedAtUnixMs + left);
+                }
+            }
+            building |= build.Active;
+            g.RestoreHall(def.Id, tier, build);
         }
         g.RestoreLog(dto.Log ?? new List<string>());
         savedAtUnixMs = dto.SavedAtUnixMs;

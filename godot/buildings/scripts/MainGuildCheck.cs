@@ -85,7 +85,7 @@ public partial class Main
         _guildLive = false;
         _sky.JumpTo(DayPhase.Day);
         _sky.SetWeather(Weather.Clear);
-        _hero = new GameCore.Hero(2026);
+        _hero = new GameCore.Hero(2026, ClockNow);
         ResetKingdomFor(_hero);
         foreach (var s in GameHud.StoreNames) _hud.Set(s, 1000);
         _hud.ShowTab(_guildPage);
@@ -139,7 +139,7 @@ public partial class Main
         await Frames(3);
         Check(_guildHallsView.Visible && DockClear() && TextFits(_guildHallText), "the Halls view opens and clears the board");
         Check(_guildBuildButton.Disabled && _guildBuildLabel.Text.Contains("Officers"), "a member cannot start a build (button off, reason shown)");
-        Check(!_guild.StartBuild(_guildActor, "war_hall").Ok, "and the core refuses it");
+        Check(!_guild.StartBuild(_guildActor, "war_hall", ClockNow).Ok, "and the core refuses it");
         CycleGuildActor();
         CycleGuildActor();
         await Frames(2);
@@ -155,13 +155,14 @@ public partial class Main
         Check(Visiting && _visitIsGuild && HomeHidden() && _visitBuildings.Count == 2, "View hold: your board hides, the Guildhall and the War Hall site show");
         Check(_selectionPanel.Visible && CardClear() && DockClear(), "the guild hold card and dock clear the board");
         await Shot("hold_building_day");
-        UpdateGuild(GameCore.Guild.BuildMsPerTier / 1000.0 + 0.05);
+        SkipClock(GameCore.Guild.BuildMsPerTier + 50); // the build finishes at its real-world time on the shared clock
+        UpdateGuild(0);
         await Frames(6);
         Check(_guild.HallState("war_hall").Tier == 1 && _hero.StrengthBonus == strBefore + 2 && _hero.AttackBonus == attBefore + 1,
             $"War Hall I reaches the hero through the core: Str +2, Atk +1 (Str {_hero.StrengthBonus} vs {strBefore})");
         Check(_hero.Kingdom.Guild is { StrengthBonus: 2, AttackBonus: 1 } && !_hero.Kingdom.Guild.ExpeditionsOpen, "the hero's snapshot carries the guild part");
         Check(_visitBuildings.Count == 2 && _visitRoot.FindChild("TierPip1", true, false) != null, "the hold redraws with tier pips");
-        var twin = new GameCore.Hero(2026);
+        var twin = new GameCore.Hero(2026, ClockNow);
         twin.SetKingdom(KingdomModifierSnapshot.Combine(ReadKingdom(), _guild.Snapshot()));
         Check(twin.Kingdom.SameEffect(_hero.Kingdom), "the board publishes exactly Combine(board, guild)");
         _sky.JumpTo(DayPhase.Night);
@@ -222,8 +223,9 @@ public partial class Main
         Check(LoadGuild(UnixMsNow()) && GuildSave.ToJson(_guild, 0) == before && _hero.StrengthBonus == strBefore + 2, "loading gives the same guild and bonus");
         long savedAt = UnixMsNow();
         int xpBefore = _hero.Kingdom.XpBonusPercent;
-        Check(_guild.StartBuild(_guildActor, "sanctum").Ok && SaveGuild(savedAt), "save a Sanctum in progress");
-        Check(LoadGuild(savedAt + 5_000) && _guild.HallState("sanctum").BuildLeftMs == GameCore.Guild.BuildMsPerTier - 5_000,
+        Check(_guild.StartBuild(_guildActor, "sanctum", savedAt).Ok && SaveGuild(savedAt), "save a Sanctum in progress");
+        Check(System.IO.File.ReadAllText(GuildFileOnDisk).Contains($"\"buildDoneUnixMs\": {savedAt + GameCore.Guild.BuildMsPerTier}"), "guild.json keeps the build's real finish time");
+        Check(LoadGuild(savedAt + 5_000) && _guild.HallState("sanctum").LeftMs(savedAt + 5_000) == GameCore.Guild.BuildMsPerTier - 5_000,
             "loading resumes construction from the saved time");
         Check(LoadGuild(savedAt + GameCore.Guild.BuildMsPerTier) && _guild.HallState("sanctum").Tier == 1
               && _hero.Kingdom.XpBonusPercent == xpBefore + 5, "loading after completion restores the finished hall and publishes its bonus");

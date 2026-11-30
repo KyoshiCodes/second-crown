@@ -13,12 +13,14 @@ namespace SecondCrownBuildings;
 ///
 ///   Hero tab      skills (level, xp bar), gear (bonuses per slot), training style, foe picker, Fight / Rest,
 ///                 both hit-point bars and the idle combat log (newest line first).
-///   Live ticks    one core tick per <see cref="GameCore.Hero.TickMs"/> of real time (_Process). Gold from kills goes
-///                 to the Gold store on the strip; level-ups and new gear show a toast.
+///   Live ticks    every frame the core runs each whole tick between the hero's clock and the shared real-time clock
+///                 (<see cref="ClockNow"/>, MainTime). Gold from kills goes to the Gold store on the strip; level-ups and
+///                 new gear show a toast. A gap of 10 s or more (window frozen, PC asleep, staff skip) is time away.
 ///   Saving        user://hero.json (own file, separate from the F5 board save), written every 15 s, on Menu and on
-///                 quit, with the wall-clock time. The core never reads the clock: this file passes the time in.
-///   Offline       on open, the time since the last save (capped at 1 hour plus the kingdom's bonus) runs through
-///                 <see cref="Offline.Run"/> — the same Tick as live play, with the kingdom saved in the file — and the
+///                 quit. The file holds the hero's own clock and absolute timestamps for the expedition and cooldowns.
+///   Offline       on open, the real time from the hero's saved clock to now (fighting capped at 1 hour plus the
+///                 kingdom's bonus) runs through <see cref="Offline.CatchUp"/> — the same Tick as live play, with the
+///                 kingdom saved in the file; past the cap expeditions and cooldowns still finish on time — and the
 ///                 "While you were away" card lists what happened.
 ///   Kingdom       the third view (MainKingdom): bonuses the board publishes to the core, and the expedition.
 ///   Gear          Skills & gear (MainGear): slot buttons that wear stash items, gear-set progress and the active
@@ -44,7 +46,6 @@ public partial class Main
     private GameCore.Hero _hero;
     private bool _heroLive;            // ticks in real time and saves to disk (off in batch runs except --hero)
     private bool _heroSaveBlocked;
-    private double _heroAccumMs;
     private float _heroSaveTimer;
     private readonly List<string> _heroLog = new();   // newest first, BBCode lines
     private OfflineSummary _lastOffline;
@@ -69,8 +70,6 @@ public partial class Main
 
     private bool HeroSummaryOpen => _heroSummaryCard?.Visible == true;
 
-    private static long UnixMsNow() => (long)(Time.GetUnixTimeFromSystem() * 1000.0);
-
     // ---------------------------------------------------------------- setup
 
     /// <summary>A new hero's seed: stable per player id (FNV-1a), so the same profile starts the same way.</summary>
@@ -86,7 +85,7 @@ public partial class Main
     {
         var args = OS.GetCmdlineUserArgs();
         _heroLive = !MainMenu.IsBoardBatch(args) || args.Contains("--hero");
-        _hero = new GameCore.Hero(HeroSeed());
+        _hero = new GameCore.Hero(HeroSeed(), ClockNow);
 
         var page = _heroPage = _hud.AddTab("Hero");
         page.Name = "HeroPage";
@@ -436,7 +435,7 @@ public partial class Main
         else
         {
             string why = !_hero.Fighting ? "you are resting" : _hero.Down ? "you are down" : _hero.SteppedBack ? "recovering after stepping back"
-                : $"ready in {CooldownSeconds(_hero.Cooldown(skill))}s";
+                : $"ready in {WallTimer.Countdown(_hero.CooldownMs(skill))}";
             AddHeroLog($"[color=#{dim}]{def.Name} not ready · {why}[/color]");
         }
         RefreshHeroUi();
@@ -453,12 +452,16 @@ public partial class Main
 
     // ---------------------------------------------------------------- ticking
 
-    /// <summary>Called every frame from _Process: real time → whole core ticks, then a periodic save.</summary>
+    /// <summary>
+    /// Called every frame from _Process: the hero catches up to the shared clock (whole ticks), then a periodic save.
+    /// A long gap is handled as time away: the offline cap and the "While you were away" card.
+    /// </summary>
     private void UpdateHero(double delta)
     {
         PlaceSkillOverlay();
         if (!_heroLive || _hero == null) return;
-        AdvanceHero(delta * 1000.0);
+        if (ClockNow - _hero.ClockUnixMs >= LiveGapMs) CatchUpAway(ClockNow);
+        else CatchUpHero();
         _heroSaveTimer += (float)delta;
         if (_heroSaveTimer >= HeroSaveEvery && !OS.GetCmdlineUserArgs().Contains("--hero"))
         {
@@ -467,17 +470,17 @@ public partial class Main
         }
     }
 
-    /// <summary>Adds <paramref name="ms"/> of real time and runs every whole tick it completes. Returns ticks run.</summary>
+    /// <summary>Checks: moves the shared clock on by <paramref name="ms"/> and catches the hero up. Returns ticks run.</summary>
     private int AdvanceHero(double ms)
     {
-        _heroAccumMs += ms;
-        int ticks = 0;
-        while (_heroAccumMs >= GameCore.Hero.TickMs)
-        {
-            _heroAccumMs -= GameCore.Hero.TickMs;
-            _hero.Tick(OnHeroEvent);
-            ticks++;
-        }
+        SkipClock((long)ms);
+        return CatchUpHero();
+    }
+
+    /// <summary>Runs every whole tick between the hero's clock and the shared clock. Returns ticks run.</summary>
+    private int CatchUpHero()
+    {
+        int ticks = (int)_hero.CatchUp(ClockNow, OnHeroEvent);
         if (ticks > 0) RefreshHeroUi();
         return ticks;
     }
@@ -565,10 +568,10 @@ public partial class Main
         {
             int slot = ActiveSkills.Slot(def.Id);
             var b = _skillButtons[slot];
-            int cd = h.Cooldown(def.Id);
+            long cd = h.CooldownMs(def.Id);
             bool available = h.CanQueue(def.Id);
             bool queued = available && h.Queued == def.Id;
-            b.Text = cd > 0 ? $"{def.Name} · {CooldownSeconds(cd)}s"
+            b.Text = cd > 0 ? $"{def.Name} · {WallTimer.Countdown(cd)}"
                 : $"{slot + 7} · {(queued ? "▶ " : "")}{def.Name}";
             b.SetPressedNoSignal(queued);
             b.Disabled = !available;
@@ -579,6 +582,7 @@ public partial class Main
                 _ => def.Effect,
             };
             b.TooltipText = $"{def.Name} [{slot + 7}] · {effect}. Cooldown {h.CooldownFor(def.Id) * GameCore.Hero.TickMs / 1000.0:0.#}s.\n" +
+                            (cd > 0 ? $"Ready in {WallTimer.Countdown(cd)}, at {ClockTime(h.ReadyAtUnixMs(def.Id))} real time.\n" : "") +
                             "Takes the next action once a foe is present. Press again to cancel.";
         }
         _nextActionLabel.Text = h.Down ? "Knocked down · skills unavailable"
@@ -632,8 +636,7 @@ public partial class Main
         string path = HeroFileOnDisk;
         if (!System.IO.File.Exists(path)) return false;
         GameCore.Hero loaded;
-        long savedAt;
-        try { loaded = HeroSave.FromJson(System.IO.File.ReadAllText(path), out savedAt); }
+        try { loaded = HeroSave.FromJson(System.IO.File.ReadAllText(path), out _); } // the hero's own clock says how long it was away
         catch (System.Exception e) when (e is System.FormatException or System.IO.IOException or System.UnauthorizedAccessException)
         {
             _heroSaveBlocked = true;
@@ -644,10 +647,22 @@ public partial class Main
         _heroSaveBlocked = false;
         CloseHeroSummary();
         _hero = loaded;
-        _heroAccumMs = 0;
         _heroLog.Clear();
         _heroLogText.Text = "";
-        _lastOffline = Offline.Run(_hero, nowUnixMs - savedAt);
+        CatchUpAway(nowUnixMs);
+        ResetKingdomFor(_hero); // catch-up used the kingdom saved in the file; from now on the board's own layout counts
+        RefreshHeroUi();
+        return true;
+    }
+
+    /// <summary>
+    /// Time away on the shared clock (from the hero's own clock to <paramref name="nowUnixMs"/>): offline catch-up with
+    /// the cap, the log line and, for a minute or more, the "While you were away" card. Used on load and for a long
+    /// live gap.
+    /// </summary>
+    private void CatchUpAway(long nowUnixMs)
+    {
+        _lastOffline = Offline.CatchUp(_hero, nowUnixMs);
         if (_lastOffline.Gold > 0) _hud.Change("Gold", (int)System.Math.Min(_lastOffline.Gold, int.MaxValue));
         if (!_lastOffline.Empty)
         {
@@ -656,15 +671,13 @@ public partial class Main
             AddHeroLog($"[color=#{UiTheme.Hex(UiTheme.Gold)}]{result}[/color]");
         }
         if (_lastOffline.AwayMs >= HeroSummaryMinMs) ShowHeroSummary(_lastOffline);
-        ResetKingdomFor(_hero); // catch-up used the kingdom saved in the file; from now on the board's own layout counts
         RefreshHeroUi();
-        return true;
     }
 
     private void ShowHeroSummary(OfflineSummary s)
     {
         string gold = UiTheme.Hex(UiTheme.Gold), dim = UiTheme.Hex(UiTheme.Dim);
-        var text = new System.Text.StringBuilder($"[color=#{dim}]Away {OfflineSummary.Duration(s.AwayMs)}[/color]");
+        var text = new System.Text.StringBuilder($"[color=#{dim}]Away {OfflineSummary.Duration(s.AwayMs)} real time · back at {ClockTime(ClockNow)}[/color]");
         if (s.Capped) text.Append($"  [color=#{dim}]· Counted {OfflineSummary.Duration(s.SimulatedMs)} (offline cap)[/color]");
         if (s.CombatSkipped) text.AppendLine().Append("[b]Offline combat was off. Your hero rested.[/b]");
         text.AppendLine().AppendLine();
@@ -797,12 +810,12 @@ public partial class Main
             }, board).Count == 0;
         }
 
-        // Fixed start: a known seed, no real-time ticking during the check (AdvanceHero is driven by hand).
+        // Fixed start: a known seed at the (manual) shared clock's now; AdvanceHero moves that clock by hand.
         _heroLive = false;
-        _hero = new GameCore.Hero(2026);
+        long heroStart = ClockNow;
+        _hero = new GameCore.Hero(2026, heroStart);
         ResetKingdomFor(_hero);
         _heroLog.Clear();
-        _heroAccumMs = 0;
         _sky.JumpTo(DayPhase.Day);
         _sky.SetWeather(Weather.Clear);
         _hud.ShowTab(_heroPage);
@@ -833,7 +846,7 @@ public partial class Main
         Check(_heroHeader.Text.Contains($"{_hero.Kills} slain"), "the header shows kills");
 
         // Same seed in the pure core, no Godot: identical after the same ticks.
-        var pure = new GameCore.Hero(2026);
+        var pure = new GameCore.Hero(2026, heroStart);
         pure.SetKingdom(ReadKingdom()); // the board only publishes a snapshot: the pure core given the same one agrees
         pure.Run(201, null);
         Check(HeroSave.ToJson(pure, 0) == HeroSave.ToJson(_hero, 0), "the board's hero matches the pure core tick for tick");
@@ -1048,7 +1061,8 @@ public partial class Main
         Check(_hero.ExpeditionOut && _hero.ExpeditionWait == 70 && _heroLog[0].Contains("sets out"), "5 on the Barracks sends a 42 s expedition (Stables)");
         RefreshStoresUi();
         Check(_panelActions[0].Disabled && _panelActions[0].TooltipText.Contains("back in"), "the card waits while the expedition is out");
-        Check(_expeditionButton.Disabled && _expeditionLabel.Text == "Back in 42s", "the Kingdom view shows the trip");
+        Check(_expeditionButton.Disabled && _expeditionLabel.Text == "Back in 42s" && _hero.ExpeditionTrip == WallTimer.Start(ClockNow, 42_000)
+              && _expeditionLabel.TooltipText.Contains($"at {ClockTime(ClockNow + 42_000)}"), "the Kingdom view shows the trip and its real return time");
         Check(twin.StartExpedition(), "the pure core accepts the same request");
         Check(HeroSave.ToJson(_hero, 0) == HeroSave.ToJson(twin, 0), "sending only starts the expedition in the core");
         var tripEvents = new List<CombatEvent>();
@@ -1074,18 +1088,22 @@ public partial class Main
         _sky.SetWeather(Weather.Snow);
         await Frames(4);
 
-        // ---- save, then come back two hours later: the capped part is counted, the same way as the pure core
-        long now = UnixMsNow();
+        // ---- save, then come back two hours later on the shared clock: the capped part is counted, like the pure core
         long twoHours = 2L * 60 * 60 * 1000;
-        Check(SaveHero(now - twoHours), "save the hero");
+        Check(SaveHero(ClockNow), "save the hero");
         string savedJson = System.IO.File.ReadAllText(HeroFileOnDisk);
+        Check(savedJson.Contains($"\"clockUnixMs\": {_hero.ClockUnixMs}") && savedJson.Contains("\"expeditionDueUnixMs\""), "hero.json keeps the hero's clock and absolute timers");
         var expected = HeroSave.FromJson(savedJson, out _);
-        var expectedSummary = Offline.Run(expected, twoHours);
+        SkipClock(twoHours);
+        long now = ClockNow;
+        var expectedSummary = Offline.CatchUp(expected, now);
         Check(LoadHero(now), "load the hero");
         Check(_lastOffline.Capped && _lastOffline.Ticks == expected.OfflineCapMs / GameCore.Hero.TickMs
               && expected.OfflineCapMs == Offline.DefaultCapMs + 45L * 60 * 1000,
             $"two hours away count 1h 45m with the Granary and Cottage ({_lastOffline.Ticks} ticks)");
         Check(_lastOffline.Expeditions == 1 && _heroSummaryText.Text.Contains("Expeditions returned"), "the expedition out at save time returns offline");
+        Check(_lastOffline.AwayMs == twoHours && _hero.ClockUnixMs == now && _heroSummaryText.Text.Contains("Away 2h 00m real time"),
+            "time away is wall-clock time and the hero's clock lands on now");
         Check(HeroSave.ToJson(_hero, 0) == HeroSave.ToJson(expected, 0), "offline catch-up on the board matches the pure core");
         Check(_lastOffline.Lines().SequenceEqual(expectedSummary.Lines()), "the summary numbers and drops match");
         Check(HeroSummaryOpen && _heroSummaryText.Text.Contains("cap") && _heroSummaryText.Text.Contains("Foes slain"), "the away card shows what happened");
@@ -1107,9 +1125,11 @@ public partial class Main
         // Offline combat off: the same away time is spent resting; the card says so.
         Click(_offlineToggle);
         await Frames(2);
-        Check(SaveHero(now - 10L * 60 * 1000), "save with Offline combat off");
+        Check(SaveHero(ClockNow), "save with Offline combat off");
         var restingTwin = HeroSave.FromJson(System.IO.File.ReadAllText(HeroFileOnDisk), out _);
-        var restingSummary = Offline.Run(restingTwin, 10L * 60 * 1000);
+        SkipClock(10L * 60 * 1000);
+        now = ClockNow;
+        var restingSummary = Offline.CatchUp(restingTwin, now);
         Check(LoadHero(now) && !_hero.OfflineCombat && !_offlineToggle.ButtonPressed, "the switch survives the save");
         Check(_lastOffline.CombatSkipped && _lastOffline.Kills == 0 && _lastOffline.DamageTaken == 0 && _hero.Fighting,
             "with Offline combat off the hero rested while away and is back in the fight");
@@ -1125,10 +1145,28 @@ public partial class Main
         _hero.OfflineCombat = true;
 
         // A short absence: catch-up runs, but no card.
-        Check(SaveHero(now - 20_001) && LoadHero(now), "save and load with a partial tick");
+        Check(SaveHero(ClockNow), "save before a short absence");
+        SkipClock(20_001);
+        now = ClockNow;
+        Check(LoadHero(now), "save and load with a partial tick");
         Check(!HeroSummaryOpen && !_lastOffline.Capped && _lastOffline.Ticks == 20_001 / GameCore.Hero.TickMs, "20 s away catches up quietly");
-        // A clock set back counts as nothing.
-        Check(SaveHero(now + 60_000) && LoadHero(now) && _lastOffline.Empty, "a save from the future catches up nothing");
+        // A live gap of 10 s or more is time away too (window frozen, PC asleep, staff skip), with the same cap.
+        _heroLive = true;
+        SkipClock(90_000);
+        await Frames(2);
+        _heroLive = false;
+        Check(_lastOffline.AwayMs >= 90_000 && _hero.ClockUnixMs > ClockNow - GameCore.Hero.TickMs && HeroSummaryOpen,
+            "a long live gap runs as time away and opens the card");
+        KeyPress(Key.Escape);
+        await Frames(2);
+        // A clock set back counts as nothing and keeps the timers' time left.
+        now = ClockNow;
+        Check(SaveHero(now), "save before the clock goes back");
+        _serverTime.SetManual(now - 60_000);
+        Check(LoadHero(ClockNow) && _lastOffline.Empty && _hero.ClockUnixMs == ClockNow, "a save from the future catches up nothing");
+        _serverTime.SetManual(now);
+        _hero.CatchUp(now, null);
+        now = ClockNow;
 
         // ---- refusals keep the current hero
         string before = HeroSave.ToJson(_hero, 0);

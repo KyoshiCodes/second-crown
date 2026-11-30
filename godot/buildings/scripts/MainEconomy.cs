@@ -75,7 +75,8 @@ public partial class Main
     private Button _bridgeButton;
     private int _actionsTaken;
 
-    private static double Now => Time.GetTicksMsec() / 1000.0;
+    /// <summary>The shared real-time clock in seconds (MainTime): action cooldowns end at an absolute time.</summary>
+    private double Now => ClockNow / 1000.0;
 
     // ---------------------------------------------------------------- UI
 
@@ -517,7 +518,8 @@ public partial class Main
         food = _hud.Get("Food");
         KeyPress(Key.Key5);
         Check(_hud.Get("Food") < food + 40 && _panelActions[0].Disabled, "the action cools down");
-        await Seconds(ActionCooldown + 0.3f);
+        SkipClock((long)((ActionCooldown + 0.3f) * 1000)); // the cooldown runs on the shared real-time clock
+        RefreshStoresUi();
         Check(!_panelActions[0].Disabled, "the action is ready again after the cooldown");
 
         await Seconds(0.8f);
@@ -554,7 +556,7 @@ public partial class Main
         Check(_hud.Get("Gold") >= gold + 20, "Sell wood pays 20 Gold once Wood is there");
         await Seconds(0.2f);
         await Shot("market_trade");
-        await Seconds(ActionCooldown + 0.2f);
+        SkipClock((long)((ActionCooldown + 0.2f) * 1000));
         gold = _hud.Get("Gold");
         food = _hud.Get("Food");
         KeyPress(Key.Key6);

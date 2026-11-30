@@ -238,7 +238,7 @@ public partial class Main
             },
             new List<SavedUnit> { new("Knight", 5, 0, 1f, null), new("Archer", 5, 4, 1f, null) });
         var pre = MakeVisit("Rowan of Ashford", "sample", 0, board, null);
-        var hero = new GameCore.Hero(77);
+        var hero = new GameCore.Hero(77, UnixMsNow() - 25_000 - 2500L * GameCore.Hero.TickMs);
         hero.SetKingdom(pre.Modifiers);
         hero.SetFoe("grey_wolf");
         hero.Run(2500, null);
@@ -570,7 +570,7 @@ public partial class Main
             _selectionPanel.SetHeader("Guild hold", $"[color=#{dim}]Tier {_guild?.Tier} · Esc home[/color]");
             lines.Add($"[b][color=#{teal}]{EscapeBbcode(v.Owner)}[/color][/b]");
             lines.Add(v.Modifiers.IsEmpty ? $"[color=#{dim}]Guild bonus · Finish a hall[/color]" : $"[color=#{teal}]Guild bonus · {v.Modifiers.EffectText()}[/color]");
-            if (_guild?.Building is { } busy) lines.Add($"{GameCore.Guild.Hall(busy)!.Name} · {OfflineSummary.Duration(_guild.HallState(busy).BuildLeftMs + 999)} left");
+            if (_guild?.Building is { } busy) lines.Add($"{GameCore.Guild.Hall(busy)!.Name} · {WallTimer.Countdown(_guild.HallState(busy).LeftMs(ClockNow))} left");
             lines.Add(pickLine.Length > 0 ? pickLine : $"[color=#{dim}]Click a tile · Build from Guild ▸ Halls[/color]");
         }
         else

@@ -15,10 +15,13 @@ namespace GameCore;
 /// files load with nothing queued, every skill ready and Offline Combat on (what they did before).
 /// Version 4 adds the stash (every owned item), the mastery pool, the Herbalist's Cloak "stepped back" flag and the
 /// kingdom's two mastery gates. Older files load with the worn gear as the stash and an empty pool.
+/// Version 5 moves the timers to the wall clock: the hero's clock (<c>clockUnixMs</c>), the expedition's absolute start
+/// and return times and each skill's absolute ready time. Older files load with the hero's clock at the save time and
+/// their tick counts turned into the same real-world times from there.
 /// </summary>
 public static class HeroSave
 {
-    public const int Version = 4;
+    public const int Version = 5;
 
     private sealed class Dto
     {
@@ -26,6 +29,7 @@ public static class HeroSave
         [JsonPropertyName("savedAtUnixMs")] public long SavedAtUnixMs { get; set; }
         [JsonPropertyName("rng")] public string Rng { get; set; } = "";
         [JsonPropertyName("tick")] public long Tick { get; set; }
+        [JsonPropertyName("clockUnixMs")] public long? ClockUnixMs { get; set; }
         [JsonPropertyName("style")] public string Style { get; set; } = "";
         [JsonPropertyName("fighting")] public bool Fighting { get; set; }
         [JsonPropertyName("hp")] public int Hp { get; set; }
@@ -40,13 +44,16 @@ public static class HeroSave
         [JsonPropertyName("gold")] public long Gold { get; set; }
         [JsonPropertyName("xp")] public Dictionary<string, long> Xp { get; set; } = new();
         [JsonPropertyName("gear")] public Dictionary<string, string> Gear { get; set; } = new();
-        [JsonPropertyName("expeditionWait")] public int ExpeditionWait { get; set; }
-        [JsonPropertyName("expeditionLength")] public int ExpeditionLength { get; set; }
+        [JsonPropertyName("expeditionWait")] public int? ExpeditionWait { get; set; }
+        [JsonPropertyName("expeditionLength")] public int? ExpeditionLength { get; set; }
+        [JsonPropertyName("expeditionStartUnixMs")] public long ExpeditionStartUnixMs { get; set; }
+        [JsonPropertyName("expeditionDueUnixMs")] public long ExpeditionDueUnixMs { get; set; }
         [JsonPropertyName("expeditions")] public long Expeditions { get; set; }
         [JsonPropertyName("kingdom")] public KingdomDto? Kingdom { get; set; }
         [JsonPropertyName("offlineCombat")] public bool? OfflineCombat { get; set; }
         [JsonPropertyName("queued")] public string? Queued { get; set; }
         [JsonPropertyName("cooldowns")] public Dictionary<string, int>? Cooldowns { get; set; }
+        [JsonPropertyName("readyAtUnixMs")] public Dictionary<string, long>? ReadyAt { get; set; }
         [JsonPropertyName("guardWait")] public int GuardWait { get; set; }
         [JsonPropertyName("skillsUsed")] public long SkillsUsed { get; set; }
         [JsonPropertyName("stash")] public List<string>? Stash { get; set; }
@@ -68,7 +75,7 @@ public static class HeroSave
         [JsonPropertyName("library")] public bool Library { get; set; }
     }
 
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     public static string ToJson(Hero h, long savedAtUnixMs)
     {
@@ -78,6 +85,7 @@ public static class HeroSave
             SavedAtUnixMs = savedAtUnixMs,
             Rng = h.Rng.State.ToString(System.Globalization.CultureInfo.InvariantCulture),
             Tick = h.TickCount,
+            ClockUnixMs = h.ClockUnixMs,
             Style = h.Style.ToString(),
             Fighting = h.Fighting,
             Hp = h.Hp,
@@ -90,8 +98,10 @@ public static class HeroSave
             Kills = h.Kills,
             Deaths = h.Deaths,
             Gold = h.Gold,
-            ExpeditionWait = h.ExpeditionWait,
-            ExpeditionLength = h.ExpeditionLength,
+            ExpeditionWait = null,
+            ExpeditionLength = null,
+            ExpeditionStartUnixMs = h.ExpeditionTrip.StartUnixMs,
+            ExpeditionDueUnixMs = h.ExpeditionTrip.EndUnixMs,
             Expeditions = h.Expeditions,
             Kingdom = new KingdomDto
             {
@@ -108,7 +118,8 @@ public static class HeroSave
             },
             OfflineCombat = h.OfflineCombat,
             Queued = h.Queued.ToString(),
-            Cooldowns = new Dictionary<string, int>(),
+            Cooldowns = null,
+            ReadyAt = new Dictionary<string, long>(),
             GuardWait = h.GuardWait,
             SkillsUsed = h.SkillsUsed,
             Stash = new List<string>(),
@@ -116,7 +127,7 @@ public static class HeroSave
             SteppedBack = h.SteppedBack,
         };
         foreach (var item in h.Gear.Owned) dto.Stash.Add(item.Id);
-        foreach (var def in ActiveSkills.All) dto.Cooldowns[def.Id.ToString()] = h.Cooldown(def.Id);
+        foreach (var def in ActiveSkills.All) dto.ReadyAt[def.Id.ToString()] = h.ReadyAtUnixMs(def.Id);
         foreach (var s in SkillSet.All) dto.Xp[s.ToString()] = h.Skills.Xp(s);
         foreach (var slot in Equipment.Slots)
             if (h.Gear[slot] is { } item) dto.Gear[slot.ToString()] = item.Id;
@@ -187,6 +198,9 @@ public static class HeroSave
         h.Style = style;
         h.Fighting = dto.Fighting;
         h.TickCount = dto.Tick;
+        // Version 5 keeps the hero's own clock; older files were simulated up to the moment they were saved.
+        long clock = Math.Max(0, dto.Version >= 5 ? dto.ClockUnixMs ?? dto.SavedAtUnixMs : dto.SavedAtUnixMs);
+        h.ClockUnixMs = clock;
         h.Hp = Math.Clamp(dto.Hp, 0, h.MaxHp);
         h.FoeHp = Math.Clamp(dto.FoeHp, 0, foe.Hp);
         h.HeroWait = Math.Clamp(dto.HeroWait, 0, 20);
@@ -196,8 +210,21 @@ public static class HeroSave
         h.Kills = dto.Kills;
         h.Deaths = dto.Deaths;
         h.Gold = dto.Gold;
-        h.ExpeditionWait = Math.Clamp(dto.ExpeditionWait, 0, Expedition.BaseTicks);
-        h.ExpeditionLength = h.ExpeditionWait == 0 ? 0 : Math.Clamp(dto.ExpeditionLength, h.ExpeditionWait, Expedition.BaseTicks);
+        const long maxTripMs = (long)Expedition.BaseTicks * Hero.TickMs;
+        if (dto.Version >= 5)
+        {
+            // Trimmed, never trusted: a trip lasts at most the base length and cannot be due later than that from now.
+            long due = Math.Clamp(dto.ExpeditionDueUnixMs, 0, clock + maxTripMs);
+            long start = Math.Clamp(dto.ExpeditionStartUnixMs, due - maxTripMs, due);
+            h.ExpeditionTrip = due > 0 && due > start ? new WallTimer(start, due) : WallTimer.None;
+        }
+        else
+        {
+            int wait = Math.Clamp(dto.ExpeditionWait ?? 0, 0, Expedition.BaseTicks);
+            int length = wait == 0 ? 0 : Math.Clamp(dto.ExpeditionLength ?? 0, wait, Expedition.BaseTicks);
+            h.ExpeditionTrip = wait == 0 ? WallTimer.None
+                : new WallTimer(clock - (long)(length - wait) * Hero.TickMs, clock + (long)wait * Hero.TickMs);
+        }
         h.Expeditions = dto.Expeditions;
         h.OfflineCombat = dto.OfflineCombat ?? true;
         h.Queued = queued;
@@ -205,11 +232,18 @@ public static class HeroSave
         h.SkillsUsed = dto.SkillsUsed;
         h.MasteryPool = Math.Clamp(dto.MasteryPool, 0, Mastery.Max);
         h.SteppedBack = dto.SteppedBack && h.Gear.Has(GearPerk.AutoRest);
-        foreach (var (key, ticks) in dto.Cooldowns ?? new Dictionary<string, int>())
+        foreach (var (key, ticks) in dto.Version < 5 ? dto.Cooldowns ?? new Dictionary<string, int>() : new Dictionary<string, int>())
         {
             if (!Enum.TryParse(key, out ActiveSkill skill) || !Enum.IsDefined(skill) || ActiveSkills.Find(skill) is not { } def)
                 throw new FormatException($"bad cooldown entry {key}");
-            h.RestoreCooldown(skill, Math.Clamp(ticks, 0, def.Cooldown));
+            int left = Math.Clamp(ticks, 0, def.Cooldown);
+            h.RestoreReadyAt(skill, left == 0 ? 0 : clock + (long)left * Hero.TickMs);
+        }
+        foreach (var (key, readyAt) in dto.Version >= 5 ? dto.ReadyAt ?? new Dictionary<string, long>() : new Dictionary<string, long>())
+        {
+            if (!Enum.TryParse(key, out ActiveSkill skill) || !Enum.IsDefined(skill) || ActiveSkills.Find(skill) is not { } def)
+                throw new FormatException($"bad cooldown entry {key}");
+            h.RestoreReadyAt(skill, Math.Clamp(readyAt, 0, clock + (long)def.Cooldown * Hero.TickMs));
         }
         if (h.Hp == 0 && h.DownWait == 0) h.Hp = 1;
         savedAtUnixMs = dto.SavedAtUnixMs;

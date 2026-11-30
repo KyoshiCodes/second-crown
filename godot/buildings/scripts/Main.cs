@@ -1447,6 +1447,7 @@ public partial class Main : Node3D
 
     public override void _Process(double delta)
     {
+        UpdateServerTime(); // MainTime: one shared real-time sample for everything this frame
         if (_selectionPanel == null) return;
         // Arrow keys pan the camera across the board (speed scales with zoom).
         if (!LoginOpen && !_hud.HelpOpen && _nameEdit?.HasFocus() != true)

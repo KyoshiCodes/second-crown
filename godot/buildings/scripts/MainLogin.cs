@@ -225,6 +225,7 @@ public partial class Main
         var staffRow = GameHud.Row(page);
         Btn(staffRow, RecheckStaff, "button only · asks the Oracle server, else the local staff flag", "Check staff");
         Btn(staffRow, ViewAsPlayer, "button only · hides the staff tools until you sign out and in again", "View as player");
+        BuildServerTimeUi(page); // MainTime: the real-time clock line and the skip buttons
     }
 
     private void RefreshAccountUi()
@@ -352,7 +353,10 @@ public partial class Main
     /// <summary>SERVER HOOK: shared time from the Oracle server; offline the clock stays LOCAL.</summary>
     private void RequestServerTime()
     {
+        long sent = SystemUnixMs();
         var snapshot = _oracle.RequestSharedTime();
+        // A snapshot may also carry the server's real time ("unixMs"): that sets the shared real-time clock.
+        if (snapshot != null && snapshot.ContainsKey("unixMs")) ApplyServerClock(snapshot["unixMs"].AsInt64(), sent, SystemUnixMs());
         if (snapshot != null && ApplySharedTime(snapshot)) _hud.Toast("Server time", _clock.Text, true);
         else _hud.Toast("No server time", "The Oracle server is not connected · the clock stays LOCAL.", false);
     }

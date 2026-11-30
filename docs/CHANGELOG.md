@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot prototype: wall-clock timers and a shared clock (asset work only)
+
+- **Core (`godot/core/Game.Core/Clock.cs`):** `WallTimer` (absolute start / end in Unix ms, `LeftMs(now)`, `Permille`, `Countdown`) and `ServerClock` (one sample per frame, never backwards in a session, manual mode for checks, `Skip`, `ApplyServerTime` from a round trip, `UseLocal`).
+- **Hero:** `ClockUnixMs` moves 600 ms per tick; `CatchUp(now)` runs every whole tick the clock has passed. The expedition is a `WallTimer` (`ExpeditionTrip`) and skill cooldowns are absolute ready times (`ReadyAtUnixMs`, `CooldownMs`); `ExpeditionWait` / `Cooldown` stay as rounded-up tick views. `SkipTime` and `Rebase` handle time past the offline cap and a clock set back.
+- **Offline:** `Offline.CatchUp(hero, now)` uses wall-clock time from the hero's saved clock. Fighting is capped as before; whole ticks past the cap still finish expeditions and cooldowns, and the hero's clock lands on now. A negative gap runs nothing and keeps every timer's time left.
+- **Guild:** halls store a build `WallTimer`; `StartBuild(member, hall, now)` and `Update(now)` replace `Advance(ms)`. `Rebase` keeps builds' time left when the clock goes back.
+- **Saves:** `hero.json` v5 (`clockUnixMs`, `expeditionStartUnixMs` / `expeditionDueUnixMs`, `readyAtUnixMs`); `guild.json` v2 (`buildStartUnixMs` / `buildDoneUnixMs`). Older versions load by counting their ticks / ms from the save time. Hand-edited timestamps are trimmed.
+- **Godot shell:** `MainTime.cs` owns the shared clock; hero, guild, Kingdom view, Visit card and building-action cooldowns read it. A 10 s+ live gap runs as time away. Countdown tooltips show the real end time. Staff **Server** tab gets a real-time line and **Skip +1 min / +10 min**. Batch checks use a frozen manual clock.
+- **Checks:** new core wall-clock section (timer maths, clock rules, same-start determinism, time-shift invariance, capped offline with a later expedition, set-back clock, v4 → v5 and v1 → v2 conversion); `--hero`, `--gear`, `--guild` and `--stores` drive the shared clock instead of real waits.
+
 ## 2026-11-30 — Godot guild and visit polish
 
 - Pinned the treasury balances and guild bonus, made the acting rank visible, and added home stock counts to donation tooltips. The selected hall's tier and bonus appear first in Halls. Hero ▸ Kingdom labels guild and personal hold sources.

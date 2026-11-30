@@ -42,10 +42,16 @@ public sealed record GuildHallDef(
     string Id, string Name, string Model, KingdomModifierSnapshot PerTier,
     IReadOnlyDictionary<string, int> CostPerTier, int MinGuildTier, int Row, int Col);
 
-/// <summary>A hall as it stands: its finished tier and, while a build runs, the time left for the next one.</summary>
-public readonly record struct GuildHallState(string Id, int Tier, long BuildLeftMs)
+/// <summary>
+/// A hall as it stands: its finished tier and, while a build runs, the build's absolute real-world start and finish
+/// times (<see cref="WallTimer.None"/> when idle).
+/// </summary>
+public readonly record struct GuildHallState(string Id, int Tier, WallTimer Build)
 {
-    public bool Building => BuildLeftMs > 0;
+    public bool Building => Build.Active;
+
+    /// <summary>Real time left on the build at <paramref name="nowUnixMs"/> (0 when idle or due).</summary>
+    public long LeftMs(long nowUnixMs) => Build.LeftMs(nowUnixMs);
 }
 
 /// <summary>Result of a guild action: ok, or the reason it was refused (nothing changed).</summary>
@@ -61,7 +67,8 @@ public readonly record struct GuildResult(bool Ok, string Message)
 /// (<see cref="Snapshot"/>) that the board combines with the personal one before handing it to the hero
 /// (<see cref="KingdomModifierSnapshot.Combine"/>).
 ///
-/// Pure rules: whole numbers only, no clock (the caller passes elapsed milliseconds to <see cref="Advance"/>), no I/O
+/// Pure rules: whole numbers only, no clock (the caller passes the shared clock's now to <see cref="StartBuild"/> and
+/// <see cref="Update"/>; builds store absolute finish times, so they end at the same real moment open or closed), no I/O
 /// (<see cref="GuildSave"/> turns it into text). Every action goes through <see cref="Can"/> first; a refused action
 /// changes nothing.
 /// </summary>
@@ -137,7 +144,7 @@ public sealed class Guild
     public int Tier { get; internal set; } = 1;
     private readonly Dictionary<string, long> _treasury = Stores.ToDictionary(s => s, _ => 0L);
     private readonly List<GuildMember> _members = new();
-    private readonly Dictionary<string, GuildHallState> _halls = Halls.ToDictionary(h => h.Id, h => new GuildHallState(h.Id, 0, 0));
+    private readonly Dictionary<string, GuildHallState> _halls = Halls.ToDictionary(h => h.Id, h => new GuildHallState(h.Id, 0, WallTimer.None));
     private readonly List<string> _log = new();
 
     /// <summary>A build in progress (only one at a time): the hall id, or null.</summary>
@@ -147,7 +154,7 @@ public sealed class Guild
     /// <summary>Newest first.</summary>
     public IReadOnlyList<string> Log => _log;
     public long Treasury(string store) => _treasury.TryGetValue(store, out long v) ? v : 0;
-    public GuildHallState HallState(string id) => _halls.TryGetValue(id, out var s) ? s : new GuildHallState(id, 0, 0);
+    public GuildHallState HallState(string id) => _halls.TryGetValue(id, out var s) ? s : new GuildHallState(id, 0, WallTimer.None);
     public GuildMember? Member(string? id) => _members.FirstOrDefault(m => m.Id == id);
     public GuildMember? Master => _members.FirstOrDefault(m => m.Rank == GuildRank.GuildMaster);
 
@@ -260,15 +267,18 @@ public sealed class Guild
         return GuildResult.Done($"+{amount} {store} to the treasury");
     }
 
-    /// <summary>Starts building a hall (tier 0 → 1) or upgrading it, paid from the treasury.</summary>
-    public GuildResult StartBuild(string memberId, string hallId)
+    /// <summary>
+    /// Starts building a hall (tier 0 → 1) or upgrading it, paid from the treasury. It finishes at
+    /// <paramref name="nowUnixMs"/> + <see cref="BuildMsPerTier"/> × the target tier, real-world time.
+    /// </summary>
+    public GuildResult StartBuild(string memberId, string hallId, long nowUnixMs)
     {
         if (Can(memberId, GuildAction.StartBuild, hallId) is { } why) return GuildResult.No(why);
         var def = Hall(hallId)!;
         var st = HallState(hallId);
         int target = st.Tier + 1;
         Pay(BuildCost(def, target));
-        _halls[hallId] = st with { BuildLeftMs = BuildMsPerTier * target };
+        _halls[hallId] = st with { Build = WallTimer.Start(nowUnixMs, BuildMsPerTier * target) };
         string verb = st.Tier == 0 ? "started the" : $"began upgrading the";
         Note($"{Member(memberId)!.Name} {verb} {def.Name} (tier {target}).");
         return GuildResult.Done($"{def.Name} tier {target} under way");
@@ -285,28 +295,30 @@ public sealed class Guild
     }
 
     /// <summary>
-    /// Moves time on by <paramref name="ms"/> (live frames, or the time since the save on load). Returns the names of
-    /// halls that finished.
+    /// Finishes every build whose finish time is at or before <paramref name="nowUnixMs"/> (each frame, and on load
+    /// with the time the game was closed already counted). Returns the names of halls that finished.
     /// </summary>
-    public IReadOnlyList<string> Advance(long ms)
+    public IReadOnlyList<string> Update(long nowUnixMs)
     {
         var done = new List<string>();
-        if (ms <= 0) return done;
         foreach (var id in _halls.Keys.ToList())
         {
             var st = _halls[id];
-            if (!st.Building) continue;
-            long left = Math.Max(0, st.BuildLeftMs - ms);
-            if (left == 0)
-            {
-                st = new GuildHallState(id, st.Tier + 1, 0);
-                done.Add($"{Hall(id)!.Name} {Roman(st.Tier)}");
-                Note($"{Hall(id)!.Name} reached tier {st.Tier}.");
-            }
-            else st = st with { BuildLeftMs = left };
+            if (!st.Build.Done(nowUnixMs)) continue;
+            st = new GuildHallState(id, st.Tier + 1, WallTimer.None);
+            done.Add($"{Hall(id)!.Name} {Roman(st.Tier)}");
+            Note($"{Hall(id)!.Name} reached tier {st.Tier}.");
             _halls[id] = st;
         }
         return done;
+    }
+
+    /// <summary>The wall clock went back: moves running builds back with it so their time left is kept.</summary>
+    public void Rebase(long shiftMs)
+    {
+        if (shiftMs >= 0) return;
+        foreach (var id in _halls.Keys.ToList())
+            if (_halls[id].Building) _halls[id] = _halls[id] with { Build = _halls[id].Build.Shift(shiftMs) };
     }
 
     public static string Roman(int tier) => tier switch { 1 => "I", 2 => "II", 3 => "III", _ => "—" };
@@ -378,7 +390,7 @@ public sealed class Guild
     // ---------------------------------------------------------------- save helpers
 
     internal void RestoreTreasury(string store, long amount) => _treasury[store] = Math.Max(0, amount);
-    internal void RestoreHall(string id, int tier, long left) => _halls[id] = new GuildHallState(id, tier, left);
+    internal void RestoreHall(string id, int tier, WallTimer build) => _halls[id] = new GuildHallState(id, tier, build);
     internal void RestoreLog(IEnumerable<string> lines)
     {
         _log.Clear();

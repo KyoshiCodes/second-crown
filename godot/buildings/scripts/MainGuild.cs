@@ -34,7 +34,6 @@ public partial class Main
     private GameCore.Guild _guild;
     private string _guildActor;             // member id pressing the buttons
     private int _guildHall;                 // index into Guild.Halls (Halls view)
-    private double _guildAccumMs;
     private float _guildSaveTimer;
     private string _guildNote = "";
 
@@ -220,18 +219,15 @@ public partial class Main
 
     // ---------------------------------------------------------------- live time and saving
 
-    /// <summary>Called every frame from _Process: builds progress in real time; finished halls republish the kingdom.</summary>
+    /// <summary>
+    /// Called every frame from _Process: builds finish at their absolute real-world time on the shared clock;
+    /// finished halls republish the kingdom.
+    /// </summary>
     private void UpdateGuild(double delta)
     {
         if (_guild == null) return;
-        _guildAccumMs += delta * 1000.0;
-        long ms = (long)_guildAccumMs;
-        if (ms > 0)
-        {
-            _guildAccumMs -= ms;
-            var done = _guild.Advance(ms);
-            if (done.Count > 0) OnGuildChanged($"{string.Join(", ", done)} finished", true);
-        }
+        var done = _guild.Update(ClockNow);
+        if (done.Count > 0) OnGuildChanged($"{string.Join(", ", done)} finished", true);
         if (_guildLive)
         {
             _guildSaveTimer += (float)delta;
@@ -284,7 +280,10 @@ public partial class Main
             return false;
         }
         _guildSaveBlocked = false;
-        if (savedAt > 0) _guild.Advance(System.Math.Max(0, nowUnixMs - savedAt)); // builds keep running while away
+        // Builds keep running while the game is closed: their finish times are absolute. A clock set back since the
+        // save moves running builds back with it, so they keep their time left.
+        if (savedAt > 0 && nowUnixMs < savedAt) _guild.Rebase(nowUnixMs - savedAt);
+        _guild.Update(nowUnixMs);
         SyncGuildMaster();
         _guildActor = _guild.Master?.Id;
         PublishKingdom(force: true);
@@ -337,7 +336,7 @@ public partial class Main
     private void StartGuildBuild()
     {
         if (_guild == null) return;
-        var r = _guild.StartBuild(_guildActor, GameCore.Guild.Halls[_guildHall].Id);
+        var r = _guild.StartBuild(_guildActor, GameCore.Guild.Halls[_guildHall].Id, ClockNow);
         if (!r.Ok) { GuildRefused(r.Message); return; }
         OnGuildChanged(r.Message, true);
     }
@@ -456,8 +455,8 @@ public partial class Main
             long total = GameCore.Guild.BuildMsPerTier * (st.Tier + 1);
             _guildBuildButton.Text = "Building…";
             _guildBuildButton.Disabled = true;
-            _guildBuildLabel.Text = $"Tier {st.Tier + 1} · done in {OfflineSummary.Duration(st.BuildLeftMs + 999)}";
-            _guildBuildBar.Value = (total - st.BuildLeftMs) * 1000 / total;
+            _guildBuildLabel.Text = $"Tier {st.Tier + 1} · done in {WallTimer.Countdown(st.LeftMs(ClockNow))}";
+            _guildBuildBar.Value = st.Build.Permille(ClockNow);
         }
         else
         {
@@ -468,7 +467,9 @@ public partial class Main
                 : CostLine(GameCore.Guild.BuildCost(def, st.Tier + 1), g);
             _guildBuildBar.Value = st.Tier * 1000 / GameCore.Guild.MaxTier;
         }
-        _guildBuildLabel.TooltipText = st.Tier >= GameCore.Guild.MaxTier ? "" :
+        _guildBuildLabel.TooltipText = st.Building
+            ? $"Tier {st.Tier + 1} finishes in {LeftAndAt(st.Build)} real time, even while the game is closed."
+            : st.Tier >= GameCore.Guild.MaxTier ? "" :
             $"Tier {st.Tier + 1} costs {GameCore.Guild.CostText(GameCore.Guild.BuildCost(def, st.Tier + 1))} and takes {OfflineSummary.Duration(GameCore.Guild.BuildMsPerTier * (st.Tier + 1))}.\n{why ?? "Ready."}";
         _guildBuildButton.TooltipText = _guildBuildLabel.TooltipText;
         string hallText = HallList(g);

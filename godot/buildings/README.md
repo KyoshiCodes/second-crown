@@ -419,6 +419,8 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
     **Stop placing** (I), **Dismiss last** (Backspace in Train mode). Both show a tile readout that names the blocker.
   - **Server** *(staff)*: the Oracle server hooks and shared-time overrides: **Ask server time**, **Test snapshot**
     (next day, noon, tag turns **SERVER**), **Use local time**, **Verify Discord**, **Check staff**, **View as player**.
+    Below them, the **real-time clock** line (`Real time 14:32:05 · LOCAL`) and **Skip +1 min** / **Skip +10 min**,
+    which move the shared real-time clock forward to test timers (see *Real-world timers* below).
   - **Stores:** the selected building's two actions (5 / 6) and a note line with the last change. Staff also get
     **+Food +Wood +Stone +Gold** and **−Food −Wood −Stone −Gold** (25 each), **Gather all +25** (=) and
     **Spend all −25** (-, all or nothing).
@@ -655,6 +657,37 @@ This is groundwork for playing together. Nothing is sent to or received from a s
 - **Keys:** **F2** opens or closes the list while the board has keyboard input. Leave the name field to resume
   board shortcuts.
 
+## Real-world timers
+
+Timers count down in **real-world time** from absolute timestamps, because the game will mostly run online against a
+server. A timer stores when it started and when it ends (Unix milliseconds), never "time left", so it ends at the same
+real moment whether the game is open, closed, or catching up offline.
+
+| Timer | Length | Shows |
+|---|---|---|
+| **Expedition** | 60 s (42 s with the Stables) | Hero ▸ Kingdom: `Back in 42s` and a bar; the Barracks / Gate card and tooltips: `back in 42s (at 14:32:47) real time` |
+| **Guild hall build** | 20 s × target tier | Guild ▸ Halls: `Tier 2 · done in 31s` and a bar; tooltip: `finishes in 31s (at 14:33:10) real time, even while the game is closed`; Visit card: `Sanctum · 31s left` |
+| **Skill cooldowns** (Quick Strike, Guard, Second Wind) | 6 s, 12 s, 24 s (sets and Drilled shorten them) | Skill slots: `Guard · 9s`; tooltip: `Ready in 9s, at 14:32:14 real time` |
+| **Building actions** (Gather, Chop, Mint, …) | 2.5 s (1.5 s with Quartermaster) | Selected card: the cooldown counts down and the action buttons wait for it |
+| **Hero combat tick** | 0.6 s | Each tick is pinned to the clock: the hero plays every tick the clock has passed |
+
+- **One shared clock.** Every timer reads the same "now" (`ServerClock` in `godot/core/Game.Core/Clock.cs`, driven
+  from `scripts/MainTime.cs`). It is sampled once per frame, so actions in the same frame agree to the millisecond,
+  and it never runs backwards inside a session. Today it follows this PC's clock (**LOCAL**). A real server can take
+  over later by sending its time: `ServerClock.ApplyServerTime` sets the offset from the round trip and every timer
+  follows. **Ask server time** already passes a `unixMs` field through if the Oracle server ever sends one.
+- **Offline progress** uses the real time from the hero's saved clock to now (see *Return from offline*). Guild
+  builds started before you closed the game finish at their real finish time when you come back.
+- **Same input, same result.** The same start time and the same duration always give the same result. A hero that
+  starts tomorrow and plays 95 s ends exactly like one that starts today and plays 95 s.
+- **Test without waiting (staff):** **Staff tools ▸ Server ▸ Skip +1 min / Skip +10 min** move the clock forward.
+  A 10-minute skip shows the **While you were away** card. The clock line shows the offset (`LOCAL +10m 00s`).
+  Restart the prototype to return to the real time; timers that were pushed ahead keep the time they had left.
+- **Still animation-timed (not wall-clock):** the 3.4 s construction scaffold and 2.8 s unit drill on the board,
+  the skirmish, the day / night cycle, the Chapel bell and other board effects. They are visuals, not progress.
+- **The day / night clock is game time.** The strip's `Day 2 · 14:35` follows the sky cycle; the real-world clock is
+  on the Server tab and in the timer tooltips.
+
 ## Hero and offline summary (character core)
 
 The **Hero** tab runs an idle fighter through the pure .NET 8 library in `godot/core/Game.Core/`. The board schedules
@@ -679,12 +712,15 @@ ticks, shows the resulting state and transfers earned gold to the resource strip
   `%APPDATA%\Godot\app_userdata\Second Crown Buildings\hero.json`), separate from the F5 board save. It is
   written every 15 s, when you press **Menu**, and when you close the window. If the file cannot be read or uses a
   newer save version, the prototype preserves it and pauses hero saves for that session.
-- **Return from offline:** time since the last save runs through the same combat tick, up to the offline limit
-  saved with your hero. The base is **1 hour**, and the default board raises it to **1h 45m**. The
-  **While you were away** card puts time and combat totals above skill gains, level changes and gear. The counted
-  time appears when the saved limit applies.
-  **Continue** or **Esc** closes it. Absences under a minute catch up quietly and appear in the combat log when at
-  least one tick runs. If the clock went backwards, nothing is added.
+- **Return from offline:** the real time between the hero's saved clock and now runs through the same combat tick,
+  up to the offline limit saved with your hero. The base is **1 hour**, and the default board raises it to
+  **1h 45m**. Past the limit the hero stops fighting, but the clock still moves on: an expedition due in that time
+  comes home with its rewards and cooldowns end. The **While you were away** card shows the real time away and the
+  time you came back, then combat totals above skill gains, level changes and gear. The counted time appears when the
+  saved limit applies. **Continue** or **Esc** closes it. Absences under a minute catch up quietly and appear in the
+  combat log when at least one tick runs. If the clock went backwards, nothing is added and running timers keep the
+  time they had left. A gap of 10 s or more while the game is open (window frozen, PC asleep, a staff skip) counts as
+  time away in the same way.
 
 ### Active combat overlay (skill bar) and Offline combat
 
@@ -769,12 +805,13 @@ also refreshes the snapshot after loading a board save and before writing a hero
   bonus), 10–25 gold + your total level, and a 25% chance of one drop from the current foe. The gold goes to the
   **Gold** store. The Kingdom view shows the countdown and progress bar while the party is away, then shows the
   returned Gold from the core event. **While you were away** counts expeditions that came back offline.
-- **Saving:** `hero.json` is now version 4. It keeps the kingdom's effect and the expedition in flight, so offline
+- **Saving:** `hero.json` is now version 5. It keeps the kingdom's effect and the expedition in flight, so offline
   catch-up uses the kingdom you left, and the current board takes over once the board is open. Version 3 added the
   queued skill, cooldowns, Guard and the Offline combat switch. Version 4 adds the stash, the mastery pool, the
-  Herbalist's Cloak "stepped back" flag and the kingdom's Barracks / Academy gates. Older files still load (no kingdom
-  for version 1; every skill ready and Offline combat on before version 3; worn gear as the stash and an empty pool
-  before version 4).
+  Herbalist's Cloak "stepped back" flag and the kingdom's Barracks / Academy gates. Version 5 stores the hero's own
+  clock (`clockUnixMs`), the expedition's real start and return times and each skill's real ready time. Older files
+  still load (no kingdom for version 1; every skill ready and Offline combat on before version 3; worn gear as the
+  stash and an empty pool before version 4; before version 5 the saved tick counts start from the save time).
 
 ### Gear sets, sidegrades and the mastery pool
 

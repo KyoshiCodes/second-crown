@@ -394,7 +394,6 @@ public partial class Main
         void UseHero(GameCore.Hero h)
         {
             _hero = h;
-            _heroAccumMs = 0;
             ResetKingdomFor(_hero);
             RefreshHeroUi();
         }
@@ -402,7 +401,7 @@ public partial class Main
         _heroLive = false;
         _sky.JumpTo(DayPhase.Day);
         _sky.SetWeather(Weather.Clear);
-        UseHero(new GameCore.Hero(2026));
+        UseHero(new GameCore.Hero(2026, ClockNow));
         _heroLog.Clear();
         _hud.ShowTab(_heroPage);
         await Frames(10);
@@ -605,8 +604,8 @@ public partial class Main
         // ---- save round trip keeps the stash, the worn set and the pool
         Check(SaveHero(UnixMsNow()), "save the hero");
         string json = System.IO.File.ReadAllText(HeroFileOnDisk);
-        Check(json.Contains("\"stash\"") && json.Contains("warden_pavise") && json.Contains("\"masteryPool\": 9700") && json.Contains("\"version\": 4"),
-            "hero.json v4 holds the stash and the pool");
+        Check(json.Contains("\"stash\"") && json.Contains("warden_pavise") && json.Contains("\"masteryPool\": 9700") && json.Contains($"\"version\": {HeroSave.Version}") && json.Contains("\"clockUnixMs\""),
+            "hero.json holds the stash, the pool and the hero's clock");
         Check(LoadHero(UnixMsNow()) && _hero.Gear.Owns("warden_hat") && _hero.MasteryPool >= 9_700, "loading restores them");
         CloseHeroSummary();
         await Frames(2);

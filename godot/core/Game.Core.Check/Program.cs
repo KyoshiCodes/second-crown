@@ -445,7 +445,7 @@ void Check(bool ok, string what)
     Check(Refused(json.Replace("\"queued\": \"QuickStrike\"", "\"queued\": \"Fireball\"")), "an unknown queued skill is refused");
     var guardNode = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
     guardNode["guardWait"] = 99;
-    guardNode["cooldowns"]!["SecondWind"] = 9999;
+    guardNode["readyAtUnixMs"]!["SecondWind"] = 9_999_999_999_999; // far in the future
     var trimmed = HeroSave.FromJson(guardNode.ToJsonString(), out _);
     Check(trimmed.GuardWait == ActiveSkills.GuardTicks && trimmed.Cooldown(ActiveSkill.SecondWind) == ActiveSkills.All[2].Cooldown,
         "a hand-edited Guard or cooldown is trimmed");
@@ -764,6 +764,7 @@ foreach (var sc in scenarios)
 
 // ---- guild kingdom: ranks, treasury, builds and tiers, the guild snapshot, combine, save
 {
+    long now = 1_700_000_000_000; // the shared clock for this block (builds store absolute finish times)
     var g = Guild.Founded("Crownwardens", "me", "Aster");
     Check(g.Members.Count == 3 && g.Master?.Id == "me" && g.Member("local-officer")!.Rank == GuildRank.Officer
           && g.Member("local-member")!.Rank == GuildRank.Member, "a founded guild has a master, an officer and a member");
@@ -773,16 +774,19 @@ foreach (var sc in scenarios)
     foreach (var s in Guild.Stores) Check(g.Donate("local-member", s, 200).Ok, $"a member donates 200 {s}");
     Check(g.Treasury("Gold") == 200 && g.Member("local-member")!.Donated == 800, "the treasury and the donor's tally rise");
 
-    Check(g.StartBuild("local-member", "war_hall").Ok == false && g.Can("local-member", GuildAction.StartBuild, "war_hall")!.Contains("Officers"),
+    Check(g.StartBuild("local-member", "war_hall", now).Ok == false && g.Can("local-member", GuildAction.StartBuild, "war_hall")!.Contains("Officers"),
         "a member cannot start a build");
     Check(g.Can("local-officer", GuildAction.StartBuild, "caravanserai")!.Contains("tier 2"), "the Caravanserai needs guild tier 2");
     var warCost = Guild.BuildCost(Guild.Hall("war_hall")!, 1);
     long wood0 = g.Treasury("Wood");
-    Check(g.StartBuild("local-officer", "war_hall").Ok && g.Treasury("Wood") == wood0 - warCost["Wood"], "an officer starts the War Hall, paid from the treasury");
-    Check(g.Building == "war_hall" && !g.StartBuild("me", "sanctum").Ok, "one build at a time");
+    Check(g.StartBuild("local-officer", "war_hall", now).Ok && g.Treasury("Wood") == wood0 - warCost["Wood"], "an officer starts the War Hall, paid from the treasury");
+    Check(g.Building == "war_hall" && !g.StartBuild("me", "sanctum", now).Ok, "one build at a time");
+    Check(g.HallState("war_hall").Build == new WallTimer(now, now + Guild.BuildMsPerTier) && g.HallState("war_hall").LeftMs(now + 5_000) == Guild.BuildMsPerTier - 5_000,
+        "the build stores its real-world start and finish");
     var mid = g.Snapshot();
     Check(mid.IsEmpty && mid.Sources.Single().State == BuildingState.Building && g.Tiles().Count == 2, "a hall under construction gives nothing yet");
-    Check(g.Advance(Guild.BuildMsPerTier - 1).Count == 0 && g.Advance(1).SequenceEqual(new[] { "War Hall I" }), "the build finishes on time, to the millisecond");
+    now += Guild.BuildMsPerTier;
+    Check(g.Update(now - 1).Count == 0 && g.Update(now).SequenceEqual(new[] { "War Hall I" }), "the build finishes on time, to the millisecond");
     var s1 = g.Snapshot();
     Check(s1.AttackBonus == 1 && s1.StrengthBonus == 2 && s1.Sources.Single().Kind == "War Hall I", "War Hall I: Atk +1 · Str +2");
     Check(g.Can("me", GuildAction.StartBuild, "war_hall")!.Contains("tier 2"), "halls cannot pass the guild tier");
@@ -790,11 +794,13 @@ foreach (var sc in scenarios)
     Check(!g.UnlockTier("local-officer").Ok && g.Can("local-officer", GuildAction.UnlockTier)!.Contains("Guild Master"), "only the master unlocks tiers");
     foreach (var s in Guild.Stores) g.Donate("me", s, 400);
     Check(g.UnlockTier("me").Ok && g.Tier == 2, "the master unlocks tier 2");
-    Check(g.StartBuild("local-officer", "war_hall").Ok && g.Snapshot().StrengthBonus == 2, "an upgrade keeps the finished tier's bonus while it runs");
-    g.Advance(Guild.BuildMsPerTier * 2);
+    Check(g.StartBuild("local-officer", "war_hall", now).Ok && g.Snapshot().StrengthBonus == 2, "an upgrade keeps the finished tier's bonus while it runs");
+    now += Guild.BuildMsPerTier * 2;
+    g.Update(now);
     Check(g.HallState("war_hall").Tier == 2 && g.Snapshot().StrengthBonus == 4, "War Hall II doubles it");
-    Check(g.StartBuild("me", "sanctum").Ok, "the master can build too");
-    g.Advance(Guild.BuildMsPerTier);
+    Check(g.StartBuild("me", "sanctum", now).Ok, "the master can build too");
+    now += Guild.BuildMsPerTier;
+    g.Update(now);
     var gs = g.Snapshot();
     Check(gs.XpBonusPercent == 5 && gs.EffectText().Contains("+5% skill xp") && !gs.ExpeditionsOpen && !gs.DrillYard,
         "the guild snapshot carries the Sanctum's xp; it opens no expeditions or mastery gates");
@@ -818,13 +824,26 @@ foreach (var sc in scenarios)
     Check(reloaded.Kingdom.SameEffect(both), "the hero save keeps the combined effect for offline catch-up");
 
     // Save round trip, an in-flight build that finishes on load, and refusals.
-    Check(g.StartBuild("local-officer", "bastion").Ok, "a build is under way at save time");
-    string gj = GuildSave.ToJson(g, 1234);
+    Check(g.StartBuild("local-officer", "bastion", now).Ok, "a build is under way at save time");
+    string gj = GuildSave.ToJson(g, now);
     var back = GuildSave.FromJson(gj, out long at);
-    Check(at == 1234 && GuildSave.ToJson(back, 1234) == gj && back.Building == "bastion" && back.Member("local-member")!.Donated == 800,
+    Check(at == now && GuildSave.ToJson(back, now) == gj && back.Building == "bastion" && back.Member("local-member")!.Donated == 800,
         "guild save round-trips (tier, treasury, roster, halls, the build in flight)");
-    back.Advance(Guild.BuildMsPerTier * 10);
-    Check(back.HallState("bastion").Tier == 1 && back.Building == null, "time away finishes the build");
+    Check(back.HallState("bastion").Build == g.HallState("bastion").Build && gj.Contains("buildDoneUnixMs") && !gj.Contains("buildLeftMs"),
+        "version 2 keeps the build's absolute finish time");
+    Check(back.Update(now + Guild.BuildMsPerTier - 1).Count == 0 && back.Update(now + Guild.BuildMsPerTier * 10).Count == 1
+          && back.HallState("bastion").Tier == 1 && back.Building == null, "wall-clock time away finishes the build at its finish time");
+    var v1Guild = System.Text.Json.Nodes.JsonNode.Parse(gj)!.AsObject();
+    v1Guild["version"] = 1;
+    v1Guild["halls"]!["bastion"]!.AsObject().Remove("buildDoneUnixMs");
+    v1Guild["halls"]!["bastion"]!.AsObject().Remove("buildStartUnixMs");
+    v1Guild["halls"]!["bastion"]!["buildLeftMs"] = 4_000;
+    var fromV1Guild = GuildSave.FromJson(v1Guild.ToJsonString(), out _);
+    Check(fromV1Guild.HallState("bastion").LeftMs(now) == 4_000 && fromV1Guild.HallState("bastion").Build.EndUnixMs == now + 4_000,
+        "a version 1 guild save counts its time left from the save time");
+    var rewound = GuildSave.FromJson(gj, out _);
+    rewound.Rebase(-60_000);
+    Check(rewound.HallState("bastion").LeftMs(now - 60_000) == Guild.BuildMsPerTier, "a clock set back keeps the build's time left");
     var badRank = System.Text.Json.Nodes.JsonNode.Parse(gj)!.AsObject();
     badRank["members"]![0]!["rank"] = "Emperor";
     bool refusedRank;
@@ -840,10 +859,10 @@ foreach (var sc in scenarios)
 // ---- kingdom visit: a read-only snapshot with a presence line
 {
     var tiles = new List<VisitTile> { new("Keep", 2, 2, BuildingState.Ready), new("Barracks", 2, 3, BuildingState.Worn) };
-    var h = new Hero(4);
+    long saved = 1_000_000_000_000;
+    var h = new Hero(4, saved);
     h.SetKingdom(KingdomModifierSnapshot.FromBuildings(new[] { new KingdomBuilding("Gate", BuildingState.Ready) }));
     Check(h.StartExpedition(), "the visited hero has a party out");
-    long saved = 1_000_000_000_000;
     var v = KingdomVisit.Create(" Rowan ", "hero save", saved, tiles, null, h.Kingdom, HeroGlance.From(h));
     tiles.Add(new VisitTile("Mint", 0, 0, BuildingState.Ready));
     Check(v.Owner == "Rowan" && v.Tiles.Count == 2, "the snapshot copies its tiles (later changes to the source list do not leak in)");
@@ -852,12 +871,117 @@ foreach (var sc in scenarios)
     try { ((IList<VisitTile>)v.Tiles).Add(new VisitTile("Mint", 0, 0, BuildingState.Ready)); threw = false; } catch (NotSupportedException) { threw = true; }
     Check(threw, "adding to a visited hold's tiles throws");
     h.Run(5, null);
-    Check(v.Hero!.ExpeditionWaitTicks == Expedition.BaseTicks, "the glance does not follow the live hero");
+    Check(v.Hero!.ExpeditionDueUnixMs == saved + (long)Expedition.BaseTicks * Hero.TickMs, "the glance does not follow the live hero");
     Check(v.Presence(saved + 30_000) == "Last active just now · expedition out, back in ~30s · fighting Hedge Thief",
         $"presence line: {v.Presence(saved + 30_000)}");
     Check(v.Presence(saved + 2 * 3_600_000).Contains("expedition due home") && v.Presence(saved + 2 * 3_600_000).Contains("2h 00m ago"),
-        "the expedition clock runs on from the save time");
+        "the expedition returns at its absolute real-world time");
     Check(KingdomVisit.Ago(0, saved) == "unknown" && KingdomVisit.Ago(saved, saved + 3 * 86_400_000L) == "3d ago", "ages read naturally");
+}
+
+// ---- wall-clock timers: absolute timestamps, the shared clock, offline from real time
+{
+    // WallTimer: pure, absolute, deterministic.
+    var w = WallTimer.Start(10_000, 42_000);
+    Check(w.Active && w.DurationMs == 42_000 && w.LeftMs(10_000) == 42_000 && w.LeftMs(31_000) == 21_000 && w.Permille(31_000) == 500
+          && !w.Done(51_999) && w.Done(52_000) && w.LeftMs(99_000) == 0, "a wall timer counts down from its absolute end");
+    Check(w.LeftMs(0) == 42_000 && !WallTimer.None.Active && WallTimer.None.LeftMs(5) == 0, "a clock before the start never adds time; None is idle");
+    Check(WallTimer.Countdown(21_000) == "21s" && WallTimer.Countdown(20_001) == "21s" && WallTimer.Countdown(65_000) == "1m 05s" && WallTimer.Countdown(0) == "0s",
+        "countdowns round up to whole seconds");
+
+    // The shared clock: one sample per frame, never backwards, server offset and skip.
+    long local = 5_000_000;
+    var clock = new ServerClock(() => local);
+    Check(clock.NowUnixMs == 5_000_000 && clock.Source == TimeSource.Local && clock.Describe() == "LOCAL", "the clock starts on the local time");
+    local += 250;
+    Check(clock.NowUnixMs == 5_000_000 && clock.Sample() == 5_000_250 && clock.NowUnixMs == 5_000_250, "now changes only when sampled (one value per frame)");
+    local -= 10_000;
+    Check(clock.Sample() == 5_000_250, "a local clock set back holds still instead of running backwards");
+    local += 10_000;
+    clock.Skip(600_000);
+    Check(clock.NowUnixMs == 5_600_250 && clock.Describe() == "LOCAL +10m 00s", "skip moves time forward and says so");
+    clock.ApplyServerTime(serverUnixMs: 9_000_000, sentLocalUnixMs: local - 200, receivedLocalUnixMs: local);
+    Check(clock.Source == TimeSource.Server && clock.OffsetMs == 9_000_000 - (local - 100) && clock.LastRoundTripMs == 200
+          && clock.NowUnixMs == 9_000_100, "a server sample sets the offset from the round trip's midpoint");
+    clock.UseLocal();
+    Check(clock.Source == TimeSource.Local && clock.NowUnixMs == 9_000_100, "back to local: time never runs back");
+    var manual = ServerClock.ManualAt(1_000);
+    Check(manual.Manual && manual.Sample() == 1_000 && manual.Sample() == 1_000, "a manual clock stands still");
+    manual.Skip(600);
+    manual.SetManual(500);
+    Check(manual.NowUnixMs == 500, "a manual clock can be set back for tests");
+
+    // The hero: ticks are pinned to the wall clock; the same start and duration give the same result.
+    long start = 1_750_000_000_000;
+    Hero Played(long at, long ms)
+    {
+        var x = new Hero(31, at);
+        x.SetKingdom(KingdomModifierSnapshot.FromBuildings(new[] { new KingdomBuilding("Barracks", BuildingState.Ready) }));
+        x.StartExpedition();
+        x.CatchUp(at + ms, null);
+        return x;
+    }
+    var p1 = Played(start, 95_000);
+    var p2 = Played(start, 95_000);
+    Check(HeroSave.ToJson(p1, 0) == HeroSave.ToJson(p2, 0), "the same start timestamp and duration give the same hero");
+    var later = Played(start + 86_400_000, 95_000);
+    Check(later.Kills == p1.Kills && later.Gold == p1.Gold && later.Skills.Xp(SkillId.Attack) == p1.Skills.Xp(SkillId.Attack) && later.Expeditions == 1,
+        "a different start with the same duration plays out the same way");
+    Check(p1.TickCount == 95_000 / Hero.TickMs && p1.ClockUnixMs == start + p1.TickCount * Hero.TickMs, "catch-up runs whole ticks and keeps the remainder");
+    Check(p1.CatchUp(p1.ClockUnixMs + Hero.TickMs - 1, null) == 0 && p1.CatchUp(start, null) == 0, "a partial tick or a clock behind the hero runs nothing");
+
+    // The expedition returns at an absolute time.
+    var e = new Hero(32, start);
+    e.SetKingdom(KingdomModifierSnapshot.FromBuildings(new[] { new KingdomBuilding("Gate", BuildingState.Ready) }));
+    e.StartExpedition();
+    long due = start + (long)Expedition.BaseTicks * Hero.TickMs;
+    Check(e.ExpeditionTrip == new WallTimer(start, due) && e.ExpeditionLeftMs == due - start, "the expedition stores its real-world return time");
+    e.CatchUp(due - 1, null);
+    Check(e.ExpeditionOut && e.ExpeditionLeftMs == due - e.ClockUnixMs, "still out a moment before it is due");
+    e.CatchUp(due, null);
+    Check(!e.ExpeditionOut && e.Expeditions == 1, "home at its return time");
+
+    // Cooldowns are absolute ready times.
+    var c = new Hero(33, start);
+    while (!c.FoePresent) c.Tick(null);
+    c.QueueSkill(ActiveSkill.Guard);
+    c.Tick(null);
+    long readyAt = c.ReadyAtUnixMs(ActiveSkill.Guard);
+    Check(readyAt == c.ClockUnixMs + (long)c.CooldownFor(ActiveSkill.Guard) * Hero.TickMs && c.CooldownMs(ActiveSkill.Guard) == readyAt - c.ClockUnixMs,
+        "a used skill stores the real time it is ready again");
+    c.CatchUp(readyAt, null);
+    Check(c.CooldownMs(ActiveSkill.Guard) == 0 && c.Cooldown(ActiveSkill.Guard) == 0, "ready at that time");
+
+    // Offline from wall-clock time: the cap limits fighting, not the clock; absolute timers still finish.
+    var away = new Hero(34, start);
+    away.SetKingdom(KingdomModifierSnapshot.FromBuildings(new[] { new KingdomBuilding("Gate", BuildingState.Ready) }));
+    away.StartExpedition();
+    var json = HeroSave.ToJson(away, start);
+    var loaded = HeroSave.FromJson(json, out _);
+    var sum = Offline.CatchUp(loaded, start + 3L * 60 * 60 * 1000, capMs: 30_000);
+    Check(sum.Capped && sum.Ticks == 50 && loaded.TickCount == 50, "three hours away, a 30 s cap: 50 ticks of fighting");
+    Check(loaded.ClockUnixMs == start + 3L * 60 * 60 * 1000 && sum.Expeditions == 1 && !loaded.ExpeditionOut,
+        "the hero's clock lands on now and the expedition due past the cap still came home");
+    var rewind = HeroSave.FromJson(json, out _);
+    var none = Offline.CatchUp(rewind, start - 60_000);
+    Check(none.Empty && rewind.ClockUnixMs == start - 60_000 && rewind.ExpeditionLeftMs == due - start,
+        "a clock set back runs nothing and keeps the expedition's time left");
+
+    // Version 5 stores timestamps; version 4 files turn their ticks into the same real-world times.
+    Check(json.Contains("\"clockUnixMs\"") && json.Contains("\"expeditionDueUnixMs\"") && json.Contains("\"readyAtUnixMs\"")
+          && !json.Contains("expeditionWait") && !json.Contains("\"cooldowns\""), "version 5 saves absolute timestamps");
+    var v4 = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+    v4["version"] = 4;
+    v4.Remove("clockUnixMs"); v4.Remove("expeditionStartUnixMs"); v4.Remove("expeditionDueUnixMs"); v4.Remove("readyAtUnixMs");
+    v4["expeditionWait"] = 30;
+    v4["expeditionLength"] = 100;
+    v4["cooldowns"] = new System.Text.Json.Nodes.JsonObject { ["Guard"] = 5 };
+    var fromV4 = HeroSave.FromJson(v4.ToJsonString(), out _);
+    Check(fromV4.ClockUnixMs == start && fromV4.ExpeditionTrip == new WallTimer(start - 70L * Hero.TickMs, start + 30L * Hero.TickMs)
+          && fromV4.ReadyAtUnixMs(ActiveSkill.Guard) == start + 5L * Hero.TickMs, "a version 4 save counts its ticks from the save time");
+    var far = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+    far["expeditionDueUnixMs"] = start + 99L * 60 * 60 * 1000;
+    Check(HeroSave.FromJson(far.ToJsonString(), out _).ExpeditionLeftMs == (long)Expedition.BaseTicks * Hero.TickMs, "a hand-edited return time is trimmed");
 }
 
 Console.WriteLine(failures == 0 ? "Game.Core check passed" : $"Game.Core check FAILED ({failures})");

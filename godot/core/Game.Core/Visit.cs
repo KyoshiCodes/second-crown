@@ -20,10 +20,10 @@ public readonly record struct VisitUnit(string Kind, int Row, int Col);
 /// </summary>
 public sealed record HeroGlance(
     int TotalLevel, long Kills, string FoeName, bool Fighting, bool OfflineCombat,
-    int ExpeditionWaitTicks, long Expeditions, IReadOnlyList<string> Gear, long MasteryPool, string Style)
+    long ExpeditionDueUnixMs, long Expeditions, IReadOnlyList<string> Gear, long MasteryPool, string Style)
 {
     public static HeroGlance From(Hero h) => new(
-        h.Skills.TotalLevel(), h.Kills, h.Foe.Name, h.Fighting, h.OfflineCombat, h.ExpeditionWait, h.Expeditions,
+        h.Skills.TotalLevel(), h.Kills, h.Foe.Name, h.Fighting, h.OfflineCombat, h.ExpeditionTrip.EndUnixMs, h.Expeditions,
         new ReadOnlyCollection<string>(Equipment.Slots.Select(s => h.Gear[s]?.Name).Where(n => n != null).Select(n => n!).ToList()),
         h.MasteryPool, h.Style.ToString());
 }
@@ -82,17 +82,16 @@ public sealed record KingdomVisit
 
     /// <summary>
     /// The presence / activity line: "Last active 12m ago · expedition out, back in ~20s · fighting Grey Wolf".
-    /// The expedition clock runs on from the save time (a party that should be home reads "expedition due home").
+    /// The expedition returns at its absolute real-world time (a party that should be home reads "expedition due home").
     /// </summary>
     public string Presence(long nowUnixMs)
     {
         var parts = new List<string> { $"Last active {Ago(LastActiveUnixMs, nowUnixMs)}" };
         if (Hero is { } h)
         {
-            if (h.ExpeditionWaitTicks > 0)
+            if (h.ExpeditionDueUnixMs > 0)
             {
-                long leftMs = (long)h.ExpeditionWaitTicks * GameCore.Hero.TickMs
-                    - (LastActiveUnixMs > 0 ? Math.Max(0, nowUnixMs - LastActiveUnixMs) : 0);
+                long leftMs = h.ExpeditionDueUnixMs - nowUnixMs;
                 parts.Add(leftMs > 0 ? $"expedition out, back in ~{OfflineSummary.Duration(leftMs)}" : "expedition due home");
             }
             parts.Add(h.Fighting ? $"fighting {h.FoeName}" : "resting");
