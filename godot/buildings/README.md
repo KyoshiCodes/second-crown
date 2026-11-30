@@ -383,7 +383,9 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
     marker's current target, then your Discord status with **Link Discord** / **Unlink** and **Sign out**. Hover the
     colour label for your profile path.
   - **Hero** opens **Combat** with training style, foe, Rest / Fight, hit points and the recent log. Switch to
-    **Skills & gear** for skill progress, worn items and combat bonuses.
+    **Skills & gear** for skill progress, worn items and combat bonuses. While **Combat** is open, the **combat
+    overlay** sits at the bottom centre of the screen, under the board: three skill slots and the **Offline combat**
+    switch (see *Active combat overlay* below).
   - The footer shows the scout's state and the last export, screenshot or save / load message. **H** hides the dock
     (and the Players card with it).
 - **Players card (above the dock, left edge):** the header shows the player count. The **You** row shows your name,
@@ -425,6 +427,7 @@ While the **Sign in** panel is open the board takes no keys or clicks.
 | **V** / **Shift+V** | Select next / previous unit (gold ring; shown in the Selected panel) |
 | Left click | Select the unit under the cursor, or the building on the clicked tile; on an empty tile, move your presence marker there |
 | **Esc** | Close the key list, else leave build mode, else leave train mode, else drop the unit selection (Selected panel shows the Tab building again) |
+| **7** / **8** / **9** | Hero skill bar: queue **Quick Strike** / **Guard** / **Second Wind** (press the queued one again to cancel). Player keys, not staff-only |
 | **F** | Set / put out a fire on the selected building |
 | **Shift+F** | Put out all fires |
 | **O** | Show / clear an omen over the selected building's tile |
@@ -630,6 +633,58 @@ ticks, shows the resulting state and transfers earned gold to the resource strip
   **Continue** or **Esc** closes it. Absences under a minute catch up quietly and appear in the combat log when at
   least one tick runs. If the clock went backwards, nothing is added.
 
+### Active combat overlay (skill bar) and Offline combat
+
+The idle fight keeps running on its own. The overlay lets you step in, and the switch decides what happens while the
+game is closed. It shows at the bottom centre while **Hero ▸ Combat** is open (and hides with the dock, **H**).
+
+```
+ [ Quick Strike ][ ▶ Guard ][ Second Wind ] | [ Offline combat: On          ]
+ Next: ▶ Guard (yours, replaces the script) | ⚠ Risky: fights unaided while away
+```
+
+- **The default script:** the hero's only scripted action is **Swing**, whenever the weapon is ready (every 4–6
+  ticks depending on the weapon).
+- **Intervening:** click a slot or press **7 / 8 / 9**. The skill is **queued** (the slot turns gold with ▶, and
+  the line under the bar says *Next: ▶ Guard (yours, replaces the script)*). On the next tick (at most 0.6 s later) it
+  **replaces the script's next action** and the weapon timer restarts. Press the queued slot again to cancel it; a
+  newer press replaces an older one. While no foe is present the skill waits for the next foe. Resting or being
+  knocked down drops the queued skill without spending it, and the bar is disabled then.
+- **The log** shows each step in light blue: `Queued: Guard (replaces your next Swing).`, then
+  `▶ Guard — you raise your guard (3s).`, then green `You block the Grey Wolf's blow.` A refused press says why
+  (`Guard not ready: ready in 9s.`).
+
+| Slot | Key | Does | Cooldown |
+|---|---|---|---|
+| **Quick Strike** | 7 | Swing **at once** instead of waiting for the weapon (speed) | 6 s |
+| **Guard** | 8 | Every blow that lands in the next **3 s** is blocked; costs this swing (safety) | 12 s |
+| **Second Wind** | 9 | Recover **35%** of max HP (at least 4); costs this swing (safety) | 24 s |
+
+A slot on cooldown shows the seconds left (`Guard 9s`). No skill changes a level, a bonus or the gear: they only make
+the fight faster or safer.
+
+**Offline combat** (right half of the overlay, saved in `hero.json`):
+
+- **On** (default, and what older saves do): time away runs the same combat tick with the idle script only (no
+  skills), so against a tough foe the hero is knocked down more often. The orange line warns: *⚠ Risky: fights
+  unaided while away*.
+- **Off:** the away time is spent **resting** (the same tick with Fight off): no kills, no combat XP, HP fills, and
+  expeditions still travel and return. The hero is back in the fight when you open the game. The **While you were
+  away** card says *Offline combat was off: your hero rested instead of fighting.*
+- Live play is the same either way; the switch only changes offline catch-up.
+
+**Balance sketch** (one hour, seeds 1–5 summed, from `-- balance` below; *active* is a scripted stand-in that heals
+under 45% HP, guards under 75% and otherwise strikes early — a real player is slower):
+
+| Scenario | Idle kills / knock-downs | Active kills / knock-downs |
+|---|---|---|
+| fresh hero vs Grey Wolf | 298 / 183 | 404 / 0 |
+| level 10 vs Road Bandit | 264 / 122 | 326 / 0 |
+| level 30 vs Deserter Knight | 143 / 134 | 240 / 0 |
+
+Idle players still progress in every scenario (the XP gap is small, +1% to +14%); active play mostly removes the
+downtime of being knocked down and adds a few extra swings. The numbers are prototype placeholders.
+
 ### How the board affects the hero (kingdom modifiers)
 
 `scripts/MainKingdom.cs` reads building types and condition into a plain **`KingdomModifierSnapshot`** every 0.25 s.
@@ -667,9 +722,10 @@ also refreshes the snapshot after loading a board save and before writing a hero
   bonus), 10–25 gold + your total level, and a 25% chance of one drop from the current foe. The gold goes to the
   **Gold** store. The Kingdom view shows the countdown and progress bar while the party is away, then shows the
   returned Gold from the core event. **While you were away** counts expeditions that came back offline.
-- **Saving:** `hero.json` is now version 2. It keeps the kingdom's effect and the expedition in flight, so offline
-  catch-up uses the kingdom you left, and the current board takes over once the board is open. Version 1 files still
-  load with no kingdom.
+- **Saving:** `hero.json` is now version 3. It keeps the kingdom's effect and the expedition in flight, so offline
+  catch-up uses the kingdom you left, and the current board takes over once the board is open. Version 3 adds the
+  queued skill, cooldowns, Guard and the Offline combat switch. Version 1 and 2 files still load (no kingdom for
+  version 1; every skill ready and Offline combat on for both).
 
 ### Building the core and running an offline summary without Godot
 
@@ -679,6 +735,7 @@ Run these commands from PowerShell in the repo folder.
 dotnet build godot/core/Game.Core/Game.Core.csproj
 dotnet run --project godot/core/Game.Core.Check
 dotnet run --project godot/core/Game.Core.Check -- offline 3600
+dotnet run --project godot/core/Game.Core.Check -- balance
 ```
 
 1. The first line builds the core library on its own. (Building the Godot project also builds it.)
@@ -687,6 +744,9 @@ dotnet run --project godot/core/Game.Core.Check -- offline 3600
    event sequence for live ticks and offline catch-up with modifiers and expeditions.
 3. The third prints an offline summary for 3600 seconds away with a fresh hero. Change the number for another time
    away (anything over 3600 is cut to one hour). Add a seed to try another hero: `-- offline 900 42`.
+4. The fourth prints the balance table above: one hour idle vs one hour with the skill bar, for five foes.
+   The self-check also covers the skill bar (queueing, each skill, cooldowns, no permanent power, replays), the
+   Offline combat switch (off = the same ticks resting online) and that idle play still progresses.
 
 In Godot: after `dotnet build godot/buildings/SecondCrownBuildings.csproj`, run the windowed **hero check** with
 `--path godot/buildings --resolution 1280x720 -- --hero` (see Exporting ▸ checks below).
@@ -788,7 +848,10 @@ removes snow caps and puddles.
   It checks the six free tiles, staff navigation, board shortcuts and wheel input over both lists. It compares
   the wear snapshots and expedition rewards with the pure core and tests the **1h 45m** default cap.
   It writes day and night `hero_*.png` captures under `exports/`, including the expedition in flight and after
-  its return. Two expected warnings come from the damaged and newer save tests.
+  its return. It also clicks and keys each skill slot and compares the result with the pure core, checks that the
+  overlay clears the board, dock and cards by day and night, hides with Skills & gear and **H**, flips Offline combat
+  and loads a save with it off (`hero_offline_resting.png`). Two expected warnings come from the damaged and newer
+  save tests.
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run
   `dotnet build godot/buildings/SecondCrownBuildings.csproj` (or press F5 once in the **editor**, where F5 runs the
   project; in the running game F5 saves the board) before a batch run.
@@ -830,14 +893,16 @@ scripts/MainShared.cs        Shared time and players list (partial Main): ApplyS
 scripts/MainLogin.cs         Sign in panel, Link Discord, Sign out, staff lock (tabs, keys, store rows, Encounter
                              card), Staff ▸ Server tab, --login batch check (partial Main)
 scripts/MainHero.cs          Hero tab, live core ticks, user://hero.json, offline catch-up and the "While you were away"
-                             card, --hero batch check (partial Main). All numbers come from Game.Core
+                             card, combat overlay (skill bar 7/8/9 + Offline combat switch), --hero batch check
+                             (partial Main). All numbers come from Game.Core
 scripts/MainKingdom.cs       Board layout → KingdomModifierSnapshot → Hero.SetKingdom, Hero ▸ Kingdom view, expedition
                              button (partial Main). Never changes the hero itself
 ../core/Game.Core/           Pure C# character core (no Godot): Rng (seeded SplitMix64), Skills (xp curve), Equipment
                              (items, slots), Foes, Combat (events, formulas), Hero (state + Tick), Offline (catch-up +
-                             summary), HeroSave (JSON), Kingdom (KingdomModifierSnapshot + rules table, Expedition).
+                             summary), HeroSave (JSON), Kingdom (KingdomModifierSnapshot + rules table, Expedition),
+                             ActiveSkills (Quick Strike / Guard / Second Wind, the idle script's Swing).
                              Referenced by SecondCrownBuildings.csproj
-../core/Game.Core.Check/     Console self-check for the core and `offline <seconds> [seed]` summary runner
+../core/Game.Core.Check/     Console self-check for the core, `offline <seconds> [seed]` summary runner and `balance`
 scripts/OracleHooks.cs       IOracleServer (shared time, Discord link / verify, staff check, presence) and the
                              no-op OfflineOracle used by the prototype
 scripts/TrainingSite.cs      Training state for a placed unit: ground-level arrival, ready pose, drill stakes, finish ring

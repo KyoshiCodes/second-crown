@@ -11,10 +11,12 @@ namespace GameCore;
 /// The rng state is written as a decimal string so no JSON reader rounds it.
 /// Version 2 adds the kingdom snapshot (effect only, so offline catch-up uses the kingdom as it was at save time) and
 /// the expedition in flight. Version 1 files still load, with no kingdom and no expedition.
+/// Version 3 adds the active layer (queued skill, cooldowns, Guard) and the Offline Combat switch. Version 1 and 2
+/// files load with nothing queued, every skill ready and Offline Combat on (what they did before).
 /// </summary>
 public static class HeroSave
 {
-    public const int Version = 2;
+    public const int Version = 3;
 
     private sealed class Dto
     {
@@ -40,6 +42,11 @@ public static class HeroSave
         [JsonPropertyName("expeditionLength")] public int ExpeditionLength { get; set; }
         [JsonPropertyName("expeditions")] public long Expeditions { get; set; }
         [JsonPropertyName("kingdom")] public KingdomDto? Kingdom { get; set; }
+        [JsonPropertyName("offlineCombat")] public bool? OfflineCombat { get; set; }
+        [JsonPropertyName("queued")] public string? Queued { get; set; }
+        [JsonPropertyName("cooldowns")] public Dictionary<string, int>? Cooldowns { get; set; }
+        [JsonPropertyName("guardWait")] public int GuardWait { get; set; }
+        [JsonPropertyName("skillsUsed")] public long SkillsUsed { get; set; }
     }
 
     private sealed class KingdomDto
@@ -90,7 +97,13 @@ public static class HeroSave
                 ExpeditionsOpen = h.Kingdom.ExpeditionsOpen,
                 ExpeditionTicksSaved = h.Kingdom.ExpeditionTicksSaved,
             },
+            OfflineCombat = h.OfflineCombat,
+            Queued = h.Queued.ToString(),
+            Cooldowns = new Dictionary<string, int>(),
+            GuardWait = h.GuardWait,
+            SkillsUsed = h.SkillsUsed,
         };
+        foreach (var def in ActiveSkills.All) dto.Cooldowns[def.Id.ToString()] = h.Cooldown(def.Id);
         foreach (var s in SkillSet.All) dto.Xp[s.ToString()] = h.Skills.Xp(s);
         foreach (var slot in Equipment.Slots)
             if (h.Gear[slot] is { } item) dto.Gear[slot.ToString()] = item.Id;
@@ -112,7 +125,10 @@ public static class HeroSave
             throw new FormatException("hero save rng is not a number");
         if (!Enum.TryParse(dto.Style, out Style style) || !Enum.IsDefined(style)) throw new FormatException($"unknown style '{dto.Style}'");
         if (Foes.Find(dto.Foe) is not { } foe) throw new FormatException($"unknown foe '{dto.Foe}'");
-        if (dto.Tick < 0 || dto.Kills < 0 || dto.Deaths < 0 || dto.Gold < 0 || dto.Expeditions < 0)
+        var queued = ActiveSkill.None;
+        if (dto.Queued is { Length: > 0 } q && (!Enum.TryParse(q, out queued) || !Enum.IsDefined(queued)))
+            throw new FormatException($"unknown skill '{dto.Queued}'");
+        if (dto.Tick < 0 || dto.Kills < 0 || dto.Deaths < 0 || dto.Gold < 0 || dto.Expeditions < 0 || dto.SkillsUsed < 0)
             throw new FormatException("negative counter in hero save");
         var kingdom = KingdomModifierSnapshot.None;
         if (dto.Kingdom is { } k)
@@ -162,6 +178,16 @@ public static class HeroSave
         h.ExpeditionWait = Math.Clamp(dto.ExpeditionWait, 0, Expedition.BaseTicks);
         h.ExpeditionLength = h.ExpeditionWait == 0 ? 0 : Math.Clamp(dto.ExpeditionLength, h.ExpeditionWait, Expedition.BaseTicks);
         h.Expeditions = dto.Expeditions;
+        h.OfflineCombat = dto.OfflineCombat ?? true;
+        h.Queued = queued;
+        h.GuardWait = Math.Clamp(dto.GuardWait, 0, ActiveSkills.GuardTicks);
+        h.SkillsUsed = dto.SkillsUsed;
+        foreach (var (key, ticks) in dto.Cooldowns ?? new Dictionary<string, int>())
+        {
+            if (!Enum.TryParse(key, out ActiveSkill skill) || !Enum.IsDefined(skill) || ActiveSkills.Find(skill) is not { } def)
+                throw new FormatException($"bad cooldown entry {key}");
+            h.RestoreCooldown(skill, Math.Clamp(ticks, 0, def.Cooldown));
+        }
         if (h.Hp == 0 && h.DownWait == 0) h.Hp = 1;
         savedAtUnixMs = dto.SavedAtUnixMs;
         return h;

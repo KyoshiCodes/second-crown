@@ -1,3 +1,13 @@
+## 2026-11-30 — Godot active combat overlay and Offline combat switch
+
+- **One tick for everything.** The skill is an input like `Style`: `Hero.QueueSkill` only sets `Queued`; `Hero.Tick` resolves it. Order inside a tick: expedition → cooldowns and Guard count down → down / rest (both clear `Queued`) → regen → respawn wait (a queued skill waits here) → hero action → foe swing. Hero action: `Queued != None || --HeroWait <= 0`; then `HeroWait = Gear.Speed`, `UseSkill` (cooldown, counter, `SkillUsed` event), and a swing for None or Quick Strike. Guard and Second Wind cost the swing. The foe still rolls its hit while guarded (the rng sequence stays the same shape); a landing blow becomes a `Blocked` event.
+- **No skills = old behaviour, bit for bit.** With nothing queued the scripted path is the old `--HeroWait <= 0` and no extra rng is drawn, so every earlier check and v2 save replays identically.
+- **Offline switch:** `Offline.Run` sets `Fighting = false` for the run when `OfflineCombat` is off and restores it after; the check compares this with the same ticks resting online. Offline never presses skills (a skill queued at save time still resolves on the first tick, because it is state).
+- **Save v3:** `offlineCombat` (nullable, missing = true), `queued`, `cooldowns` (by name, trimmed to each cooldown), `guardWait` (trimmed), `skillsUsed`. Unknown skill names are refused.
+- **Overlay placement:** the dock could only grow ~11 px before touching the board's west corner at 1280×720 (dock top must stay below y≈440), so the bar is a separate `PanelContainer` (`HeroSkillOverlay`) under `_hud.Root`, re-centred at the bottom every frame by `PlaceSkillOverlay` and shown only when the Combat view is visible in the tree (so it hides with Skills & gear, Kingdom, other tabs and **H**). Vertical padding is 4 px so it clears the board's south tip including the earth side (the batch tests the top face extended 28 px down).
+- **Balance stand-in:** `ActivePlayer` in `Game.Core.Check` (heal < 45%, guard < 75%, else Quick Strike) is a perfect-reflex bot, so the table is an upper bound for active play. Check asserts: idle progresses, active ≥ idle kills and ≤ idle downs and damage taken, fresh-vs-wolf downs at least halved, XP gain under +50%.
+- Keys **7 / 8 / 9** are routed in `Main._UnhandledInput` and are not staff keys.
+
 ## 2026-11-30 — Godot Kingdom and expedition polish
 
 - `MainKingdom.cs` shows totals in three short rows, a scrollable source list and a single expedition control row. State and source text come from the snapshot. The board's input is the list of building types and conditions.

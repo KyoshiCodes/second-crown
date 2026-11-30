@@ -506,6 +506,9 @@ public partial class Main : Node3D
                 case Key.Minus or Key.KpSubtract: ChangeAllStores(-StoreStep); break;
                 case Key.Key5: RunBuildingAction(0); break;
                 case Key.Key6: RunBuildingAction(1); break;
+                case Key.Key7: PressHeroSkill(GameCore.ActiveSkill.QuickStrike); break;
+                case Key.Key8: PressHeroSkill(GameCore.ActiveSkill.Guard); break;
+                case Key.Key9: PressHeroSkill(GameCore.ActiveSkill.SecondWind); break;
                 case Key.F5: SaveBoard(); break;
                 case Key.F6: LoadBoard(); break;
                 case Key.F7: ExportBridge(); break;

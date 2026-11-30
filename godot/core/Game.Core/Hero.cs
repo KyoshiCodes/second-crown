@@ -54,6 +54,23 @@ public sealed class Hero
     public int ExpeditionLength { get; internal set; }
     public long Expeditions { get; internal set; }
 
+    // ---- active layer (see ActiveSkills): inputs and timers, all advanced inside Tick
+
+    /// <summary>The skill waiting to replace the next scripted action (<see cref="ActiveSkill.None"/> = follow the script).</summary>
+    public ActiveSkill Queued { get; internal set; }
+    /// <summary>Ticks of Guard left (0 = not guarding).</summary>
+    public int GuardWait { get; internal set; }
+    /// <summary>Skills used so far (a counter for summaries and saves).</summary>
+    public long SkillsUsed { get; internal set; }
+    private readonly int[] _cooldowns = new int[ActiveSkills.All.Length];
+
+    /// <summary>
+    /// Whether offline catch-up may fight. On: the away time runs the same tick with the idle script (no skills, so
+    /// knock-downs are likelier). Off: the hero rests for the away time (expeditions still travel). An input like
+    /// <see cref="Style"/>; it never changes live play.
+    /// </summary>
+    public bool OfflineCombat { get; set; } = true;
+
     public Hero(ulong seed)
     {
         Rng = new Rng(seed);
@@ -97,6 +114,28 @@ public sealed class Hero
         return true;
     }
     public bool Down => DownWait > 0;
+    public bool Guarding => GuardWait > 0;
+
+    /// <summary>Ticks until <paramref name="skill"/> can be queued again (0 = ready).</summary>
+    public int Cooldown(ActiveSkill skill) => skill == ActiveSkill.None ? 0 : _cooldowns[ActiveSkills.Slot(skill)];
+
+    /// <summary>The name of what the hero does next: the queued skill, or the script's swing.</summary>
+    public string NextAction => ActiveSkills.Find(Queued)?.Name ?? ActiveSkills.ScriptAction;
+
+    /// <summary>A skill can be queued while fighting and standing, once its cooldown is over.</summary>
+    public bool CanQueue(ActiveSkill skill) => skill != ActiveSkill.None && Fighting && !Down && Cooldown(skill) == 0;
+
+    /// <summary>
+    /// Queues <paramref name="skill"/> to replace the next scripted action (a newer press replaces an older one). It
+    /// resolves on the next tick that has a foe present. False (nothing changes) when <see cref="CanQueue"/> is false.
+    /// Pressing the queued skill again cancels it.
+    /// </summary>
+    public bool QueueSkill(ActiveSkill skill)
+    {
+        if (!CanQueue(skill)) return false;
+        Queued = Queued == skill ? ActiveSkill.None : skill;
+        return true;
+    }
     public bool FoePresent => RespawnWait == 0;
 
     public static SkillId SkillFor(Style s) => s switch
@@ -143,9 +182,12 @@ public sealed class Hero
 
         // The expedition travels on its own clock, whatever the hero is doing.
         if (ExpeditionWait > 0 && --ExpeditionWait == 0) ReturnExpedition(t, sink);
+        for (int i = 0; i < _cooldowns.Length; i++) if (_cooldowns[i] > 0) _cooldowns[i]--;
+        if (GuardWait > 0) GuardWait--;
 
         if (DownWait > 0)
         {
+            Queued = ActiveSkill.None;
             if (--DownWait == 0)
             {
                 Hp = MaxHp;
@@ -156,7 +198,11 @@ public sealed class Hero
 
         int regenEvery = Fighting ? RegenFighting : RegenResting;
         if (t % regenEvery == 0 && Hp < MaxHp) Hp++;
-        if (!Fighting) return;
+        if (!Fighting)
+        {
+            Queued = ActiveSkill.None;
+            return;
+        }
 
         if (RespawnWait > 0)
         {
@@ -170,31 +216,23 @@ public sealed class Hero
 
         var foe = Foe;
 
-        // Hero swings first on a shared tick.
-        if (--HeroWait <= 0)
+        // Hero acts first on a shared tick. A queued skill acts at once and replaces the script's next action; otherwise
+        // the script swings when the weapon is ready. Either way the swing timer restarts.
+        var action = Queued;
+        if (action != ActiveSkill.None || --HeroWait <= 0)
         {
             HeroWait = Gear.Speed;
-            if (Rng.Chance(HitChance))
-            {
-                int dmg = Math.Min(Rng.Range(1, MaxHit), FoeHp);
-                FoeHp -= dmg;
-                sink?.Invoke(new CombatEvent(t, CombatEventKind.HeroHit, dmg, FoeId: foe.Id));
-                GainXp(SkillFor(Style), dmg * CombatRules.StyleXpPerDamage, t, sink);
-                GainXp(SkillId.Vitality, dmg * CombatRules.VitalityXpPerDamage, t, sink);
-            }
-            else sink?.Invoke(new CombatEvent(t, CombatEventKind.HeroMiss, FoeId: foe.Id));
-
-            if (FoeHp <= 0)
-            {
-                Slay(foe, t, sink);
-                return;
-            }
+            Queued = ActiveSkill.None;
+            if (action != ActiveSkill.None) UseSkill(action, t, sink);
+            if ((action is ActiveSkill.None or ActiveSkill.QuickStrike) && Swing(foe, t, sink)) return;
         }
 
         if (--FoeWait <= 0)
         {
             FoeWait = foe.Speed;
-            if (Rng.Chance(FoeHitChance))
+            bool lands = Rng.Chance(FoeHitChance);
+            if (lands && Guarding) sink?.Invoke(new CombatEvent(t, CombatEventKind.Blocked, FoeId: foe.Id));
+            else if (lands)
             {
                 int dmg = Math.Min(Rng.Range(1, foe.MaxHit), Hp);
                 Hp -= dmg;
@@ -215,6 +253,42 @@ public sealed class Hero
     public void Run(long ticks, Action<CombatEvent>? sink)
     {
         for (long i = 0; i < ticks; i++) Tick(sink);
+    }
+
+    /// <summary>One swing at the foe. True when it slew the foe (the tick ends there).</summary>
+    private bool Swing(FoeDef foe, long t, Action<CombatEvent>? sink)
+    {
+        if (Rng.Chance(HitChance))
+        {
+            int dmg = Math.Min(Rng.Range(1, MaxHit), FoeHp);
+            FoeHp -= dmg;
+            sink?.Invoke(new CombatEvent(t, CombatEventKind.HeroHit, dmg, FoeId: foe.Id));
+            GainXp(SkillFor(Style), dmg * CombatRules.StyleXpPerDamage, t, sink);
+            GainXp(SkillId.Vitality, dmg * CombatRules.VitalityXpPerDamage, t, sink);
+        }
+        else sink?.Invoke(new CombatEvent(t, CombatEventKind.HeroMiss, FoeId: foe.Id));
+
+        if (FoeHp > 0) return false;
+        Slay(foe, t, sink);
+        return true;
+    }
+
+    /// <summary>A queued skill takes the action: it starts its cooldown and does its part (Quick Strike's swing follows).</summary>
+    private void UseSkill(ActiveSkill skill, long t, Action<CombatEvent>? sink)
+    {
+        var def = ActiveSkills.Find(skill)!;
+        _cooldowns[ActiveSkills.Slot(skill)] = def.Cooldown;
+        SkillsUsed++;
+        int healed = 0;
+        switch (skill)
+        {
+            case ActiveSkill.Guard: GuardWait = ActiveSkills.GuardTicks; break;
+            case ActiveSkill.SecondWind:
+                healed = Math.Min(ActiveSkills.Heal(MaxHp), MaxHp - Hp);
+                Hp += healed;
+                break;
+        }
+        sink?.Invoke(new CombatEvent(t, CombatEventKind.SkillUsed, healed, FoeId: FoeId, Action: skill));
     }
 
     private void GainXp(SkillId skill, long xp, long t, Action<CombatEvent>? sink)
@@ -274,4 +348,6 @@ public sealed class Hero
     internal void Restore(string foeId) => FoeId = Foes.Find(foeId)?.Id ?? Foes.All[0].Id;
 
     internal void RestoreKingdom(KingdomModifierSnapshot k) => Kingdom = k;
+
+    internal void RestoreCooldown(ActiveSkill skill, int ticks) => _cooldowns[ActiveSkills.Slot(skill)] = ticks;
 }

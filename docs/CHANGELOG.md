@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot prototype: active combat overlay and Offline combat switch (asset work only)
+
+- **Skill bar (new, `godot/core/Game.Core/ActiveSkills.cs`):** three slots — **Quick Strike** (swing at once, 6 s cooldown), **Guard** (blocks every landing blow for 3 s, costs the swing, 12 s), **Second Wind** (heal 35% max HP, costs the swing, 24 s). The idle script still swings on its own. `Hero.QueueSkill` queues one skill; on the next tick with a foe present it replaces the script's next action and the swing timer restarts. Pressing the queued slot again cancels. Resting or a knock-down drops it unspent. New events `SkillUsed` and `Blocked`.
+- **Offline combat switch (new, `Hero.OfflineCombat`):** on (default, as before) offline catch-up fights with the idle script and no skills; off, `Offline.Run` runs the same ticks resting (expeditions still return) and the summary says so (`OfflineSummary.CombatSkipped`). Live play is unchanged.
+- **Overlay (`godot/buildings/scripts/MainHero.cs`):** a slim card at the bottom centre while Hero ▸ Combat is open: the slots (keys **7 / 8 / 9**, cooldown seconds, gold ▶ when queued), a *Next:* line, the **Offline combat** switch and an orange risk line. The log shows the queue, the skill firing and each blocked blow. The dock keeps its old height.
+- **Save:** `HeroSave` v3 adds queued skill, cooldowns, Guard, skills used and the switch. v1 and v2 load with skills ready and Offline combat on.
+- **Balance sketch:** `Game.Core.Check -- balance`. Over an hour, active play gets more kills (+4% to +68%) and far fewer knock-downs; idle still progresses in every scenario, and XP rises by under 15%. Core check 111 checks; `-- --hero` adds skill-bar parity, overlay clearance (day and night) and an offline-off load. `--login`, `--save`, `--shared`, `--player`, `--stores`, `--build`, `--train` still pass. `packages/*`, `server/` untouched.
+
 ## 2026-11-30 — Godot Kingdom view and expedition polish
 
 - Grouped the Hero tab's active modifiers by skill, combat and time. The scrollable building list highlights worn, damaged and unfinished sources.

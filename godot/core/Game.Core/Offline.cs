@@ -12,6 +12,8 @@ public sealed class OfflineSummary
     public long Ticks { get; init; }
     /// <summary>True when the time away exceeded the cap, independently of whole-tick rounding.</summary>
     public bool Capped { get; init; }
+    /// <summary>True when the hero was set to fight but Offline Combat was off, so the away time was spent resting.</summary>
+    public bool CombatSkipped { get; init; }
 
     public long Kills { get; init; }
     public long Deaths { get; init; }
@@ -58,6 +60,7 @@ public sealed class OfflineSummary
                 ? $"Away {Duration(AwayMs)} · counted {Duration(SimulatedMs)} (cap)"
                 : $"Away {Duration(AwayMs)}",
         };
+        if (CombatSkipped) lines.Add("Offline combat was off: the hero rested.");
         if (Empty)
         {
             lines.Add("Nothing happened.");
@@ -75,7 +78,11 @@ public sealed class OfflineSummary
     }
 }
 
-/// <summary>Offline catch-up: the same <see cref="Hero.Tick"/> as online play, run many times in a row.</summary>
+/// <summary>
+/// Offline catch-up: the same <see cref="Hero.Tick"/> as online play, run many times in a row. No skills are pressed
+/// (the idle script only). With <see cref="Hero.OfflineCombat"/> off, the hero rests for the away time instead of
+/// fighting — the same tick with <see cref="Hero.Fighting"/> false — and goes back to the fight afterwards.
+/// </summary>
 public static class Offline
 {
     /// <summary>Prototype cap: at most one hour of progress is counted (plus the kingdom's bonus, see <see cref="Hero.OfflineCapMs"/>).</summary>
@@ -104,6 +111,9 @@ public static class Offline
         var found = new List<string>();
         var equipped = new List<string>();
 
+        bool wasFighting = hero.Fighting;
+        bool skipCombat = wasFighting && !hero.OfflineCombat;
+        if (skipCombat) hero.Fighting = false;
         hero.Run(ticks, e =>
         {
             switch (e.Kind)
@@ -115,6 +125,7 @@ public static class Offline
             }
             onEvent?.Invoke(e);
         });
+        hero.Fighting = wasFighting;
 
         var xpGained = new Dictionary<SkillId, long>();
         var levels = new List<(SkillId, int, int)>();
@@ -130,6 +141,7 @@ public static class Offline
             AwayMs = away,
             SimulatedMs = ticks * Hero.TickMs,
             Capped = away > cap,
+            CombatSkipped = skipCombat && ticks > 0,
             Ticks = ticks,
             Kills = hero.Kills - kills,
             Deaths = hero.Deaths - deaths,

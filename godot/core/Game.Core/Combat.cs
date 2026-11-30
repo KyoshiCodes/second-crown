@@ -7,6 +7,10 @@ public enum CombatEventKind
     HeroHit, HeroMiss, FoeHit, FoeMiss, FoeSlain, FoeAppears, HeroDown, HeroUp, LevelUp, Gold, Loot, Equipped,
     /// <summary>An expedition sets out (<see cref="CombatEvent.Amount"/> = ticks) / comes back (Amount = gold).</summary>
     ExpeditionOut, ExpeditionBack,
+    /// <summary>A queued skill replaced the scripted action (<see cref="CombatEvent.Action"/>; Amount = hp healed).</summary>
+    SkillUsed,
+    /// <summary>Guard turned aside a blow that would have landed.</summary>
+    Blocked,
 }
 
 /// <summary>
@@ -14,7 +18,7 @@ public enum CombatEventKind
 /// for level-ups; <see cref="ItemId"/> for loot; <see cref="FoeId"/> names the foe involved.
 /// </summary>
 public readonly record struct CombatEvent(long Tick, CombatEventKind Kind, int Amount = 0, SkillId Skill = SkillId.Attack,
-    string? ItemId = null, string? FoeId = null)
+    string? ItemId = null, string? FoeId = null, ActiveSkill Action = ActiveSkill.None)
 {
     /// <summary>A short log line ("You hit the Grey Wolf for 3.").</summary>
     public string Describe()
@@ -37,6 +41,14 @@ public readonly record struct CombatEvent(long Tick, CombatEventKind Kind, int A
             CombatEventKind.Equipped => $"You equip the {item}.",
             CombatEventKind.ExpeditionOut => $"An expedition sets out ({Amount * Hero.TickMs / 1000}s).",
             CombatEventKind.ExpeditionBack => $"The expedition returns with {Amount} gold.",
+            CombatEventKind.SkillUsed => Action switch
+            {
+                ActiveSkill.QuickStrike => "▶ Quick Strike — you swing at once.",
+                ActiveSkill.Guard => $"▶ Guard — you raise your guard ({ActiveSkills.GuardTicks * Hero.TickMs / 1000.0:0.#}s).",
+                ActiveSkill.SecondWind => $"▶ Second Wind — you recover {Amount} HP.",
+                _ => "▶ Skill.",
+            },
+            CombatEventKind.Blocked => $"You block the {foe}'s blow.",
             _ => Kind.ToString(),
         };
     }

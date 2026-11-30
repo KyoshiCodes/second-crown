@@ -2,6 +2,17 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-30 — Step into your hero's fights, and choose whether they fight while you're away (Godot test bench)
+
+- **Nothing changes in the web game.** This is the separate Godot test bench.
+- Open **Hero ▸ Combat**. A small bar appears at the bottom of the screen with three skills. Your hero still fights by themselves; the skills let you step in:
+  - **Quick Strike (7)** — swing right now instead of waiting.
+  - **Guard (8)** — block every hit for 3 seconds.
+  - **Second Wind (9)** — heal about a third of your HP.
+- Press a skill and it takes the place of your hero's next swing (within about half a second). The log says what happened. A skill that's cooling down shows the seconds left. Press a gold (queued) skill again to cancel it.
+- Skills make fights **faster and safer**, not stronger forever. If you never touch them your hero still levels up, just with more knock-downs.
+- **Offline combat** (right side of the bar): **On** means your hero keeps fighting while the game is closed — without skills, so tough foes knock them down more. **Off** means your hero rests while you're away (no kills, but expeditions still come back).
+
 ## 2026-11-30 — Clearer Kingdom bonuses and expeditions
 
 - Open **Hero ▸ Kingdom** for the current bonuses and your offline time limit. Scroll the building list to see where the bonuses come from and which buildings are worn, damaged or unfinished.
