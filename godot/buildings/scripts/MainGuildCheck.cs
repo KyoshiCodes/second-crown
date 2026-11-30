@@ -9,6 +9,18 @@ namespace SecondCrownBuildings;
 /// <summary>`-- --guild` batch check (partial <see cref="Main"/>). Needs a window (1280×720).</summary>
 public partial class Main
 {
+    private sealed class DelayedGuildDonation(IGuildService service) : IGuildService
+    {
+        public TaskCompletionSource<GuildReply> Donation { get; } = new();
+        public bool Remote => service.Remote;
+        public Task<GuildReply> Fetch(string actorId) => service.Fetch(actorId);
+        public Task<GuildReply> Found(string actorId, string actorName, string guildName) => service.Found(actorId, actorName, guildName);
+        public Task<GuildReply> Donate(string actorId, string store, int amount) => Donation.Task;
+        public Task<GuildReply> StartBuild(string actorId, string hallId) => service.StartBuild(actorId, hallId);
+        public Task<GuildReply> UnlockTier(string actorId) => service.UnlockTier(actorId);
+        public Task<GuildReply> ReportPresence(string actorId, string name, string action) => service.ReportPresence(actorId, name, action);
+    }
+
     /// <summary>
     /// The guild kingdom (found, ranked donations / builds / tier, the snapshot reaching the hero through the core, save
     /// round trip), the guild hold view, kingdom visits (sample, a shared visit card, a raw board save: read-only, home
@@ -123,7 +135,7 @@ public partial class Main
         Check(!ReferenceEquals(firstView, _guild) && firstView.Treasury("Wood") == 0 && _guild.Revision == firstView.Revision + 1,
             "the treasury changes only in the new view the service confirmed");
         var confirmed = _guild;
-        await GuildCall(Task.FromResult(new GuildReply(GuildReplyStatus.Ok, "", firstView, System.Array.Empty<string>())));
+        await GuildCall(_ => Task.FromResult(new GuildReply(GuildReplyStatus.Ok, "", firstView, System.Array.Empty<string>())));
         Check(ReferenceEquals(_guild, confirmed), "an older reply (lower revision) is ignored");
         var visitorTry = await _guildService.Donate("visitor-rowan", "Wood", 25);
         Check(visitorTry.Status == GuildReplyStatus.Refused && visitorTry.Message == "Not a guild member" && _guild.Treasury("Wood") == 25
@@ -131,6 +143,40 @@ public partial class Main
         RefreshGuildUi();
         Check(_guild.PresenceOf(_player.Id) is { Action: "donating Wood" } && _guildActorButton.TooltipText.Contains("donating Wood, just now"),
             "the service returns your presence (last active, action) and the roster tooltip shows it");
+        var localService = _guildService;
+        var delayed = new DelayedGuildDonation(localService);
+        Check(await OpenGuild(delayed), "open the delayed service fixture");
+        _hud.Set("Wood", 50);
+        var beforePending = _guild;
+        DonateToGuild("Wood");
+        ReportGuildPresence("in the guild hold");
+        Check(_guildBusy && ReferenceEquals(_guild, beforePending) && _hud.Get("Wood") == 50 && _hud.Available("Wood") == 25
+              && !_hud.Change("Wood", -26) && _guildFeedback.Text == "Waiting · 25 Wood reserved" && _donateButtons.All(b => b.Disabled),
+            "waiting reserves only spendable stock and keeps all displayed balances confirmed");
+        delayed.Donation.SetResult(visitorTry);
+        await Frames(3);
+        Check(!_guildBusy && _hud.Get("Wood") >= 50 && !_hud.StoresReserved && _guild.Treasury("Wood") == 25
+              && _guildFeedback.Text == "Declined · Not a guild member", "refusal releases the reservation and shows the reason");
+        Check(_guild.PresenceOf(_player.Id)?.Action == "in the guild hold", "a presence transition waits for the in-flight request");
+        _sky.JumpTo(DayPhase.Night);
+        _sky.SetWeather(Weather.Snow);
+        await Frames(12);
+        Check(DockClear() && _guildFeedback.IsVisibleInTree(), "decline feedback fits the Treasury in snowy night");
+        await Shot("declined_night");
+        _sky.JumpTo(DayPhase.Day);
+        _sky.SetWeather(Weather.Clear);
+        var pendingStore = new MemoryGuildStore(_guild.StateJson()) { FailWrites = true };
+        Check(await OpenGuild(new LocalGuildService(pendingStore, () => ClockNow)), "open the write-failure fixture");
+        _hud.Set("Wood", 50);
+        DonateToGuild("Wood");
+        Check(_guild.Treasury("Wood") == 50 && _hud.Get("Wood") == 25 && _guildFeedback.Text == "Confirmed · Save pending",
+            "an accepted donation applies once even if its local write is pending");
+        pendingStore.FailWrites = false;
+        await GuildCall(s => s.Fetch(MyGuildId));
+        Check(_guildFeedback.Text.StartsWith("Confirmed · +25 Wood") && !_hud.StoresReserved,
+            "a saved retry clears the pending warning without charging again");
+        Check(await OpenGuild(localService), "return from the delayed service fixture");
+        _hud.Set("Wood", wood - 25);
         await Frames(2);
         Check(_donateButtons.All(Fits) && Fits(_guildActorButton), "with a guild, every donation label fits");
         _hud.Set("Wood", 0);
@@ -287,14 +333,14 @@ public partial class Main
         // Sample first.
         _visitSourceIndex = 0;
         RefreshVisitView();
-        Check(_visitText.Text.Contains("Rowan of Ashford") && _visitText.Text.Contains("Last active"), "the sample previews its owner and presence");
+        Check(_visitText.Text.Contains("Rowan of Ashford") && _visitText.Text.Contains("Saved"), "the sample previews its owner and capture time");
         int boardBuildings = _placed.Count;
         Click(_visitGoButton);
         await Frames(8);
         Check(Visiting && !_visitIsGuild && _visit.Owner == "Rowan of Ashford" && HomeHidden(), "Visit opens the sample; your board hides");
         Check(_visitBuildings.Count >= 20 && _visitBuildings.All(b => !_placed.Any(p => p.Node == b)), "the visited buildings are drawn but never join your board");
         string card = _selectionPanel.Body.GetParsedText();
-        Check(card.Contains("Last active just now") && card.Contains("expedition out, back in") && card.Contains("fighting Grey Wolf"),
+        Check(card.Contains("Saved just now") && card.Contains("expedition due in") && card.Contains("hero was fighting Grey Wolf"),
             $"the card shows presence and activity ({card.Split('\n').ElementAtOrDefault(1)})");
         Check(card.Contains("Hold bonuses · ") && card.Contains("Hero: total level") && card.Contains("Food"), "the card shows their bonus, hero and stores");
         Check(_visitText.GetParsedText().StartsWith("Read-only snapshot") && _visitShareButton.Disabled && _visitSourceButton.Disabled,

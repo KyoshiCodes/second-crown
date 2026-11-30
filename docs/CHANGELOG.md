@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot guild service feedback and presence polish
+
+- Added one status line in Treasury and Halls for waiting, confirmed, declined, unavailable and save-pending requests. Reserved donations only debit the displayed home balance on confirmation.
+- Ignored replies from replaced services and views older than the confirmed snapshot. Accepted updates refresh the hold and hero modifiers regardless of which request carried them. Hall builds use a single service clock sample and overdue builds persist after reopening the stub.
+- Labeled guild activity **Last seen** and visitor activity as saved. Queued presence changes during an in-flight request. Extended the checks for delayed refusal, read-only visit controls and day/night board clearance.
+
 ## 2026-11-30 — Godot prototype: server-authoritative guild service (asset work only)
 
 - **Core (`godot/core/Game.Core/GuildService.cs`):** `IGuildService` (async `Fetch`, `Found`, `Donate`, `StartBuild`, `UnlockTier`, `ReportPresence`) owns the guild. Each `GuildReply` carries a status (`Ok`, `Refused`, `NoGuild`, `Unavailable`), a message, the halls finished while handling it, a `Persisted` flag and a read-only `GuildView`. The view wraps a private clone of `Guild` and exposes only reads plus `Can` for button hints. Its `Revision` goes up with every confirmed change. `GuildPresence` holds last active (service clock) and current action per member.

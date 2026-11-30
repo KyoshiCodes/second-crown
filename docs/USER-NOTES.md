@@ -4,9 +4,9 @@ Newest first. Plain language for playtesters.
 
 ## 2026-11-30 — The guild now asks a "server" before anything changes (Godot test bench)
 
-- **Same buttons, new plumbing.** Founding, donating, building halls and unlocking tiers all work as before. Behind the scenes, each one is now a request to a guild service, and the Guild tab only shows what the service confirmed. Today that service runs inside the game, so you can still play with no internet. Later it can live on the real server.
-- **See who is around.** The guild hold card shows the last thing another member did, for example `Bryn · building the War Hall · 2m ago`. Hover the role button in **Guild ▸ Treasury** to see every member's last activity.
-- **Visits stay look-only.** While you look around someone else's kingdom, the guild buttons do nothing. Press **Esc** to go home first.
+- **Check the guild reply.** Treasury and Halls show **Waiting**, **Confirmed**, or **Declined** with the reason. Hover the status for details and recent activity. A donation holds stock while waiting and updates both balances when confirmed. **Save pending** means the local service accepted the action and will retry writing its file.
+- **See the last guild activity.** **Last seen** in the guild hold names the most recently active other member and what they were doing. Hover the role button in **Guild ▸ Treasury** to see everyone's last activity. Hall countdowns follow wall-clock time, and a hall grants its bonus after the service confirms completion.
+- **Visits stay read-only.** The visit card shows when the snapshot was saved, what the hero was doing then, and an estimated expedition return when available. Click tiles to inspect them. Press **Esc** to return home before changing the board or managing the guild.
 - Your existing `guild.json` loads unchanged.
 
 ## 2026-11-30 — Timers now run on real-world time (Godot test bench)

@@ -128,7 +128,7 @@ public partial class Main
         string text;
         if (away)
             text = $"[color=#{gold}][b]Read-only snapshot[/b][/color]\nClick a tile to inspect it.\n" +
-                   $"[color=#{dim}]Esc returns to your hold.[/color]";
+                   $"[color=#{dim}]Esc returns home to play.[/color]";
         else if (src == null) text = $"[color=#{dim}]No saves to visit.[/color]";
         else
         {
@@ -319,7 +319,8 @@ public partial class Main
     /// <summary>Redraws the guild hold after a guild change (called from OnGuildChanged).</summary>
     private void RefreshGuildHold()
     {
-        if (!_visitIsGuild || _guild == null) return;
+        if (!_visitIsGuild) return;
+        if (_guild == null) { LeaveVisit(); return; }
         var v = GuildHoldVisit();
         string key = string.Join("|", v.Tiles.Select(t => $"{t.Kind}{t.Row}{t.Col}{t.State}{t.Tier}"));
         _visit = v;
@@ -572,15 +573,15 @@ public partial class Main
             _selectionPanel.SetHeader("Guild hold", $"[color=#{dim}]Tier {_guild?.Tier} · Esc home[/color]");
             lines.Add($"[b][color=#{teal}]{EscapeBbcode(v.Owner)}[/color][/b]");
             lines.Add(v.Modifiers.IsEmpty ? $"[color=#{dim}]Guild bonus · Finish a hall[/color]" : $"[color=#{teal}]Guild bonus · {v.Modifiers.EffectText()}[/color]");
-            if (_guild?.Building is { } busy) lines.Add($"{GameCore.Guild.Hall(busy)!.Name} · {TimerCaption(_guild.HallState(busy).Build)}");
-            if (LatestGuildPresence() is { } seen) lines.Add($"[color=#{dim}]{EscapeBbcode(seen)}[/color]"); // the service's presence
+            if (_guild?.Building is { } busy) lines.Add($"{GameCore.Guild.Hall(busy)!.Name} · {GuildTimerCaption(_guild.HallState(busy).Build)}");
+            if (LatestGuildPresence() is { } seen) lines.Add($"[b]Last seen[/b] · {EscapeBbcode(seen)}");
             lines.Add(pickLine.Length > 0 ? pickLine : $"[color=#{dim}]Click a tile · Build from Guild ▸ Halls[/color]");
         }
         else
         {
             _selectionPanel.SetHeader("Visiting", $"[color=#{gold}]Read-only[/color] [color=#{dim}]· Esc home[/color]");
             lines.Add($"[b][color=#{gold}]{EscapeBbcode(v.Owner)}[/color][/b]  [color=#{dim}]· {v.Source}[/color]");
-            lines.Add($"[color=#{dim}]{v.Presence(UnixMsNow())}[/color]");
+            lines.Add(v.Presence(UnixMsNow()));
             lines.Add($"[color=#{teal}]{VisitBonusLabel(v)} · {v.Modifiers.EffectText()}[/color]");
             if (v.Hero is { } h)
                 lines.Add($"Hero: total level {h.TotalLevel} · {h.Kills:N0} slain · {h.Style}" + (h.Gear.Count > 0 ? $" · {string.Join(", ", h.Gear.Take(2))}" : ""));

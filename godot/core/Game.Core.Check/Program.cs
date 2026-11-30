@@ -873,6 +873,8 @@ foreach (var sc in scenarios)
     Check(founded.Ok && founded.View!.Master!.Id == "me" && founded.View.Revision == 1 && store.Writes == 1, "Found makes a guild, stores it and returns revision 1");
     Check(!Run(svc.Found("me", "Aster", "Again")).Ok, "a second Found is refused");
     var view = founded.View!;
+    Check(view.Members is System.Collections.Generic.IList<GuildMember> { IsReadOnly: true }
+          && view.Log is System.Collections.Generic.IList<string> { IsReadOnly: true }, "guild view roster and log are read-only collections");
     var don = Run(svc.Donate("me", "Wood", 25));
     Check(don.Ok && don.View!.Treasury("Wood") == 25 && view.Treasury("Wood") == 0 && don.View.Revision == 2,
         "a confirmed donation arrives in a new view; the old view is a copy and does not change");
@@ -889,6 +891,14 @@ foreach (var sc in scenarios)
     var build = Run(svc.StartBuild("local-officer", "war_hall"));
     Check(build.Ok && build.View!.HallState("war_hall").Build == WallTimer.Start(clock, Guild.BuildMsPerTier),
         "the build starts on the service clock (absolute start and finish)");
+    int reads = 0;
+    var advancing = new LocalGuildService(new MemoryGuildStore(view.StateJson()), () => clock + reads++);
+    Run(advancing.Donate("me", "Food", 60)); Run(advancing.Donate("me", "Wood", 60));
+    Run(advancing.Donate("me", "Stone", 60)); Run(advancing.Donate("me", "Gold", 60));
+    reads = 0;
+    var stamped = Run(advancing.StartBuild("me", "war_hall"));
+    Check(reads == 1 && stamped.View!.HallState("war_hall").Build.StartUnixMs == stamped.View.ServerUnixMs,
+        "one service sample stamps the hall deadline, presence, and reply");
     clock += Guild.BuildMsPerTier - 1;
     Check(Run(svc.Fetch("me")).View!.Building == "war_hall", "still building 1 ms before the deadline");
     clock += 1;
@@ -919,6 +929,10 @@ foreach (var sc in scenarios)
     var reread = Run(again.Fetch("me"));
     Check(reread.View!.HallState("sanctum").Build.EndUnixMs == due && reread.View.Presence.All(p => p.LastActiveUnixMs == 0),
         "a restarted service resumes the build; presence starts empty");
+    var lateStore = new MemoryGuildStore(store.Text);
+    var late = new LocalGuildService(lateStore, () => due);
+    Check(Run(late.Fetch("me")).Persisted && GuildSave.FromJson(lateStore.Text!, out _).HallState("sanctum").Tier == 1,
+        "the first fetch persists a hall that became due while the service was closed");
 
     // A store that fails to write: the change is kept, reported unpersisted, and retried on the next request.
     store.FailWrites = true;
@@ -951,7 +965,7 @@ foreach (var sc in scenarios)
     Check(threw, "adding to a visited hold's tiles throws");
     h.Run(5, null);
     Check(v.Hero!.ExpeditionDueUnixMs == saved + (long)Expedition.BaseTicks * Hero.TickMs, "the glance does not follow the live hero");
-    Check(v.Presence(saved + 30_000) == "Last active just now · expedition out, back in ~30s · fighting Hedge Thief",
+    Check(v.Presence(saved + 30_000) == "Saved just now · expedition due in ~30s · hero was fighting Hedge Thief",
         $"presence line: {v.Presence(saved + 30_000)}");
     Check(v.Presence(saved + 2 * 3_600_000).Contains("expedition due home") && v.Presence(saved + 2 * 3_600_000).Contains("2h 00m ago"),
         "the expedition returns at its absolute real-world time");

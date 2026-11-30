@@ -159,7 +159,7 @@ public partial class Main
             ? $"{ready}\n{recent.Action.Transfer}"
             : string.Join("\n", actions.Select((a, i) =>
             {
-                var shortOf = a.Cost.Where(c => _hud.Get(c.Store) < c.Amount).Select(c => $"{c.Amount} {c.Store}");
+                var shortOf = a.Cost.Where(c => _hud.Available(c.Store) < c.Amount).Select(c => $"{c.Amount} {c.Store}");
                 string need = string.Join(", ", shortOf);
                 return $"{i + 5} · {(need.Length > 0 ? $"Need {need}" : a.Transfer)}";
             })));
@@ -196,7 +196,7 @@ public partial class Main
         if (VisitRefuses()) return;
         if (amount < 0)
         {
-            var shortOf = GameHud.StoreNames.Where(s => _hud.Get(s) < -amount).ToList();
+            var shortOf = GameHud.StoreNames.Where(s => _hud.Available(s) < -amount).ToList();
             if (shortOf.Count > 0)
             {
                 foreach (var s in shortOf) _hud.Refuse(s);
@@ -231,7 +231,7 @@ public partial class Main
             RefreshUi();
             return;
         }
-        var shortOf = a.Cost.Where(c => _hud.Get(c.Store) < c.Amount).ToList();
+        var shortOf = a.Cost.Where(c => _hud.Available(c.Store) < c.Amount).ToList();
         if (shortOf.Count > 0)
         {
             foreach (var c in shortOf) _hud.Refuse(c.Store);

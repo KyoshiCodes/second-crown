@@ -116,6 +116,7 @@ public sealed class GameHud
     {
         public string Name;
         public double Value, PerSecond;
+        public int Reserved;
         public Label Total, Delta;
         public float DeltaLeft;
     }
@@ -521,6 +522,26 @@ public sealed class GameHud
     /// <summary>Whole units currently in a store (0 for an unknown name).</summary>
     public int Get(string name) => (int)(Find(name)?.Value ?? 0);
 
+    public int Available(string name) => Find(name) is { } stock ? (int)stock.Value - stock.Reserved : 0;
+
+    public bool StoresReserved => _resources.Any(stock => stock.Reserved > 0);
+
+    /// <summary>Holds stock for a guild request without changing the confirmed total shown on the strip.</summary>
+    public bool Reserve(string name, int amount)
+    {
+        if (Find(name) is not { } stock || amount <= 0) return false;
+        if (Available(name) < amount) { Refuse(name); return false; }
+        stock.Reserved += amount;
+        return true;
+    }
+
+    public void SettleReservation(string name, int amount, bool confirmed)
+    {
+        var stock = Find(name);
+        stock.Reserved -= amount;
+        if (confirmed) Change(name, -amount);
+    }
+
     /// <summary>Sets a store to an exact amount (loading a save); no delta flash. Negative values clamp to 0.</summary>
     public void Set(string name, int value)
     {
@@ -536,7 +557,7 @@ public sealed class GameHud
     public bool CanPay(params (string Name, int Amount)[] costs)
     {
         foreach (var (name, amount) in costs)
-            if (Get(name) < amount) return false;
+            if (Available(name) < amount) return false;
         return true;
     }
 
@@ -548,7 +569,7 @@ public sealed class GameHud
     {
         var r = Find(name);
         if (r == null) return false;
-        if (amount < 0 && r.Value + amount < 0)
+        if (amount < 0 && r.Value - r.Reserved + amount < 0)
         {
             Refuse(name);
             return false;

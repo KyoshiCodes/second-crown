@@ -81,20 +81,20 @@ public sealed record KingdomVisit
     }
 
     /// <summary>
-    /// The presence / activity line: "Last active 12m ago · expedition out, back in ~20s · fighting Grey Wolf".
+    /// The snapshot's age, saved hero activity and estimated expedition return.
     /// The expedition returns at its absolute real-world time (a party that should be home reads "expedition due home").
     /// </summary>
     public string Presence(long nowUnixMs)
     {
-        var parts = new List<string> { $"Last active {Ago(LastActiveUnixMs, nowUnixMs)}" };
+        var parts = new List<string> { LastActiveUnixMs > 0 ? $"Saved {Ago(LastActiveUnixMs, nowUnixMs)}" : "Save time unknown" };
         if (Hero is { } h)
         {
             if (h.ExpeditionDueUnixMs > 0)
             {
                 long leftMs = h.ExpeditionDueUnixMs - nowUnixMs;
-                parts.Add(leftMs > 0 ? $"expedition out, back in ~{OfflineSummary.Duration(leftMs)}" : "expedition due home");
+                parts.Add(leftMs > 0 ? $"expedition due in ~{WallTimer.Countdown(leftMs)}" : "expedition due home");
             }
-            parts.Add(h.Fighting ? $"fighting {h.FoeName}" : "resting");
+            parts.Add(h.Fighting ? $"hero was fighting {h.FoeName}" : "hero was resting");
         }
         return string.Join(" · ", parts);
     }

@@ -324,8 +324,10 @@ guild service, which today runs inside the game (see *Guild service* below), so 
 
 - **Found guild** creates the guild with you as **Guild Master**. Click the current rank and name to cycle through
   yourself and the local stand-ins **Bryn (Officer)** and **Odo (Member)**. Hover for permissions and the roster.
-- **+25 Food / Wood / Stone / Gold** move 25 from your home stores into the **treasury**. Every rank can donate.
-  Hover a donation button for the available home stock. Treasury balances and the guild bonus stay above the activity log.
+- **+25 Food / Wood / Stone / Gold** reserve 25 from your home stores until the guild replies. Confirmation updates both
+  balances. Every rank can donate. Hover a donation button for spendable home stock.
+- **Guild feedback** stays at the foot of Treasury and Halls. **Confirmed** and **Declined** give the result. **Save pending**
+  means the service kept the action and will retry its local write. Hover the result to read the full message and recent activity.
 - In **Halls**, use **◂ / ▸** to pick a hall. The selected hall appears first in the list. Officers and the Guild Master can
   **Build** or **Upgrade** using the treasury. Hover the action for the full cost and reason if unavailable. One hall
   builds at a time. A build takes 20 s × the target tier and keeps going while the game is closed.
@@ -348,7 +350,7 @@ guild service, which today runs inside the game (see *Guild service* below), so 
   its condition and tier. The card also shows the guild bonus and a build's remaining time. **Esc** or **Leave hold** goes back.
 - **Presence.** The service remembers each member's last activity (`donating Wood`, `building the War Hall`,
   `in the guild hold`, `visiting Rowan of Ashford`, `on their board`) and when it happened. The guild hold card shows the
-  latest one from another member, for example `Bryn · building the War Hall · 2m ago`. Hover the role button for everyone's.
+  latest one from another member, for example `Last seen · Bryn · building the War Hall · 2m ago`. Hover the role button for everyone's.
 - The service saves to `user://guild.json` (Windows `%APPDATA%\Godot\app_userdata\Second Crown Buildings\guild.json`)
   after every confirmed change, at least every 15 s while the game runs, on Menu and on quit. If the guild file is damaged
   or unreadable, the service keeps it untouched and refuses every guild action for the session.
@@ -358,7 +360,7 @@ guild service, which today runs inside the game (see *Guild service* below), so 
 - **◂ / ▸** browse the built-in Ashford Hold sample, cards and saves in `user://visits/`, and your own last board or
   hero save. On Windows the folder is `%APPDATA%\Godot\app_userdata\Second Crown Buildings\visits\`.
 - **Open snapshot** shows the saved buildings, wear, construction sites and trained units under your sky. The **Read-only**
-  card shows the owner, activity, bonuses, hero and stores. **Hold bonuses** come from the saved board. For a hero-only
+  card shows the owner, save age, saved hero activity and any estimated expedition return. **Hold bonuses** come from the saved board. For a hero-only
   file, the card labels the values **Saved hero bonuses** and shows the default layout. Left-click a tile to outline and inspect it.
 - Build, training, building actions, staff board controls, save/load, board selection shortcuts and the guild's
   donate / build / unlock buttons are blocked during a visit. (The guild service also refuses anyone who is not on the roster.)
@@ -666,19 +668,18 @@ request was handled, whether the change was saved, and a `GuildView`.
 
 **How a change is confirmed.**
 
-1. You press a button. The client sends the request and changes nothing itself. (For a donation it sets the 25 aside from
-   your strip first and gives it back if the service says no.)
+1. The client sends one request at a time. A donation reserves spendable stock while waiting. The home strip is debited
+   only on a confirmed reply. A refused request releases the reservation.
 2. The service checks the rules from the core (`Guild.Can`: rank, treasury, tier, one build at a time, on the roster),
    applies the change, saves, and raises the guild's **revision** number.
-3. The reply carries a fresh, read-only `GuildView`. The client swaps it in only if its revision is at least as new as
-   the one it has, so a late answer can never roll the guild back. The tab, the hold and the hero's guild bonus all
-   redraw from that view.
+3. The reply carries a read-only `GuildView`. The client checks the service instance, revision and service timestamp before
+   applying it. The tab, hold and hero bonus all use the accepted snapshot.
 
 A `GuildView` has no methods that change anything. `Can(...)` on it only greys out buttons; the service checks again.
 
-**Time.** The service stamps a build with its own clock as absolute start and finish times (Unix ms). The client never
-sends a time. When a build's finish time passes, the client asks the service, which finishes it. Otherwise the client
-fetches every 5 s.
+**Time.** The service stamps build start, finish and reply from one clock sample (Unix ms). The client polls every 5 s. At the
+deadline it asks again and shows **Awaiting confirmation** until the service confirms completion. A remote client uses the
+last service timestamp plus locally elapsed time to display the countdown.
 
 **The local stub (`LocalGuildService`).** The in-process service the prototype uses today. It reads and writes
 `guild.json` through `GuildFileStore` (batch runs use `MemoryGuildStore`, so they never touch your file). Every answer
@@ -686,11 +687,12 @@ comes back instantly. Presence lives in memory and starts empty each run.
 
 **Swapping the stub for the Oracle server later.**
 
-1. Write a class in `scripts/` that implements `IGuildService` with `System.Net.Http.HttpClient` (or a socket). Each method
-   sends its request and turns the response body into a reply with `GuildWire.FromJson(body)`.
-2. Change one line: `CreateGuildService()` in `scripts/MainGuild.cs`. Nothing else in the game changes.
-3. The server takes the actor from the signed-in session and ignores the `actor` value. The "act as" stand-ins are for
-   local testing only.
+1. Add an `IGuildService` implementation in `scripts/` using HTTP or a socket. Return `Remote = true` and parse response
+   bodies with `GuildWire.FromJson(body)`.
+2. Return that implementation from `CreateGuildService()` in `scripts/MainGuild.cs`. Preserve revision ordering and absolute
+   service timestamps. Use the signed-in session to determine the actor. The client disables local role switching in remote mode.
+3. Preserve confirmed replies across retries and reconcile an unknown mutation outcome before retrying it. The prototype's
+   home stores live on the board, so a live donation needs a server-side debit and a trustworthy way to resolve a lost reply.
 
 Suggested endpoints (nothing exists on the server yet):
 
@@ -712,7 +714,7 @@ Every response body is `GuildWire` JSON:
             "presence": [ { "id": "me", "name": "Aster", "lastActiveUnixMs": 1764500000000, "action": "donating Wood" } ] } }
 ```
 
-If the server cannot be reached, the client shows **Guild service unreachable. Nothing changed.** and keeps the last view.
+If the service cannot be reached, **Unavailable** shows that the client is still drawing the last confirmed view.
 
 **Open decision.** The Oracle server (`server/index.mjs`) is Node, and ADR-011 says shared holds run `packages/sim` on the
 server. The guild rules here are C#. Before going live, choose between a small .NET service running `Game.Core` beside the
@@ -1084,8 +1086,8 @@ removes snow caps and puddles.
   It saves `gear_sets_day.png`, `gear_two_sets.png`, `gear_mastery_day.png`, `gear_mastery_night.png` and
   `gear_sets_night.png`.
 - **Guild check** runs in a window with `--resolution 1280x720 -- --guild` and uses disposable files under `exports/`.
-  It drives the guild service: the treasury only changes in a confirmed view, an older reply is ignored, a visitor
-  (not on the roster) is refused, guild buttons are refused during a visit, and presence shows in the hold card.
+  It drives a delayed donation and verifies that the displayed balances stay confirmed while stock is reserved. It checks
+  refusal, a failed save and retry, stale views, non-member and visit guards, and serviced presence in the hold card.
   It checks rank permissions, short donations, the core's combined bonuses, and guild save/load with an in-progress
   hall, a completed hall and a refused file. It checks a hall at the halfway point and on both sides of the finish boundary.
   It opens the guild hold, Ashford Hold, a shared visit card and a board save.

@@ -60,6 +60,8 @@ public sealed class GuildView
         Revision = revision;
         ServerUnixMs = serverUnixMs;
         Presence = new ReadOnlyCollection<GuildPresence>(presence.ToList());
+        Members = new ReadOnlyCollection<GuildMember>(clone.Members.ToList());
+        Log = new ReadOnlyCollection<string>(clone.Log.ToList());
     }
 
     internal Guild State => _g;
@@ -73,10 +75,10 @@ public sealed class GuildView
 
     public string Name => _g.Name;
     public int Tier => _g.Tier;
-    public IReadOnlyList<GuildMember> Members => _g.Members;
+    public IReadOnlyList<GuildMember> Members { get; }
     public GuildMember? Master => _g.Master;
     public GuildMember? Member(string? id) => _g.Member(id);
-    public IReadOnlyList<string> Log => _g.Log;
+    public IReadOnlyList<string> Log { get; }
     public long Treasury(string store) => _g.Treasury(store);
     public GuildHallState HallState(string id) => _g.HallState(id);
     public string? Building => _g.Building;
@@ -113,7 +115,7 @@ public interface IGuildService
     /// <summary>Founds a guild with the actor as Guild Master.</summary>
     Task<GuildReply> Found(string actorId, string actorName, string guildName);
 
-    /// <summary>Records a donation into the treasury. The caller has already set the stores aside (refund on refusal).</summary>
+    /// <summary>Records a donation into the treasury. The prototype reserves home stock until confirmation.</summary>
     Task<GuildReply> Donate(string actorId, string store, int amount);
 
     /// <summary>Starts a hall build or upgrade, paid from the treasury, timed on the service clock.</summary>
@@ -212,8 +214,12 @@ public sealed class LocalGuildService : IGuildService
         long now = _clock();
         // Builds keep running while nobody is connected: their finish times are absolute. A clock set back since the
         // save moves running builds back with it, so they keep their time left.
-        if (savedAt > 0 && now < savedAt) _guild.Rebase(now - savedAt);
-        _guild.Update(now);
+        if (savedAt > 0 && now < savedAt)
+        {
+            _guild.Rebase(now - savedAt);
+            _dirty = true;
+        }
+        _dirty |= _guild.Update(now).Count > 0;
         _revision = 1;
         _savedAt = now;
     }
@@ -235,7 +241,12 @@ public sealed class LocalGuildService : IGuildService
     {
         if (Blocked() is { } no) return Task.FromResult(no);
         long now = _clock();
-        if (_guild != null) return Task.FromResult(Reply(GuildReplyStatus.Refused, "Already in a guild", now, Advance(now)));
+        if (_guild != null)
+        {
+            var finished = Advance(now);
+            bool persisted = finished.Count > 0 ? Save(now) : !_dirty;
+            return Task.FromResult(Reply(GuildReplyStatus.Refused, "Already in a guild", now, finished, persisted));
+        }
         if (string.IsNullOrWhiteSpace(actorId)) return Task.FromResult(Reply(GuildReplyStatus.Refused, "Sign in first", now, Array.Empty<string>()));
         _guild = Guild.Founded(guildName, actorId, actorName);
         _presence.Clear();
@@ -245,13 +256,13 @@ public sealed class LocalGuildService : IGuildService
     }
 
     public Task<GuildReply> Donate(string actorId, string store, int amount) =>
-        Mutate(actorId, $"donating {store}", g => g.Donate(actorId, store, amount));
+        Mutate(actorId, $"donating {store}", (g, _) => g.Donate(actorId, store, amount));
 
     public Task<GuildReply> StartBuild(string actorId, string hallId) =>
-        Mutate(actorId, $"building the {Guild.Hall(hallId)?.Name ?? "hall"}", g => g.StartBuild(actorId, hallId, _clock()));
+        Mutate(actorId, $"building the {Guild.Hall(hallId)?.Name ?? "hall"}", (g, now) => g.StartBuild(actorId, hallId, now));
 
     public Task<GuildReply> UnlockTier(string actorId) =>
-        Mutate(actorId, "raising the guild tier", g => g.UnlockTier(actorId));
+        Mutate(actorId, "raising the guild tier", (g, _) => g.UnlockTier(actorId));
 
     public Task<GuildReply> ReportPresence(string actorId, string displayName, string action)
     {
@@ -259,7 +270,11 @@ public sealed class LocalGuildService : IGuildService
         long now = _clock();
         var finished = Advance(now);
         if (_guild == null) return Task.FromResult(Reply(GuildReplyStatus.NoGuild, "No guild yet", now, finished));
-        if (_guild.Member(actorId) is not { } m) return Task.FromResult(Reply(GuildReplyStatus.Refused, "Not a guild member", now, finished));
+        if (_guild.Member(actorId) is not { } m)
+        {
+            bool saved = finished.Count > 0 ? Save(now) : !_dirty;
+            return Task.FromResult(Reply(GuildReplyStatus.Refused, "Not a guild member", now, finished, saved));
+        }
         bool renamed = !string.IsNullOrWhiteSpace(displayName) && m.Name != displayName.Trim();
         if (renamed)
         {
@@ -279,13 +294,13 @@ public sealed class LocalGuildService : IGuildService
     private GuildReply? Blocked() => UnavailableReason == null ? null
         : new GuildReply(GuildReplyStatus.Unavailable, "Guild file not loaded", null, Array.Empty<string>());
 
-    private Task<GuildReply> Mutate(string actorId, string presence, Func<Guild, GuildResult> op)
+    private Task<GuildReply> Mutate(string actorId, string presence, Func<Guild, long, GuildResult> op)
     {
         if (Blocked() is { } no) return Task.FromResult(no);
         long now = _clock();
         var finished = Advance(now);
         if (_guild == null) return Task.FromResult(Reply(GuildReplyStatus.NoGuild, "No guild yet", now, finished));
-        var r = op(_guild);
+        var r = op(_guild, now);
         if (r.Ok)
         {
             _revision++;
