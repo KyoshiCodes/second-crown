@@ -201,9 +201,9 @@ public sealed class PlayerIdentity
     /// <summary>Short HUD text for the Discord link.</summary>
     public string DiscordLabel => Discord switch
     {
-        DiscordLink.Verified => "Discord ✓",
-        DiscordLink.Pending => "Discord ?",
-        _ => "No Discord",
+        DiscordLink.Verified => "Discord verified",
+        DiscordLink.Pending => "Discord pending",
+        _ => "Discord unlinked",
     };
 
     /// <summary>
@@ -230,15 +230,21 @@ public sealed class PlayerIdentity
         Discord = DiscordId == "" ? DiscordLink.None : verified ? DiscordLink.Verified : DiscordLink.Pending;
     });
 
+    internal bool SignIn(string cleanName) => Apply(() =>
+    {
+        Name = cleanName;
+        SignedIn = true;
+    });
+
     public bool SetSignedIn(bool signedIn) => signedIn == SignedIn || Apply(() => SignedIn = signedIn);
 
     /// <summary>Changes fields, saves, and rolls back (returning false) if the file could not be written.</summary>
     private bool Apply(System.Action change)
     {
-        var before = (DiscordId, Discord, SignedIn);
+        var before = (Name, DiscordId, Discord, SignedIn);
         change();
         if (Save()) { Changed?.Invoke(); return true; }
-        (DiscordId, Discord, SignedIn) = before;
+        (Name, DiscordId, Discord, SignedIn) = before;
         return false;
     }
 

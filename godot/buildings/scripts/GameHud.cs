@@ -47,7 +47,7 @@ public sealed class GameHud
     /// <summary>The Staff button on the player tab bar is showing.</summary>
     public bool StaffButtonVisible => _staffButton.Visible;
 
-    /// <summary>Discord tag on the player chip ("Discord ✓", "Discord ?", "No Discord").</summary>
+    /// <summary>Discord link status shown below the player name.</summary>
     public string DiscordTagText => _discordTag.Text;
 
     /// <summary>The STAFF tag on the player chip is showing.</summary>
@@ -90,6 +90,7 @@ public sealed class GameHud
     private readonly Label _playerName;
     private readonly Label _discordTag;
     private readonly Label _staffTag;
+    private readonly Label _dockTitle;
     private readonly HBoxContainer _staffBar;
     private readonly Button _staffButton;
     private readonly ButtonGroup _staffGroup = new();
@@ -203,7 +204,8 @@ public sealed class GameHud
 
         var head = new HBoxContainer();
         col.AddChild(head);
-        head.AddChild(UiTheme.Heading("Command", 15));
+        _dockTitle = UiTheme.Heading("Command", 15);
+        head.AddChild(_dockTitle);
         head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
         var hint = UiTheme.Caption("F2 players · H hide · F1 keys");
         hint.VerticalAlignment = VerticalAlignment.Center;
@@ -217,15 +219,17 @@ public sealed class GameHud
         _staffBar = new HBoxContainer { Name = "StaffTabs", Visible = false };
         _staffBar.AddThemeConstantOverride("separation", 0); // ◂ plus six staff tabs share the 292 px dock
         col.AddChild(_staffBar);
-        _staffButton = StyleTab(UiTheme.Button(_tabBar, "Staff", () => ShowTab(_lastStaff), fill: true), _tabGroup);
+        _staffButton = StyleTab(UiTheme.Button(_tabBar, "Staff tools", () => ShowTab(_lastStaff), fill: true), null);
         _staffButton.Name = "StaffTab";
+        _staffButton.ToggleMode = false;
+        UiTheme.AccentButton(_staffButton);
         _staffButton.TooltipText = "Staff tools: testing, time, weather, exports, save / load";
         _staffButton.Visible = false;
         var back = StyleTab(UiTheme.Button(_staffBar, "◂", () => ShowTab(_lastPlayer)), null);
         back.Name = "StaffBack";
         back.ToggleMode = false;
         back.CustomMinimumSize = new Vector2(24f, 0f);
-        back.TooltipText = "Back to the player tabs";
+        back.TooltipText = "Back to Build, Stores and You";
         _pages = new VBoxContainer();
         col.AddChild(_pages);
 
@@ -295,6 +299,12 @@ public sealed class GameHud
     /// <summary>Height the top strip takes (cards in the top-right corner start below it).</summary>
     public float TopInset => _strip.Visible ? _strip.Size.Y : 0f;
 
+    public void ClearToast()
+    {
+        _toastLeft = 0f;
+        _toast.Visible = false;
+    }
+
     /// <summary>Shows the local player's name and colour on the strip.</summary>
     public void SetPlayer(string name, Color color)
     {
@@ -307,21 +317,23 @@ public sealed class GameHud
     public void SetAccount(string discordText, DiscordLink link, bool staff)
     {
         _discordTag.Text = discordText;
-        _discordTag.AddThemeColorOverride("font_color", link switch
-        {
-            DiscordLink.Verified => GainColor,
-            DiscordLink.Pending => SpendColor,
-            _ => UiTheme.Dim,
-        });
+        _discordTag.AddThemeColorOverride("font_color", DiscordColor(link));
         _discordTag.TooltipText = link switch
         {
             DiscordLink.Verified => "Discord linked and verified by the server",
-            DiscordLink.Pending => "Discord linked on this computer · waiting for the server to verify",
+            DiscordLink.Pending => "Placeholder saved on this device. Server verification is pending.",
             _ => "Discord not linked · You tab ▸ Link Discord",
         };
         _staffTag.Visible = staff;
         UpdateChipTip();
     }
+
+    public static Color DiscordColor(DiscordLink link) => link switch
+    {
+        DiscordLink.Verified => GainColor,
+        DiscordLink.Pending => SpendColor,
+        _ => UiTheme.Dim,
+    };
 
     private void UpdateChipTip() => _playerChip.TooltipText =
         $"{_playerName.Text}\n{_discordTag.TooltipText}{(_staffTag.Visible ? "\nStaff tools unlocked" : "")}\nOpen your name, banner and Discord controls";
@@ -386,9 +398,9 @@ public sealed class GameHud
             _tabs[i].Page.Visible = i == index;
             _tabs[i].Tab.SetPressedNoSignal(i == index);
         }
-        _staffButton.SetPressedNoSignal(false);
         _tabBar.Visible = !staffView;
         _staffBar.Visible = staffView;
+        _dockTitle.Text = staffView ? "Staff tools" : "Command";
         Dock.ResetSize();
     }
 
@@ -650,16 +662,16 @@ public sealed class GameHud
             ClipText = true,
             TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
         };
-        name.AddThemeFontSizeOverride("font_size", UiTheme.Small);
+        name.AddThemeFontSizeOverride("font_size", UiTheme.Body);
         lines.AddChild(name);
         var account = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        account.AddThemeConstantOverride("separation", 6);
+        account.AddThemeConstantOverride("separation", 5);
         lines.AddChild(account);
         discord = new Label { Name = "DiscordTag", MouseFilter = Control.MouseFilterEnum.Ignore };
-        discord.AddThemeFontSizeOverride("font_size", 9);
+        discord.AddThemeFontSizeOverride("font_size", 10);
         account.AddChild(discord);
         staff = new Label { Name = "StaffTag", Text = "STAFF", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
-        staff.AddThemeFontSizeOverride("font_size", 9);
+        staff.AddThemeFontSizeOverride("font_size", 10);
         staff.AddThemeColorOverride("font_color", UiTheme.Gold);
         account.AddChild(staff);
         chip.GuiInput += e =>

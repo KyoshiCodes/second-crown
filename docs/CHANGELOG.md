@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot sign-in and staff tools polish
+
+- Gave **Enter the hold** a stronger primary button and kept Discord feedback and errors inside the sign-in card.
+- The profile card, **You** tab and HUD now use the same three Discord labels. The strip keeps the signed-in name above the status and gold **STAFF** badge.
+- Added a distinct **Staff tools** entry and dock heading. Signing out locks the testing pages and keys even when launched with `--as-staff`. **View as player** resumes the automatic clock and staff access returns on the next sign-in.
+- Sign-in saves the display name and signed-in state in one profile write.
+
 ## 2026-11-30 — Godot prototype: sign in, Discord link and staff tools (asset work only)
 
 - **Sign in card (`MainLogin.cs`):** display name, **Link Discord**, **Enter the hold** (Enter). Shown on the first visit and after **Sign out**; blocks board keys and clicks; an empty name is refused.

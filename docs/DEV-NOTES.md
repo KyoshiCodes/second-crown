@@ -1,4 +1,11 @@
-## 2026-11-30 — Godot sign in, Discord placeholder and staff lock
+## 2026-11-30 — Godot sign-in and staff polish
+
+- `MainLogin` uses the modal card for sign-in and link feedback. The sign-in name field owns text input while the modal is visible. The board name field and held-arrow camera pan are gated during that time.
+- `PlayerIdentity.SignIn` commits the cleaned name and signed-in state in one write. Profile version 2, v1 compatibility and the Discord wire states stay the same. The display labels and colours are shared by the modal, `You`, and HUD chip. The inline pending explanation describes the offline placeholder.
+- `ResolveStaff` requires a signed-in profile before consulting the Oracle hook or local launch and file flags. The other board batches still use their automatic staff access. **View as player** suspends staff controls until the next sign-in and restores the automatic cycle.
+- The **Staff tools** entry uses the shared accent button style. Opening it swaps the tab bar and heading on the same dock. Run the windowed `--resolution 1280x720 -- --login` check for day/night layout, Discord feedback, shortcut gating and sign-out with the launch flag set.
+
+## 2026-11-30 — Initial Godot sign in, Discord placeholder and staff lock
 
 - **`PlayerIdentity` v2:** new `DiscordId`, `Discord` (`DiscordLink` None / Pending / Verified), `SignedIn`, `DevStaff`. All optional in the file, so v1 loads signed out. `ToFile()` = `ToWire()` + `signedIn` + `staff`; `ToWire()` never includes `staff`. `LinkDiscordPlaceholder`, `UnlinkDiscord`, `SetDiscordFromServer`, `SetSignedIn` go through `Apply`, which saves and rolls back on a failed write (same pattern as Rename / SetColor).
 - **`OracleHooks.cs`:** `IOracleServer` + `OfflineOracle` (all null / no-op, `TODO(oracle)` markers). `Main._oracle` is the only instance. Real calls must be async and marshal back with `CallDeferred`; the server's `CheckStaff` answer must win over the local flag.

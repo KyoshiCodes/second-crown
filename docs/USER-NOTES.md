@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-30 — Clearer sign-in in the Godot test bench
+
+- Enter a display name and press **Enter** or click **Enter the hold**. The card explains the Discord status and shows any errors beside the form.
+- **Discord pending** means a placeholder was saved on this device. Find the same status under your name in the top bar or open **You** to unlink it.
+- Testers can open the gold **Staff tools** button after sign-in. **◂** goes back to Build, Stores and You. Signing out locks the tools. See the prototype README for the launch and profile flags.
+
 ## 2026-11-30 — Sign in and staff tools in the Godot test bench (not in the game yet)
 
 - **Nothing changes in the game.** This is the separate Godot test bench (`godot/buildings/`).

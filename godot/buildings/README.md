@@ -356,13 +356,11 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 - **Top strip (36 px):** crest, the **shared clock** (see Shared time below), your **player chip** (a dot in your
   colour and your name, which opens **You** when clicked), **Keys**, **Menu**, and four store totals with separate
   change labels. Phase and weather are visible at 1280 px and up. In narrower windows, hover the clock for both.
-- **Player chip:** your name on top; underneath, your Discord status (**No Discord** grey, **Discord ?** amber =
-  linked but not verified yet, **Discord ✓** green = verified by the server) and a gold **STAFF** tag when the staff
-  tools are unlocked. Hover the chip for the full text.
-- **Command dock (bottom left):** matching serif-gold header. Everyone gets **Build · Stores · You**. Staff also get a
-  **Staff** tab; clicking it swaps the row for the staff tabs **◂ · World · Board · Units · Life · Tools · Server**
-  (◂ goes back). Normal players never see the staff tabs (see Sign in, Discord and staff tools below). Hover a button
-  to see its key.
+- **Player chip:** your display name sits above **Discord unlinked**, **Discord pending**, or **Discord verified**.
+  The gold **STAFF** label appears when staff tools are unlocked. Hover the chip for the full name and status.
+- **Command dock (bottom left):** **Build · Stores · You** are the player tabs. The gold **Staff tools** button
+  appears for staff and opens a separate row (**◂ · World · Board · Units · Life · Tools · Server**) beneath the
+  **Staff tools** heading. **◂** returns to the player tabs. Hover a button to see its key.
   - **World** *(staff)*: time of day (next), play / pause the cycle, day ↔ night; weather cycle plus Clear / Rain / Snow;
     fireflies & leaves.
   - **Board** *(staff)*: previous / next building + **Focus**, wear on the selected building and wear on all side by side, fire, omen, pause animations.
@@ -520,37 +518,36 @@ Your profile and marker are local to the prototype.
 
 ## Sign in, Discord and staff tools
 
-Prototype only. Nothing is sent to a server; the Oracle server will check all of this later.
+The prototype saves sign-in and identity on this device. Discord verification uses a future server connection.
 
 - **Sign in panel:** the first time you open the board (and after **Sign out**) a **Sign in** card covers it. Type a
-  display name (up to 16 characters) and press **Enter** or **Enter the hold**. An empty name is refused with a red
-  line. While the card is open the board ignores keys and clicks. Next time you open the board you are signed in
-  straight away and a notice says *Signed in as …*.
+  display name (up to 16 characters) and press **Enter** or click **Enter the hold**. The card shows any error
+  beside the form and blocks board input while it is open. The board remembers the display name and sign-in together.
 - **Link Discord:** on the Sign in card or the **You** tab. With no server it saves a placeholder id
-  (`placeholder-…`) and marks the link **pending** (amber **Discord ?** on the chip). Only the server will be able to
-  mark it verified. **Unlink** clears it.
+  (`placeholder-…`) and shows **Discord pending** in amber on the form, in **You** and on the HUD chip. **Unlink**
+  clears the placeholder. The green **Discord verified** state is reserved for a server confirmation.
 - **Sign out:** **You** tab ▸ **Sign out**. The staff tools lock and the Sign in card opens again.
-- **Normal players** see Build, Stores (building actions only) and You. The day cycle runs on its own for them (a
-  stand-in for server time). The Staff tab, the Encounter card, the store cheat buttons and the staff keys are not there.
-- **Staff** get the **Staff** tab (World, Board, Units, Life, Tools, Server), the staff keys, the store ±25 buttons
-  and the gold **STAFF** tag. **Staff ▸ Server ▸ View as player** hides the staff tools for the rest of the session
-  (sign out and in to get them back).
+- **Normal players** see **Build**, **Stores** (building actions) and **You**, and their day cycle runs automatically.
+- **Staff tools** opens **World**, **Board**, **Units**, **Life**, **Tools** and **Server**. Staff also get test
+  shortcuts, the store ±25 buttons, and the Encounter card. **Staff tools ▸ Server ▸ View as player** hides staff
+  controls and starts the player clock. Sign out and back in to restore the active staff flag.
 
 ### Turning on the staff flag for testing
 
-Either way works; the server will replace both later.
+Either option unlocks staff tools after sign-in. The flags apply to this local test bench.
 
-1. **Launch flag (this run only).** From the repo folder:
+1. **Launch flag (this run only).** From PowerShell in the repo folder, replace the example path with the location
+   of your Godot 4.7.2 Mono executable and run the command.
 
+   ```powershell
+   & "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe" --path godot/buildings -- --as-staff
    ```
-   Godot_v4.7.2-stable_mono_win64.exe --path godot/buildings -- --as-staff
-   ```
 
-   (Use the full path to your Godot exe.) The title menu opens as usual; the board unlocks staff.
+   Choose **Play**, sign in if prompted, then select **Staff tools**.
 2. **Profile flag (stays on).** Close the game, open
    `%APPDATA%\Godot\app_userdata\Second Crown Buildings\player.json` in Notepad and change `"staff": false` to
    `"staff": true`, then save. Staff unlocks after you sign in. Change it back to `false` to play as a normal player.
-   The Sign in card shows a gold line when the flag is set.
+   The sign-in card acknowledges either staff flag. Signing out locks the tools until you enter again.
 
 The profile file (version 2) now looks like this. `discord` is `none`, `pending` or `verified`. `signedIn` and
 `staff` stay on your computer: `PlayerIdentity.ToWire()` never sends `staff`. Version 1 files still load (signed out).
@@ -576,9 +573,9 @@ intentional no-op that answers "no answer". `Main` calls it from these places:
 
 | Hook | Called from | Offline today | Later |
 |---|---|---|---|
-| `RequestSharedTime()` | Staff ▸ Server ▸ **Ask server time** | null → clock stays LOCAL | hold clock snapshot → `Main.ApplySharedTime` |
+| `RequestSharedTime()` | Staff tools ▸ Server ▸ **Ask server time** | null → clock stays LOCAL | hold clock snapshot → `Main.ApplySharedTime` |
 | `BeginDiscordLink(player)` | **Link Discord** | null → placeholder id, pending | Discord sign-in URL, opened with `OS.ShellOpen` |
-| `VerifyDiscord(player)` | Staff ▸ Server ▸ **Verify Discord** | null → stays pending | confirmed id → `PlayerIdentity.SetDiscordFromServer` |
+| `VerifyDiscord(player)` | Staff tools ▸ Server ▸ **Verify Discord** | null → stays pending | confirmed id → `PlayerIdentity.SetDiscordFromServer` |
 | `CheckStaff(player)` | sign-in, **Check staff** | null → local flag decides | server staff list wins over any local flag |
 | `SendPresence(wire)` | every marker move | does nothing | sends `Main.PresenceWire()` |
 
@@ -684,6 +681,9 @@ removes snow caps and puddles.
   board, a failed overwrite on Windows, the save round trip with finished and ongoing work, refusal of invalid files,
   and the board controls after a load. It saves `save_day_saved.png`, `save_saved.png`, `save_loaded.png` and
   `save_refused.png`. Needs a window.
+- **Login check:** same exe with `--resolution 1280x720 -- --login` uses a disposable profile. It checks the sign-in
+  form, Discord status, player and staff shortcuts, and sign-out and re-entry with the staff flag. It checks strip
+  and dock clearance and all six free tile centers. Day and night captures use the `login_*.png` filenames.
 - **Player check:** same exe with `-- --player` checks the strip chip, compact dock, six free tile centers,
   day/night marker, editing and shortcut routing, profile round trip and a failed profile write on Windows. It
   uses a disposable file and saves `player_day.png`, `player_unit_night.png` and `player_tab.png`. Needs a window.

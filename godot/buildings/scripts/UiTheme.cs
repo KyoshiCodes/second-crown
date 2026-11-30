@@ -350,14 +350,16 @@ public static class UiTheme
         };
         b.AddThemeFontOverride("font", Serif);
         b.AddThemeFontSizeOverride("font_size", 18);
-        if (primary)
-        {
-            b.AddThemeStyleboxOverride("normal", _primaryNormal);
-            b.AddThemeStyleboxOverride("hover", _primaryHover);
-            b.AddThemeColorOverride("font_color", Gold);
-        }
+        if (primary) AccentButton(b);
         b.Pressed += onPressed;
         parent.AddChild(b);
         return b;
+    }
+
+    public static void AccentButton(Button button)
+    {
+        button.AddThemeStyleboxOverride("normal", _primaryNormal);
+        button.AddThemeStyleboxOverride("hover", _primaryHover);
+        button.AddThemeColorOverride("font_color", Gold);
     }
 }

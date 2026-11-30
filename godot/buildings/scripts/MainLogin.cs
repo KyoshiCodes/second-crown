@@ -16,7 +16,8 @@ namespace SecondCrownBuildings;
 /// (time, weather, wear, fire, omen, skirmish, stores ±25, F5–F10 …, see <see cref="IsStaffKey"/>) exist only for staff.
 /// A normal player sees Build · Stores (building actions) · You, and the staff keys do nothing. Staff status comes from
 /// <see cref="ResolveStaff"/>: the Oracle server's answer when there is one (never, today), else the local testing
-/// switches: "staff": true in player.json (signed in) or the `-- --as-staff` launch flag. Board batch checks run as staff.
+/// switches after sign-in: "staff": true in player.json or the `-- --as-staff` launch flag.
+/// Board batch checks other than `-- --login` run as staff without signing in.
 ///
 /// Server hooks: <see cref="_oracle"/> (<see cref="IOracleServer"/>, offline today) is asked for shared time, Discord
 /// verification, staff status, and is handed presence. `-- --login` checks all of this.
@@ -25,10 +26,12 @@ public partial class Main
 {
     private readonly IOracleServer _oracle = new OfflineOracle();
     private bool _staff;
-    private bool _forceStaff;                       // -- --as-staff, or a board batch check (they use the staff tools)
+    private bool _forceStaff;
+    private bool _staffBatch;
+    private bool _previewPlayer;
     private ColorRect _loginOverlay;
     private LineEdit _loginName;
-    private Label _loginDiscord, _loginError, _loginStaffNote;
+    private Label _loginDiscord, _loginDiscordNote, _loginError, _loginStaffNote;
     private Button _loginLink;
     private Label _youDiscord;
     private Button _youLink;
@@ -52,10 +55,11 @@ public partial class Main
     {
         var args = OS.GetCmdlineUserArgs();
         bool batch = MainMenu.IsBoardBatch(args);
-        _forceStaff = args.Contains("--as-staff") || (batch && !args.Contains("--login"));
+        _forceStaff = args.Contains("--as-staff");
+        _staffBatch = batch && !args.Contains("--login");
         _staff = ResolveStaff();
         ApplyStaff();
-        if (_staff) _hud.ShowTab(0); // staff open on World, as before
+        if (_staffBatch && _staff) _hud.ShowTab(0);
         if (batch) return;
         if (!_player.SignedIn) ShowLogin();
         else
@@ -67,14 +71,12 @@ public partial class Main
 
     /// <summary>
     /// Staff access. SERVER HOOK: the Oracle server will own this answer (staff list keyed by verified Discord id).
-    /// Until it answers, only the local testing switches unlock staff, and only after sign-in for the file flag.
+    /// Until it answers, the local testing switches unlock staff after sign-in.
     /// </summary>
     private bool ResolveStaff()
     {
-        bool? server = _oracle.CheckStaff(_player);
-        if (server.HasValue) return server.Value;
-        if (_forceStaff) return true;
-        return _player.SignedIn && _player.DevStaff;
+        if (_previewPlayer || (!_player.SignedIn && !_staffBatch)) return false;
+        return _oracle.CheckStaff(_player) ?? (_forceStaff || _staffBatch || _player.DevStaff);
     }
 
     /// <summary>Shows or hides everything staff-only and refreshes the chip.</summary>
@@ -113,20 +115,21 @@ public partial class Main
         var card = new PanelContainer { Name = "LoginCard", MouseFilter = Control.MouseFilterEnum.Stop };
         card.AddThemeStyleboxOverride("panel", UiTheme.ModalCard);
         center.AddChild(card);
-        var col = new VBoxContainer { CustomMinimumSize = new Vector2(340f, 0f) };
+        var col = new VBoxContainer { CustomMinimumSize = new Vector2(360f, 0f) };
         col.AddThemeConstantOverride("separation", 8);
         card.AddChild(col);
 
         var head = new HBoxContainer();
+        head.AddThemeConstantOverride("separation", UiTheme.Gap);
         head.AddChild(UiTheme.Crest());
         head.AddChild(UiTheme.Heading("Sign in", 20));
         col.AddChild(head);
-        var intro = UiTheme.Caption("Prototype login. Saved on this computer only; the Oracle server will verify it later.");
+        var intro = UiTheme.Caption("Your display name is saved on this device.", UiTheme.Body);
         intro.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         col.AddChild(intro);
         col.AddChild(new HSeparator());
 
-        col.AddChild(UiTheme.Caption("Display name"));
+        col.AddChild(UiTheme.Caption("Display name", UiTheme.Body));
         _loginName = new LineEdit
         {
             Name = "LoginName",
@@ -148,7 +151,7 @@ public partial class Main
         col.AddChild(_loginName);
 
         var discordRow = GameHud.Row(col);
-        _loginDiscord = UiTheme.Caption();
+        _loginDiscord = UiTheme.Caption("", UiTheme.Body);
         _loginDiscord.VerticalAlignment = VerticalAlignment.Center;
         _loginDiscord.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         discordRow.AddChild(_loginDiscord);
@@ -156,14 +159,18 @@ public partial class Main
         _loginLink.Name = "LoginLinkDiscord";
         _loginLink.Alignment = HorizontalAlignment.Center;
         _loginLink.CustomMinimumSize = new Vector2(120f, 0f);
+        _loginDiscordNote = UiTheme.Caption();
+        _loginDiscordNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        col.AddChild(_loginDiscordNote);
 
-        _loginStaffNote = UiTheme.Caption("Staff flag found in player.json · staff tools unlock after sign-in.");
+        _loginStaffNote = UiTheme.Caption("Staff testing enabled. Tools unlock after sign-in.");
         _loginStaffNote.AddThemeColorOverride("font_color", UiTheme.Gold);
         _loginStaffNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         col.AddChild(_loginStaffNote);
         _loginError = UiTheme.Caption();
         _loginError.Name = "LoginError";
         _loginError.AddThemeColorOverride("font_color", GameHud.RefuseColor);
+        _loginError.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _loginError.Visible = false;
         col.AddChild(_loginError);
 
@@ -171,6 +178,9 @@ public partial class Main
         var enter = UiTheme.Button(col, "Enter the hold", SubmitLogin, "Enter");
         enter.Name = "LoginSubmit";
         enter.Alignment = HorizontalAlignment.Center;
+        enter.CustomMinimumSize = new Vector2(0f, 36f);
+        enter.AddThemeFontSizeOverride("font_size", UiTheme.Body + 1);
+        UiTheme.AccentButton(enter);
     }
 
     /// <summary>You tab: Discord status, Link / Unlink and Sign out (one row under the marker line).</summary>
@@ -203,7 +213,7 @@ public partial class Main
     private void BuildServerTab()
     {
         var page = _hud.AddTab("Server", staff: true);
-        var note = UiTheme.Caption($"Oracle server · {(_oracle.Connected ? "connected" : "offline (prototype hooks only)")}");
+        var note = UiTheme.Caption(_oracle.Connected ? "Oracle server connected" : "Oracle server offline");
         page.AddChild(note);
         var timeRow = GameHud.Row(page);
         Btn(timeRow, RequestServerTime, "button only · asks the Oracle server for the hold clock", "Ask server time");
@@ -219,27 +229,33 @@ public partial class Main
 
     private void RefreshAccountUi()
     {
-        _hud?.SetAccount(_player.DiscordLabel, _player.Discord, _staff);
-        string status = _player.Discord switch
+        var state = _player.Discord;
+        string status = _player.DiscordLabel;
+        _hud?.SetAccount(status, state, _staff);
+        var tint = GameHud.DiscordColor(state);
+        string link = state == DiscordLink.None ? "Link Discord" : "Unlink";
+        string detail = state switch
         {
-            DiscordLink.Verified => "Discord ✓",
-            DiscordLink.Pending => "Discord: pending",
-            _ => "No Discord",
+            DiscordLink.Verified => "The server verified this Discord link.",
+            DiscordLink.Pending => "Placeholder saved locally. Awaiting server verification.",
+            _ => "Optional. Linking offline saves a local placeholder.",
         };
-        string link = _player.Discord == DiscordLink.None ? "Link Discord" : "Unlink";
-        string tip = _player.DiscordId == "" ? "No Discord account stored" : $"Stored id: {_player.DiscordId}";
         if (_loginDiscord != null)
         {
             _loginDiscord.Text = status;
-            _loginDiscord.TooltipText = tip;
+            _loginDiscord.AddThemeColorOverride("font_color", tint);
+            _loginDiscordNote.Text = detail;
             _loginLink.Text = link;
+            _loginLink.TooltipText = detail;
             _loginStaffNote.Visible = _player.DevStaff || _forceStaff;
         }
         if (_youDiscord != null)
         {
             _youDiscord.Text = status;
-            _youDiscord.TooltipText = tip;
+            _youDiscord.AddThemeColorOverride("font_color", tint);
+            _youDiscord.TooltipText = detail;
             _youLink.Text = link;
+            _youLink.TooltipText = detail;
         }
     }
 
@@ -251,6 +267,8 @@ public partial class Main
         if (_training) StopTraining();
         _hud.CloseHelp();
         if (_nameEdit.HasFocus()) _nameEdit.ReleaseFocus();
+        _hud.ClearToast();
+        _nameEdit.FocusMode = Control.FocusModeEnum.None;
         _loginName.Text = _player.Name;
         _loginError.Visible = false;
         RefreshAccountUi();
@@ -264,7 +282,7 @@ public partial class Main
     {
         string clean = PlayerIdentity.CleanName(_loginName.Text);
         string problem = clean == null ? "Enter a name to sign in."
-            : !_player.Rename(clean) || !_player.SetSignedIn(true) ? "Could not save the profile. Check file access and try again."
+            : !_player.SignIn(clean) ? "Could not save the profile. Check file access and try again."
             : null;
         if (problem != null)
         {
@@ -278,6 +296,8 @@ public partial class Main
         _loginName.Unedit();
         _loginName.ReleaseFocus();
         _loginOverlay.Visible = false;
+        _nameEdit.FocusMode = Control.FocusModeEnum.All;
+        _previewPlayer = false;
         _staff = ResolveStaff();
         ApplyStaff();
         StartPlayerClock();
@@ -304,8 +324,7 @@ public partial class Main
     {
         if (_player.Discord != DiscordLink.None)
         {
-            if (_player.UnlinkDiscord()) _hud.Toast("Discord unlinked", "", true);
-            else _hud.Toast("Discord not changed", "Check profile file access and try again.", false);
+            ReportDiscordChange(_player.UnlinkDiscord(), "Discord unlinked", "");
             return;
         }
         string url = _oracle.BeginDiscordLink(_player);
@@ -314,10 +333,18 @@ public partial class Main
             OS.ShellOpen(url);
             return;
         }
-        if (_player.LinkDiscordPlaceholder())
-            _hud.Toast("Discord link pending", "No server yet · a placeholder is saved until the Oracle server verifies it.", null);
-        else
-            _hud.Toast("Discord not changed", "Check profile file access and try again.", false);
+        ReportDiscordChange(_player.LinkDiscordPlaceholder(), "Discord pending", "Placeholder saved on this device.");
+    }
+
+    private void ReportDiscordChange(bool saved, string title, string detail)
+    {
+        const string failure = "Could not save the Discord change. Check file access and try again.";
+        if (LoginOpen)
+        {
+            _loginError.Text = saved ? "" : failure;
+            _loginError.Visible = !saved;
+        }
+        else _hud.Toast(saved ? title : "Discord not changed", saved ? detail : failure, saved ? null : false);
     }
 
     // ---------------------------------------------------------------- staff ▸ server
@@ -357,9 +384,10 @@ public partial class Main
     /// <summary>Hides the staff tools for this session (to see what a player sees). Sign out and in to get them back.</summary>
     private void ViewAsPlayer()
     {
-        _staff = false;
-        _forceStaff = false;
+        _previewPlayer = true;
+        _staff = ResolveStaff();
         ApplyStaff();
+        StartPlayerClock();
         _hud.Toast("Viewing as a player", "Staff tools hidden · sign out and in again to restore them.", null);
     }
 
@@ -414,6 +442,29 @@ public partial class Main
         }
         T Find<T>(string name) where T : Node => (T)_hud.Root.FindChild(name, recursive: true, owned: false);
         bool AnyStaffPageVisible() => _hud.CurrentPage != null && _hud.IsStaffPage(_hud.CurrentPage);
+        Vector2 Screen(Vector3 point) => _camera.UnprojectPosition(point);
+        float h = TileSize * 0.5f;
+        Vector2[] Board() => new[]
+        {
+            Screen(TileCenter(0, 0) + new Vector3(-h, 0f, -h)),
+            Screen(TileCenter(0, Cols - 1) + new Vector3(h, 0f, -h)),
+            Screen(TileCenter(Rows - 1, Cols - 1) + new Vector3(h, 0f, h)),
+            Screen(TileCenter(Rows - 1, 0) + new Vector3(-h, 0f, h)),
+        };
+        bool Clear(Control control)
+        {
+            var rect = control.GetGlobalRect();
+            return Geometry2D.IntersectPolygons(new[]
+            {
+                rect.Position, new Vector2(rect.End.X, rect.Position.Y), rect.End, new Vector2(rect.Position.X, rect.End.Y),
+            }, Board()).Count == 0;
+        }
+        bool HudFits()
+        {
+            var strip = Find<Control>("StatusStrip");
+            return _hud.TopInset <= GameHud.StripHeight && GetViewport().GetVisibleRect().Encloses(strip.GetGlobalRect())
+                && _hud.Dock.Size.X <= GameHud.DockWidth + 1 && Clear(strip) && Clear(_hud.Dock) && Clear(_hud.Players.Root);
+        }
 
         _sky.JumpTo(DayPhase.Day);
         await Frames(20);
@@ -424,7 +475,7 @@ public partial class Main
         ShowLogin();
         await Frames(3);
         Check(LoginOpen && _loginName.HasFocus() && _loginName.Text == _player.Name, "the Sign in panel opens with the name box focused");
-        Check(_loginDiscord.Text == "No Discord" && _loginLink.Text == "Link Discord", "the panel shows Discord as not linked");
+        Check(_loginDiscord.Text == "Discord unlinked" && _loginLink.Text == "Link Discord", "the panel shows Discord as unlinked");
         var phase = _sky.Phase;
         int routed = _keysRouted;
         KeyPress(Key.Escape);
@@ -441,7 +492,8 @@ public partial class Main
         Click(_loginLink);
         await Frames(2);
         Check(_player.Discord == DiscordLink.Pending && _player.DiscordId.StartsWith("placeholder-"), "Link Discord stores a pending placeholder id");
-        Check(_loginLink.Text == "Unlink" && _hud.DiscordTagText == "Discord ?", "the panel and chip show the pending link");
+        Check(_loginLink.Text == "Unlink" && _loginDiscord.Text == "Discord pending" && _hud.DiscordTagText == "Discord pending"
+            && _loginDiscordNote.Text.Contains("Placeholder") && _hud.ToastText == "", "the pending link feedback is inside the panel");
         Check(_player.ToWire()["discord"].AsString() == "pending" && !_player.ToWire().ContainsKey("staff"),
             "the wire carries the Discord claim and never the staff flag");
         await Shot("panel");
@@ -480,8 +532,9 @@ public partial class Main
         phase = _sky.Phase;
         int blocked = _staffKeysBlocked;
         routed = _keysRouted;
-        var staffKeys = new[] { Key.T, Key.Y, Key.N, Key.W, Key.Key3, Key.L, Key.G, Key.F, Key.O, Key.M, Key.R, Key.C, Key.U, Key.K,
-            Key.Space, Key.X, Key.B, Key.J, Key.Equal, Key.Minus, Key.F5, Key.F6, Key.F7, Key.F8, Key.F9, Key.F10 };
+        var staffKeys = new[] { Key.T, Key.Y, Key.N, Key.W, Key.Key1, Key.Key2, Key.Key3, Key.L, Key.G, Key.F, Key.O, Key.M,
+            Key.R, Key.C, Key.U, Key.K, Key.Space, Key.X, Key.B, Key.J, Key.Equal, Key.Plus, Key.KpAdd, Key.Minus, Key.KpSubtract,
+            Key.F5, Key.F6, Key.F7, Key.F8, Key.F9, Key.F10 };
         foreach (var k in staffKeys)
         {
             KeyPress(k);
@@ -494,8 +547,9 @@ public partial class Main
         {
             (Key.Tab, false), (Key.Tab, true), (Key.V, false), (Key.V, true), (Key.Escape, false), (Key.Z, false), (Key.Home, false),
             (Key.Q, false), (Key.E, false), (Key.P, false), (Key.P, false), (Key.H, false), (Key.H, false), (Key.F1, false), (Key.F1, false),
-            (Key.F2, false), (Key.F2, false), (Key.A, false), (Key.Bracketright, false), (Key.Escape, false),
-            (Key.I, false), (Key.Period, false), (Key.Escape, false), (Key.Key5, false),
+            (Key.F2, false), (Key.F2, false), (Key.A, false), (Key.Bracketright, false), (Key.Bracketleft, false),
+            (Key.Backspace, false), (Key.Escape, false), (Key.I, false), (Key.Period, false), (Key.Comma, false),
+            (Key.Backspace, false), (Key.Escape, false), (Key.Key5, false), (Key.Key6, false),
         };
         foreach (var (k, shift) in playerKeys)
         {
@@ -506,9 +560,9 @@ public partial class Main
         }
         _hud.ShowTab(_playerTab);
         await Frames(10);
-        Check(_youDiscord.Text == "Discord: pending" && _youLink.Text == "Unlink", "the You tab shows the Discord link");
+        Check(_youDiscord.Text == "Discord pending" && _youLink.Text == "Unlink", "the You tab shows the Discord link");
         Check(!_encounterPanel.Visible, "the skirmish card (a staff tool) is hidden from a player");
-        Check(_hud.Dock.Size.X <= GameHud.DockWidth + 1, "the You tab keeps the dock width");
+        Check(HudFits(), "the player HUD fits and clears the board");
         await Shot("player");
 
         // ---- server hooks are offline: every answer is "none" and nothing changes
@@ -541,6 +595,19 @@ public partial class Main
         Click(Find<Button>("StaffTab"));
         await Frames(2);
         Check(_hud.StaffBarVisible && AnyStaffPageVisible(), "the Staff tab opens the staff bar");
+        _hud.ShowTab(8);
+        _sky.JumpTo(DayPhase.Night);
+        _sky.SetWeather(Weather.Snow);
+        for (int tab = 0; tab < 9; tab++)
+        {
+            _hud.ShowTab(tab);
+            await Frames(2);
+            Check(HudFits(), $"the snowy-night HUD fits and clears the board on tab {tab}");
+        }
+        foreach (var (row, col) in new[] { (3, 3), (3, 4), (5, 0), (5, 2), (5, 3), (5, 4) })
+            Check(PlacementTileAt(Screen(TileCenter(row, col)), out int r, out int c) && (r, c) == (row, col),
+                $"free tile {TileName(row, col)} is reachable with the staff dock");
+        await Shot("staff_night");
         routed = _keysRouted;
         KeyPress(Key.T);
         await Frames(1);
@@ -560,19 +627,30 @@ public partial class Main
         await Frames(2);
         Check(!_hud.StaffBarVisible && !AnyStaffPageVisible(), "◂ returns to the player tabs");
 
+        _sky.JumpTo(DayPhase.Day);
         ViewAsPlayer();
         await Frames(2);
-        Check(!_staff && !_hud.StaffButtonVisible && !_hud.StaffTagVisible && _storeCheatRows.All(r => !r.Visible), "View as player hides the staff tools");
+        Check(!_staff && !_hud.StaffButtonVisible && !_hud.StaffTagVisible && _storeCheatRows.All(r => !r.Visible)
+            && _sky.Playing, "View as player hides the staff tools and resumes the clock");
 
-        // ---- sign out
+        // ---- sign out, re-enter with the launch flag, then sign out while staff tools are unlocked
         _hud.ShowTab(_playerTab);
         await Frames(2);
         Click(Find<Button>("SignOut"));
         await Frames(2);
-        Check(LoginOpen && !_player.SignedIn && !_staff, "Sign out reopens the panel and locks staff");
+        Check(LoginOpen && !_player.SignedIn && !_staff, "Sign out reopens the panel");
+        Click(Find<Button>("LoginSubmit"));
+        await Frames(2);
+        Check(!LoginOpen && _staff && _hud.StaffButtonVisible, "signing in again restores the launch flag");
+        _sky.JumpTo(DayPhase.Night);
+        Click(Find<Button>("SignOut"));
+        await Frames(2);
+        Check(LoginOpen && !_player.SignedIn && !_staff && !_hud.StaffButtonVisible && !_hud.StaffTagVisible
+            && !_nameEdit.HasFocus() && _hud.ToastText == "", "signing out locks staff and dismisses the previous sign-in notice");
+        await Shot("panel_night");
         Click(_loginLink);
         await Frames(1);
-        Check(_player.Discord == DiscordLink.None && _player.DiscordId == "" && _hud.DiscordTagText == "No Discord", "Unlink clears the Discord placeholder");
+        Check(_player.Discord == DiscordLink.None && _player.DiscordId == "" && _hud.DiscordTagText == "Discord unlinked", "Unlink clears the Discord placeholder");
         SubmitLogin();
         await Frames(2);
         Check(!LoginOpen && _player.SignedIn, "signing in again keeps the name");

@@ -1415,7 +1415,7 @@ public partial class Main : Node3D
     {
         if (_selectionPanel == null) return;
         // Arrow keys pan the camera across the board (speed scales with zoom).
-        if (!_hud.HelpOpen && _nameEdit?.HasFocus() != true)
+        if (!LoginOpen && !_hud.HelpOpen && _nameEdit?.HasFocus() != true)
         {
             var pan = new Vector2(
                 (Input.IsKeyPressed(Key.Right) ? 1f : 0f) - (Input.IsKeyPressed(Key.Left) ? 1f : 0f),
