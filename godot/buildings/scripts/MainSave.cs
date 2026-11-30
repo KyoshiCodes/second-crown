@@ -286,6 +286,7 @@ public partial class Main
         _lastWeather = save.Weather;
         WeatherFx.Apply(GetTree(), save.Weather, instant: true);
         _sky.Restore(save.Time, save.Weather, save.Playing);
+        _clock.Jump(DayCycle.Time);
 
         // Stance and unit wear first, so the units trained below start in them.
         if (_combatReady != save.CombatReady) ToggleReady();

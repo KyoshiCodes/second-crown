@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 
@@ -107,12 +108,23 @@ public partial class Main
         // The dock and the Players card above it both stay off the board's top face (default view, 1280×720).
         bool DockClearOfBoard() => Clear(_hud.Dock.GetGlobalRect()) && Clear(_hud.Players.Root.GetGlobalRect())
             && !_hud.Players.Root.GetGlobalRect().Intersects(_hud.Dock.GetGlobalRect());
+        var strip = (Control)_hud.Root.FindChild("StatusStrip", owned: false);
+        var conditions = (Label)strip.FindChild("ClockConditions", owned: false);
+        bool StripFits()
+        {
+            Rect2 bounds = GetViewport().GetVisibleRect();
+            return bounds.Encloses(strip.GetGlobalRect()) && _hud.TopInset <= GameHud.StripHeight
+                && strip.GetChild<HBoxContainer>(0).GetChildren().OfType<Control>()
+                    .All(child => !child.Visible || bounds.Encloses(child.GetGlobalRect()))
+                && Clear(strip.GetGlobalRect());
+        }
 
         // ---- clock mapping (the sky starts at noon on Day 1)
         _sky.JumpTo(DayPhase.Day);
         await Frames(3);
         Check(_clock.Day == 1 && _clock.Hour == 12 && _clock.Minute == 0, $"noon on Day 1 (got {_clock.Text})");
         Check(_hud.ClockText == "Day 1 · 12:00" && _hud.ClockTag == "LOCAL", $"strip shows the local clock (got {_hud.ClockText} {_hud.ClockTag})");
+        Check(conditions.Visible && conditions.Text == "Day · Clear" && StripFits(), "the strip shows day and weather in bounds");
         Check(SharedClock.HourOfDay(0f) == 6f && SharedClock.HourOfDay(2f) == 18f && SharedClock.HourOfDay(3f) == 0f, "dawn 06:00, dusk 18:00, night 00:00");
         _sky.StepPhase(1);                       // day → dusk
         await Seconds(1.8);
@@ -153,6 +165,13 @@ public partial class Main
         UseLocalTime();
         await Frames(2);
         Check(_hud.ClockTag == "LOCAL" && _clock.Day == 5, "back to local keeps the day");
+        Check(ApplySharedTime(new Godot.Collections.Dictionary { ["day"] = 5, ["time"] = 2.75f }) && SaveBoard(),
+            "save a time before midnight");
+        Check(ApplySharedTime(new Godot.Collections.Dictionary { ["day"] = 6, ["time"] = 3.25f }) && LoadBoard(),
+            "load the previous evening from after midnight");
+        await Frames(2);
+        Check(_hud.ClockText == "Day 6 · 22:30", $"load keeps the current day and restores the time (got {_hud.ClockText})");
+        UseLocalTime();
 
         // ---- players list
         _sky.JumpTo(DayPhase.Day);
@@ -160,7 +179,7 @@ public partial class Main
         await Frames(20);
         var list = _hud.Players;
         Check(list.Open, "the players list starts open");
-        Check(list.LocalName == $"{_player.Name} (you)" && list.LocalColor == _player.Color, "the list shows your name and colour");
+        Check(list.LocalName == _player.Name && list.LocalColor == _player.Color, "the list shows your name and colour");
         Check(list.LocalWhere == PresenceShort(_presence) && list.LocalWhere.Contains(BuildingFactory.Display((string)SelectedBuilding.Name)),
             $"the list shows the marker target (got '{list.LocalWhere}')");
         Check(list.PlaceholderVisible && list.OthersCount == 0, "the empty remote slot shows its placeholder");
@@ -169,7 +188,7 @@ public partial class Main
         Check(list.LocalWhere.Contains(BuildingFactory.Display((string)SelectedBuilding.Name)), "Tab updates the list's target");
         _player.Rename("Brae");
         await Frames(1);
-        Check(list.LocalName == "Brae (you)", "a new name reaches the list");
+        Check(list.LocalName == "Brae", "a new name reaches the list");
 
         for (int tab = 0; tab < 8; tab++)
         {
@@ -191,25 +210,49 @@ public partial class Main
         Check(list.Root.Visible, "H shows it again");
         await Shot("day");
 
-        // A future server's rows: two remote players fill the slot, the placeholder goes, and the dock stays clear.
-        ShowRemotePlayers(new[]
+        // A future server's rows: only the remote area scrolls, and the card keeps its footprint.
+        var rows = new[]
         {
             new PresenceRow("a1", "Ash of Fen", PlayerIdentity.Colors[3].Color, "Market · E3"),
             new PresenceRow("b2", "Corwin", PlayerIdentity.Colors[1].Color, "tile C4"),
-        });
+            new PresenceRow("c3", "Maren of the western road", PlayerIdentity.Colors[4].Color, "Siege Workshop · D2"),
+            new PresenceRow("d4", "Soren", PlayerIdentity.Colors[0].Color, "tile A1"),
+            new PresenceRow("e5", "Runa", PlayerIdentity.Colors[2].Color, "Farm · E5"),
+        };
+        ShowRemotePlayers(rows[..2]);
         await Frames(2);
         Check(list.OthersCount == 2 && !list.PlaceholderVisible, "remote rows replace the placeholder");
+        var scroll = (ScrollContainer)list.Root.FindChild("RemotePlayersScroll", owned: false);
+        Check(!scroll.GetVScrollBar().Visible, "two remote rows fit without scrolling");
+        float twoRowHeight = list.Root.Size.Y;
+        ShowRemotePlayers(rows);
+        await Frames(3);
+        Check(list.OthersCount == rows.Length && scroll.GetVScrollBar().Visible
+            && Mathf.IsEqualApprox(list.Root.Size.Y, twoRowHeight, 1f), "additional rows scroll within the same card height");
         for (int tab = 0; tab < 8; tab++)
         {
             _hud.ShowTab(tab);
             await Frames(2);
-            Check(DockClearOfBoard(), $"dock with two remote players stays off the board (tab {tab})");
+            Check(DockClearOfBoard(), $"dock with a full players list stays off the board (tab {tab})");
         }
         _hud.ShowTab(_playerTab);
-        _sky.JumpTo(DayPhase.Night);
+        ApplySharedTime(new Godot.Collections.Dictionary { ["day"] = 7, ["time"] = 3f });
         _sky.SetWeather(Weather.Snow);
+        _player.Rename("Sable Ashwarden");
         await Frames(30);
+        Check(_hud.ClockText == "Day 7 · 00:00" && _hud.ClockTag == "SERVER"
+            && conditions.Visible && conditions.Text == "Night · Snow" && StripFits(), "the snowy-night strip fits with a long player name");
         await Shot("night_remote");
+        float cameraSize = _camera.Size;
+        GetViewport().PushInput(new InputEventMouseButton
+        {
+            ButtonIndex = MouseButton.WheelDown,
+            Position = scroll.GetGlobalRect().GetCenter(),
+            Pressed = true,
+        });
+        await Frames(2);
+        Check(scroll.ScrollVertical > 0 && _camera.Size == cameraSize, "the wheel scrolls players without zooming the board");
+        UseLocalTime();
         ShowRemotePlayers(System.Array.Empty<PresenceRow>());
         await Frames(1);
         Check(list.OthersCount == 0 && list.PlaceholderVisible, "clearing remote rows brings the placeholder back");

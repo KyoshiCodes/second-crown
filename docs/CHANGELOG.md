@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-29 — Godot shared clock and Players card polish
+
+- Enlarged the time and source tag. The phase and weather fit on the top strip at 1280×720 and move into the clock tooltip in narrower windows.
+- Made **You** a separate label and brightened names and targets. The Players card shows two remote rows at a time and scrolls within its existing 150 px width. The dock header now shows **F2**.
+- Loading a board jumps the clock directly to the saved time of day and keeps the current day, including when the old and saved times are on opposite sides of midnight.
+- Extended `-- --shared` to check the day and night strip, the clock after loading, list scrolling, and board clearance with a full list.
+
 ## 2026-11-29 — Godot prototype: shared clock and players list (asset work only)
 
 - **Shared clock (`SharedClock.cs`):** the top strip shows `Day n · hh:mm` and a **LOCAL** tag. Dawn is 06:00, noon 12:00, dusk 18:00 and night 00:00; the hour runs while the cycle plays, the day goes up at midnight (and back with Shift+T, never below Day 1), and a load keeps the day. The tooltip explains the future server role and gives the phase and weather.

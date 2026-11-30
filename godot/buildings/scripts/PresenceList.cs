@@ -7,28 +7,16 @@ namespace SecondCrownBuildings;
 public readonly record struct PresenceRow(string Id, string Name, Color Color, string Where);
 
 /// <summary>
-/// The "Players" card of the command dock: a narrow card perched on the dock's top-left edge. Prototype only.
-///
-///   Players · 1      [Hide]
-///   ● Wren (you)
-///     Keep · C3
-///   ┆ Other players appear
-///     here once a server…
-///
-/// It is a separate card, not more rows inside the dock, because on the tallest tabs the dock's top-right corner is
-/// already within a few pixels of the board's west edge at 1280×720. At <see cref="Width"/> px it stays left of the
-/// board's west corner, so opening it never pushes anything onto the board. <see cref="GameHud"/> places it above the
-/// dock each frame and hides it with the dock (H).
-///
-/// The local row comes from <see cref="SetLocal"/>. The remote slot is a separate container filled by
-/// <see cref="SetOthers"/>: today nothing calls it, later a server's presence messages (one
-/// <see cref="Presence"/> + identity per player, see <c>Main.PresenceWire</c>) would. While it is empty a dim
-/// placeholder line marks the spot. **F2** or the header button folds the card down to its header row.
+/// The Players card sits above the dock's left edge, clear of the board at 1280×720.
+/// F2 and the header button fold it. H hides it with the command dock.
+/// The local row stays visible while any additional rows supplied by <see cref="SetOthers"/> scroll beneath it.
 /// </summary>
 public sealed class PresenceList
 {
     /// <summary>Card width: keeps it left of the board's west corner (x ≈ 177 at 1280×720).</summary>
     public const float Width = 150f;
+    private const int RemoteRowsVisible = 2;
+    private const int RowGap = 4;
 
     public PanelContainer Root { get; }
     public bool Open => _body.Visible;
@@ -42,11 +30,13 @@ public sealed class PresenceList
     public event System.Action Toggled;
 
     private readonly VBoxContainer _body;
+    private readonly ScrollContainer _scroll;
     private readonly VBoxContainer _others;
     private readonly Label _count;
     private readonly Label _placeholder;
     private readonly Button _toggle;
     private readonly StyleBoxFlat _localDot;
+    private readonly VBoxContainer _localRow;
     private readonly Label _localName, _localWhere;
 
     public PresenceList(Control parent)
@@ -66,31 +56,39 @@ public sealed class PresenceList
         head.AddChild(title);
         _count = UiTheme.Caption();
         _count.VerticalAlignment = VerticalAlignment.Center;
+        _count.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _count.ClipText = true;
+        _count.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _count.MouseFilter = Control.MouseFilterEnum.Pass;
         head.AddChild(_count);
-        head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
-        _toggle = UiTheme.Button(head, "", Toggle, "F2");
+        _toggle = UiTheme.Button(head, "", Toggle);
         _toggle.Name = "PresenceToggle";
         _toggle.Alignment = HorizontalAlignment.Center;
         _toggle.CustomMinimumSize = new Vector2(48f, 0f);
         _toggle.AddThemeFontSizeOverride("font_size", UiTheme.Small);
 
         _body = new VBoxContainer();
-        _body.AddThemeConstantOverride("separation", 1);
+        _body.AddThemeConstantOverride("separation", RowGap);
         col.AddChild(_body);
 
-        (var local, _localDot, _localName, _localWhere) = MakeRow();
-        _localName.AddThemeColorOverride("font_color", UiTheme.Text);
-        local.TooltipText = "You (this computer) and your marker's target";
-        _body.AddChild(local);
+        (_localRow, _localDot, _localName, _localWhere) = MakeRow(isLocal: true);
+        _localName.Name = "LocalPlayerName";
+        _body.AddChild(new HSeparator());
+        _body.AddChild(_localRow);
 
-        // Remote players go here (one MakeRow per player). Empty until a server sends presence.
-        _others = new VBoxContainer { Name = "OtherPlayers" };
-        _others.AddThemeConstantOverride("separation", 1);
-        _body.AddChild(_others);
-        _placeholder = UiTheme.Caption("┆ Other players appear here once a server is connected.", 11);
+        _scroll = new ScrollContainer
+        {
+            Name = "RemotePlayersScroll",
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            MouseForcePassScrollEvents = false,
+        };
+        _scroll.GetVScrollBar().FocusMode = Control.FocusModeEnum.None;
+        _body.AddChild(_scroll);
+        _others = new VBoxContainer { Name = "OtherPlayers", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _others.AddThemeConstantOverride("separation", RowGap);
+        _scroll.AddChild(_others);
+        _placeholder = UiTheme.Caption("No other players");
         _placeholder.Name = "OthersPlaceholder";
-        _placeholder.AddThemeColorOverride("font_color", new Color(UiTheme.Dim, 0.72f));
-        _placeholder.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _body.AddChild(_placeholder);
 
         Refresh();
@@ -110,15 +108,17 @@ public sealed class PresenceList
     /// <summary>The local player's row.</summary>
     public void SetLocal(string name, Color color, string where)
     {
-        _localName.Text = $"{name} (you)";
+        _localName.Text = name;
         _localDot.BgColor = color;
         _localWhere.Text = where;
+        _localRow.TooltipText = $"{name} (you)\n{where}";
     }
 
     /// <summary>Replaces the remote rows (the hook for a future server). An empty list shows the placeholder again.</summary>
     public void SetOthers(IReadOnlyList<PresenceRow> rows)
     {
         foreach (var child in _others.GetChildren()) child.Free();
+        float height = 0f;
         foreach (var row in rows)
         {
             var (box, dot, name, where) = MakeRow();
@@ -126,34 +126,39 @@ public sealed class PresenceList
             dot.BgColor = row.Color;
             name.Text = row.Name;
             where.Text = row.Where;
+            box.TooltipText = $"{row.Name}\n{row.Where}";
             _others.AddChild(box);
+            if (_others.GetChildCount() <= RemoteRowsVisible)
+                height += box.GetCombinedMinimumSize().Y + RowGap;
         }
+        _scroll.CustomMinimumSize = new Vector2(0f, Mathf.Max(0f, height - RowGap));
         Refresh();
     }
 
     private void Refresh()
     {
-        int here = 1 + _others.GetChildCount();
+        int here = 1 + OthersCount;
         _count.Text = $"· {here}";
         _count.TooltipText = $"{here} here";
-        _placeholder.Visible = _others.GetChildCount() == 0;
+        _scroll.Visible = OthersCount > 0;
+        _placeholder.Visible = OthersCount == 0;
         _toggle.Text = Open ? "Hide" : "Show";
         _toggle.TooltipText = $"{(Open ? "Hide" : "Show")} the players list · Shortcut: F2";
     }
 
     /// <summary>Two lines: colour dot + name, then the marker target indented under the name.</summary>
-    private static (VBoxContainer Box, StyleBoxFlat Dot, Label Name, Label Where) MakeRow()
+    private static (VBoxContainer Box, StyleBoxFlat Dot, Label Name, Label Where) MakeRow(bool isLocal = false)
     {
         var box = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass };
-        box.AddThemeConstantOverride("separation", -2);
+        box.AddThemeConstantOverride("separation", 0);
         var top = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         top.AddThemeConstantOverride("separation", 6);
         box.AddChild(top);
         var holder = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        var dotPanel = new Panel { CustomMinimumSize = new Vector2(11f, 11f), MouseFilter = Control.MouseFilterEnum.Ignore };
-        var dot = new StyleBoxFlat { BgColor = Colors.White, BorderColor = new Color(0f, 0f, 0f, 0.6f) };
+        var dotPanel = new Panel { CustomMinimumSize = new Vector2(12f, 12f), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var dot = new StyleBoxFlat { BgColor = Colors.White, BorderColor = new Color(UiTheme.Text, 0.65f) };
         dot.SetBorderWidthAll(1);
-        dot.SetCornerRadiusAll(5);
+        dot.SetCornerRadiusAll(6);
         dotPanel.AddThemeStyleboxOverride("panel", dot);
         holder.AddChild(dotPanel);
         top.AddChild(holder);
@@ -165,12 +170,14 @@ public sealed class PresenceList
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(40f, 0f),
         };
-        name.AddThemeFontSizeOverride("font_size", UiTheme.Small + 1);
+        name.AddThemeFontSizeOverride("font_size", UiTheme.Body);
+        name.AddThemeColorOverride("font_color", UiTheme.Text);
         top.AddChild(name);
-        var where = UiTheme.Caption("", 11);
+        if (isLocal) top.AddChild(UiTheme.Heading("You", 11));
+        var where = UiTheme.Caption();
         where.CustomMinimumSize = new Vector2(40f, 0f);
         var indent = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        indent.AddThemeConstantOverride("margin_left", 17);
+        indent.AddThemeConstantOverride("margin_left", 18);
         indent.AddChild(where);
         where.ClipText = true;
         where.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;

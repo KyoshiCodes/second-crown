@@ -104,7 +104,7 @@ public sealed class GameHud
         Root.AddChild(_strip);
 
         var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 10);
+        row.AddThemeConstantOverride("separation", 6);
         _strip.AddChild(row);
 
         row.AddChild(UiTheme.Crest());
@@ -118,7 +118,7 @@ public sealed class GameHud
         row.AddChild(new VSeparator());
 
         var resRow = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        resRow.AddThemeConstantOverride("separation", 10);
+        resRow.AddThemeConstantOverride("separation", 5);
         row.AddChild(resRow);
         AddResource(resRow, "Food", 260, 0.8);
         AddResource(resRow, "Wood", 180, 0.5);
@@ -126,7 +126,6 @@ public sealed class GameHud
         AddResource(resRow, "Gold", 90, 0.2);
 
         row.AddChild(new VSeparator());
-        row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
 
         var clockBox = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         clockBox.AddThemeConstantOverride("separation", 6);
@@ -134,9 +133,12 @@ public sealed class GameHud
         clockBox.AddChild(MakePhaseDot(out _phaseDotStyle));
         _clock = new Label { Name = "SharedClock", VerticalAlignment = VerticalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Pass };
         _clock.AddThemeColorOverride("font_color", UiTheme.Gold);
+        _clock.AddThemeFontSizeOverride("font_size", 16);
+        _clock.CustomMinimumSize = new Vector2(100f, 0f);
         clockBox.AddChild(_clock);
         clockBox.AddChild(MakeClockTag(out _clockTag, out _clockTagStyle));
         _conditions = UiTheme.Caption();
+        _conditions.Name = "ClockConditions";
         _conditions.VerticalAlignment = VerticalAlignment.Center;
         clockBox.AddChild(_conditions);
 
@@ -162,7 +164,7 @@ public sealed class GameHud
         col.AddChild(head);
         head.AddChild(UiTheme.Heading("Command", 15));
         head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
-        var hint = UiTheme.Caption("H hide · F1 keys");
+        var hint = UiTheme.Caption("F2 players · H hide · F1 keys");
         hint.VerticalAlignment = VerticalAlignment.Center;
         head.AddChild(hint);
         col.AddChild(new HSeparator());
@@ -312,7 +314,7 @@ public sealed class GameHud
     public void Update(double delta, Vector2 viewport, SharedClock clock, string conditions)
     {
         UiTheme.SetDarkness(DayCycle.Darkness);
-        _holdName.Visible = viewport.X >= 1340f; // the shared clock and its LOCAL / SERVER tag need the room
+        _holdName.Visible = viewport.X >= 1440f;
         _titleName.Visible = viewport.X >= 1040f;
         _playerName.Visible = viewport.X >= 950f;
         foreach (var r in _resources)
@@ -330,18 +332,19 @@ public sealed class GameHud
         if (_clockTag.Text != clock.SourceTag)
         {
             _clockTag.Text = clock.SourceTag;
-            var tint = server ? GainColor : UiTheme.Dim;
+            var tint = server ? GainColor : UiTheme.Text;
             _clockTag.AddThemeColorOverride("font_color", tint);
             _clockTagStyle.BorderColor = new Color(tint, 0.55f);
         }
         string tip = (server
-            ? "Shared clock · driven by the server, so every player sees the same day and hour."
-            : "Shared clock · driven by this computer's day cycle for now.\nLater a server can send the day and hour so every player sees the same time.")
+            ? "Server time · follows the latest shared snapshot."
+            : "Local time · follows this board's day/night cycle.")
             + $"\n\nNow: {conditions}";
         _clock.TooltipText = tip;
         _clockTag.TooltipText = tip;
         _conditions.Text = conditions;
-        _conditions.Visible = viewport.X >= 1440f; // no room at 1280: the phase dot and the tooltip still give it
+        _conditions.Visible = viewport.X >= 1280f;
+        _strip.Size = new Vector2(viewport.X, StripHeight);
         _phaseDotStyle.BgColor = DayCycle.Phase switch
         {
             DayPhase.Dawn => new Color(1.00f, 0.72f, 0.50f),
@@ -363,7 +366,7 @@ public sealed class GameHud
         Dock.Position = new Vector2(UiTheme.Margin, viewport.Y - Dock.Size.Y - UiTheme.Margin);
         Players.Root.Visible = Dock.Visible;
         Players.Root.ResetSize();
-        Players.Root.Position = new Vector2(UiTheme.Margin, Dock.Position.Y - Players.Root.Size.Y - 4f);
+        Players.Root.Position = new Vector2(UiTheme.Margin, Dock.Position.Y - Players.Root.Size.Y - UiTheme.Gap);
         _help.ResetSize();
         _help.Position = (viewport - _help.Size) * 0.5f;
     }
@@ -447,10 +450,10 @@ public sealed class GameHud
     private static Control MakePhaseDot(out StyleBoxFlat style)
     {
         var holder = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        var dot = new Panel { CustomMinimumSize = new Vector2(8f, 8f), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var dot = new Panel { CustomMinimumSize = new Vector2(10f, 10f), MouseFilter = Control.MouseFilterEnum.Ignore };
         style = new StyleBoxFlat { BgColor = UiTheme.Gold, BorderColor = new Color(0f, 0f, 0f, 0.45f) };
         style.SetBorderWidthAll(1);
-        style.SetCornerRadiusAll(4);
+        style.SetCornerRadiusAll(5);
         dot.AddThemeStyleboxOverride("panel", style);
         holder.AddChild(dot);
         return holder;
@@ -462,7 +465,7 @@ public sealed class GameHud
         var tag = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         style = new StyleBoxFlat
         {
-            BgColor = new Color(0f, 0f, 0f, 0.25f),
+            BgColor = new Color(0f, 0f, 0f, 0.42f),
             BorderColor = new Color(UiTheme.Dim, 0.55f),
             ContentMarginLeft = 4f,
             ContentMarginRight = 4f,
@@ -470,9 +473,15 @@ public sealed class GameHud
         style.SetBorderWidthAll(1);
         style.SetCornerRadiusAll(3);
         tag.AddThemeStyleboxOverride("panel", style);
-        label = new Label { Name = "ClockSource", MouseFilter = Control.MouseFilterEnum.Pass, VerticalAlignment = VerticalAlignment.Center };
-        label.AddThemeFontSizeOverride("font_size", 10);
-        label.AddThemeColorOverride("font_color", UiTheme.Dim);
+        label = new Label
+        {
+            Name = "ClockSource",
+            MouseFilter = Control.MouseFilterEnum.Pass,
+            CustomMinimumSize = new Vector2(40f, 0f),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        label.AddThemeFontSizeOverride("font_size", 11);
         tag.AddChild(label);
         holder.AddChild(tag);
         return holder;
@@ -513,7 +522,7 @@ public sealed class GameHud
         {
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore,
-            CustomMinimumSize = new Vector2(120f, 0f),
+            CustomMinimumSize = new Vector2(112f, 0f),
             ClipText = true,
             TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
         };

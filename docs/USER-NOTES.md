@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Easier to read clock and Players card
+
+- The Godot test bench shows a larger clock, with the weather beside it at the default window size. If you make the window narrower, hover the clock to see the weather and time of day.
+- Find your banner and marker target in the **You** row above the command dock. Hover a name to read the full row. Press **F2** or use **Hide** / **Show** to fold the list. **H** hides the card and dock together.
+- Loading a board restores its saved hour and keeps your current day number.
+
 ## 2026-11-29 — A clock and a players list in the Godot test bench (not in the game yet)
 
 - **Nothing changes in the game.** This is the separate Godot test bench (`godot/buildings/`).
