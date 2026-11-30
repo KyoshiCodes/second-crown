@@ -13,10 +13,12 @@ namespace GameCore;
 /// the expedition in flight. Version 1 files still load, with no kingdom and no expedition.
 /// Version 3 adds the active layer (queued skill, cooldowns, Guard) and the Offline Combat switch. Version 1 and 2
 /// files load with nothing queued, every skill ready and Offline Combat on (what they did before).
+/// Version 4 adds the stash (every owned item), the mastery pool, the Herbalist's Cloak "stepped back" flag and the
+/// kingdom's two mastery gates. Older files load with the worn gear as the stash and an empty pool.
 /// </summary>
 public static class HeroSave
 {
-    public const int Version = 3;
+    public const int Version = 4;
 
     private sealed class Dto
     {
@@ -47,6 +49,9 @@ public static class HeroSave
         [JsonPropertyName("cooldowns")] public Dictionary<string, int>? Cooldowns { get; set; }
         [JsonPropertyName("guardWait")] public int GuardWait { get; set; }
         [JsonPropertyName("skillsUsed")] public long SkillsUsed { get; set; }
+        [JsonPropertyName("stash")] public List<string>? Stash { get; set; }
+        [JsonPropertyName("masteryPool")] public long MasteryPool { get; set; }
+        [JsonPropertyName("steppedBack")] public bool SteppedBack { get; set; }
     }
 
     private sealed class KingdomDto
@@ -59,6 +64,8 @@ public static class HeroSave
         [JsonPropertyName("offlineCapBonusMs")] public long OfflineCapBonusMs { get; set; }
         [JsonPropertyName("expeditionsOpen")] public bool ExpeditionsOpen { get; set; }
         [JsonPropertyName("expeditionTicksSaved")] public int ExpeditionTicksSaved { get; set; }
+        [JsonPropertyName("drillYard")] public bool DrillYard { get; set; }
+        [JsonPropertyName("library")] public bool Library { get; set; }
     }
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
@@ -96,13 +103,19 @@ public static class HeroSave
                 OfflineCapBonusMs = h.Kingdom.OfflineCapBonusMs,
                 ExpeditionsOpen = h.Kingdom.ExpeditionsOpen,
                 ExpeditionTicksSaved = h.Kingdom.ExpeditionTicksSaved,
+                DrillYard = h.Kingdom.DrillYard,
+                Library = h.Kingdom.Library,
             },
             OfflineCombat = h.OfflineCombat,
             Queued = h.Queued.ToString(),
             Cooldowns = new Dictionary<string, int>(),
             GuardWait = h.GuardWait,
             SkillsUsed = h.SkillsUsed,
+            Stash = new List<string>(),
+            MasteryPool = h.MasteryPool,
+            SteppedBack = h.SteppedBack,
         };
+        foreach (var item in h.Gear.Owned) dto.Stash.Add(item.Id);
         foreach (var def in ActiveSkills.All) dto.Cooldowns[def.Id.ToString()] = h.Cooldown(def.Id);
         foreach (var s in SkillSet.All) dto.Xp[s.ToString()] = h.Skills.Xp(s);
         foreach (var slot in Equipment.Slots)
@@ -144,12 +157,20 @@ public static class HeroSave
                 OfflineCapBonusMs = Math.Clamp(k.OfflineCapBonusMs, 0, KingdomModifierSnapshot.MaxOfflineCapBonusMs),
                 ExpeditionsOpen = k.ExpeditionsOpen,
                 ExpeditionTicksSaved = Math.Clamp(k.ExpeditionTicksSaved, 0, KingdomModifierSnapshot.MaxExpeditionTicksSaved),
+                DrillYard = k.DrillYard,
+                Library = k.Library,
             };
         }
 
         var h = new Hero(0);
         h.Rng.State = rng;
         foreach (var slot in Equipment.Slots) h.Gear.Clear(slot);
+        h.Gear.ClearStash();
+        foreach (var id in dto.Stash ?? new List<string>())
+        {
+            if (Items.Find(id) is not { } owned) throw new FormatException($"unknown stash item '{id}'");
+            h.Gear.Own(owned);
+        }
         foreach (var (key, id) in dto.Gear)
         {
             if (!Enum.TryParse(key, out EquipSlot slot) || Items.Find(id) is not { } item || item.Slot != slot)
@@ -182,6 +203,8 @@ public static class HeroSave
         h.Queued = queued;
         h.GuardWait = Math.Clamp(dto.GuardWait, 0, ActiveSkills.GuardTicks);
         h.SkillsUsed = dto.SkillsUsed;
+        h.MasteryPool = Math.Clamp(dto.MasteryPool, 0, Mastery.Max);
+        h.SteppedBack = dto.SteppedBack && h.Gear.Has(GearPerk.AutoRest);
         foreach (var (key, ticks) in dto.Cooldowns ?? new Dictionary<string, int>())
         {
             if (!Enum.TryParse(key, out ActiveSkill skill) || !Enum.IsDefined(skill) || ActiveSkills.Find(skill) is not { } def)

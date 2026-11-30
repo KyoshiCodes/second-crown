@@ -14,7 +14,9 @@ public sealed record ActiveSkillDef(ActiveSkill Id, string Name, int Cooldown, s
 /// The active layer on top of idle combat. The idle script always swings when the weapon is ready
 /// (<see cref="ScriptAction"/>). A player may queue one skill; on the next tick with a foe present it replaces the
 /// scripted action and the swing timer restarts. Skills buy speed (a swing now) or safety (blocking, healing), never
-/// permanent power: no skill changes a bonus, a level or the gear, and offline catch-up never presses them.
+/// permanent power: no skill changes a bonus, a level or the gear, and offline catch-up never presses them for the
+/// player. Two things widen the script itself (also offline): the Warden's Watch set (Guard when hurt) and the
+/// Veteran mastery checkpoint (Quick Strike when ready). Those uses come with <see cref="CombatEvent.Auto"/> set.
 /// </summary>
 public static class ActiveSkills
 {
@@ -46,5 +48,5 @@ public static class ActiveSkills
         _ => throw new ArgumentOutOfRangeException(nameof(id)),
     };
 
-    public static int Heal(int maxHp) => Math.Max(SecondWindMinHeal, maxHp * SecondWindPercent / 100);
+    public static int Heal(int maxHp, int percent = SecondWindPercent) => Math.Max(SecondWindMinHeal, maxHp * percent / 100);
 }

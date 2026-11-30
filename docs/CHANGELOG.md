@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot prototype: gear sets, sidegrades and the mastery pool (asset work only)
+
+- **Stash (`godot/core/Game.Core/Equipment.cs`):** every item found is kept. Auto-equip now only swaps plain gear for better plain gear; set pieces and sidegrades (`ItemDef.Special`) never go on by themselves and a worn one is never swapped out. `Hero.Wear(id)` puts on an owned item.
+- **Gear sets (3):** **Warden's Watch** (Kettle Hat + Pavise) — the idle script raises Guard below 50% HP, also offline. **Outrider's Kit** (Sabre + Riding Leathers) — Quick Strike recharges in 3 s. **Pilgrim's Vestments** (Cowl + Habit) — Second Wind heals 50% and recharges in 16.2 s. Pieces are mid-tier; the best plain gear still scores higher in every slot.
+- **Sidegrades (3):** **Ash Quarterstaff** splits style xp evenly with Defence (Attack when training Defence); **Herbalist's Cloak** steps back below 25% HP, rests to full and goes back in by itself; **Parrying Dagger** lets Guard keep the swing. Sets and sidegrades come from a new expedition find roll (40%, favouring pieces not owned yet).
+- **Mastery pool (`Mastery.cs`):** 0–10,000 points from damage landed (+1), kills (+4) and skill uses (+1); a knock-down drains 250 (2.5%). Checkpoints: **10%** Quick recovery (up in 3 s), **25%** Quartermaster (board building actions recharge in 1.5 s), **50%** Drilled (cooldowns −25%, needs a working Barracks), **95%** Veteran (the idle script uses Quick Strike when ready, needs a clean Academy). A bonus is on only while the pool is at or above its checkpoint. **Rally** (key **0**) spends 10% to make every skill ready. `KingdomModifierSnapshot` gains `DrillYard` and `Library`.
+- **Save v4:** stash, mastery pool, the cloak's stepped-back flag and both gates. v1–v3 files still load.
+- **Godot (`MainGear.cs`, `MainHero.cs`):** **Skills & gear** has four slot buttons (click = next item in the stash), a two-line Sets / Sidegrade area and the combat totals; skills sit on one row (`Atk · Str · Def · Vit`, xp in the tooltip). A new **Mastery** view shows total level, the pool with four tick marks, Rally and the checkpoint rows (gold ✓ on, amber *needs Barracks/Academy*, dim not reached). Hero ▸ Kingdom lists both gates. Toasts for finds, full sets and checkpoints reached / lost.
+- **Checks:** Game.Core.Check adds set, sidegrade, stash, find, checkpoint, gate, Rally and v4 save checks; `-- balance` prints the pool after an hour. New windowed `-- --gear` batch. `--gear`, `--hero`, `--login`, `--save`, `--shared`, `--player`, `--stores`, `--build`, `--train` pass. `packages/*` and `server/` untouched.
+
 ## 2026-11-30 — Godot skill overlay and offline combat polish
 
 - Put the **7**, **8**, and **9** bindings on ready slots and brightened disabled cooldown text. The queue line distinguishes the next action from waiting for a foe. The combat log retains twelve events, with explicit replacement and cancellation messages.

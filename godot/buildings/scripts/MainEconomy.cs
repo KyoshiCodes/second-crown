@@ -237,7 +237,7 @@ public partial class Main
         }
         foreach (var c in a.Cost) _hud.Change(c.Store, -c.Amount);
         foreach (var g in a.Gain) _hud.Change(g.Store, g.Amount);
-        _lastAction[b] = new ActionUse(a, Now + ActionCooldown);
+        _lastAction[b] = new ActionUse(a, Now + ActionCooldownNow); // 1.5 s with the hero's Quartermaster checkpoint
         _actionsTaken++;
         PlayActionFx(b, a);
         _storesNote.Text = $"{SelectedName} · {a.Transfer}";

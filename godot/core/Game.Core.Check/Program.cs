@@ -8,6 +8,7 @@ using GameCore;
 //   dotnet run --project godot/core/Game.Core.Check -- offline 3600   one offline summary for 3600 s away (seed 7)
 //   dotnet run --project godot/core/Game.Core.Check -- offline 900 42 the same for 900 s with seed 42
 //   dotnet run --project godot/core/Game.Core.Check -- balance        idle script vs an active player, one hour each
+//                                                                    (last column: mastery pool after the hour, mean of 5 seeds)
 
 // A stand-in for a player at the skill bar: heal when low, guard when hurt, otherwise strike early.
 static ActiveSkill ActivePlayer(Hero h)
@@ -52,17 +53,18 @@ Hero Prepared((string Label, string Foe, int Level, string? Weapon, string? Shie
 if (args.Length > 0 && args[0] == "balance")
 {
     Console.WriteLine("One hour (6000 ticks), seeds 1-5 summed. Idle = the default script; active = a player at the skill bar.");
-    Console.WriteLine($"{"scenario",-24}{"mode",-8}{"kills",8}{"downs",8}{"xp",10}{"taken",8}{"skills",8}");
+    Console.WriteLine($"{"scenario",-24}{"mode",-8}{"kills",8}{"downs",8}{"xp",10}{"taken",8}{"skills",8}{"pool/seed",11}");
     foreach (var sc in scenarios)
         foreach (bool active in new[] { false, true })
         {
-            long k = 0, d = 0, x = 0, t = 0, u = 0;
+            long k = 0, d = 0, x = 0, t = 0, u = 0, pool = 0;
             for (ulong seed = 1; seed <= 5; seed++)
             {
-                var r = Hour(Prepared(sc, seed), active);
-                k += r.Kills; d += r.Deaths; x += r.Xp; t += r.Taken; u += r.Used;
+                var hero = Prepared(sc, seed);
+                var r = Hour(hero, active);
+                k += r.Kills; d += r.Deaths; x += r.Xp; t += r.Taken; u += r.Used; pool += hero.MasteryPool;
             }
-            Console.WriteLine($"{sc.Label,-24}{(active ? "active" : "idle"),-8}{k,8}{d,8}{x,10}{t,8}{u,8}");
+            Console.WriteLine($"{sc.Label,-24}{(active ? "active" : "idle"),-8}{k,8}{d,8}{x,10}{t,8}{u,8}{OfflineSummary.MasteryText(pool / 5),11}");
         }
     return 0;
 }
@@ -508,6 +510,240 @@ void Check(bool ok, string what)
     try { Offline.Run(interrupted, 60_000, onEvent: _ => throw new OperationCanceledException()); }
     catch (OperationCanceledException) { callbackThrew = true; }
     Check(callbackThrew && interrupted.Fighting, "an interrupted catch-up restores the live fight setting");
+}
+
+// ---- gear sets, sidegrades and the stash
+{
+    // Data: every set piece exists, belongs to its set, one per slot; every special item is beaten on raw numbers by
+    // plain gear of its slot, so older gear stays useful.
+    foreach (var set in GearSets.All)
+    {
+        var pieces = set.Pieces.Select(Items.Find).ToList();
+        Check(pieces.All(p => p != null && p.Set == set.Id) && pieces.Select(p => p!.Slot).Distinct().Count() == pieces.Count,
+            $"{set.Name}: {pieces.Count} pieces, one per slot");
+        Check(Items.ExpeditionFinds.Intersect(set.Pieces).Count() == set.Pieces.Length, $"{set.Name}: every piece can be found on expeditions");
+    }
+    foreach (var special in Items.All.Where(i => i.Special))
+    {
+        int bestPlain = Items.All.Where(i => !i.Special && i.Slot == special.Slot).Max(i => i.Score);
+        Check(bestPlain > special.Score, $"{special.Name} is a sidegrade: plain {special.Slot} gear still scores higher ({bestPlain} > {special.Score})");
+    }
+    Check(Items.All.Count(i => i.Perk != GearPerk.None) == 3 && GearSets.All.Length == 3, "three sets and three sidegrades");
+
+    // Auto-equip only swaps plain gear for better plain gear.
+    var g = new Equipment();
+    g.Equip(Items.Find("hood")!);
+    Check(!g.IsUpgrade(Items.Find("warden_hat")!), "a set piece never goes on by itself");
+    Check(g.IsUpgrade(Items.Find("cap")!), "plain upgrades still go on by themselves");
+    g.Equip(Items.Find("pilgrim_cowl")!);
+    Check(!g.IsUpgrade(Items.Find("helm")!), "a worn set piece is never swapped out for plain loot");
+    Check(g.Owns("hood") && g.Owns("pilgrim_cowl") && g.OwnedFor(EquipSlot.Head).Count == 2, "the stash keeps the old hood");
+
+    // Set progress and the bonus.
+    var warden = GearSets.Find("warden")!;
+    Check(g.Pieces(warden) == 0 && !g.Has(SetBonus.ScriptGuard), "no Warden pieces");
+    g.Equip(Items.Find("warden_hat")!);
+    Check(g.Pieces(warden) == 1 && !g.Complete(warden) && !g.Has(SetBonus.ScriptGuard), "one of two pieces: no bonus yet");
+    g.Equip(Items.Find("warden_pavise")!);
+    Check(g.Complete(warden) && g.Has(SetBonus.ScriptGuard), "both pieces: Script guards is on");
+    g.Equip(Items.Find("helm")!);
+    Check(!g.Has(SetBonus.ScriptGuard), "swapping a piece out turns the bonus off");
+
+    // Wear: only from the stash.
+    var h = new Hero(5);
+    Check(!h.Wear("warden_hat") && h.Gear[EquipSlot.Head]?.Id == "hood", "Wear refuses an item that is not owned");
+    h.Gear.Own(Items.Find("outrider_sabre")!);
+    h.Gear.Own(Items.Find("outrider_leathers")!);
+    Check(h.Wear("outrider_sabre") && h.Wear("outrider_leathers") && h.CooldownFor(ActiveSkill.QuickStrike) == 5,
+        "Outrider's Kit: Quick Strike recharges in 3 s");
+    Check(h.Wear("tunic") && h.CooldownFor(ActiveSkill.QuickStrike) == 10 && h.Gear.Owns("outrider_leathers"),
+        "the old tunic goes back on and the set bonus ends");
+    h.Gear.Own(Items.Find("pilgrim_cowl")!);
+    h.Gear.Own(Items.Find("pilgrim_habit")!);
+    h.Wear("pilgrim_cowl");
+    h.Wear("pilgrim_habit");
+    Check(h.CooldownFor(ActiveSkill.SecondWind) == GearSets.PilgrimSecondWindCooldown && h.SecondWindHeal == h.MaxHp / 2,
+        "Pilgrim's Vestments: Second Wind heals half and recharges faster");
+    Check(h.AttackBonus == 8 && h.DefenceBonus == 8, "set bonuses change behaviour, not the combat bonuses (only the pieces' own numbers count)");
+
+    // Warden's Watch changes the idle script: Guard when hurt, also offline.
+    Hero Wolf(ulong seed, params string[] gear)
+    {
+        var x = new Hero(seed);
+        foreach (var id in gear) { x.Gear.Own(Items.Find(id)!); x.Wear(id); }
+        x.SetFoe("grey_wolf");
+        return x;
+    }
+    var wardenHero = Wolf(11, "warden_hat", "warden_pavise");
+    var wardenEvents = new List<CombatEvent>();
+    var wardenSummary = Offline.Run(wardenHero, 30L * 60 * 1000, onEvent: wardenEvents.Add);
+    var autoGuards = wardenEvents.Where(e => e.Kind == CombatEventKind.SkillUsed).ToList();
+    Check(autoGuards.Count > 0 && autoGuards.All(e => e.Auto && e.Action == ActiveSkill.Guard) && wardenSummary.ScriptSkills == autoGuards.Count,
+        $"Warden's Watch: the script guards by itself offline ({autoGuards.Count} guards)");
+    Check(wardenEvents.Any(e => e.Kind == CombatEventKind.Blocked) && wardenSummary.Lines().Any(l => l.StartsWith("Script skills used")),
+        "the script's guards block blows and the away summary counts them");
+    var plainHero = Wolf(11, "helm", "round_shield");
+    var plainEvents = new List<CombatEvent>();
+    Offline.Run(plainHero, 30L * 60 * 1000, onEvent: plainEvents.Add);
+    Check(!plainEvents.Any(e => e.Kind == CombatEventKind.SkillUsed), "without the set the script only swings");
+
+    // Sidegrades.
+    var staff = Wolf(12, "quarterstaff");
+    staff.Run(3000, null);
+    Check(staff.Skills.Xp(SkillId.Defence) > 0 && staff.Skills.Xp(SkillId.Strength) == 0
+        && Math.Abs(staff.Skills.Xp(SkillId.Attack) - staff.Skills.Xp(SkillId.Defence)) <= staff.Skills.Xp(SkillId.Attack) / 10 + 10,
+        "Quarterstaff: Attack style trains Attack and Defence evenly");
+    var staffDef = Wolf(12, "quarterstaff");
+    staffDef.Style = Style.Defence;
+    staffDef.Run(1500, null);
+    Check(staffDef.Skills.Xp(SkillId.Attack) > 0 && staffDef.Skills.Xp(SkillId.Defence) > 0, "Quarterstaff: Defence style also trains Attack");
+
+    var cloak = Wolf(13, "herb_cloak");
+    var bare = Wolf(13, "tunic");
+    var cloakEvents = new List<CombatEvent>();
+    cloak.Run(6000, cloakEvents.Add);
+    bare.Run(6000, null);
+    Check(cloakEvents.Any(e => e.Kind == CombatEventKind.SteppedBack) && cloakEvents.Any(e => e.Kind == CombatEventKind.SteppedIn),
+        "Herbalist's Cloak: steps back when low and back in when whole");
+    Check(cloak.Deaths < bare.Deaths && cloak.Kills > 0, $"the cloak removes the Rest switch: {cloak.Deaths} vs {bare.Deaths} knock-downs, still {cloak.Kills} kills");
+    bool hitWhileBack = false, back = false;
+    foreach (var e in cloakEvents)
+    {
+        if (e.Kind == CombatEventKind.SteppedBack) back = true;
+        else if (e.Kind == CombatEventKind.SteppedIn) back = false;
+        else if (back && e.Kind is CombatEventKind.FoeHit or CombatEventKind.HeroHit) hitWhileBack = true;
+    }
+    Check(!hitWhileBack, "no blows are traded while stepped back");
+
+    var dagger = Wolf(14, "parry_dagger");
+    dagger.Run(Hero.RespawnTicks + 2, null);
+    while (!dagger.FoePresent) dagger.Tick(null);
+    dagger.QueueSkill(ActiveSkill.Guard);
+    var daggerEvents = new List<CombatEvent>();
+    dagger.Tick(daggerEvents.Add);
+    Check(daggerEvents.Count >= 2 && daggerEvents[0].Action == ActiveSkill.Guard && daggerEvents[1].Kind is CombatEventKind.HeroHit or CombatEventKind.HeroMiss,
+        "Parrying Dagger: Guard keeps the swing");
+
+    // Determinism with sets and perks worn: split ticks agree.
+    var a1 = Wolf(15, "warden_hat", "warden_pavise", "herb_cloak");
+    var a2 = Wolf(15, "warden_hat", "warden_pavise", "herb_cloak");
+    a1.Run(4000, null);
+    a2.Run(1234, null); a2.Run(2766, null);
+    Check(HeroSave.ToJson(a1, 0) == HeroSave.ToJson(a2, 0), "sets and perks stay deterministic");
+
+    // Expedition finds favour pieces not owned yet.
+    var finder = new Hero(16);
+    finder.SetKingdom(KingdomModifierSnapshot.FromBuildings(new[] { new KingdomBuilding("Gate", BuildingState.Ready) }));
+    finder.Fighting = false;
+    var found = new List<string>();
+    for (int i = 0; i < 80 && found.Count < Items.ExpeditionFinds.Length; i++)
+    {
+        finder.StartExpedition();
+        finder.Run(Expedition.BaseTicks, e => { if (e.Kind == CombatEventKind.Loot && Items.ExpeditionFinds.Contains(e.ItemId)) found.Add(e.ItemId!); });
+    }
+    Check(found.Count == Items.ExpeditionFinds.Length && found.Distinct().Count() == found.Count,
+        $"expeditions bring back every set piece and sidegrade without repeats ({found.Count} finds)");
+    Check(!finder.Gear.Owned.Any(i => i.Special && finder.Gear[i.Slot] == i), "finds wait in the stash; none is put on by itself");
+}
+
+// ---- mastery pool and checkpoints
+{
+    Hero WithPool(long pool, KingdomModifierSnapshot? k = null, ulong seed = 21)
+    {
+        var x = new Hero(seed);
+        var node = System.Text.Json.Nodes.JsonNode.Parse(HeroSave.ToJson(x, 0))!.AsObject();
+        node["masteryPool"] = pool;
+        x = HeroSave.FromJson(node.ToJsonString(), out _);
+        x.SetKingdom(k);
+        return x;
+    }
+    KingdomModifierSnapshot Board(params (string Kind, BuildingState State)[] b) =>
+        KingdomModifierSnapshot.FromBuildings(b.Select(x => new KingdomBuilding(x.Kind, x.State)));
+
+    Check(Mastery.All.Select(c => c.Percent).SequenceEqual(new[] { 10, 25, 50, 95 }), "checkpoints at 10, 25, 50 and 95%");
+
+    var fresh = new Hero(22);
+    fresh.Run(3000, null);
+    Check(fresh.MasteryPool > 0 && fresh.MasteryPool <= Mastery.Max, $"combat fills the pool ({OfflineSummary.MasteryText(fresh.MasteryPool)} after 30 min)");
+    var near = WithPool(990);
+    var nearEvents = new List<CombatEvent>();
+    near.Run(200, nearEvents.Add);
+    Check(nearEvents.Any(e => e.Kind == CombatEventKind.CheckpointReached && e.Amount == 10) && near.MasteryOn(MasteryCheckpoint.QuickRecovery),
+        "crossing 10% is announced and turns Quick recovery on");
+
+    // Quick recovery (10%): knock-downs recover faster; a knock-down that drains below 10% turns it off.
+    var hi = WithPool(2_000);
+    Check(hi.MasteryOn(MasteryCheckpoint.QuickRecovery) && !hi.MasteryOn(MasteryCheckpoint.Quartermaster), "20%: Quick recovery on, Quartermaster off");
+    var edge = WithPool(1_100);
+    edge.SetFoe("deserter");
+    var edgeEvents = new List<CombatEvent>();
+    while (edge.Deaths == 0) edge.Tick(edgeEvents.Add);
+    Check(edge.MasteryPool < Mastery.Threshold(MasteryCheckpoint.QuickRecovery) && !edge.MasteryOn(MasteryCheckpoint.QuickRecovery)
+        && edgeEvents.Any(e => e.Kind == CombatEventKind.CheckpointLost && e.Amount == 10) && edge.DownWait == Hero.RecoverTicks - 0,
+        "a knock-down drains the pool below 10%: the bonus turns off at once (normal recovery)");
+    var safe = WithPool(5_000);
+    safe.SetFoe("deserter");
+    while (safe.Deaths == 0) safe.Tick(null);
+    Check(safe.DownWait == Mastery.QuickRecoverTicks, "above 10% after the drain: quick recovery");
+
+    // Drilled (50%) needs a working Barracks.
+    var noYard = WithPool(6_000, Board(("Academy", BuildingState.Ready)));
+    Check(noYard.MasteryReached(MasteryCheckpoint.Drilled) && !noYard.MasteryOn(MasteryCheckpoint.Drilled)
+        && noYard.CooldownFor(ActiveSkill.Guard) == 20, "50% without a Barracks: reached but off");
+    var yard = WithPool(6_000, Board(("Barracks", BuildingState.Worn)));
+    Check(yard.MasteryOn(MasteryCheckpoint.Drilled) && yard.CooldownFor(ActiveSkill.Guard) == 15, "50% with a worn Barracks: cooldowns 25% shorter");
+    yard.SetKingdom(Board(("Barracks", BuildingState.Damaged)));
+    Check(!yard.MasteryOn(MasteryCheckpoint.Drilled), "a damaged Barracks turns Drilled off");
+
+    // Veteran (95%) needs a clean Academy; it widens the script.
+    var vet = WithPool(9_600, Board(("Academy", BuildingState.Ready), ("Barracks", BuildingState.Ready)));
+    Check(vet.MasteryOn(MasteryCheckpoint.Veteran), "95% with a clean Academy: Veteran on");
+    vet.SetKingdom(Board(("Academy", BuildingState.Worn), ("Barracks", BuildingState.Ready)));
+    Check(!vet.MasteryOn(MasteryCheckpoint.Veteran), "a worn Academy keeps Veteran off");
+    vet.SetKingdom(Board(("Academy", BuildingState.Ready), ("Barracks", BuildingState.Ready)));
+    var vetEvents = new List<CombatEvent>();
+    vet.Run(300, vetEvents.Add);
+    Check(vetEvents.Any(e => e.Kind == CombatEventKind.SkillUsed && e.Auto && e.Action == ActiveSkill.QuickStrike), "Veteran: the script uses Quick Strike");
+
+    // Rally spends the pool and can drop below a checkpoint.
+    var rally = WithPool(5_400, Board(("Barracks", BuildingState.Ready)));
+    Check(!rally.Rally(), "Rally needs a skill on cooldown");
+    while (!rally.FoePresent) rally.Tick(null);
+    rally.QueueSkill(ActiveSkill.Guard);
+    rally.Tick(null);
+    var rallyEvents = new List<CombatEvent>();
+    long poolBefore = rally.MasteryPool;
+    Check(rally.Cooldown(ActiveSkill.Guard) > 0 && rally.CanRally && rally.Rally(rallyEvents.Add), "Rally works with Guard cooling down");
+    Check(rally.Cooldown(ActiveSkill.Guard) == 0 && rally.MasteryPool == poolBefore - Mastery.RallyCost
+        && rallyEvents.Any(e => e.Kind == CombatEventKind.CheckpointLost && e.Amount == 50) && !rally.MasteryOn(MasteryCheckpoint.Drilled),
+        "Rally refreshes every skill, spends 10% and drops Drilled when it crosses 50%");
+    var poor = WithPool(900);
+    Check(!poor.CanRally, "Rally needs 10% of the pool");
+
+    // Save v4 round trip and older files.
+    var saved = WithPool(3_333);
+    saved.Gear.Own(Items.Find("herb_cloak")!);
+    saved.Wear("herb_cloak");
+    string json = HeroSave.ToJson(saved, 0);
+    var back = HeroSave.FromJson(json, out _);
+    Check(HeroSave.ToJson(back, 0) == json && back.MasteryPool == 3_333 && back.Gear.Owns("tunic") && back.Gear.Owns("herb_cloak"),
+        "v4 keeps the stash and the pool");
+    var v3 = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+    v3["version"] = 3;
+    v3.Remove("stash");
+    v3.Remove("masteryPool");
+    v3.Remove("steppedBack");
+    var old = HeroSave.FromJson(v3.ToJsonString(), out _);
+    Check(old.MasteryPool == 0 && old.Gear.Owns("herb_cloak") && old.Gear.Owns("hood") && !old.Gear.Owns("tunic"),
+        "a v3 file loads with its worn gear as the stash and an empty pool");
+    var bad = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+    bad["stash"]![0] = "excalibur";
+    bool refused;
+    try { HeroSave.FromJson(bad.ToJsonString(), out _); refused = false; } catch (FormatException) { refused = true; }
+    Check(refused, "an unknown stash item is refused");
+    var huge = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+    huge["masteryPool"] = 99_999_999;
+    Check(HeroSave.FromJson(huge.ToJsonString(), out _).MasteryPool == Mastery.Max, "a hand-edited pool is trimmed");
 }
 
 // ---- balance sketch: skills buy speed and safety; the idle script still progresses

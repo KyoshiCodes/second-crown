@@ -189,6 +189,9 @@ public partial class Main : Node3D
         // `-- --hero` checks the Hero tab, live ticks, save / load and the offline summary against the pure core; quits.
         else if (args.Contains("--hero"))
             CallDeferred(MethodName.BatchHero);
+        // `-- --gear` checks gear sets, sidegrades and the mastery pool on Skills & gear against the pure core; quits.
+        else if (args.Contains("--gear"))
+            CallDeferred(MethodName.BatchGear);
         // `-- --bridge` (or `-- --bridge=Farm`) writes one building to exports/bridge/<Kind>.glb + .json, then quits.
         else if (args.Any(a => a.StartsWith("--bridge")))
             CallDeferred(MethodName.BatchBridge);
@@ -509,6 +512,7 @@ public partial class Main : Node3D
                 case Key.Key7: PressHeroSkill(GameCore.ActiveSkill.QuickStrike); break;
                 case Key.Key8: PressHeroSkill(GameCore.ActiveSkill.Guard); break;
                 case Key.Key9: PressHeroSkill(GameCore.ActiveSkill.SecondWind); break;
+                case Key.Key0: RallyHero(); break;
                 case Key.F5: SaveBoard(); break;
                 case Key.F6: LoadBoard(); break;
                 case Key.F7: ExportBridge(); break;

@@ -751,6 +751,7 @@ public sealed class GameHud
         {
             ("V / Shift+V · click", "select unit · Esc unselect", false),
             ("7 · 8 · 9", "Hero: Quick Strike · Guard · Second Wind", false),
+            ("0", "Hero: Rally (spend 10% mastery)", false),
             ("K", "start / stop / clear skirmish", S),
             ("R · C", "combat stance · clash", S),
             ("U", "unit wear", S),

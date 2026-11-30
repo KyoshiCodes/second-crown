@@ -11,6 +11,12 @@ public enum CombatEventKind
     SkillUsed,
     /// <summary>Guard turned aside a blow that would have landed.</summary>
     Blocked,
+    /// <summary>The mastery pool rose to / fell below a checkpoint (<see cref="CombatEvent.Amount"/> = its percent).</summary>
+    CheckpointReached, CheckpointLost,
+    /// <summary>Rally spent pool points (Amount) to refresh every skill.</summary>
+    Rally,
+    /// <summary>Herbalist's Cloak: the hero stepped back to rest / is back in the fight.</summary>
+    SteppedBack, SteppedIn,
 }
 
 /// <summary>
@@ -18,7 +24,8 @@ public enum CombatEventKind
 /// for level-ups; <see cref="ItemId"/> for loot; <see cref="FoeId"/> names the foe involved.
 /// </summary>
 public readonly record struct CombatEvent(long Tick, CombatEventKind Kind, int Amount = 0, SkillId Skill = SkillId.Attack,
-    string? ItemId = null, string? FoeId = null, ActiveSkill Action = ActiveSkill.None)
+    string? ItemId = null, string? FoeId = null, ActiveSkill Action = ActiveSkill.None, bool Auto = false,
+    MasteryCheckpoint Checkpoint = MasteryCheckpoint.QuickRecovery)
 {
     /// <summary>A short log line ("You hit the Grey Wolf for 3.").</summary>
     public string Describe()
@@ -41,21 +48,27 @@ public readonly record struct CombatEvent(long Tick, CombatEventKind Kind, int A
             CombatEventKind.Equipped => $"You equip the {item}.",
             CombatEventKind.ExpeditionOut => $"An expedition sets out ({Amount * Hero.TickMs / 1000}s).",
             CombatEventKind.ExpeditionBack => $"The expedition returns with {Amount} gold.",
-            CombatEventKind.SkillUsed => Action switch
+            CombatEventKind.SkillUsed => (Auto ? "▷ Script · " : "▶ ") + Action switch
             {
-                ActiveSkill.QuickStrike => "▶ Quick Strike — you swing at once.",
-                ActiveSkill.Guard => $"▶ Guard — you raise your guard ({ActiveSkills.GuardTicks * Hero.TickMs / 1000.0:0.#}s).",
-                ActiveSkill.SecondWind => $"▶ Second Wind — you recover {Amount} HP.",
-                _ => "▶ Skill.",
+                ActiveSkill.QuickStrike => "Quick Strike — you swing at once.",
+                ActiveSkill.Guard => $"Guard — you raise your guard ({ActiveSkills.GuardTicks * Hero.TickMs / 1000.0:0.#}s).",
+                ActiveSkill.SecondWind => $"Second Wind — you recover {Amount} HP.",
+                _ => "Skill.",
             },
             CombatEventKind.Blocked => $"You block the {foe}'s blow.",
+            CombatEventKind.CheckpointReached => $"Mastery {Amount}% reached: {Mastery.Def(Checkpoint).Name}.",
+            CombatEventKind.CheckpointLost => $"Mastery fell below {Amount}%: {Mastery.Def(Checkpoint).Name} is off.",
+            CombatEventKind.Rally => $"Rally! {Amount} mastery spent; every skill is ready.",
+            CombatEventKind.SteppedBack => "You step back to bind your wounds.",
+            CombatEventKind.SteppedIn => "Rested and whole, you step back in.",
             _ => Kind.ToString(),
         };
     }
 
     /// <summary>Events worth keeping in a summary (not every swing).</summary>
     public bool Notable => Kind is CombatEventKind.LevelUp or CombatEventKind.Loot or CombatEventKind.Equipped
-        or CombatEventKind.HeroDown or CombatEventKind.ExpeditionBack;
+        or CombatEventKind.HeroDown or CombatEventKind.ExpeditionBack
+        or CombatEventKind.CheckpointReached or CombatEventKind.CheckpointLost;
 }
 
 /// <summary>

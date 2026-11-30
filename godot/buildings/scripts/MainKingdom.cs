@@ -191,6 +191,7 @@ public partial class Main
             });
         }
         string text = lines.Count == 0 ? $"[color=#{dim}]No modifier sources on the board.[/color]" : string.Join("\n", lines);
+        text += "\n" + KingdomMasteryLines(k); // MainGear: the Barracks / Academy gates on the mastery pool
         if (_kingdomSources.Text != text) _kingdomSources.Text = text;
 
         int length = Expedition.Ticks(k);

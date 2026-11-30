@@ -2,6 +2,19 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-30 — Gear sets, sidegrades and a mastery pool (Godot test bench)
+
+- **Nothing changes in the web game.** This is the separate Godot test bench.
+- **Expeditions find special gear.** Each returning expedition has a good chance to bring back a set piece or a "sidegrade". It goes into your stash (a toast tells you). Nothing you find is ever thrown away, so your old gear is still there.
+- **Put it on yourself.** Open **Hero ▸ Skills & gear** and click a gear slot to wear the next item you own for it. Hover a slot to see everything you have.
+- **Gear sets** change *how* your hero fights once you wear both pieces:
+  - **Warden's Watch** (hat + shield): your hero raises **Guard** by itself when below half health — even while you're away.
+  - **Outrider's Kit** (sabre + leathers): **Quick Strike** is ready twice as often.
+  - **Pilgrim's Vestments** (cowl + habit): **Second Wind** heals half your health and comes back sooner.
+  The **Sets** line shows your progress (`1/2`) and turns gold with a ✓ when the bonus is on. Set pieces have smaller numbers than the best normal gear, so it's a choice, not a straight upgrade.
+- **Sidegrades** trade numbers for convenience: the **Ash Quarterstaff** trains Attack and Defence together, the **Herbalist's Cloak** makes your hero step back and rest when badly hurt (no more flipping Rest / Fight), and the **Parrying Dagger** lets Guard keep your swing.
+- **Mastery pool (Hero ▸ Mastery).** Fighting fills it; getting knocked down drains a little. At **10%** you get back up faster, at **25%** buildings on the board recharge their actions faster, at **50%** your skills recharge faster (needs a working **Barracks**), and at **95%** your hero uses Quick Strike on their own (needs a clean **Academy**). Fall below a mark and that bonus switches off until you climb back. **Rally (0)** spends 10% to make every skill ready right now.
+
 ## 2026-11-30 — Clearer skill slots and offline choices
 
 - Open **Hero ▸ Combat** to see the three numbered slots. Click a skill or press **7**, **8**, or **9**. The gold highlight shows what is queued. The log tells you when a new skill replaces it, when you cancel it and when it fires.

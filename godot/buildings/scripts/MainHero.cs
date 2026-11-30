@@ -21,6 +21,10 @@ namespace SecondCrownBuildings;
 ///                 <see cref="Offline.Run"/> — the same Tick as live play, with the kingdom saved in the file — and the
 ///                 "While you were away" card lists what happened.
 ///   Kingdom       the third view (MainKingdom): bonuses the board publishes to the core, and the expedition.
+///   Gear          Skills & gear (MainGear): slot buttons that wear stash items, gear-set progress and the active
+///                 bonus, sidegrade perks.
+///   Mastery       the fourth view (MainGear): the pool with its 10 / 25 / 50 / 95% checkpoints, their building gates and
+///                 Rally (0).
 ///   Overlay       a card at the bottom centre while Hero ▸ Combat is open: three skill slots (7 Quick Strike · 8 Guard
 ///                 · 9 Second Wind) and the next action, plus the "Offline combat" switch and its risk line. The idle
 ///                 script keeps swinging; a press queues the skill in the core and it replaces the script's next action
@@ -49,7 +53,6 @@ public partial class Main
     private Label _heroHeader;
     private readonly Label[] _skillLabels = new Label[4];
     private readonly ProgressBar[] _skillBars = new ProgressBar[4];
-    private readonly Label[] _gearLabels = new Label[4];
     private RichTextLabel _heroBonuses, _heroLogText;
     private readonly Button[] _styleButtons = new Button[3];
     private Button _foeButton, _fightButton;
@@ -90,8 +93,9 @@ public partial class Main
         var views = GameHud.Row(page);
         var combat = new VBoxContainer { Name = "HeroCombat" };
         var skills = new VBoxContainer { Name = "HeroSkills", Visible = false };
+        var mastery = new VBoxContainer { Name = "HeroMasteryPage", Visible = false };
         var kingdom = BuildKingdomView();
-        var all = new[] { combat, skills, kingdom };
+        var all = new[] { combat, skills, mastery, kingdom };
         var viewGroup = new ButtonGroup();
         Button ViewButton(string title, VBoxContainer show)
         {
@@ -103,14 +107,18 @@ public partial class Main
             button.ToggleMode = true;
             button.ButtonGroup = viewGroup;
             button.SetPressedNoSignal(show == combat);
+            button.AddThemeFontSizeOverride("font_size", UiTheme.Small); // four views share the 292 px dock
+            CompactButton(button);
             return button;
         }
+        views.AddThemeConstantOverride("separation", 2);
         ViewButton("Combat", combat).Name = "HeroCombatView";
         ViewButton("Skills & gear", skills).Name = "HeroSkillsView";
+        ViewButton("Mastery", mastery).Name = "HeroMasteryView";
         ViewButton("Kingdom", kingdom).Name = "HeroKingdomView";
         foreach (var view in all)
         {
-            view.AddThemeConstantOverride("separation", 3);
+            view.AddThemeConstantOverride("separation", view == skills ? 2 : 3);
             page.AddChild(view);
         }
 
@@ -118,10 +126,12 @@ public partial class Main
         _heroHeader.Name = "HeroHeader";
         _heroHeader.ClipText = true;
         _heroHeader.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        skills.AddChild(_heroHeader);
+        mastery.AddChild(_heroHeader); // total level and kills head the Mastery view (Skills & gear is full)
 
-        var grid = new GridContainer { Columns = 2 };
-        grid.AddThemeConstantOverride("h_separation", 8);
+        // One row of four (Atk · Str · Def · Vit): the xp numbers live in each cell's tooltip, so the gear and mastery rows
+        // below still leave the board's west corner clear.
+        var grid = new GridContainer { Columns = 4, Name = "HeroSkillGrid" };
+        grid.AddThemeConstantOverride("h_separation", 6);
         grid.AddThemeConstantOverride("v_separation", 2);
         skills.AddChild(grid);
         for (int i = 0; i < SkillSet.All.Length; i++)
@@ -131,31 +141,21 @@ public partial class Main
             grid.AddChild(cell);
             _skillLabels[i] = UiTheme.Caption("", UiTheme.Small);
             _skillLabels[i].AddThemeColorOverride("font_color", UiTheme.Text);
-            _skillLabels[i].ClipText = true; // long xp numbers never widen the dock
+            _skillLabels[i].ClipText = true; // long numbers never widen the dock
             _skillLabels[i].TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            _skillLabels[i].MouseFilter = Control.MouseFilterEnum.Pass;
             cell.AddChild(_skillLabels[i]);
             _skillBars[i] = Bar(UiTheme.Gold, 5f);
             cell.AddChild(_skillBars[i]);
         }
 
-        var gear = new GridContainer { Columns = 2 };
-        gear.AddThemeConstantOverride("h_separation", 8);
-        gear.AddThemeConstantOverride("v_separation", 0);
-        skills.AddChild(gear);
-        foreach (var slot in System.Enum.GetValues<EquipSlot>())
-        {
-            var label = UiTheme.Caption();
-            label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            label.ClipText = true;
-            label.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-            label.MouseFilter = Control.MouseFilterEnum.Pass;
-            _gearLabels[(int)slot] = label;
-            gear.AddChild(label);
-        }
-        _heroBonuses = HeroText("HeroBonuses", 20f);
+        BuildGearRows(skills); // MainGear: slot buttons (wear from the stash) and the sets line
+        _heroBonuses = HeroText("HeroBonuses", 0f);
+        _heroBonuses.FitContent = true;
         _heroBonuses.MouseFilter = Control.MouseFilterEnum.Pass;
-        _heroBonuses.TooltipText = "Combat totals include gear and active Kingdom modifiers.";
+        _heroBonuses.TooltipText = "Combat totals include gear and active Kingdom modifiers. Set bonuses change behaviour, not these numbers.";
         skills.AddChild(_heroBonuses);
+        BuildMasteryRows(mastery); // MainGear: pool, checkpoint ticks, Rally, the Barracks / Academy gates
 
         var styleRow = GameHud.Row(combat);
         var group = new ButtonGroup();
@@ -487,7 +487,7 @@ public partial class Main
     /// <summary>A live event: log line, plus the strip / toast for the ones the board cares about.</summary>
     private void OnHeroEvent(CombatEvent e)
     {
-        string color = e.Kind switch
+        string color = GearEventColor(e.Kind) ?? e.Kind switch
         {
             CombatEventKind.HeroHit or CombatEventKind.Blocked => UiTheme.Hex(GameHud.GainColor),
             CombatEventKind.SkillUsed => UiTheme.Hex(SkillColor),
@@ -508,6 +508,7 @@ public partial class Main
                 break;
             case CombatEventKind.LevelUp: _hud.Toast($"{e.Skill} level {e.Amount}", "Hero", true); break;
             case CombatEventKind.Equipped: _hud.Toast($"Equipped {Items.Find(e.ItemId)?.Name}", Items.Find(e.ItemId)?.BonusText ?? "", true); break;
+            default: OnGearEvent(e); break;
         }
     }
 
@@ -528,16 +529,14 @@ public partial class Main
         for (int i = 0; i < SkillSet.All.Length; i++)
         {
             var s = SkillSet.All[i];
-            _skillLabels[i].Text = $"{s} {h.Skills.Level(s)}  ·  {h.Skills.Xp(s):N0} xp";
-            _skillBars[i].Value = XpTable.ProgressPermille(h.Skills.Xp(s));
+            int permille = XpTable.ProgressPermille(h.Skills.Xp(s));
+            _skillLabels[i].Text = $"{SkillShort(s)} {h.Skills.Level(s)}";
+            _skillLabels[i].TooltipText = $"{s} level {h.Skills.Level(s)} · {h.Skills.Xp(s):N0} xp · {permille / 10}% to the next level";
+            _skillBars[i].Value = permille;
         }
         string dim = UiTheme.Hex(UiTheme.Dim), gold = UiTheme.Hex(UiTheme.Gold);
-        for (int i = 0; i < _gearLabels.Length; i++)
-        {
-            var slot = (EquipSlot)i;
-            _gearLabels[i].Text = $"{slot} · {h.Gear[slot]?.Name ?? "—"}";
-            _gearLabels[i].TooltipText = _gearLabels[i].Text;
-        }
+        RefreshGearUi(h);
+        RefreshMasteryUi(h);
         _heroBonuses.Text =
             $"[color=#{gold}]Atk +{h.AttackBonus} · Str +{h.StrengthBonus} · Def +{h.DefenceBonus} · Hit {h.HitChance / 10}% · Max {h.MaxHit}[/color]";
         for (int i = 0; i < _styleButtons.Length; i++) _styleButtons[i].SetPressedNoSignal((int)h.Style == i);
@@ -553,6 +552,14 @@ public partial class Main
         if (_heroLog.Count == 0) _heroLogText.Text = $"[color=#{dim}]The log fills as the hero fights.[/color]";
         RefreshKingdomUi();
     }
+
+    private static string SkillShort(SkillId s) => s switch
+    {
+        SkillId.Attack => "Atk",
+        SkillId.Strength => "Str",
+        SkillId.Defence => "Def",
+        _ => "Vit",
+    };
 
     private void RefreshSkillBar(GameCore.Hero h)
     {
@@ -794,8 +801,8 @@ public partial class Main
         // ---- the tab reads the core
         Check(_heroPage.Visible && _hud.CurrentPage == _heroPage, "the Hero tab opens");
         Check(_hud.IsStaffPage(_heroPage) == false, "the Hero tab is a player tab");
-        Check(_skillLabels[0].Text.StartsWith("Attack 1") && _skillLabels[3].Text.StartsWith("Vitality 1"), "skills start at level 1");
-        Check(_gearLabels[(int)EquipSlot.Head].Text.Contains("Wool Hood") && _gearLabels[(int)EquipSlot.Body].Text.Contains("Quilted Tunic"), "starting gear shows");
+        Check(_skillLabels[0].Text == "Atk 1" && _skillLabels[3].Text == "Vit 1" && _skillLabels[0].TooltipText.StartsWith("Attack level 1"), "skills start at level 1");
+        Check(_gearButtons[(int)EquipSlot.Head].Text.Contains("Wool Hood") && _gearButtons[(int)EquipSlot.Body].Text.Contains("Quilted Tunic"), "starting gear shows");
         string Widest() => string.Join(", ", _heroPage.GetChildren().OfType<Control>()
             .Append((Control)_hud.Root.FindChild("PlayerTabs", owned: false))
             .Select(c => $"{c.Name}={c.GetCombinedMinimumSize().X:0}"));

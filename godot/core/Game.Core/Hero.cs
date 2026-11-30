@@ -71,6 +71,13 @@ public sealed class Hero
     /// </summary>
     public bool OfflineCombat { get; set; } = true;
 
+    // ---- gear sets, sidegrades and the mastery pool (see Equipment.cs, Mastery.cs)
+
+    /// <summary>The mastery pool, 0…<see cref="Mastery.Max"/>. Fills from combat, drains on knock-downs and Rally.</summary>
+    public long MasteryPool { get; internal set; }
+    /// <summary>Herbalist's Cloak: the hero stepped back to rest and will fight again at full HP.</summary>
+    public bool SteppedBack { get; internal set; }
+
     public Hero(ulong seed)
     {
         Rng = new Rng(seed);
@@ -123,7 +130,95 @@ public sealed class Hero
     public string NextAction => ActiveSkills.Find(Queued)?.Name ?? ActiveSkills.ScriptAction;
 
     /// <summary>A skill can be queued while fighting and standing, once its cooldown is over.</summary>
-    public bool CanQueue(ActiveSkill skill) => skill != ActiveSkill.None && Fighting && !Down && Cooldown(skill) == 0;
+    public bool CanQueue(ActiveSkill skill) => skill != ActiveSkill.None && Fighting && !Down && !SteppedBack && Cooldown(skill) == 0;
+
+    /// <summary>
+    /// The cooldown a skill starts when used: its base, halved for Quick Strike with the Outrider set, the Pilgrim's
+    /// shorter Second Wind, then the Drilled checkpoint's cut. Never below 1 tick.
+    /// </summary>
+    public int CooldownFor(ActiveSkill skill)
+    {
+        var def = ActiveSkills.Find(skill);
+        if (def == null) return 0;
+        int cd = def.Cooldown;
+        if (skill == ActiveSkill.QuickStrike && Gear.Has(SetBonus.SwiftStrike)) cd /= 2;
+        if (skill == ActiveSkill.SecondWind && Gear.Has(SetBonus.Pilgrimage)) cd = GearSets.PilgrimSecondWindCooldown;
+        if (MasteryOn(MasteryCheckpoint.Drilled)) cd = cd * Mastery.DrilledCooldownPercent / 100;
+        return Math.Max(1, cd);
+    }
+
+    /// <summary>Second Wind's heal for the current gear.</summary>
+    public int SecondWindHeal => ActiveSkills.Heal(MaxHp, Gear.Has(SetBonus.Pilgrimage) ? GearSets.PilgrimHealPercent : ActiveSkills.SecondWindPercent);
+
+    // ---- mastery
+
+    /// <summary>True when the pool has reached the checkpoint (whatever the board says).</summary>
+    public bool MasteryReached(MasteryCheckpoint c) => MasteryPool >= Mastery.Threshold(c);
+
+    /// <summary>True when the checkpoint's bonus is on: the pool is at or above it and the board has its building.</summary>
+    public bool MasteryOn(MasteryCheckpoint c) => MasteryReached(c) && Kingdom.Opens(Mastery.Def(c).Building);
+
+    /// <summary>Rally is possible: enough pool, standing and fighting, and at least one skill cooling down.</summary>
+    public bool CanRally => MasteryPool >= Mastery.RallyCost && Fighting && !Down && !SteppedBack && AnyCooldown;
+
+    private bool AnyCooldown
+    {
+        get
+        {
+            foreach (int c in _cooldowns) if (c > 0) return true;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Spends <see cref="Mastery.RallyCost"/> pool points to make every active skill ready now. A player input like
+    /// <see cref="QueueSkill"/>; it may drop the pool below a checkpoint, which turns that bonus off. False (nothing
+    /// changes) when <see cref="CanRally"/> is false.
+    /// </summary>
+    public bool Rally(Action<CombatEvent>? sink = null)
+    {
+        if (!CanRally) return false;
+        for (int i = 0; i < _cooldowns.Length; i++) _cooldowns[i] = 0;
+        sink?.Invoke(new CombatEvent(TickCount, CombatEventKind.Rally, Mastery.RallyCost));
+        AddPool(-Mastery.RallyCost, TickCount, sink);
+        return true;
+    }
+
+    /// <summary>Moves the pool (clamped to 0…Max) and reports every checkpoint it crosses, up or down.</summary>
+    private void AddPool(long delta, long t, Action<CombatEvent>? sink)
+    {
+        long before = MasteryPool;
+        MasteryPool = Math.Clamp(MasteryPool + delta, 0, Mastery.Max);
+        if (sink == null || MasteryPool == before) return;
+        foreach (var def in Mastery.All)
+        {
+            long at = Mastery.Threshold(def.Id);
+            if (before < at && MasteryPool >= at) sink(new CombatEvent(t, CombatEventKind.CheckpointReached, def.Percent, Checkpoint: def.Id));
+            else if (before >= at && MasteryPool < at) sink(new CombatEvent(t, CombatEventKind.CheckpointLost, def.Percent, Checkpoint: def.Id));
+        }
+    }
+
+    // ---- gear choice
+
+    /// <summary>
+    /// Puts on an item from the stash (a player input, like the style). False when it is not owned or already worn.
+    /// </summary>
+    public bool Wear(string itemId)
+    {
+        if (Items.Find(itemId) is not { } item || !Gear.Owns(itemId) || Gear[item.Slot] == item) return false;
+        Gear.Equip(item);
+        return true;
+    }
+
+    /// <summary>The script's own choice when nothing is queued: Warden's guard when hurt, the Veteran's Quick Strike.</summary>
+    private ActiveSkill ScriptChoice()
+    {
+        if (Gear.Has(SetBonus.ScriptGuard) && HeroWait <= 1 && !Guarding && Cooldown(ActiveSkill.Guard) == 0
+            && Hp * 100 < MaxHp * GearSets.ScriptGuardBelowPercent)
+            return ActiveSkill.Guard;
+        if (MasteryOn(MasteryCheckpoint.Veteran) && Cooldown(ActiveSkill.QuickStrike) == 0) return ActiveSkill.QuickStrike;
+        return ActiveSkill.None;
+    }
 
     /// <summary>
     /// Queues <paramref name="skill"/> to replace the next scripted action (a newer press replaces an older one). It
@@ -196,11 +291,23 @@ public sealed class Hero
             return;
         }
 
-        int regenEvery = Fighting ? RegenFighting : RegenResting;
+        int regenEvery = Fighting && !SteppedBack ? RegenFighting : RegenResting;
         if (t % regenEvery == 0 && Hp < MaxHp) Hp++;
         if (!Fighting)
         {
             Queued = ActiveSkill.None;
+            SteppedBack = false;
+            return;
+        }
+        if (SteppedBack)
+        {
+            Queued = ActiveSkill.None;
+            if (Hp >= MaxHp || !Gear.Has(GearPerk.AutoRest))
+            {
+                SteppedBack = false;
+                RespawnWait = RespawnTicks;
+                sink?.Invoke(new CombatEvent(t, CombatEventKind.SteppedIn));
+            }
             return;
         }
 
@@ -218,13 +325,23 @@ public sealed class Hero
 
         // Hero acts first on a shared tick. A queued skill acts at once and replaces the script's next action; otherwise
         // the script swings when the weapon is ready. Either way the swing timer restarts.
+        // With nothing queued the script may pick a skill itself (Warden set, Veteran checkpoint); without those it is the
+        // plain swing, bit for bit.
         var action = Queued;
+        bool auto = false;
+        if (action == ActiveSkill.None)
+        {
+            action = ScriptChoice();
+            auto = action != ActiveSkill.None;
+        }
         if (action != ActiveSkill.None || --HeroWait <= 0)
         {
             HeroWait = Gear.Speed;
             Queued = ActiveSkill.None;
-            if (action != ActiveSkill.None) UseSkill(action, t, sink);
-            if ((action is ActiveSkill.None or ActiveSkill.QuickStrike) && Swing(foe, t, sink)) return;
+            if (action != ActiveSkill.None) UseSkill(action, auto, t, sink);
+            bool swings = action is ActiveSkill.None or ActiveSkill.QuickStrike
+                || (action == ActiveSkill.Guard && Gear.Has(GearPerk.GuardKeepsSwing));
+            if (swings && Swing(foe, t, sink)) return;
         }
 
         if (--FoeWait <= 0)
@@ -240,9 +357,17 @@ public sealed class Hero
                 if (Hp <= 0)
                 {
                     Deaths++;
-                    DownWait = RecoverTicks;
                     ResetFoe();
                     sink?.Invoke(new CombatEvent(t, CombatEventKind.HeroDown, FoeId: foe.Id));
+                    AddPool(-Mastery.DownLoss, t, sink);
+                    DownWait = MasteryOn(MasteryCheckpoint.QuickRecovery) ? Mastery.QuickRecoverTicks : RecoverTicks;
+                }
+                else if (Gear.Has(GearPerk.AutoRest) && Hp * 100 < MaxHp * GearSets.AutoRestBelowPercent)
+                {
+                    SteppedBack = true;
+                    Queued = ActiveSkill.None;
+                    ResetFoe();
+                    sink?.Invoke(new CombatEvent(t, CombatEventKind.SteppedBack, FoeId: foe.Id));
                 }
             }
             else sink?.Invoke(new CombatEvent(t, CombatEventKind.FoeMiss, FoeId: foe.Id));
@@ -263,8 +388,9 @@ public sealed class Hero
             int dmg = Math.Min(Rng.Range(1, MaxHit), FoeHp);
             FoeHp -= dmg;
             sink?.Invoke(new CombatEvent(t, CombatEventKind.HeroHit, dmg, FoeId: foe.Id));
-            GainXp(SkillFor(Style), dmg * CombatRules.StyleXpPerDamage, t, sink);
+            GainStyleXp(dmg * CombatRules.StyleXpPerDamage, t, sink);
             GainXp(SkillId.Vitality, dmg * CombatRules.VitalityXpPerDamage, t, sink);
+            AddPool(dmg * Mastery.PerDamage, t, sink);
         }
         else sink?.Invoke(new CombatEvent(t, CombatEventKind.HeroMiss, FoeId: foe.Id));
 
@@ -274,21 +400,34 @@ public sealed class Hero
     }
 
     /// <summary>A queued skill takes the action: it starts its cooldown and does its part (Quick Strike's swing follows).</summary>
-    private void UseSkill(ActiveSkill skill, long t, Action<CombatEvent>? sink)
+    private void UseSkill(ActiveSkill skill, bool auto, long t, Action<CombatEvent>? sink)
     {
-        var def = ActiveSkills.Find(skill)!;
-        _cooldowns[ActiveSkills.Slot(skill)] = def.Cooldown;
+        _cooldowns[ActiveSkills.Slot(skill)] = CooldownFor(skill);
         SkillsUsed++;
         int healed = 0;
         switch (skill)
         {
             case ActiveSkill.Guard: GuardWait = ActiveSkills.GuardTicks; break;
             case ActiveSkill.SecondWind:
-                healed = Math.Min(ActiveSkills.Heal(MaxHp), MaxHp - Hp);
+                healed = Math.Min(SecondWindHeal, MaxHp - Hp);
                 Hp += healed;
                 break;
         }
-        sink?.Invoke(new CombatEvent(t, CombatEventKind.SkillUsed, healed, FoeId: FoeId, Action: skill));
+        sink?.Invoke(new CombatEvent(t, CombatEventKind.SkillUsed, healed, FoeId: FoeId, Action: skill, Auto: auto));
+        AddPool(Mastery.PerSkill, t, sink);
+    }
+
+    /// <summary>The style's xp, split evenly with Defence (Attack when training Defence) under the Quarterstaff.</summary>
+    private void GainStyleXp(long xp, long t, Action<CombatEvent>? sink)
+    {
+        var skill = SkillFor(Style);
+        if (!Gear.Has(GearPerk.SplitTraining))
+        {
+            GainXp(skill, xp, t, sink);
+            return;
+        }
+        GainXp(skill, xp - xp / 2, t, sink);
+        GainXp(skill == SkillId.Defence ? SkillId.Attack : SkillId.Defence, xp / 2, t, sink);
     }
 
     private void GainXp(SkillId skill, long xp, long t, Action<CombatEvent>? sink)
@@ -301,6 +440,7 @@ public sealed class Hero
     {
         Kills++;
         sink?.Invoke(new CombatEvent(t, CombatEventKind.FoeSlain, FoeId: foe.Id));
+        AddPool(Mastery.PerKill, t, sink);
         int gold = Rng.Range(foe.GoldMin, foe.GoldMax);
         if (gold > 0)
         {
@@ -318,6 +458,7 @@ public sealed class Hero
     {
         var item = Items.Find(itemId);
         if (item == null) return;
+        Gear.Own(item);
         sink?.Invoke(new CombatEvent(t, CombatEventKind.Loot, ItemId: item.Id, FoeId: foeId));
         if (Gear.IsUpgrade(item))
         {
@@ -336,11 +477,19 @@ public sealed class Hero
         Gold += gold;
         sink?.Invoke(new CombatEvent(t, CombatEventKind.ExpeditionBack, gold));
         long xp = Expedition.XpBase + (long)Expedition.XpPerTotalLevel * total;
-        GainXp(SkillFor(Style), xp, t, sink);
+        GainStyleXp(xp, t, sink);
         GainXp(SkillId.Vitality, xp / 2, t, sink);
         var drops = Foe.Drops;
         if (drops.Length > 0 && Rng.Chance(Expedition.DropPermille))
             Loot(drops[Rng.Next(drops.Length)].ItemId, null, t, sink);
+        if (Rng.Chance(Expedition.FindPermille))
+        {
+            // Finds favour pieces the hero does not own yet; with the whole list owned any piece can come back.
+            var fresh = new System.Collections.Generic.List<string>();
+            foreach (var id in Items.ExpeditionFinds) if (!Gear.Owns(id)) fresh.Add(id);
+            var pool = fresh.Count > 0 ? fresh.ToArray() : Items.ExpeditionFinds;
+            Loot(pool[Rng.Next(pool.Length)], null, t, sink);
+        }
     }
 
     // ---------------------------------------------------------------- restore (used by HeroSave)

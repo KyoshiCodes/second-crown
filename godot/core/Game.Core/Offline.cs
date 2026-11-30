@@ -25,6 +25,12 @@ public sealed class OfflineSummary
     public IReadOnlyList<(SkillId Skill, int From, int To)> Levels { get; init; } = Array.Empty<(SkillId, int, int)>();
     public IReadOnlyList<string> ItemsFound { get; init; } = Array.Empty<string>();
     public IReadOnlyList<string> ItemsEquipped { get; init; } = Array.Empty<string>();
+    /// <summary>The mastery pool before and after, and every checkpoint crossed on the way ("+25%", "−10%").</summary>
+    public long MasteryFrom { get; init; }
+    public long MasteryTo { get; init; }
+    public IReadOnlyList<string> Checkpoints { get; init; } = Array.Empty<string>();
+    /// <summary>Skills the script used by itself (Warden set, Veteran checkpoint).</summary>
+    public long ScriptSkills { get; init; }
 
     public bool Empty => Ticks == 0;
 
@@ -37,6 +43,9 @@ public sealed class OfflineSummary
         string hours = $"{m / 60}h {m % 60:00}m";
         return s % 60 == 0 ? hours : $"{hours} {s % 60:00}s";
     }
+
+    /// <summary>"27.4%" for a pool value.</summary>
+    public static string MasteryText(long pool) => $"{pool * 100 / Mastery.Max}.{pool * 1000 / Mastery.Max % 10}%";
 
     /// <summary>"Wool Hood ×3, Ash Cudgel" in first-found order.</summary>
     public static string Grouped(IEnumerable<string> names)
@@ -74,6 +83,9 @@ public sealed class OfflineSummary
         foreach (var (skill, from, to) in Levels) lines.Add($"Level up: {skill} {from} → {to}");
         if (ItemsFound.Count > 0) lines.Add($"Found: {Grouped(ItemsFound)}");
         if (ItemsEquipped.Count > 0) lines.Add($"Equipped: {string.Join(", ", ItemsEquipped)}");
+        if (MasteryTo != MasteryFrom) lines.Add($"Mastery pool: {MasteryText(MasteryFrom)} → {MasteryText(MasteryTo)}");
+        if (Checkpoints.Count > 0) lines.Add($"Checkpoints: {string.Join(", ", Checkpoints)}");
+        if (ScriptSkills > 0) lines.Add($"Script skills used: {ScriptSkills}");
         return lines;
     }
 }
@@ -107,7 +119,8 @@ public static class Offline
             levelBefore[s] = hero.Skills.Level(s);
         }
         long kills = hero.Kills, deaths = hero.Deaths, gold = hero.Gold, expeditions = hero.Expeditions;
-        long dealt = 0, taken = 0;
+        long dealt = 0, taken = 0, scripted = 0, poolBefore = hero.MasteryPool;
+        var checkpoints = new List<string>();
         var found = new List<string>();
         var equipped = new List<string>();
 
@@ -124,6 +137,9 @@ public static class Offline
                     case CombatEventKind.FoeHit: taken += e.Amount; break;
                     case CombatEventKind.Loot: found.Add(Items.Find(e.ItemId)?.Name ?? "?"); break;
                     case CombatEventKind.Equipped: equipped.Add(Items.Find(e.ItemId)?.Name ?? "?"); break;
+                    case CombatEventKind.SkillUsed when e.Auto: scripted++; break;
+                    case CombatEventKind.CheckpointReached: checkpoints.Add($"+{e.Amount}%"); break;
+                    case CombatEventKind.CheckpointLost: checkpoints.Add($"−{e.Amount}%"); break;
                 }
                 onEvent?.Invoke(e);
             });
@@ -159,6 +175,10 @@ public static class Offline
             Levels = levels,
             ItemsFound = found,
             ItemsEquipped = equipped,
+            MasteryFrom = poolBefore,
+            MasteryTo = hero.MasteryPool,
+            Checkpoints = checkpoints,
+            ScriptSkills = scripted,
         };
     }
 }

@@ -383,7 +383,9 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
     marker's current target, then your Discord status with **Link Discord** / **Unlink** and **Sign out**. Hover the
     colour label for your profile path.
   - **Hero** opens **Combat** with training style, foe, Rest / Fight, hit points and the recent log. Switch to
-    **Skills & gear** for skill progress, worn items and combat bonuses. While **Combat** is open, the **combat
+    **Skills & gear** for skill progress, the four gear slots (click to wear the next item from your stash), gear-set
+    progress and combat bonuses, to **Mastery** for the mastery pool, its four checkpoints and **Rally**, or to
+    **Kingdom** for the board's bonuses and expeditions. While **Combat** is open, the **combat
     overlay** sits at the bottom centre of the screen, under the board: three skill slots and the **Offline combat**
     switch (see *Active combat overlay* below).
   - The footer shows the scout's state and the last export, screenshot or save / load message. **H** hides the dock
@@ -428,6 +430,7 @@ While the **Sign in** panel is open the board takes no keys or clicks.
 | Left click | Select the unit under the cursor, or the building on the clicked tile; on an empty tile, move your presence marker there |
 | **Esc** | Close the key list, else leave build mode, else leave train mode, else drop the unit selection (Selected panel shows the Tab building again) |
 | **7** / **8** / **9** | Hero skill bar: queue **Quick Strike** / **Guard** / **Second Wind** (press the queued one again to cancel). Player keys, not staff-only |
+| **0** | Hero **Rally**: spend 10% of the mastery pool to make every skill ready (needs one on cooldown). Player key |
 | **F** | Set / put out a fire on the selected building |
 | **Shift+F** | Put out all fires |
 | **O** | Show / clear an omen over the selected building's tile |
@@ -611,13 +614,16 @@ The **Hero** tab runs an idle fighter through the pure .NET 8 library in `godot/
 ticks, shows the resulting state and transfers earned gold to the resource strip.
 
 - **Combat** keeps the foe, style, Rest / Fight and HP together. The log keeps the latest twelve events with newest
-  first. Scroll over the log to see older entries. **Skills & gear** shows the four skills, XP bars, each gear slot
-  and the current combat bonuses. Hover a clipped gear label for the full name. Both views fit the default 6×6 board
-  at 1280×720.
+  first. Scroll over the log to see older entries. **Skills & gear** shows the four skills on one row (**Atk · Str ·
+  Def · Vit** with XP bars; hover one for its full name and xp), four gear-slot buttons, the sets / sidegrade lines
+  and the current combat bonuses. Hover a gear button for everything in that slot. **Mastery** shows total level and
+  kills, the pool and its checkpoints. All four views fit the default 6×6 board at 1280×720.
 - **Skills:** Attack (lands blows), Strength (bigger hits), Defence (turns blows aside), Vitality (more hit points).
   Every blow that lands gives 4 xp per damage to the trained style and 2 xp per damage to Vitality.
 - **Gear:** four slots (Weapon, Shield, Head, Body). Each item adds Attack, Strength or Defence; a weapon also sets
-  the swing speed. Foes sometimes drop gear; anything better than what is worn is put on at once (a toast says so).
+  the swing speed. Foes sometimes drop gear; plain gear that beats the plain gear you wear is put on at once (a toast
+  says so). Everything you find goes into a **stash**, so older gear is never lost. Set pieces and sidegrades are your
+  choice: they wait in the stash until you put them on, and loot never swaps a worn one out (see *Gear sets* below).
 - **Combat tick:** one tick every 0.6 s. The hero and the foe swing on their own timers. Hit chance and damage use
   whole numbers and a seeded random generator, so the same hero and the same number of ticks always give the same
   result. Kills pay gold into the **Gold** store on the top strip. If the hero drops to 0 hp they are knocked down
@@ -650,6 +656,11 @@ The hero swings whenever the weapon is ready. Each ready slot shows its keyboard
 | **Quick Strike** | 7 | Swing **at once** instead of waiting for the weapon (speed) | 6 s |
 | **Guard** | 8 | Every blow that lands in the next **3 s** is blocked; costs this swing (safety) | 12 s |
 | **Second Wind** | 9 | Recover **35%** of max HP (at least 4); costs this swing (safety) | 24 s |
+
+Gear sets and mastery change these numbers (see *Gear sets, sidegrades and the mastery pool*): Outrider's Kit halves
+Quick Strike's cooldown, Pilgrim's Vestments make Second Wind heal 50% with a 16.2 s cooldown, the Parrying Dagger
+lets Guard keep the swing, and the 50% Drilled checkpoint takes 25% off every cooldown. Warden's Watch and the 95%
+Veteran checkpoint let the idle script press Guard / Quick Strike itself (the log marks those `▷ Script`).
 
 A slot on cooldown shows the seconds left, such as **Guard · 9s**. The line below also shows how long an active
 Guard has left. Skills change the immediate fight through faster swings, blocking or healing.
@@ -711,10 +722,62 @@ also refreshes the snapshot after loading a board save and before writing a hero
   bonus), 10–25 gold + your total level, and a 25% chance of one drop from the current foe. The gold goes to the
   **Gold** store. The Kingdom view shows the countdown and progress bar while the party is away, then shows the
   returned Gold from the core event. **While you were away** counts expeditions that came back offline.
-- **Saving:** `hero.json` is now version 3. It keeps the kingdom's effect and the expedition in flight, so offline
-  catch-up uses the kingdom you left, and the current board takes over once the board is open. Version 3 adds the
-  queued skill, cooldowns, Guard and the Offline combat switch. Version 1 and 2 files still load (no kingdom for
-  version 1; every skill ready and Offline combat on for both).
+- **Saving:** `hero.json` is now version 4. It keeps the kingdom's effect and the expedition in flight, so offline
+  catch-up uses the kingdom you left, and the current board takes over once the board is open. Version 3 added the
+  queued skill, cooldowns, Guard and the Offline combat switch. Version 4 adds the stash, the mastery pool, the
+  Herbalist's Cloak "stepped back" flag and the kingdom's Barracks / Academy gates. Older files still load (no kingdom
+  for version 1; every skill ready and Offline combat on before version 3; worn gear as the stash and an empty pool
+  before version 4).
+
+### Gear sets, sidegrades and the mastery pool
+
+Expeditions (from the Barracks or Gate) now have a **40%** chance to bring back one **find**: a gear-set piece or a
+sidegrade, picked among the ones you don't own yet. A toast says **Found …**; the piece waits in your stash. Open
+**Hero ▸ Skills & gear** and click a gear slot to put on the next item of that slot. Hover the slot to see everything
+you own for it.
+
+**Gear sets.** Wear every piece of a set and it changes *how* your hero plays (speed or safety), not its numbers.
+Each piece is a mid-tier item: the best plain gear still has bigger bonuses, so it is a real choice.
+
+| Set | Pieces | Full-set bonus |
+|---|---|---|
+| **Warden's Watch** | Warden's Kettle Hat (Head, Def +5) · Warden's Pavise (Shield, Def +9) | **Script guards:** the idle script raises **Guard** by itself when you drop below 50% HP (also while you are away). The log marks it `▷ Script`. |
+| **Outrider's Kit** | Outrider's Sabre (Weapon, Atk +8 Str +6) · Riding Leathers (Body, Atk +1 Def +6) | **Swift strike:** Quick Strike recharges in **3 s** instead of 6 s. |
+| **Pilgrim's Vestments** | Pilgrim's Cowl (Head, Def +3) · Pilgrim's Habit (Body, Def +5) | **Pilgrimage:** Second Wind heals **50%** (was 35%) and recharges in **16.2 s** (was 24 s). |
+
+Warden and Pilgrim both want the Head slot, Outrider and Pilgrim both want the Body slot: Warden + Outrider fill all
+four slots; Pilgrim leaves the weapon and shield free for a sidegrade. The **Sets** line under the gear shows
+`Warden's Watch 1/2`, then **`Warden's Watch 2/2 ✓ Script guards`** in gold once it is complete. Hover it for all
+three sets, their pieces (and which you have not found yet) and their bonuses. Take a piece off and the bonus ends.
+
+**Sidegrades.** Lower numbers than their tier, plus one behaviour that removes a switch or widens a style:
+
+| Sidegrade | Slot | What it does |
+|---|---|---|
+| **Ash Quarterstaff** | Weapon (Atk +5 Str +3 Def +3) | Style xp is **split evenly** between your style and Defence (Attack when you train Defence). Same total xp: you no longer flip the style switch to train two skills. |
+| **Herbalist's Cloak** | Body (Def +4) | Below **25%** HP the hero **steps back**, rests until full and goes back in by itself. It replaces the Rest / Fight switch (also offline). No blows are traded while stepped back. |
+| **Parrying Dagger** | Shield (Atk +3 Def +2) | **Guard keeps your swing** (normally Guard costs it). |
+
+The line under **Sets** names a worn sidegrade and its effect in green.
+
+**Mastery pool.** One pool, 0–100%, that fills from combat: **+1** per point of damage you land, **+4** per foe slain,
+**+1** per skill used (yours or the script's). A **knock-down drains 2.5%**. **Rally** (**0**, or the button on the
+Mastery view) spends **10%** to make every active skill ready at once; it needs a skill on cooldown. A checkpoint's
+bonus is **on only while the pool is at or above it**: drop below (a knock-down, a Rally) and it turns off until the
+pool refills. The log and a toast say when a checkpoint is reached or lost.
+
+| Checkpoint | Bonus | Also needs |
+|---|---|---|
+| **10% · Quick recovery** | After a knock-down you are back up in **3 s** (was 4.8 s). | — |
+| **25% · Quartermaster** | **Board building actions** (Farm, Mint, Market …) recharge in **1.5 s** instead of 2.5 s. The hero feeds the board. | — |
+| **50% · Drilled** | Active-skill cooldowns **25% shorter**. | a working **Barracks** (clean or worn) |
+| **95% · Veteran** | The idle script uses **Quick Strike** whenever it is ready (also offline). | a **clean Academy** |
+
+**Hero ▸ Mastery** shows total level and kills, `Mastery 27.3%` with a gold bar and four tick marks (10 · 25 · 50 · 95),
+**Rally**, and the checkpoint rows: **gold ✓** = on, **amber "needs Barracks"** = reached but the building is
+damaged / missing / worn (Academy), dim = not reached yet. **Hero ▸ Kingdom** lists both building gates as open or
+closed. Rough pace (`-- balance`): about 25–40% per hour of active play with the skill bar, about 13% per hour idle
+against an easy foe; idle play against a foe that knocks you down keeps the pool near zero.
 
 ### Building the core and running an offline summary without Godot
 
@@ -733,12 +796,17 @@ dotnet run --project godot/core/Game.Core.Check -- balance
    event sequence for live ticks and offline catch-up with modifiers and expeditions.
 3. The third prints an offline summary for 3600 seconds away with a fresh hero. Change the number for another time
    away (anything over 3600 is cut to one hour). Add a seed to try another hero: `-- offline 900 42`.
-4. The fourth prints the balance table above: one hour idle vs one hour with the skill bar, for five foes.
+4. The fourth prints the balance table above: one hour idle vs one hour with the skill bar, for five foes. The last
+   column is the mastery pool after that hour.
    The self-check also covers the skill bar (queueing, each skill, cooldowns, no permanent power, replays), the
-   Offline combat switch (off = the same ticks resting online) and that idle play still progresses.
+   Offline combat switch (off = the same ticks resting online) and that idle play still progresses. It also checks
+   every set and sidegrade (plain gear still scores higher, auto-equip leaves them alone, each bonus and perk, the
+   stash, expedition finds without repeats), the four checkpoints with their Barracks / Academy gates, bonuses
+   turning off below a checkpoint, Rally, and the version 4 save (and loading a version 3 file).
 
 In Godot: after `dotnet build godot/buildings/SecondCrownBuildings.csproj`, run the windowed **hero check** with
-`--path godot/buildings --resolution 1280x720 -- --hero` (see Exporting ▸ checks below).
+`--path godot/buildings --resolution 1280x720 -- --hero` and the **gear check** with `... -- --gear` (see Exporting ▸
+checks below).
 
 Weather changes fog colour and density, tints the shared materials (wet and
 darker in rain, frosted in snow), turns on rain or snow particles, and grows or
@@ -840,6 +908,14 @@ removes snow caps and puddles.
   its return. It also checks skill queueing, replacement, cooldowns and the live log against the pure core.
   Captures include the day and night overlay, `hero_active_cooldowns.png` and `hero_offline_resting.png`. Two expected
   warnings come from the damaged and newer save tests.
+- **Gear check** runs in a window with `--resolution 1280x720 -- --gear` and uses a disposable hero file. It clicks the
+  gear slots to wear stash items and compares the hero with the pure core after each change, checks set progress and
+  the gold bonus, the sidegrade line, the worst case of two full sets, the Warden's script guard in idle combat, the
+  mastery bar ticks and checkpoint rows, Quartermaster's 1.5 s building action, the Barracks / Academy gates (damaged
+  and worn), Rally on **0** dropping below 50%, the v4 save, day and night clearance of the 6×6 board for Skills & gear
+  and Mastery, the six free tiles, the combat overlay, the Offline combat switch, expeditions and board shortcuts.
+  It saves `gear_sets_day.png`, `gear_two_sets.png`, `gear_mastery_day.png`, `gear_mastery_night.png` and
+  `gear_sets_night.png`.
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run
   `dotnet build godot/buildings/SecondCrownBuildings.csproj` (or press F5 once in the **editor**, where F5 runs the
   project; in the running game F5 saves the board) before a batch run.
@@ -885,10 +961,14 @@ scripts/MainHero.cs          Hero tab, live core ticks, user://hero.json, offlin
                              (partial Main). All numbers come from Game.Core
 scripts/MainKingdom.cs       Board layout → KingdomModifierSnapshot → Hero.SetKingdom, Hero ▸ Kingdom view, expedition
                              button (partial Main). Never changes the hero itself
+scripts/MainGear.cs          Gear slots (wear from the stash), sets / sidegrade lines, Hero ▸ Mastery (pool, checkpoint
+                             ticks and rows, Rally on 0), Quartermaster's faster building actions, --gear batch check
+                             (partial Main)
 ../core/Game.Core/           Pure C# character core (no Godot): Rng (seeded SplitMix64), Skills (xp curve), Equipment
                              (items, slots), Foes, Combat (events, formulas), Hero (state + Tick), Offline (catch-up +
                              summary), HeroSave (JSON), Kingdom (KingdomModifierSnapshot + rules table, Expedition),
-                             ActiveSkills (Quick Strike / Guard / Second Wind, the idle script's Swing).
+                             ActiveSkills (Quick Strike / Guard / Second Wind, the idle script's Swing), Equipment
+                             also holds the stash, GearSets and sidegrade perks, Mastery (pool and checkpoints).
                              Referenced by SecondCrownBuildings.csproj
 ../core/Game.Core.Check/     Console self-check for the core, `offline <seconds> [seed]` summary runner and `balance`
 scripts/OracleHooks.cs       IOracleServer (shared time, Discord link / verify, staff check, presence) and the

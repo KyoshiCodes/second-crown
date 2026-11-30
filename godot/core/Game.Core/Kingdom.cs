@@ -43,6 +43,19 @@ public sealed record KingdomModifierSnapshot
     public bool ExpeditionsOpen { get; init; }
     /// <summary>Ticks taken off <see cref="Expedition.BaseTicks"/> (Stables).</summary>
     public int ExpeditionTicksSaved { get; init; }
+    /// <summary>A working (clean or worn) Barracks: opens the mastery pool's 50% checkpoint.</summary>
+    public bool DrillYard { get; init; }
+    /// <summary>A clean Academy: opens the mastery pool's 95% checkpoint.</summary>
+    public bool Library { get; init; }
+
+    /// <summary>True when the board stands for <paramref name="building"/> as a mastery requirement (null = none needed).</summary>
+    public bool Opens(string? building) => building switch
+    {
+        null => true,
+        "Barracks" => DrillYard,
+        "Academy" => Library,
+        _ => false,
+    };
 
     /// <summary>The buildings that gave something (for display only; not part of the effect).</summary>
     public IReadOnlyList<KingdomSource> Sources { get; init; } = Array.Empty<KingdomSource>();
@@ -84,12 +97,14 @@ public sealed record KingdomModifierSnapshot
     {
         int xp = 0, att = 0, str = 0, def = 0, hp = 0, saved = 0;
         long cap = 0;
-        bool open = false;
+        bool open = false, drill = false, library = false;
         var sources = new List<KingdomSource>();
         foreach (var b in buildings)
         {
             if (b.Kind == null || !PerBuilding.TryGetValue(b.Kind, out var m)) continue;
             int num = b.State switch { BuildingState.Ready => 2, BuildingState.Worn => 1, _ => 0 };
+            if (b.Kind == "Barracks" && num > 0) drill = true;
+            if (b.Kind == "Academy" && num == 2) library = true;
             if (num == 0)
             {
                 sources.Add(new KingdomSource(b.Kind, b.State, "nothing"));
@@ -126,6 +141,8 @@ public sealed record KingdomModifierSnapshot
             OfflineCapBonusMs = Math.Min(cap, MaxOfflineCapBonusMs),
             ExpeditionsOpen = open,
             ExpeditionTicksSaved = Math.Min(saved, MaxExpeditionTicksSaved),
+            DrillYard = drill,
+            Library = library,
             Sources = sources,
         };
     }
@@ -136,7 +153,8 @@ public sealed record KingdomModifierSnapshot
     public bool SameEffect(KingdomModifierSnapshot? o) => o != null
         && XpBonusPercent == o.XpBonusPercent && AttackBonus == o.AttackBonus && StrengthBonus == o.StrengthBonus
         && DefenceBonus == o.DefenceBonus && MaxHpBonus == o.MaxHpBonus && OfflineCapBonusMs == o.OfflineCapBonusMs
-        && ExpeditionsOpen == o.ExpeditionsOpen && ExpeditionTicksSaved == o.ExpeditionTicksSaved;
+        && ExpeditionsOpen == o.ExpeditionsOpen && ExpeditionTicksSaved == o.ExpeditionTicksSaved
+        && DrillYard == o.DrillYard && Library == o.Library;
 
     /// <summary>True when there is no effect at all.</summary>
     public bool IsEmpty => SameEffect(None);
@@ -174,6 +192,9 @@ public static class Expedition
     public const int XpBase = 80, XpPerTotalLevel = 12, GoldMin = 10, GoldMax = 25;
     /// <summary>Chance (per-mille) of one drop from the current foe's table.</summary>
     public const int DropPermille = 250;
+    /// <summary>Chance (per-mille) of one find from <see cref="Items.ExpeditionFinds"/> (gear-set pieces and
+    /// sidegrades), rolled after the drop. A find is picked among the pieces not owned yet (any piece once all are).</summary>
+    public const int FindPermille = 400;
 
     public static int Ticks(KingdomModifierSnapshot k) => Math.Max(MinTicks, BaseTicks - k.ExpeditionTicksSaved);
 }
