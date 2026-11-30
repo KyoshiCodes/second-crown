@@ -191,6 +191,25 @@ public partial class SkyController : Node3D
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// Loading a save: jump straight to a time of day (0 dawn · 1 day · 2 dusk · 3 night, fractions in between) and a
+    /// weather, with no blend, and set whether the cycle plays.
+    /// </summary>
+    public void Restore(float time, Weather weather, bool playing)
+    {
+        if (_step != null && _step.IsValid()) _step.Kill();
+        Playing = playing;
+        _t = _stepTarget = Mathf.PosMod(time, 4f);
+        Weather = weather;
+        ApplyWeather();
+        _shown = LookAt(_t, Weather);
+        ApplyLook(_shown);
+        DayCycle.Time = _t;
+        DayCycle.Darkness = _shown.Darkness;
+        _lastPhase = DayCycle.Phase;
+        Changed?.Invoke();
+    }
+
     private bool StepRunning => _step != null && _step.IsValid() && _step.IsRunning();
 
     private void TweenTo(float to, double seconds)

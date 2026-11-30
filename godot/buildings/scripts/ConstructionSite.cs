@@ -24,6 +24,9 @@ public partial class ConstructionSite : Node3D
     /// <summary>0 when placed, 1 when finished.</summary>
     public float Progress => Mathf.Clamp(_t / Duration, 0f, 1f);
 
+    /// <summary>Set before adding the site to resume part-way (loading a save): 0..1 of <see cref="Duration"/>.</summary>
+    public float StartProgress { set => _t = Mathf.Clamp(value, 0f, 0.99f) * Duration; }
+
     /// <summary>What the panel shows for the current step.</summary>
     public string Step => Progress < ScaffoldUp ? "Preparing site"
         : Progress < ScaffoldDown ? "Raising building"

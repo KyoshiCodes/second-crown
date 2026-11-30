@@ -12,6 +12,7 @@ namespace SecondCrownBuildings;
 /// campfire, boundary banners), a dawn → day → dusk → night cycle, fireflies / leaves, an isometric camera,
 /// the sky/weather controller, a short skirmish encounter (K), unit selection (V / click), and the board interface
 /// (<see cref="GameHud"/>: top status strip, tabbed command dock, key help) plus two info cards (selection, encounter).
+/// F5 / F6 save and load the board (MainSave.cs).
 /// Opened from the main menu (scenes/menu.tscn); the Menu button goes back.
 /// Everything is built in code so the .tscn stays tiny and merge-friendly.
 /// </summary>
@@ -170,6 +171,9 @@ public partial class Main : Node3D
         // `-- --stores` checks the store strip, building actions and the bridge export, saves stores_*.png; quits.
         else if (args.Contains("--stores"))
             CallDeferred(MethodName.BatchStores);
+        // `-- --save` round-trips the board through user://board_save_check.json and checks play after a load; quits.
+        else if (args.Contains("--save"))
+            CallDeferred(MethodName.BatchSave);
         // `-- --bridge` (or `-- --bridge=Farm`) writes one building to exports/bridge/<Kind>.glb + .json, then quits.
         else if (args.Any(a => a.StartsWith("--bridge")))
             CallDeferred(MethodName.BatchBridge);
@@ -476,6 +480,8 @@ public partial class Main : Node3D
                 case Key.Minus or Key.KpSubtract: ChangeAllStores(-StoreStep); break;
                 case Key.Key5: RunBuildingAction(0); break;
                 case Key.Key6: RunBuildingAction(1); break;
+                case Key.F5: SaveBoard(); break;
+                case Key.F6: LoadBoard(); break;
                 case Key.F7: ExportBridge(); break;
                 case Key.F8: ExportUnits(); break;
                 case Key.F9: ExportGltf(); break;
@@ -1299,6 +1305,7 @@ public partial class Main : Node3D
         Btn(exportRow, ExportUnits, "F8", "Export units");
         Btn(tools, SaveScreenshot, "F10", "Save PNG of the board");
         _bridgeButton = Btn(tools, () => ExportBridge(), "F7 — selected finished building, else the Keep → exports/bridge/");
+        BuildSaveUi(tools); // Save board (F5) · Load board (F6)
 
         // Build: placement mode (ghost, click to place, construction), building choice, undo.
         BuildBuildTab();

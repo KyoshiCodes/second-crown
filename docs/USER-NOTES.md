@@ -2,6 +2,15 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Save and load in the Godot test bench (not in the game yet)
+
+- **Nothing changes in the game.** This is the separate Godot test bench (`godot/buildings/`).
+- Press **F5** (or **Tools → Save board**) to save the board. Press **F6** (or **Tools → Load board**) to get it back.
+- It remembers the buildings you placed, the units you trained, your Food, Wood, Stone and Gold, the time of day, the weather, and how worn things are. A building still going up, or a unit still training, carries on where it left off.
+- A short message under the top bar tells you if it worked (green) or not (red). If you have never saved, F6 just says so and nothing changes.
+- The save lives on your computer, not in the repo. On Windows: `%APPDATA%\Godot\app_userdata\Second Crown Buildings\board_save.json`. Delete that file to start fresh.
+- The board still starts as the normal starting board every time. It only loads when you press F6.
+
 ## 2026-11-29 — Clearer stores and building actions in the Godot test bench
 
 - Food, Wood, Stone and Gold totals stay steady while changes appear beside them. Look for a green **+**, an amber **−**, or a red **Short** if a store cannot cover a spend.

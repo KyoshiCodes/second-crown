@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-11-29 — Godot prototype: save and load the board (asset work only)
+
+- **Save / load (`MainSave.cs`, new partial of `Main`):** **F5** / Tools ▸ **Save board** writes `user://board_save.json` (Windows: `%APPDATA%\Godot\app_userdata\Second Crown Buildings\board_save.json`). **F6** / Tools ▸ **Load board** restores it. The JSON (version 1) holds placed buildings (kind, tile, wear, construction progress), trained units (kind, tile, training progress), Food / Wood / Stone / Gold, the exact time of day and play state, weather, the wear of every starting building, unit wear and stance.
+- **Safe load:** the whole file is parsed and checked (kinds, tiles, enums, version) before the board changes. No save, a damaged file or a newer version gives a red toast and leaves the board alone. A good load ends a running skirmish, clears fires and omens, replaces placed buildings and trained units, and resumes anything that was still under construction or in training from its saved progress.
+- **Feedback (`GameHud.Toast`):** a short green or red line centred under the top strip that fades after about 2.5 s, also visible with the dock hidden; the dock footer repeats it with the file path. The Keys modal lists **F5 · F6**.
+- **Supporting changes:** `GameHud.Set(store, value)`, `SkyController.Restore(time, weather, playing)`, `StartProgress` on `ConstructionSite` / `TrainingSite`, optional `progress` / `select` on `PlaceBuilding` / `TrainUnit`, and quiet `RemoveNewestBuilt` / `RemoveNewestTrained`. Removed buildings now leave the tree at once, so a building placed on the same tile in the same frame keeps its name. Placement no longer treats a fading `fx` pop on a tile as scenery, which could leave a tile's scenery hidden after undo.
+- **Check:** new windowed batch `-- --save` (own file `board_save_check.json`) saves `save_saved.png`, `save_loaded.png`, `save_refused.png`, and checks the round trip, a double load, post-load construction, training, placement, skirmish and keys, undo restoring scenery, and refused files. `-- --build`, `-- --train` and `-- --stores` still pass. `packages/*`, `server/` untouched.
+
 ## 2026-11-29 — Godot stores, building feedback and bridge polish
 
 - The 36 px strip keeps larger, steady Food, Wood, Stone and Gold totals beside signed changes. Green marks a gain, amber marks a spend, and a red **Short** marks a refused spend. Seven shorter dock tabs fit around the default board.

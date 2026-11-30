@@ -10,7 +10,7 @@ namespace SecondCrownBuildings;
 /// a free tile and red where something already stands; a left click places a copy there, which goes through a short
 /// construction state (<see cref="ConstructionSite"/>) and then becomes the normal clean building. [ / ] choose the
 /// building, Backspace removes the last one placed, Esc or a right click leaves build mode.
-/// Prototype only: free, instant, not saved, and not part of the sim.
+/// Prototype only: free, instant, and not part of the sim. F5 / F6 save and load placed buildings (<c>MainSave.cs</c>).
 /// </summary>
 public partial class Main
 {
@@ -388,12 +388,17 @@ public partial class Main
         PlaceBuilding(BuildKind, row, col);
     }
 
-    private void PlaceBuilding(string kind, int row, int col)
+    /// <summary>
+    /// Puts a building on a tile. <paramref name="progress"/> below 1 starts (or, from a save, resumes) construction;
+    /// 1 places it finished. <paramref name="select"/> makes it the selection (off while loading a save).
+    /// </summary>
+    private Node3D PlaceBuilding(string kind, int row, int col, float progress = 0f, bool select = true)
     {
         var tile = GetNode<Node3D>($"Board/Tile_{row}_{col}");
         // The tile's scenery (grove trees, meadow, field rows) gives way; it comes back if the building is removed.
+        // Effects (a construction pop still fading, a site) and nodes already queued for deletion are not scenery.
         foreach (var child in tile.GetChildren())
-            if (child is Node3D n && n.Name != "Ground" && n.Visible)
+            if (child is Node3D n && n.Name != "Ground" && n.Visible && !n.HasMeta("fx") && !n.IsQueuedForDeletion())
             {
                 n.Visible = false;
                 _hiddenScenery[(row, col)] = n;
@@ -405,13 +410,21 @@ public partial class Main
         WeatherFx.ApplyTo(b);
         _buildings.Add(b);
         _placed.Add(new Placed(b, row, col));
-        _built.Add(new BuiltRecord(b, row, col, 0));
+        _built.Add(new BuiltRecord(b, row, col, progress >= 1f ? Now : 0));
 
         if (kind == "Market") _marketOpenShown = null; // the copy follows market hours too
-        var site = new ConstructionSite { Name = "Construction", Building = b, Bounds = LocalBounds(b) };
-        site.Finished += OnConstructionFinished;
-        tile.AddChild(site);
-        _sites[b] = site;
+        if (progress >= 1f)
+        {
+            _ambient.Register(b); // already finished: machines, bells and lights run straight away
+        }
+        else
+        {
+            var site = new ConstructionSite { Name = "Construction", Building = b, Bounds = LocalBounds(b), StartProgress = progress };
+            site.Finished += OnConstructionFinished;
+            tile.AddChild(site);
+            _sites[b] = site;
+        }
+        if (!select) return b;
 
         // The new building becomes the selection, so the Selected panel shows it going up.
         _selected = _placed.Count - 1;
@@ -420,6 +433,7 @@ public partial class Main
         _buildNote = $"Placed {BuildingFactory.Display(kind)} on {TileName(row, col)}.";
         UpdatePlacement();
         RefreshUi();
+        return b;
     }
 
     private void OnConstructionFinished(ConstructionSite site)
@@ -434,7 +448,10 @@ public partial class Main
     }
 
     /// <summary>Backspace: take away the newest placed building (finished or still going up) and bring the scenery back.</summary>
-    private void RemoveLastPlaced()
+    private void RemoveLastPlaced() => RemoveNewestBuilt(fx: true);
+
+    /// <summary>Removes the newest placed building; <paramref name="fx"/> off (loading a save) skips the dust and the note.</summary>
+    private void RemoveNewestBuilt(bool fx)
     {
         if (_built.Count == 0)
         {
@@ -449,6 +466,7 @@ public partial class Main
         {
             site.Finished -= OnConstructionFinished;
             site.SetProcess(false);
+            site.GetParent()?.RemoveChild(site);
             site.QueueFree();
         }
         _fires.Remove(b); // the fire is a child of the building and goes with it
@@ -469,8 +487,14 @@ public partial class Main
         }
         _buildings.Remove(b);
         if (_hiddenScenery.Remove((rec.Row, rec.Col), out var scenery) && IsInstanceValid(scenery)) scenery.Visible = true;
-        Effects.Clash(TileCenter(rec.Row, rec.Col) + new Vector3(0f, 0.04f, 0f), 1f, sparks: false);
-        _buildNote = $"Removed {BuildingFactory.Display(b.Name)} from {TileName(rec.Row, rec.Col)}.";
+        if (fx)
+        {
+            Effects.Clash(TileCenter(rec.Row, rec.Col) + new Vector3(0f, 0.04f, 0f), 1f, sparks: false);
+            _buildNote = $"Removed {BuildingFactory.Display(b.Name)} from {TileName(rec.Row, rec.Col)}.";
+        }
+        // Out of the tree now (freed at the end of the frame), so the tile reads as free straight away and a building
+        // placed on it in the same frame (loading a save) keeps its own name instead of being renamed by Godot.
+        b.GetParent()?.RemoveChild(b);
         b.QueueFree();
         UpdatePlacement();
         RefreshUi();

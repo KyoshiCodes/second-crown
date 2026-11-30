@@ -11,7 +11,7 @@ namespace SecondCrownBuildings;
 /// on the tile centre, which goes through a short training state (<see cref="TrainingSite"/>) and then becomes a normal
 /// board unit (selectable, follows stance R, clash C, wear U). , / . choose the unit, Backspace (while training)
 /// dismisses the last one trained, Esc or a right click leaves train mode. Build mode (A) and train mode take turns.
-/// Prototype only: free, instant, not saved, and not part of the sim.
+/// Prototype only: free, instant, and not part of the sim. F5 / F6 save and load trained units (<c>MainSave.cs</c>).
 /// </summary>
 public partial class Main
 {
@@ -254,7 +254,11 @@ public partial class Main
         TrainUnit(TrainKindNow, row, col);
     }
 
-    private void TrainUnit(string kind, int row, int col)
+    /// <summary>
+    /// Puts a unit on a tile centre. <paramref name="progress"/> below 1 starts (or, from a save, resumes) training;
+    /// 1 places it trained. <paramref name="select"/> makes it the selection (off while loading a save).
+    /// </summary>
+    private Unit TrainUnit(string kind, int row, int col, float progress = 0f, bool select = true)
     {
         var units = GetNode<Node3D>("Units");
         var u = UnitFactory.Create(kind);
@@ -266,21 +270,31 @@ public partial class Main
         WeatherFx.ApplyTo(u);
         _units.Add(u);
         _unitRole[u] = $"trained on {TileName(row, col)}";
-        _trained.Add(new TrainedRecord(u, row, col, 0));
+        _trained.Add(new TrainedRecord(u, row, col, progress >= 1f ? Now : 0));
 
-        var site = new TrainingSite
+        if (progress >= 1f)
         {
-            Name = $"Training{_trained.Count}", Unit = u, Position = u.Position, ReadyAfterTraining = _combatReady,
-        };
-        site.Finished += OnTrainingFinished;
-        units.AddChild(site);
-        _drills[u] = site;
+            u.SetReady(_combatReady);
+        }
+        else
+        {
+            var site = new TrainingSite
+            {
+                Name = $"Training{_trained.Count}", Unit = u, Position = u.Position, ReadyAfterTraining = _combatReady,
+                StartProgress = progress,
+            };
+            site.Finished += OnTrainingFinished;
+            units.AddChild(site);
+            _drills[u] = site;
+        }
+        if (!select) return u;
 
         // The new unit becomes the selection, so the Selected panel shows it training.
         _trainNote = $"Placed {UnitFactory.Display(kind)} on {TileName(row, col)}.";
         SelectUnit(u);
         UpdateTraining();
         RefreshUi();
+        return u;
     }
 
     private void OnTrainingFinished(TrainingSite site)
@@ -294,7 +308,10 @@ public partial class Main
     }
 
     /// <summary>Backspace while training (or Dismiss last): take away the newest trained unit, finished or still training.</summary>
-    private void RemoveLastTrained()
+    private void RemoveLastTrained() => RemoveNewestTrained(fx: true);
+
+    /// <summary>Removes the newest trained unit; <paramref name="fx"/> off (loading a save) skips the dust and the note.</summary>
+    private void RemoveNewestTrained(bool fx)
     {
         if (_trained.Count == 0)
         {
@@ -309,6 +326,7 @@ public partial class Main
         {
             site.Finished -= OnTrainingFinished;
             site.SetProcess(false);
+            site.GetParent()?.RemoveChild(site);
             site.QueueFree();
         }
         int idx = _units.IndexOf(u);
@@ -322,8 +340,11 @@ public partial class Main
         _unitRole.Remove(u);
         if (_follow == u) _follow = null;
         if (_selUnit == u) ClearUnitSelection();
-        Effects.Clash(u.GlobalPosition + new Vector3(0f, 0.04f, 0f), 0.7f, sparks: false);
-        _trainNote = $"Dismissed {UnitFactory.Display(u.Kind)} from {TileName(rec.Row, rec.Col)}.";
+        if (fx)
+        {
+            Effects.Clash(u.GlobalPosition + new Vector3(0f, 0.04f, 0f), 0.7f, sparks: false);
+            _trainNote = $"Dismissed {UnitFactory.Display(u.Kind)} from {TileName(rec.Row, rec.Col)}.";
+        }
         u.Visible = false; // frees at the end of the frame; hidden now so the tile reads as free straight away
         u.QueueFree();
         UpdateTraining();

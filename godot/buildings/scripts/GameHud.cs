@@ -29,6 +29,9 @@ public sealed class GameHud
     public Label ScoutStatus { get; }
     public bool HelpOpen => _helpOverlay.Visible;
 
+    /// <summary>Text of the toast under the top strip ("" once it has faded).</summary>
+    public string ToastText => _toastLeft > 0f ? _toastLabel.Text : "";
+
     private readonly PanelContainer _strip;
     private readonly ColorRect _helpOverlay;
     private readonly PanelContainer _help;
@@ -42,6 +45,10 @@ public sealed class GameHud
     private readonly ButtonGroup _tabGroup = new();
     private readonly List<(Button Tab, Control Page)> _tabs = new();
     private readonly List<Stock> _resources = new();
+    private readonly PanelContainer _toast;
+    private readonly Label _toastLabel;
+    private float _toastLeft;
+    private const float ToastSeconds = 2.6f;
 
     private sealed class Stock
     {
@@ -173,6 +180,26 @@ public sealed class GameHud
 
         _help = BuildHelp();
         _helpOverlay.AddChild(_help);
+
+        // ---------------------------------------------------------------- toast (save / load confirmations)
+        _toast = new PanelContainer { Name = "Toast", MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false, ZIndex = 5 };
+        _toast.AddThemeStyleboxOverride("panel", UiTheme.Card);
+        _toastLabel = new Label { HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+        _toast.AddChild(_toastLabel);
+        Root.AddChild(_toast);
+    }
+
+    /// <summary>
+    /// A short message centred under the top strip that fades after a few seconds (visible even with the dock hidden).
+    /// Green for success, red for a failure.
+    /// </summary>
+    public void Toast(string text, bool ok)
+    {
+        _toastLabel.Text = text;
+        _toastLabel.AddThemeColorOverride("font_color", ok ? GainColor : RefuseColor);
+        _toastLeft = ToastSeconds;
+        _toast.Visible = true;
+        _toast.Modulate = Colors.White;
     }
 
     /// <summary>Height the top strip takes (cards in the top-right corner start below it).</summary>
@@ -251,6 +278,15 @@ public sealed class GameHud
         };
         Status.Visible = Status.Text != "";
 
+        if (_toastLeft > 0f)
+        {
+            _toastLeft = Mathf.Max(0f, _toastLeft - (float)delta);
+            _toast.Modulate = new Color(1f, 1f, 1f, Mathf.Min(1f, _toastLeft / 0.4f));
+            _toast.Visible = _toastLeft > 0f;
+            _toast.ResetSize();
+            _toast.Position = new Vector2((viewport.X - _toast.Size.X) * 0.5f, TopInset + UiTheme.Margin);
+        }
+
         Dock.ResetSize();
         Dock.Position = new Vector2(UiTheme.Margin, viewport.Y - Dock.Size.Y - UiTheme.Margin);
         _help.ResetSize();
@@ -261,6 +297,17 @@ public sealed class GameHud
 
     /// <summary>Whole units currently in a store (0 for an unknown name).</summary>
     public int Get(string name) => (int)(Find(name)?.Value ?? 0);
+
+    /// <summary>Sets a store to an exact amount (loading a save); no delta flash. Negative values clamp to 0.</summary>
+    public void Set(string name, int value)
+    {
+        var r = Find(name);
+        if (r == null) return;
+        r.Value = System.Math.Max(0, value);
+        r.Total.Text = $"{(int)r.Value:N0}";
+        r.DeltaLeft = 0f;
+        r.Delta.Modulate = new Color(1f, 1f, 1f, 0f);
+    }
 
     /// <summary>True when every (store, amount) pair can be paid now.</summary>
     public bool CanPay(params (string Name, int Amount)[] costs)
@@ -430,6 +477,7 @@ public sealed class GameHud
             ("H · F1", "hide dock · key help"),
             ("F8 · F9 · F10", "export units · buildings · PNG"),
             ("F7", "bridge export: one building .glb"),
+            ("F5 · F6", "save board · load board"),
         }),
     };
 
