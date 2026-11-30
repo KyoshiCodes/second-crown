@@ -247,6 +247,34 @@ the board plays out the same way every run.
 - Free tiles on the default board: D4, E4 (field), A6, C6, E6 (grove), D6 (field). The meadow (C4), the west groves (B3,
   B4) and the south meadow (B6) hold the well, the campfire, the catapult and the market stall.
 
+**Stores & building actions (Stores tab, Selected card).** Prototype values only; the game's economy lives in
+`packages/sim` and is not touched.
+
+- The top strip shows **Food, Wood, Stone, Gold**. **=** gathers 25 of each, **-** spends 25 of each (only if every
+  store has 25; short stores flash red). The **Stores** tab adds or spends 25 of one store at a time.
+- Select a **finished** building (Tab or click). If it has an action, the **Selected** card shows one or two buttons;
+  **5** and **6** press them too:
+
+  | Building | Action 1 (5) | Action 2 (6) |
+  |---|---|---|
+  | Farm | Gather +40 Food | |
+  | Granary | Store grain +25 Food | |
+  | Cottage | Bake bread +15 Food | |
+  | Lumber Camp | Chop +40 Wood | |
+  | Sawmill | Saw planks +30 Wood | |
+  | Quarry | Cut stone +40 Stone | |
+  | Mason Yard | Dress stone +30 Stone | |
+  | Gold Mine | Mine +30 Gold | |
+  | Mint | Strike coin +25 Gold (costs 10 Stone) | |
+  | Market | Sell wood: 30 Wood → 20 Gold | Buy food: 15 Gold → 30 Food |
+  | Keep | Collect taxes +20 Gold | |
+  | Chapel | Tithe +10 Gold (the bell peals) | |
+
+- An action makes the building bustle for 3 s. The model squashes and springs, a ring pops at its base, chunks in the
+  store colour fly out and "+40 Food" floats up (readable at any zoom). The button then counts down a **2.5 s** rest.
+- A trade you can't afford is refused (the short store flashes red, the note says what is missing). **Damaged**
+  buildings have no output (G to repair), and buildings still **under construction** show no action until they finish.
+
 **Train mode (Build tab ▸ Train units).** Place copies of units on empty tiles. Training is free, and recruits stay
 for the current session.
 
@@ -324,7 +352,7 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 
 ## Board interface
 
-- **Top strip (36 px):** shared crest and name, "The Old Hold", sample resources (Gold, Food, Wood, Stone, Folk — placeholder numbers that tick up, not game data) framed by vertical dividers, a phase-tinted dot + time of day and weather, **Keys** (toggleable shortcut list, same as F1), and **Menu** (back to the title).
+- **Top strip (36 px):** shared crest and name, "The Old Hold", the prototype stores (**Food, Wood, Stone, Gold** — numbers that trickle up slowly and change with the Stores tab and building actions, not game data; a gain flashes green, a spend amber, a refused spend red) framed by vertical dividers, a phase-tinted dot + time of day and weather, **Keys** (toggleable shortcut list, same as F1), and **Menu** (back to the title).
 - **Command dock (bottom left):** matching serif-gold header + hairline divider and six tabs. Hover any button to see its key.
   - **World:** time of day (next), play / pause the cycle, day ↔ night; weather cycle plus Clear / Rain / Snow;
     fireflies & leaves.
@@ -337,6 +365,8 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
   - **Build:** a **Buildings** / **Train units** switch at the top. Buildings: ◂ *building* ▸ ([ / ]), **Start placing** /
     **Stop placing** (A), **Undo last** (Backspace). Train units: ◂ *unit* ▸ (, / .), **Start training** /
     **Stop placing** (I), **Dismiss last** (Backspace in Train mode). Both show a tile readout that names the blocker.
+  - **Stores:** **+Food +Wood +Stone +Gold** and **−Food −Wood −Stone −Gold** (25 each), **Gather all +25** (=) and
+    **Spend all −25** (-, all or nothing), the selected building's two actions (5 / 6) and a note line with the last change.
   - The footer shows the scout's state and the last export or screenshot message. **H** hides the dock.
 - **Selected** (bottom right) and **Encounter** (top right, under the strip) share the dock's dark cards and gold edges.
   The Encounter header keeps the **K** action by the standing counts, with a compact eight-unit roster below.
@@ -393,21 +423,47 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 | **Home** | Reset the view: whole 6x6 board (`Size 13.2`), default zoom and facing |
 | **H** | Hide / show the command dock (bottom left) |
 | **F1** | Show / hide the key list (Esc, Close button, or clicking outside also closes it) |
+| **=** / **-** | Gather 25 of every store / spend 25 of every store (all or nothing) |
+| **5** / **6** | First / second action of the selected finished building (Gather, Chop, Sell wood …) |
+| **F7** | Bridge export: the selected finished building (or the Keep) → `exports/bridge/<Kind>.glb` + `.json` |
 | **F8** | Export each unit to its own `.glb` (`idle`, `walk`, `ready`, `attack` clips, current unit wear stage) plus the two encounter team rings |
 | **F9** | Export each building to its own `.glb` (current wear stage) |
 | **F10** | Save the current view as a PNG (interface and selection rings hidden) |
 
-The command dock (bottom left) has buttons for all of these, split over the World / Board / Units / Life / Tools / Build tabs, and
+The command dock (bottom left) has buttons for all of these, split over the World / Board / Units / Life / Tools / Build / Stores tabs, and
 shows the scout's state. **Sawmill rush** and **Market hours** are buttons only (Life tab). Clicking a button never steals the keyboard, so the keys keep working.
 Tab picks the building that **F** and **O** act on. CLI flags `-- --export`, `-- --shots` and `-- --skirmish`
 batch-export models, phase screenshots and skirmish previews; `-- --gallery` saves model close-ups and `-- --ui`
-saves interface screenshots, `-- --build` checks build mode and `-- --train` checks train mode (see Exporting below). Batch flags skip the title screen.
+saves interface screenshots, `-- --build` checks build mode, `-- --train` checks train mode, `-- --stores` checks stores and
+building actions and `-- --bridge` writes one building for the Pixi test (see Exporting below). Batch flags skip the title screen.
 
 Weather changes fog colour and density, tints the shared materials (wet and
 darker in rain, frosted in snow), turns on rain or snow particles, and grows or
 removes snow caps and puddles.
 
 ## Exporting
+
+- **Bridge export (one building, for testing in the live Pixi board later).** On the board press **F7** (or Tools ▸
+  **Bridge export**). It writes the **selected finished building**, or the **Keep** if a unit, a wall corner or a site
+  under construction is selected, to:
+
+  ```
+  godot/buildings/exports/bridge/<Kind>.glb     e.g. exports/bridge/Keep.glb, exports/bridge/Farm.glb
+  godot/buildings/exports/bridge/<Kind>.json    kind, wear stage, size, bounds, axes
+  ```
+
+  The file name never changes, so a test can point at it. The model keeps its palette materials and its current wear
+  stage, in clear-weather colours. Snow, puddles, smoke, fire, omens, the grime overlay and the action effects are
+  left out, and moving parts sit in their rest pose. Axes: y up, origin at the tile centre on the ground, 1 tile = 2
+  units. From a terminal in the repo folder (no window needed):
+
+  ```
+  dotnet build godot/buildings/SecondCrownBuildings.csproj
+  Godot_v4.7.2-stable_mono_win64_console.exe --headless --path godot/buildings -- --bridge
+  Godot_v4.7.2-stable_mono_win64_console.exe --headless --path godot/buildings -- --bridge=Farm
+  ```
+
+  (Use the full path to your Godot exe.) `exports/` is git-ignored, so regenerate the file on each machine.
 
 - **F9** writes one file per building kind (21): `Farm.glb`, `Cottage.glb`, `LumberCamp.glb`, `Quarry.glb`,
   `Keep.glb`, `GoldMine.glb`, `Granary.glb`, `Sawmill.glb`, `MasonYard.glb`, `Market.glb`, `Mint.glb`, `Barracks.glb`,
@@ -450,6 +506,10 @@ removes snow caps and puddles.
   `build_night_ghost_blocked.png` and `build_night_construct.png`. It checks that all six free tiles are reachable
   at the default view, the finished building matches the preview transform, and undo works during and after
   construction. Needs a window.
+- **Stores check:** same exe with `-- --stores` checks the store strip, = / -, the Farm, Lumber Camp and Market
+  actions, cooldown, refusals, damaged and under-construction buildings, and the bridge export (Keep fallback and F7
+  on the Farm). It saves `stores_farm_gather_close.png`, `stores_chop_board.png` and `stores_market_trade.png`.
+  Needs a window.
 - **Train mode preview:** same exe with `-- --train` saves `train_ghost_free.png`, `train_ghost_blocked.png`,
   `train_training.png`, `train_trained.png`, and the snowy-night `train_night_ghost.png` and `train_night_training.png`.
   It checks the Spearman and Knight transforms against their previews, the six default free tile centers, weather,

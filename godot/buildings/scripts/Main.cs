@@ -167,6 +167,12 @@ public partial class Main : Node3D
         // `-- --train` shows train mode: unit ghost on a free / blocked tile, training, trained unit; checks the keys; quits.
         else if (args.Contains("--train"))
             CallDeferred(MethodName.BatchTrain);
+        // `-- --stores` checks the store strip, building actions and the bridge export, saves stores_*.png; quits.
+        else if (args.Contains("--stores"))
+            CallDeferred(MethodName.BatchStores);
+        // `-- --bridge` (or `-- --bridge=Farm`) writes one building to exports/bridge/<Kind>.glb + .json, then quits.
+        else if (args.Any(a => a.StartsWith("--bridge")))
+            CallDeferred(MethodName.BatchBridge);
         else
         {
             var veil = UiTheme.FadeVeil(_hud.Root, 1f);
@@ -466,6 +472,11 @@ public partial class Main : Node3D
                 case Key.B: RingBell(); break;
                 case Key.J when key.ShiftPressed: BusyHold(); break;
                 case Key.J: BustleSelected(); break;
+                case Key.Equal or Key.Plus or Key.KpAdd: ChangeAllStores(StoreStep); break;
+                case Key.Minus or Key.KpSubtract: ChangeAllStores(-StoreStep); break;
+                case Key.Key5: RunBuildingAction(0); break;
+                case Key.Key6: RunBuildingAction(1); break;
+                case Key.F7: ExportBridge(); break;
                 case Key.F8: ExportUnits(); break;
                 case Key.F9: ExportGltf(); break;
                 case Key.F10: SaveScreenshot(); break;
@@ -1287,6 +1298,7 @@ public partial class Main : Node3D
         Btn(exportRow, ExportGltf, "F9", "Export buildings");
         Btn(exportRow, ExportUnits, "F8", "Export units");
         Btn(tools, SaveScreenshot, "F10", "Save PNG of the board");
+        _bridgeButton = Btn(tools, () => ExportBridge(), "F7 — selected finished building, else the Keep → exports/bridge/");
 
         // Build: placement mode (ghost, click to place, construction), building choice, undo.
         BuildBuildTab();
@@ -1296,6 +1308,9 @@ public partial class Main : Node3D
         _encounterPanel.Body.AddThemeFontSizeOverride("normal_font_size", UiTheme.Small);
         _encounterPanel.Body.AddThemeConstantOverride("table_v_separation", 0);
         _encounterPanel.Body.AddThemeConstantOverride("line_separation", -1);
+
+        // Stores: gain / spend, building actions (also on the Selected card).
+        BuildStoresUi();
     }
 
     /// <summary>A dock button: fills its row, clips long text, keeps keyboard focus off (so the board keys keep working).</summary>
@@ -1347,6 +1362,7 @@ public partial class Main : Node3D
             _hud.ScoutStatus.Text = $"Scout: {_march.Current}{(string.IsNullOrEmpty(_march.Destination) ? "" : $" → {_march.Destination}")}" +
                                     (_ambient.Paused ? "  ·  animations paused" : "");
         RefreshBuildUi();
+        RefreshStoresUi();
         RefreshPanels();
     }
 
@@ -1433,6 +1449,7 @@ public partial class Main : Node3D
         if (_hudTimer <= 0f)
         {
             _hudTimer = 0.2f;
+            RefreshStoresUi();
             RefreshPanels();
         }
         _selectionPanel.Place(vp);

@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-11-29 — Godot prototype: stores, building actions, bridge export (asset work only)
+
+- **Store strip (`GameHud.cs`):** the top strip shows Food, Wood, Stone and Gold (Folk removed). The values are prototype numbers with a slow trickle. `GameHud.Change(store, amount)` adds or spends and refuses an overspend. `Get`, `CanPay` and `Refuse` are also new. Counters flash green on a gain, amber on a spend and red on a refusal, with a small scale pulse.
+- **Stores tab (`MainEconomy.cs`, new partial of `Main`):** a seventh dock tab (the 292 px dock still fits all seven). It has +/− 25 per store, **Gather all +25** (`=`, also `+` / keypad +) and **Spend all −25** (`-`, all or nothing). Two buttons mirror the selected building's actions, and a note line reports the last change.
+- **Building actions:** the `Selected` card has an action row (`HudPanel.Actions`) with up to two buttons; **5** / **6** press them. Farm Gather +40 Food · Granary Store grain +25 Food · Cottage Bake bread +15 Food · Lumber Camp Chop +40 Wood · Sawmill Saw planks +30 Wood · Quarry Cut stone +40 Stone · Mason Yard Dress stone +30 Stone · Gold Mine Mine +30 Gold · Mint Strike coin +25 Gold for 10 Stone · Market Sell wood (30 Wood → 20 Gold) / Buy food (15 Gold → 30 Food) · Keep Collect taxes +20 Gold · Chapel Tithe +10 Gold. Each action triggers a 3 s bustle (`Ambient.Boost`), a squash-and-spring tween, two pop rings, eight store-coloured chunks and zoom-scaled floating text. A 2.5 s cooldown per building follows. Actions are hidden while under construction and disabled when damaged.
+- **Bridge export:** **F7** / Tools ▸ **Bridge export** writes one finished building to `exports/bridge/<Kind>.glb` plus `<Kind>.json` (kind, wear, size, bounds, axes). It uses the selected building, or the Keep. CLI: `-- --bridge` / `-- --bridge=Farm` (works with `--headless`). It applies the same stripping rules as F9.
+- **Checks:** the new `-- --stores` batch covers the strip, keys, cooldown, refusals, damaged and construction gating, and both bridge paths, and saves `stores_*.png`. `-- --build`, `-- --train`, `-- --skirmish` and `-- --ui` still pass.
+
 ## 2026-11-29 — Godot unit placement and training polish
 
 - The unit preview uses a higher-contrast silhouette, a dark-edged ring at its feet, and a three-quarter view. The preview and trained model share a tile origin, facing and factory scale. Green marks a free tile, red marks a blocker, and amber marks a hovered training site.

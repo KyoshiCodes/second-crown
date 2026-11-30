@@ -5,7 +5,8 @@ namespace SecondCrownBuildings;
 /// <summary>
 /// Small info panels pinned to a screen corner (Selected, Encounter). They use the shared <see cref="UiTheme.Card"/>
 /// style, so they match the command dock and the top strip and follow the day/night tint with them. The text is BBCode
-/// (team colours, a small table). The panel ignores the mouse, so clicks pass through to the board.
+/// (team colours, a small table). The panel ignores the mouse, so clicks pass through to the board, except for the
+/// optional <see cref="Actions"/> row of buttons under the text (building actions on the Selected card).
 /// </summary>
 public sealed class HudPanel
 {
@@ -17,6 +18,8 @@ public sealed class HudPanel
 
     public PanelContainer Panel { get; }
     public RichTextLabel Body { get; }
+    /// <summary>A row of buttons under the text; hidden while it has no visible button.</summary>
+    public HBoxContainer Actions { get; }
     private readonly Corner _corner;
     private readonly float _width;
     private readonly Label _title;
@@ -70,6 +73,22 @@ public sealed class HudPanel
         Body.AddThemeConstantOverride("table_h_separation", 8);
         Body.AddThemeConstantOverride("table_v_separation", 1);
         col.AddChild(Body);
+
+        Actions = new HBoxContainer { Name = "Actions", MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+        Actions.AddThemeConstantOverride("separation", 4);
+        col.AddChild(Actions);
+    }
+
+    /// <summary>Shows the action row when any of its buttons is visible and re-fits the card.</summary>
+    public void RefreshActions()
+    {
+        bool any = false;
+        foreach (var child in Actions.GetChildren())
+            if (child is Control { Visible: true }) any = true;
+        if (Actions.Visible == any) return;
+        Actions.Visible = any;
+        Panel.Size = new Vector2(_width + 2 * UiTheme.Pad, 0f);
+        Panel.ResetSize();
     }
 
     public bool Visible

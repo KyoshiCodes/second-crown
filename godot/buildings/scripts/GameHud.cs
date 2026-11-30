@@ -6,14 +6,17 @@ namespace SecondCrownBuildings;
 /// <summary>
 /// The board's permanent interface, laid out so the 6x6 diamond stays clear (the board's corners point up, down, left
 /// and right, so the screen corners are free):
-///   Top strip     full width, 36 px: crest + hold name, placeholder resources, time / weather readout, Keys and Menu.
+///   Top strip     full width, 36 px: crest + hold name, prototype stores (Food, Wood, Stone, Gold), time / weather
+///                 readout, Keys and Menu.
 ///   Command dock  bottom-left card with tabs (World · Board · Units · Life · Tools · Build), plus a
 ///                 two-line status footer (scout, view, last export). H hides it.
 ///   Key help      centred card listing every shortcut (F1 or the Keys button; Esc / F1 closes it).
 /// The Selected (bottom-right) and Encounter (top-right, under the strip) cards are <see cref="HudPanel"/>s that Main
 /// places using <see cref="TopInset"/>. All of it shares <see cref="UiTheme"/>, and <see cref="Update"/> applies the
 /// day/night tint every frame.
-/// Resource numbers are display-only placeholders that tick up slowly; the sim owns real economy numbers.
+/// Stores are prototype values only (no link to packages/sim): they trickle up slowly and change through
+/// <see cref="Change"/> (Stores tab, building actions). A gain flashes green, a spend flashes amber, and a refused spend
+/// flashes red.
 /// </summary>
 public sealed class GameHud
 {
@@ -44,7 +47,26 @@ public sealed class GameHud
         public string Name;
         public double Value, PerSecond, Cap;
         public Label Label;
+        public Color Base;
+        public Color FlashColor;
+        public float Flash; // 1 right after a change, fades to 0
     }
+
+    public static readonly Color GainColor = new(0.56f, 0.95f, 0.50f);
+    public static readonly Color SpendColor = new(1f, 0.74f, 0.38f);
+    public static readonly Color RefuseColor = new(1f, 0.36f, 0.30f);
+
+    /// <summary>The four store names, in strip order.</summary>
+    public static readonly string[] StoreNames = { "Food", "Wood", "Stone", "Gold" };
+
+    /// <summary>Gem colour of a store (also used for floating "+40 Food" text on the board).</summary>
+    public static Color StoreColor(string name) => name switch
+    {
+        "Food" => new Color(0.62f, 0.85f, 0.38f),
+        "Wood" => new Color(0.78f, 0.56f, 0.34f),
+        "Stone" => new Color(0.72f, 0.74f, 0.78f),
+        _ => new Color(1f, 0.82f, 0.32f),
+    };
 
     public GameHud(CanvasLayer layer, System.Action onMenu)
     {
@@ -68,7 +90,7 @@ public sealed class GameHud
         var hold = UiTheme.Caption("The Old Hold");
         hold.VerticalAlignment = VerticalAlignment.Center;
         hold.MouseFilter = Control.MouseFilterEnum.Pass;
-        hold.TooltipText = "Prototype board — resource counters are display-only placeholders";
+        hold.TooltipText = "Prototype board — stores are prototype values, not game data";
         row.AddChild(hold);
 
         row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
@@ -77,11 +99,10 @@ public sealed class GameHud
         var resRow = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         resRow.AddThemeConstantOverride("separation", 12);
         row.AddChild(resRow);
-        AddResource(resRow, "Gold", new Color(1f, 0.82f, 0.32f), 1240, 2.4, 0);
-        AddResource(resRow, "Food", new Color(0.62f, 0.85f, 0.38f), 860, 1.6, 0);
-        AddResource(resRow, "Wood", new Color(0.78f, 0.56f, 0.34f), 540, 1.1, 0);
-        AddResource(resRow, "Stone", new Color(0.72f, 0.74f, 0.78f), 410, 0.7, 0);
-        AddResource(resRow, "Folk", new Color(0.92f, 0.70f, 0.62f), 38, 0.02, 50);
+        AddResource(resRow, "Food", StoreColor("Food"), 260, 0.8, 0);
+        AddResource(resRow, "Wood", StoreColor("Wood"), 180, 0.5, 0);
+        AddResource(resRow, "Stone", StoreColor("Stone"), 120, 0.3, 0);
+        AddResource(resRow, "Gold", StoreColor("Gold"), 90, 0.2, 0);
 
         row.AddChild(new VSeparator());
         row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
@@ -214,6 +235,9 @@ public sealed class GameHud
             r.Value += r.PerSecond * delta;
             if (r.Cap > 0) r.Value = System.Math.Min(r.Value, r.Cap);
             r.Label.Text = r.Cap > 0 ? $"{(int)r.Value}/{(int)r.Cap}" : $"{(int)r.Value:N0}";
+            r.Flash = Mathf.Max(0f, r.Flash - (float)delta * 1.6f);
+            r.Label.AddThemeColorOverride("font_color", r.Base.Lerp(r.FlashColor, r.Flash));
+            r.Label.Scale = Vector2.One * (1f + 0.14f * r.Flash * r.Flash);
         }
         _clock.Text = clock;
         _phaseDotStyle.BgColor = DayCycle.Phase switch
@@ -230,6 +254,49 @@ public sealed class GameHud
         _help.ResetSize();
         _help.Position = (viewport - _help.Size) * 0.5f;
     }
+
+    // ---------------------------------------------------------------- stores
+
+    /// <summary>Whole units currently in a store (0 for an unknown name).</summary>
+    public int Get(string name) => (int)(Find(name)?.Value ?? 0);
+
+    /// <summary>True when every (store, amount) pair can be paid now.</summary>
+    public bool CanPay(params (string Name, int Amount)[] costs)
+    {
+        foreach (var (name, amount) in costs)
+            if (Get(name) < amount) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// Adds <paramref name="amount"/> to a store (negative spends). A spend that would go below zero is refused: nothing
+    /// changes, the counter flashes red and the call returns false.
+    /// </summary>
+    public bool Change(string name, int amount)
+    {
+        var r = Find(name);
+        if (r == null) return false;
+        if (amount < 0 && r.Value + amount < 0)
+        {
+            Refuse(name);
+            return false;
+        }
+        r.Value += amount;
+        r.FlashColor = amount >= 0 ? GainColor : SpendColor;
+        r.Flash = 1f;
+        return true;
+    }
+
+    /// <summary>Flashes a counter red (a spend it could not cover).</summary>
+    public void Refuse(string name)
+    {
+        var r = Find(name);
+        if (r == null) return;
+        r.FlashColor = RefuseColor;
+        r.Flash = 1f;
+    }
+
+    private Stock Find(string name) => _resources.Find(r => r.Name == name);
 
     public void ToggleDock() => Dock.Visible = !Dock.Visible;
 
@@ -261,7 +328,7 @@ public sealed class GameHud
 
     private void AddResource(HBoxContainer row, string name, Color color, double start, double perSecond, double cap)
     {
-        var box = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass, TooltipText = $"{name} (placeholder value, not game data)" };
+        var box = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass, TooltipText = $"{name} (prototype value, not game data; Stores tab and building actions change it)" };
         box.AddThemeConstantOverride("separation", 5);
         row.AddChild(box);
         box.AddChild(Gem(color));
@@ -269,8 +336,9 @@ public sealed class GameHud
         n.VerticalAlignment = VerticalAlignment.Center;
         box.AddChild(n);
         var v = new Label { VerticalAlignment = VerticalAlignment.Center, CustomMinimumSize = new Vector2(cap > 0 ? 40f : 44f, 0f) };
+        v.Resized += () => v.PivotOffset = new Vector2(0f, v.Size.Y * 0.5f);
         box.AddChild(v);
-        _resources.Add(new Stock { Name = name, Value = start, PerSecond = perSecond, Cap = cap, Label = v });
+        _resources.Add(new Stock { Name = name, Value = start, PerSecond = perSecond, Cap = cap, Label = v, Base = UiTheme.Text });
     }
 
     /// <summary>A small rounded colour swatch (no icon font needed).</summary>
@@ -320,6 +388,11 @@ public sealed class GameHud
             ("B", "ring the Chapel bell"),
             ("J / Shift+J", "bustle: selected building / all"),
         }),
+        ("Stores", new[]
+        {
+            ("= / -", "gather 25 of each / spend 25 of each"),
+            ("5 · 6", "first / second action of the building"),
+        }),
         ("Placement", new[]
         {
             ("A", "toggle building placement"),
@@ -338,6 +411,7 @@ public sealed class GameHud
             ("Home", "reset view"),
             ("H · F1", "hide dock · key help"),
             ("F8 · F9 · F10", "export units · buildings · PNG"),
+            ("F7", "bridge export: one building .glb"),
         }),
     };
 
@@ -374,7 +448,7 @@ public sealed class GameHud
             var text = new System.Text.StringBuilder($"[color=#{gold}][b]{group}[/b][/color]\n[table=2]");
             foreach (var (k, w) in rows) text.Append($"[cell][color=#{gold}]{k}[/color]   [/cell][cell]{w}[/cell]");
             text.Append("[/table]");
-            var target = group is "World" or "Units" or "Camera & tools" ? leftCol : rightCol;
+            var target = group is "World" or "Units" or "Camera & tools" or "Stores" ? leftCol : rightCol;
             target.AddChild(new RichTextLabel
             {
                 BbcodeEnabled = true,

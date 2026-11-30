@@ -2,6 +2,14 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Stores and building actions in the Godot test bench (not in the game yet)
+
+- **Nothing changes in the game.** This is the separate Godot test bench (`godot/buildings/`).
+- The top bar now shows **Food, Wood, Stone and Gold**. They are pretend numbers that creep up slowly.
+- The new **Stores** tab adds or spends 25 of any store. **=** gathers 25 of everything. **-** spends 25 of everything, but only if you have enough of all four.
+- Click a finished **Farm**, **Lumber Camp**, **Quarry**, **Gold Mine**, **Market**, **Keep** and a few others. The **Selected** card shows a button such as **Gather** or **Chop**, which you can also press with **5** or **6**. The building springs, bits fly out and "+40 Food" floats up. Then it rests for a couple of seconds. Damaged buildings and ones still being built can't do this.
+- **F7** saves one building (the one you picked, or the Keep) as a 3D file for a future test in the web board.
+
 ## 2026-11-29 — Clearer unit placement in the Godot test bench
 
 - Press **I** for **Build → Train units**. Use **,** and **.** or the arrows to pick a unit. The preview turns slightly sideways so you can see the unit and its equipment. The green or red footprint shows exactly where it will stand.

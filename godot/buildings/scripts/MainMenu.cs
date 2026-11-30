@@ -19,7 +19,7 @@ public partial class MainMenu : Control
     public const string BoardScene = "res://scenes/main.tscn";
     public const string MenuScene = "res://scenes/menu.tscn";
 
-    private static readonly string[] BoardFlags = { "--export", "--shots", "--skirmish", "--gallery", "--ui", "--build", "--train" };
+    private static readonly string[] BoardFlags = { "--export", "--shots", "--skirmish", "--gallery", "--ui", "--build", "--train", "--stores", "--bridge" };
 
     private SubViewportContainer _view;
     private MenuStage _stage;
@@ -40,7 +40,7 @@ public partial class MainMenu : Control
     public override void _Ready()
     {
         var args = OS.GetCmdlineUserArgs();
-        if (args.Any(a => BoardFlags.Contains(a)))
+        if (args.Any(a => BoardFlags.Contains(a) || a.StartsWith("--bridge=")))
         {
             // Batch runs: the board scene owns them. "--ui" wants a menu shot first, so it is taken here.
             if (args.Contains("--ui")) { BuildScreens(); CallDeferred(MethodName.BatchUiShots); }
