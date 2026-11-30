@@ -19,7 +19,7 @@ public partial class MainMenu : Control
     public const string BoardScene = "res://scenes/main.tscn";
     public const string MenuScene = "res://scenes/menu.tscn";
 
-    private static readonly string[] BoardFlags = { "--export", "--shots", "--skirmish", "--gallery", "--ui", "--build", "--train", "--stores", "--save", "--bridge" };
+    private static readonly string[] BoardFlags = { "--export", "--shots", "--skirmish", "--gallery", "--ui", "--build", "--train", "--stores", "--save", "--player", "--bridge" };
 
     private SubViewportContainer _view;
     private MenuStage _stage;

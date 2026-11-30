@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-11-29 — Godot prototype: player identity and presence (asset work only)
+
+- **Identity (`PlayerIdentity.cs`):** id (GUID), name (cleaned: no control characters or `[ ] < >`, spaces collapsed, 16 characters max) and one of eight colours (Crimson, Amber, Lime, Jade, Sky, Violet, Rose, Pearl). Stored in `user://player.json` (version 1: `id`, `name`, `colorIndex`, `color`), written through a temp file. First run makes `Player 123` and a random colour; a damaged file is kept as `player.json.bad` and replaced. `ToWire()` returns the same fields for a future server.
+- **HUD:** a player chip (colour dot + name) on the top strip left of **Keys**; clicking it opens the new **You** dock tab with the name box focused. **You** tab: name box + **Set** (Enter keeps, Esc cancels, click-away keeps, empty refused with a red notice), eight colour swatches, a `Marker:` line and the file / id line. The Keys modal has a **You** group. Dock tabs use 1 px side padding and no gap so eight tabs fit the 292 px dock.
+- **Presence marker (`PresenceMarker.cs`, `MainPlayer.cs`):** a swallow-tail pennant in the player's colour with the name above it. It follows the selected building or unit and moves to an empty tile when you click one (selection unchanged; previously such a click did nothing). Placed at the tile's left screen corner or beside the unit, scaled with zoom, unshaded with a dark backing and a depth-ignoring outlined name for day, night and snow. `Presence` (kind tile / building / unit, row, col, target) and `Main.PresenceWire()` form the future server message. Nothing is sent.
+- **Shortcuts:** typed letters go to the name box only; Enter, Esc or any click outside the box returns the keys to the board.
+- **Check:** new windowed batch `-- --player` (temporary `player_check_*.json` in `exports/`) saves `player_day.png`, `player_unit_night.png`, `player_tab.png` and checks name cleaning, the file round trip, chip and tab, typing vs shortcuts, Enter / Esc / click-away, swatches, the marker on building / unit / empty tile, and routing of 64 board shortcuts. `-- --save`, `-- --train`, `-- --stores` and `-- --build` still pass. `packages/*`, `server/` untouched.
+
 ## 2026-11-29 — Godot save and load polish
 
 - **Save board · F5** and **Load board · F6** sit at the top of the compact Tools tab. A brief upper-left notice shows the outcome and detail in day or night. The dock keeps the short result, and the tooltips and console give the full file path.

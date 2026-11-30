@@ -146,7 +146,8 @@ number (encounter #1 always plays out the same way).
   whether it is burning or has an omen) or the selected unit (kind, board unit / townsfolk / player / hostile, tile,
   its duty or walker route and what it is doing now, wear stage, attack type and reach or range, walk speed with the
   weather slow-down, and stance or hit points). The header shows "following" while **Z** tracks the unit. **Tab** picks a building, **V** / **Shift+V** a unit (a pulsing gold ring follows it), a
-  **left click** picks the nearest unit under the cursor or the building whose tile you clicked, **Esc** goes
+  **left click** picks the nearest unit under the cursor or the building whose tile you clicked (an empty tile only
+  moves your presence marker), **Esc** goes
   back to the building. Roles and condition are display placeholders, not game numbers.
 - **Encounter** (top right): a compact "Press K to start skirmish" prompt until you press K; then the encounter number, live standing count, its status
   (Mustering, Advancing, Fighting — N exchanges, *Side* wins after N exchanges), every unit with its side
@@ -352,9 +353,10 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 
 ## Board interface
 
-- **Top strip (36 px):** crest, time and weather, **Keys**, **Menu**, and four right-aligned store totals with separate
-  change labels. Narrow windows give the totals priority over the hold and title text.
-- **Command dock (bottom left):** matching serif-gold header and seven tabs. Hover a button to see its key.
+- **Top strip (36 px):** crest, time and weather, your **player chip** (a dot in your colour and your name; click it to
+  open the **You** tab), **Keys**, **Menu**, and four right-aligned store totals with separate change labels. Narrow
+  windows give the totals priority over the hold and title text.
+- **Command dock (bottom left):** matching serif-gold header and eight tabs. Hover a button to see its key.
   - **World:** time of day (next), play / pause the cycle, day ↔ night; weather cycle plus Clear / Rain / Snow;
     fireflies & leaves.
   - **Board:** previous / next building + **Focus**, wear on the selected building and wear on all side by side, fire, omen, pause animations.
@@ -369,6 +371,8 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
     **Stop placing** (I), **Dismiss last** (Backspace in Train mode). Both show a tile readout that names the blocker.
   - **Stores:** **+Food +Wood +Stone +Gold** and **−Food −Wood −Stone −Gold** (25 each), **Gather all +25** (=) and
     **Spend all −25** (-, all or nothing), the selected building's two actions (5 / 6) and a note line with the last change.
+  - **You:** your **Name** box with a **Set** button, eight **Colour** swatches, a `Marker:` line saying what your
+    presence marker points at, and where your identity is stored (see Player identity and presence below).
   - The footer shows the scout's state and the last export, screenshot or save / load message. **H** hides the dock.
 - **Save notices:** a short upper-left card gives the outcome and a detail for about 3.4 s, even with the dock hidden.
 - **Selected** (bottom right) and **Encounter** (top right, under the strip) share the dock's dark cards and gold edges.
@@ -397,7 +401,7 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 | **U** | Cycle wear on all units: clean → worn → damaged (board and encounter units) |
 | **K** | Start a skirmish encounter / stop it / clear it after it ends |
 | **V** / **Shift+V** | Select next / previous unit (gold ring; shown in the Selected panel) |
-| Left click | Select the unit under the cursor, or the building on the clicked tile |
+| Left click | Select the unit under the cursor, or the building on the clicked tile; on an empty tile, move your presence marker there |
 | **Esc** | Close the key list, else leave build mode, else leave train mode, else drop the unit selection (Selected panel shows the Tab building again) |
 | **F** | Set / put out a fire on the selected building |
 | **Shift+F** | Put out all fires |
@@ -430,17 +434,20 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 | **5** / **6** | First / second action of the selected finished building (Gather, Chop, Sell wood …) |
 | **F5** | Save the board to `user://board_save.json` (see Save and load below) |
 | **F6** | Load the board from that file (the board is left alone if there is no save or the file is damaged) |
+| **Enter** / **Esc** (in the Name box) | Keep / cancel a new player name; the board shortcuts work again afterwards |
 | **F7** | Bridge export: the selected finished building (or the Keep) → `exports/bridge/<Kind>.glb` + `.json` |
 | **F8** | Export each unit to its own `.glb` (`idle`, `walk`, `ready`, `attack` clips, current unit wear stage) plus the two encounter team rings |
 | **F9** | Export each building to its own `.glb` (current wear stage) |
 | **F10** | Save the current view as a PNG (interface and selection rings hidden) |
 
-The command dock (bottom left) has buttons for all of these, split over the World / Board / Units / Life / Tools / Build / Stores tabs, and
+The command dock (bottom left) has buttons for all of these, split over the World / Board / Units / Life / Tools / Build / Stores tabs
+(plus the You tab for your name and colour), and
 shows the scout's state. **Sawmill rush** and **Market hours** are buttons only (Life tab). Clicking a button never steals the keyboard, so the keys keep working.
 Tab picks the building that **F** and **O** act on. CLI flags `-- --export`, `-- --shots` and `-- --skirmish`
 batch-export models, phase screenshots and skirmish previews; `-- --gallery` saves model close-ups and `-- --ui`
 saves interface screenshots, `-- --build` checks build mode, `-- --train` checks train mode, `-- --stores` checks stores and
-building actions, `-- --save` checks save and load, and `-- --bridge` writes one building for the Pixi test (see Exporting
+building actions, `-- --save` checks save and load, `-- --player` checks the player identity, presence marker and
+shortcut routing, and `-- --bridge` writes one building for the Pixi test (see Exporting
 below). Batch flags skip the title screen.
 
 ## Save and load
@@ -461,6 +468,29 @@ below). Batch flags skip the title screen.
   Existing version 1 saves still load, including saves made before unit facing was stored.
 - The board opens with its default layout. Press **F6** when you want to load. Missing, damaged or newer saves each
   have a message, and the current board stays open when loading fails.
+
+## Player identity and presence
+
+This is groundwork for multiplayer. Nothing is sent to a server yet, and only you see your marker.
+
+- **Your identity:** a name (up to 16 characters), one of eight colours (Crimson, Amber, Lime, Jade, Sky, Violet, Rose,
+  Pearl) and a hidden id. The first time you open the board you get a name like `Player 427` and a random colour.
+- **Where you see it:** the chip on the top strip (left of **Keys**) and the small pennant on the board.
+- **Change your name:** click the chip, or open the dock's **You** tab and click the **Name** box. Type, then press
+  **Enter** (or click **Set**). **Esc** cancels. Clicking anywhere else also keeps what you typed. An empty name is
+  refused and the old name stays.
+- **Change your colour:** click one of the eight swatches in the **You** tab. The chip and the pennant change at once.
+- **Shortcuts while typing:** letters you type go into the name box, not to the board. As soon as you press Enter or
+  Esc or click elsewhere, every shortcut (T, Tab, A, F5 …) works again.
+- **Presence marker:** a small swallow-tail pennant in your colour with your name above it. It goes to:
+  - the **building** you select (Tab, Shift+Tab or a click),
+  - the **unit** you select (V, Shift+V or a click); it walks with the unit, and **Esc** sends it back to the building,
+  - an **empty tile** you click (grove, meadow, field). The building selection stays as it was.
+  It stands at the tile's left corner (beside a unit), so it does not cover the gold selection diamond or the panels.
+  It keeps its colour at night and in snow, and the name is always drawn on top.
+- **Stored in:** `user://player.json`, separate from the board save. On Windows that is
+  `%APPDATA%\Godot\app_userdata\Second Crown Buildings\player.json`. Delete it to get a new name, colour and id.
+  The file holds `id`, `name`, `colorIndex` and `color`: the same fields a server would receive.
 
 Weather changes fog colour and density, tints the shared materials (wet and
 darker in rain, frosted in snow), turns on rain or snow particles, and grows or
@@ -544,6 +574,11 @@ removes snow caps and puddles.
   board, a failed overwrite on Windows, the save round trip with finished and ongoing work, refusal of invalid files,
   and the board controls after a load. It saves `save_day_saved.png`, `save_saved.png`, `save_loaded.png` and
   `save_refused.png`. Needs a window.
+- **Player check:** same exe with `-- --player` uses a disposable `player_check_*.json` in the batch output folder. It
+  checks name cleaning, the identity file round trip, the strip chip and You tab, that typing in the Name box does not
+  fire shortcuts, Enter / Esc / click-away, the colour swatches, the presence marker on a building, a unit and an
+  empty tile, and that 64 board shortcuts still reach the board (the F7–F10 exports are left out). It saves
+  `player_day.png`, `player_unit_night.png` and `player_tab.png`. Needs a window.
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run
   `dotnet build godot/buildings/SecondCrownBuildings.csproj` (or press F5 once in the **editor**, where F5 runs the
   project; in the running game F5 saves the board) before a batch run.
@@ -574,6 +609,10 @@ scripts/MainTraining.cs      Train mode (partial Main): unit ghost, empty / bloc
                              section of the Build tab, Selected panel lines, --train batch preview
 scripts/MainSave.cs          Save / load (partial Main): F5 / F6, Tools buttons, JSON file in user://, checks the file
                              before touching the board, --save batch check
+scripts/MainPlayer.cs        Player identity and presence (partial Main): You tab, strip chip, marker placement,
+                             PresenceWire, --player batch check
+scripts/PlayerIdentity.cs    Player id / name / colour, name cleaning, user://player.json, Presence record + ToWire
+scripts/PresenceMarker.cs    Coloured pennant + name label for one player's presence (reusable for remote players)
 scripts/TrainingSite.cs      Training state for a placed unit: ground-level arrival, ready pose, drill stakes, finish ring
 scripts/ConstructionSite.cs  Construction state for a placed building: pad, scaffolding, rise animation, dust, pop
 scripts/Encounter.cs         Skirmish (K): spawns both squads, advance / attack / hit / fall loop, outcome, team rings

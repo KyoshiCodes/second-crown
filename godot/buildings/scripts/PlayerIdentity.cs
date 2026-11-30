@@ -1,0 +1,210 @@
+using System.Linq;
+using System.Text;
+using Godot;
+
+namespace SecondCrownBuildings;
+
+/// <summary>
+/// The local player's identity for the prototype: a stable id, a display name and a banner colour picked from a fixed
+/// list. It is kept in its own small JSON file (not the board save) so it survives new boards and can later be sent
+/// to a server as-is (<see cref="ToWire"/>). Nothing here talks to a server, packages/sim or the live game.
+/// File: user://player.json (on Windows %APPDATA%\Godot\app_userdata\Second Crown Buildings\player.json).
+/// </summary>
+public sealed class PlayerIdentity
+{
+    public const int Version = 1;
+    public const int MaxNameLength = 16;
+    public const string DefaultPath = "user://player.json";
+
+    /// <summary>
+    /// Banner colours. All are bright and saturated enough to read on grass, snow and the night board, and none is
+    /// the selection gold or the encounter red / blue.
+    /// </summary>
+    public static readonly (string Name, Color Color)[] Colors =
+    {
+        ("Crimson", new Color(0.93f, 0.26f, 0.32f)),
+        ("Amber", new Color(1.00f, 0.58f, 0.16f)),
+        ("Lime", new Color(0.62f, 0.90f, 0.22f)),
+        ("Jade", new Color(0.18f, 0.84f, 0.58f)),
+        ("Sky", new Color(0.30f, 0.74f, 1.00f)),
+        ("Violet", new Color(0.66f, 0.46f, 1.00f)),
+        ("Rose", new Color(1.00f, 0.46f, 0.78f)),
+        ("Pearl", new Color(0.94f, 0.94f, 0.96f)),
+    };
+
+    public string Id { get; private set; }
+    public string Name { get; private set; }
+    public int ColorIndex { get; private set; }
+    public Color Color => Colors[ColorIndex].Color;
+    public string ColorName => Colors[ColorIndex].Name;
+
+    /// <summary>Where this identity is stored (user:// path).</summary>
+    public string Path { get; private set; } = DefaultPath;
+
+    /// <summary>Raised after the name or colour changes (and the file has been written).</summary>
+    public event System.Action Changed;
+
+    private PlayerIdentity(string id, string name, int colorIndex)
+    {
+        Id = id;
+        Name = name;
+        ColorIndex = colorIndex;
+    }
+
+    /// <summary>A new identity: random id, "Player 123"-style name, random colour.</summary>
+    public static PlayerIdentity CreateNew()
+    {
+        var rng = new RandomNumberGenerator();
+        rng.Randomize();
+        return new PlayerIdentity(System.Guid.NewGuid().ToString("N"), $"Player {rng.RandiRange(100, 999)}",
+            rng.RandiRange(0, Colors.Length - 1));
+    }
+
+    /// <summary>
+    /// Reads the identity file, or makes and saves a new identity when there is none. A damaged file is kept aside as
+    /// player.json.bad and replaced, so the board always opens.
+    /// </summary>
+    public static PlayerIdentity LoadOrCreate(string path = DefaultPath)
+    {
+        string disk = ProjectSettings.GlobalizePath(path);
+        if (FileAccess.FileExists(disk))
+        {
+            var loaded = TryRead(disk, out string problem);
+            if (loaded != null)
+            {
+                loaded.Path = path;
+                return loaded;
+            }
+            GD.PushWarning($"Player identity file is damaged ({problem}); starting a new one. Old file kept as {disk}.bad");
+            try { System.IO.File.Copy(disk, $"{disk}.bad", overwrite: true); }
+            catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException) { }
+        }
+        var fresh = CreateNew();
+        fresh.Path = path;
+        fresh.Save();
+        return fresh;
+    }
+
+    private static PlayerIdentity TryRead(string disk, out string problem)
+    {
+        problem = "";
+        string text;
+        try { text = System.IO.File.ReadAllText(disk); }
+        catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException)
+        {
+            problem = e.Message;
+            return null;
+        }
+        var json = new Json();
+        if (json.Parse(text) != Error.Ok || json.Data.VariantType != Variant.Type.Dictionary)
+        {
+            problem = "not a JSON object";
+            return null;
+        }
+        var d = json.Data.AsGodotDictionary();
+        string id = d.TryGetValue("id", out var idv) && idv.VariantType == Variant.Type.String ? idv.AsString() : "";
+        string name = d.TryGetValue("name", out var nv) && nv.VariantType == Variant.Type.String ? CleanName(nv.AsString()) : null;
+        int color = d.TryGetValue("colorIndex", out var cv) && cv.VariantType is Variant.Type.Int or Variant.Type.Float ? (int)cv.AsDouble() : -1;
+        if (id.Length < 8 || id.Length > 64 || !id.All(char.IsAsciiLetterOrDigit)) problem = "bad id";
+        else if (name == null) problem = "bad name";
+        else if (color < 0 || color >= Colors.Length) problem = "bad colorIndex";
+        return problem == "" ? new PlayerIdentity(id, name, color) : null;
+    }
+
+    /// <summary>
+    /// Tidies a typed name: drops control characters and markup brackets, collapses spaces, trims, cuts to
+    /// <see cref="MaxNameLength"/>. Returns null when nothing usable is left.
+    /// </summary>
+    public static string CleanName(string raw)
+    {
+        if (raw == null) return null;
+        var sb = new StringBuilder();
+        bool space = false;
+        foreach (char c in raw)
+        {
+            if (char.IsWhiteSpace(c)) { space = sb.Length > 0; continue; }
+            if (char.IsControl(c) || c is '[' or ']' or '<' or '>') continue;
+            if (space) sb.Append(' ');
+            space = false;
+            sb.Append(c);
+        }
+        string s = sb.ToString();
+        if (s.Length > MaxNameLength) s = s[..MaxNameLength].TrimEnd();
+        return s.Length == 0 ? null : s;
+    }
+
+    /// <summary>Sets a new name (cleaned). Returns false and changes nothing when the name is empty after cleaning.</summary>
+    public bool Rename(string raw)
+    {
+        string clean = CleanName(raw);
+        if (clean == null) return false;
+        if (clean == Name) return true;
+        Name = clean;
+        Save();
+        Changed?.Invoke();
+        return true;
+    }
+
+    public void SetColor(int index)
+    {
+        index = Mathf.PosMod(index, Colors.Length);
+        if (index == ColorIndex) return;
+        ColorIndex = index;
+        Save();
+        Changed?.Invoke();
+    }
+
+    /// <summary>The identity as a server would receive it.</summary>
+    public Godot.Collections.Dictionary ToWire() => new()
+    {
+        ["version"] = Version,
+        ["id"] = Id,
+        ["name"] = Name,
+        ["colorIndex"] = ColorIndex,
+        ["color"] = $"#{Color.ToHtml(false)}",
+    };
+
+    /// <summary>Writes the identity file (temp file first, then swapped in). Returns false if it could not be written.</summary>
+    public bool Save()
+    {
+        string disk = ProjectSettings.GlobalizePath(Path);
+        string tmp = $"{disk}.{System.Guid.NewGuid():N}.tmp";
+        try
+        {
+            System.IO.Directory.CreateDirectory(disk.GetBaseDir());
+            System.IO.File.WriteAllText(tmp, Json.Stringify(ToWire(), "  "));
+            System.IO.File.Move(tmp, disk, overwrite: true);
+            return true;
+        }
+        catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException)
+        {
+            GD.PushWarning($"Could not save player identity to {disk}: {e.Message}");
+            return false;
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tmp)) System.IO.File.Delete(tmp);
+        }
+    }
+}
+
+/// <summary>What a player is pointing at. Sent next to <see cref="PlayerIdentity.ToWire"/> once there is a server.</summary>
+public enum PresenceKind { None, Tile, Building, Unit }
+
+/// <summary>
+/// A player's current pointer on the board: a tile (empty or not), a building, or a unit (with the tile it stands on).
+/// <paramref name="Target"/> is the building or unit kind ("" for an empty tile).
+/// </summary>
+public readonly record struct Presence(PresenceKind Kind, int Row, int Col, string Target)
+{
+    public static readonly Presence None = new(PresenceKind.None, -1, -1, "");
+
+    public Godot.Collections.Dictionary ToWire(string playerId) => new()
+    {
+        ["player"] = playerId,
+        ["kind"] = Kind.ToString().ToLower(),
+        ["row"] = Row,
+        ["col"] = Col,
+        ["target"] = Target,
+    };
+}

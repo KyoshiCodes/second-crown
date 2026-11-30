@@ -2,6 +2,15 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Your name and colour in the Godot test bench (not in the game yet)
+
+- **Nothing changes in the game.** This is the separate Godot test bench (`godot/buildings/`), and it is groundwork for playing with others later.
+- You now have a name and a colour. They show in the top bar, left of **Keys**. The first time, you get a name like "Player 427" and a random colour.
+- To change them, click your name in the top bar (or open the **You** tab in the command dock). Type a new name and press **Enter**. Pick a colour from the eight swatches. **Esc** cancels a name change.
+- When you pick a building or a unit, a small flag in your colour with your name appears beside it. Click an empty tile (grove, meadow or field) and the flag moves there. Later, other players will see this flag to know what you are looking at. For now only you see it.
+- All the keyboard shortcuts still work. While you are typing your name, letters go into the name box; press Enter or click somewhere else and the shortcuts are back.
+- Your name and colour are saved on your computer, separate from the board save. On Windows: `%APPDATA%\Godot\app_userdata\Second Crown Buildings\player.json`. Delete that file to get a new name and colour.
+
 ## 2026-11-29 — Clearer save and load in the Godot test bench
 
 - Open **Tools** for **Save board · F5** and **Load board · F6**. A short notice in the upper-left corner tells you what happened in daylight or at night. Hover a button to see the exact file path.

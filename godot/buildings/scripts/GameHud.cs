@@ -7,7 +7,7 @@ namespace SecondCrownBuildings;
 /// The board's permanent interface, laid out so the 6x6 diamond stays clear (the board's corners point up, down, left
 /// and right, so the screen corners are free):
 ///   Top strip     full width, 36 px: crest + hold name, prototype stores (Food, Wood, Stone, Gold), time / weather
-///                 readout, Keys and Menu.
+///                 readout, the player chip (colour dot + name; click opens the You tab), Keys and Menu.
 ///   Command dock  bottom-left card with tabs (World · Board · Units · Life · Tools · Build · Stores), plus a
 ///                 two-line status footer (scout, view, last export). H hides it.
 ///   Key help      centred card listing every shortcut (F1 or the Keys button; Esc / F1 closes it).
@@ -29,6 +29,12 @@ public sealed class GameHud
     public Label ScoutStatus { get; }
     public bool HelpOpen => _helpOverlay.Visible;
 
+    /// <summary>Clicking the player chip on the strip.</summary>
+    public event System.Action PlayerChipPressed;
+
+    /// <summary>Name shown on the player chip.</summary>
+    public string PlayerChipText => _playerName.Text;
+
     /// <summary>Text of the toast under the top strip ("" once it has faded).</summary>
     public string ToastText => _toastLeft > 0f ? _toastLabel.Text : "";
 
@@ -39,6 +45,9 @@ public sealed class GameHud
     private readonly Label _holdName;
     private readonly Label _titleName;
     private readonly StyleBoxFlat _phaseDotStyle;
+    private readonly PanelContainer _playerChip;
+    private readonly StyleBoxFlat _playerDotStyle;
+    private readonly Label _playerName;
     private readonly Button _keysButton;
     private readonly HBoxContainer _tabBar;
     private readonly VBoxContainer _pages;
@@ -121,6 +130,9 @@ public sealed class GameHud
         _clock.AddThemeColorOverride("font_color", UiTheme.Gold);
         clockBox.AddChild(_clock);
 
+        _playerChip = MakePlayerChip(out _playerDotStyle, out _playerName);
+        row.AddChild(_playerChip);
+
         _keysButton = UiTheme.Button(row, "Keys", ToggleHelp, "F1");
         _keysButton.ToggleMode = true;
         _keysButton.Alignment = HorizontalAlignment.Center;
@@ -146,7 +158,7 @@ public sealed class GameHud
         col.AddChild(new HSeparator());
 
         _tabBar = new HBoxContainer();
-        _tabBar.AddThemeConstantOverride("separation", 2);
+        _tabBar.AddThemeConstantOverride("separation", 0); // eight tabs share the 292 px dock
         col.AddChild(_tabBar);
         _pages = new VBoxContainer();
         col.AddChild(_pages);
@@ -213,6 +225,14 @@ public sealed class GameHud
 
     /// <summary>Height the top strip takes (cards in the top-right corner start below it).</summary>
     public float TopInset => _strip.Visible ? _strip.Size.Y : 0f;
+
+    /// <summary>Shows the local player's name and colour on the strip.</summary>
+    public void SetPlayer(string name, Color color)
+    {
+        _playerName.Text = name;
+        _playerDotStyle.BgColor = color;
+        _playerChip.TooltipText = $"You: {name}\nClick to change your name and colour (You tab)";
+    }
 
     // ---------------------------------------------------------------- tabs
 
@@ -389,6 +409,53 @@ public sealed class GameHud
         return holder;
     }
 
+    private PanelContainer MakePlayerChip(out StyleBoxFlat dotStyle, out Label name)
+    {
+        var chip = new PanelContainer
+        {
+            Name = "PlayerChip",
+            MouseFilter = Control.MouseFilterEnum.Stop,
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+        };
+        var box = new StyleBoxFlat
+        {
+            BgColor = new Color(0f, 0f, 0f, 0.22f),
+            BorderColor = new Color(UiTheme.Gold, 0.30f),
+            ContentMarginLeft = 7f,
+            ContentMarginRight = 8f,
+            ContentMarginTop = 1f,
+            ContentMarginBottom = 1f,
+        };
+        box.SetBorderWidthAll(1);
+        box.SetCornerRadiusAll(9);
+        chip.AddThemeStyleboxOverride("panel", box);
+        var inner = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        inner.AddThemeConstantOverride("separation", 6);
+        chip.AddChild(inner);
+        var holder = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        var dot = new Panel { CustomMinimumSize = new Vector2(11f, 11f), MouseFilter = Control.MouseFilterEnum.Ignore };
+        dotStyle = new StyleBoxFlat { BgColor = Colors.White, BorderColor = new Color(0f, 0f, 0f, 0.6f) };
+        dotStyle.SetBorderWidthAll(1);
+        dotStyle.SetCornerRadiusAll(6);
+        dot.AddThemeStyleboxOverride("panel", dotStyle);
+        holder.AddChild(dot);
+        inner.AddChild(holder);
+        name = new Label { VerticalAlignment = VerticalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+        name.AddThemeFontSizeOverride("font_size", UiTheme.Small + 1);
+        inner.AddChild(name);
+        chip.GuiInput += e =>
+        {
+            if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+            {
+                PlayerChipPressed?.Invoke();
+                chip.AcceptEvent();
+            }
+        };
+        chip.MouseEntered += () => box.BorderColor = new Color(UiTheme.Gold, 0.8f);
+        chip.MouseExited += () => box.BorderColor = new Color(UiTheme.Gold, 0.30f);
+        return chip;
+    }
+
     private void AddResource(HBoxContainer row, string name, double start, double perSecond)
     {
         var box = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass, TooltipText = $"{name} · Stores and building actions" };
@@ -486,6 +553,11 @@ public sealed class GameHud
             ("F8 · F9 · F10", "export units · buildings · PNG"),
             ("F7", "bridge export: one building .glb"),
             ("F5 · F6", "save board · load board"),
+        }),
+        ("You", new[]
+        {
+            ("You tab · strip chip", "name (Enter) and colour"),
+            ("Click tile / building / unit", "moves your marker"),
         }),
     };
 

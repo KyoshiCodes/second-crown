@@ -12,7 +12,7 @@ namespace SecondCrownBuildings;
 /// campfire, boundary banners), a dawn → day → dusk → night cycle, fireflies / leaves, an isometric camera,
 /// the sky/weather controller, a short skirmish encounter (K), unit selection (V / click), and the board interface
 /// (<see cref="GameHud"/>: top status strip, tabbed command dock, key help) plus two info cards (selection, encounter).
-/// F5 / F6 save and load the board (MainSave.cs).
+/// F5 / F6 save and load the board (MainSave.cs). The player's name, colour and presence marker live in MainPlayer.cs.
 /// Opened from the main menu (scenes/menu.tscn); the Menu button goes back.
 /// Everything is built in code so the .tscn stays tiny and merge-friendly.
 /// </summary>
@@ -135,6 +135,7 @@ public partial class Main : Node3D
         _camera = new IsoCamera { Name = "IsoCamera" };
         AddChild(_camera);
 
+        InitPlayer();
         BuildUi();
         _lastWeather = _sky.Weather;
         WeatherFx.Apply(GetTree(), _sky.Weather, instant: true);
@@ -174,6 +175,9 @@ public partial class Main : Node3D
         // `-- --save` round-trips the board through user://board_save_check.json and checks play after a load; quits.
         else if (args.Contains("--save"))
             CallDeferred(MethodName.BatchSave);
+        // `-- --player` checks the player identity, the presence marker and every shortcut's routing; quits.
+        else if (args.Contains("--player"))
+            CallDeferred(MethodName.BatchPlayer);
         // `-- --bridge` (or `-- --bridge=Farm`) writes one building to exports/bridge/<Kind>.glb + .json, then quits.
         else if (args.Any(a => a.StartsWith("--bridge")))
             CallDeferred(MethodName.BatchBridge);
@@ -416,6 +420,7 @@ public partial class Main : Node3D
 
     public override void _Input(InputEvent e)
     {
+        ReleaseNameFocusOnClick(e);
         if ((_placing || _training) && !_hud.HelpOpen && e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
         {
             if (_placing) StopPlacing();
@@ -488,6 +493,7 @@ public partial class Main : Node3D
                 case Key.F10: SaveScreenshot(); break;
                 default: return;
             }
+            _keysRouted++;
             GetViewport().SetInputAsHandled();
         }
         else if (e is InputEventMouseButton { Pressed: true } mb)
@@ -842,6 +848,8 @@ public partial class Main : Node3D
     private void OnSelectionChanged()
     {
         _selectFlash = 1f;
+        _pointTile = null;
+        _presenceMoved = true;
         if (_follow != null && (!_unitSelected || _follow != _selUnit))
             _follow = null;
         if (_camera != null && _camera.Focused)
@@ -1006,7 +1014,8 @@ public partial class Main : Node3D
     }
 
     /// <summary>
-    /// Left click: the nearest unit within 30 px of the cursor, else the building whose tile is under the cursor.
+    /// Left click: the nearest unit within 30 px of the cursor, else the building whose tile is under the cursor, else
+    /// (an empty tile) only the presence marker moves there.
     /// Units have no colliders, so this projects their positions to the screen instead of ray-casting.
     /// Clicks on the control panel never get here (the GUI handles them first).
     /// </summary>
@@ -1035,7 +1044,11 @@ public partial class Main : Node3D
         int col = Mathf.RoundToInt(hit.X / TileSize) + OriginCol;
         int row = Mathf.RoundToInt(hit.Z / TileSize) + OriginRow;
         int idx = _placed.FindIndex(p => p.Row == row && p.Col == col);
-        if (idx < 0) return;
+        if (idx < 0)
+        {
+            PointAtTile(row, col); // empty tile: only the presence marker moves
+            return;
+        }
         _selected = idx;
         _unitSelected = false;
         MoveSelectRing();
@@ -1323,6 +1336,9 @@ public partial class Main : Node3D
 
         // Stores: gain / spend, building actions (also on the Selected card).
         BuildStoresUi();
+
+        // You: player name and colour (also the chip on the top strip).
+        BuildPlayerUi();
     }
 
     /// <summary>A dock button: fills its row, clips long text, keeps keyboard focus off (so the board keys keep working).</summary>
@@ -1436,6 +1452,8 @@ public partial class Main : Node3D
             s = Mathf.Clamp(s, unitSel ? 0.48f : 0.72f, 1.85f);
             _focusMarker.Scale = Vector3.One * s;
         }
+
+        UpdatePresence(dt);
 
         // Z on a unit: keep it centred while it walks; panning, Home or a new selection ends the follow.
         if (_follow != null)
