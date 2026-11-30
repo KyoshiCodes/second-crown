@@ -342,6 +342,7 @@ public partial class Main
         RefreshStoresUi();
         RefreshGuildUi();
         RefreshVisitView();
+        ReportGuildPresence(guild ? "in the guild hold" : $"visiting {v.Owner}"); // presence only; never a guild change
     }
 
     private void LeaveVisit()
@@ -360,6 +361,7 @@ public partial class Main
         RefreshGuildUi();
         RefreshVisitView();
         RefreshUi();
+        ReportGuildPresence("on their board");
     }
 
     /// <summary>Hides every visible Node3D directly under Main except the sky, the camera and the visit root.</summary>
@@ -571,6 +573,7 @@ public partial class Main
             lines.Add($"[b][color=#{teal}]{EscapeBbcode(v.Owner)}[/color][/b]");
             lines.Add(v.Modifiers.IsEmpty ? $"[color=#{dim}]Guild bonus · Finish a hall[/color]" : $"[color=#{teal}]Guild bonus · {v.Modifiers.EffectText()}[/color]");
             if (_guild?.Building is { } busy) lines.Add($"{GameCore.Guild.Hall(busy)!.Name} · {TimerCaption(_guild.HallState(busy).Build)}");
+            if (LatestGuildPresence() is { } seen) lines.Add($"[color=#{dim}]{EscapeBbcode(seen)}[/color]"); // the service's presence
             lines.Add(pickLine.Length > 0 ? pickLine : $"[color=#{dim}]Click a tile · Build from Guild ▸ Halls[/color]");
         }
         else

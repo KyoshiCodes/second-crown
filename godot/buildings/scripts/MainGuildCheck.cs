@@ -100,14 +100,13 @@ public partial class Main
         Check(Fits(Find<Button>("GuildTab")) && Fits(Find<Button>("HeroTab")) && Fits(Find<Button>("BuildTab")), "the five player tabs fit the dock");
         const string unreadableGuild = "{ not json";
         System.IO.File.WriteAllText(GuildFileOnDisk, unreadableGuild);
-        Check(!LoadGuild(UnixMsNow()), "a malformed guild save is refused");
-        RefreshGuildUi();
+        Check(!await OpenGuild(FileGuildService()) && _guildSaveBlocked, "a malformed guild save makes the service unavailable");
         FoundGuild();
-        Check(_guildFoundButton.Disabled && _guild == null && System.IO.File.ReadAllText(GuildFileOnDisk) == unreadableGuild,
-            "founding cannot overwrite the refused guild file");
+        var foundOver = await _guildService.Found(_player.Id, "x", "x");
+        Check(_guildFoundButton.Disabled && _guild == null && foundOver.Status == GuildReplyStatus.Unavailable
+              && System.IO.File.ReadAllText(GuildFileOnDisk) == unreadableGuild, "founding cannot overwrite the refused guild file (button off, service refuses)");
         System.IO.File.Delete(GuildFileOnDisk);
-        _guildSaveBlocked = false;
-        RefreshGuildUi();
+        Check(!await OpenGuild(FileGuildService()) && !_guildSaveBlocked && !_guildService.Remote, "with the file gone the local service opens with no guild");
         await Frames(2);
 
         // ---- found it; ranks act through the core
@@ -117,9 +116,21 @@ public partial class Main
         Check(_hero.Kingdom.Guild != null && _hero.Kingdom.Guild.IsEmpty && _hero.Kingdom.SameEffect(boardOnly), "an empty guild adds nothing yet");
         Check(_guildHeader.Text.Contains("Tier 1") && _guildActorButton.Text.Contains("Guild Master"), "header and act-as name the tier and your rank");
         int wood = _hud.Get("Wood");
+        var firstView = _guild;
         Click(Find<Button>("GuildDonateWood"));
         Check(_hud.Get("Wood") == wood - 25 && _guild.Treasury("Wood") == 25 && _guild.Member(_player.Id)!.Donated == 25,
             "donating moves 25 Wood from your strip to the treasury");
+        Check(!ReferenceEquals(firstView, _guild) && firstView.Treasury("Wood") == 0 && _guild.Revision == firstView.Revision + 1,
+            "the treasury changes only in the new view the service confirmed");
+        var confirmed = _guild;
+        await GuildCall(Task.FromResult(new GuildReply(GuildReplyStatus.Ok, "", firstView, System.Array.Empty<string>())));
+        Check(ReferenceEquals(_guild, confirmed), "an older reply (lower revision) is ignored");
+        var visitorTry = await _guildService.Donate("visitor-rowan", "Wood", 25);
+        Check(visitorTry.Status == GuildReplyStatus.Refused && visitorTry.Message == "Not a guild member" && _guild.Treasury("Wood") == 25
+              && _guild.Revision == confirmed.Revision, "the service refuses a visitor who is not on the roster");
+        RefreshGuildUi();
+        Check(_guild.PresenceOf(_player.Id) is { Action: "donating Wood" } && _guildActorButton.TooltipText.Contains("donating Wood, just now"),
+            "the service returns your presence (last active, action) and the roster tooltip shows it");
         await Frames(2);
         Check(_donateButtons.All(Fits) && Fits(_guildActorButton), "with a guild, every donation label fits");
         _hud.Set("Wood", 0);
@@ -139,7 +150,9 @@ public partial class Main
         await Frames(3);
         Check(_guildHallsView.Visible && DockClear() && TextFits(_guildHallText), "the Halls view opens and clears the board");
         Check(_guildBuildButton.Disabled && _guildBuildLabel.Text.Contains("Officers"), "a member cannot start a build (button off, reason shown)");
-        Check(!_guild.StartBuild(_guildActor, "war_hall", ClockNow).Ok, "and the core refuses it");
+        long revBefore = _guild.Revision;
+        var memberBuild = await _guildService.StartBuild(_guildActor, "war_hall");
+        Check(memberBuild.Status == GuildReplyStatus.Refused && _guild.Revision == revBefore && _guild.Building == null, "and the service refuses it (nothing changes)");
         CycleGuildActor();
         CycleGuildActor();
         await Frames(2);
@@ -158,6 +171,9 @@ public partial class Main
         await Frames(8);
         Check(Visiting && _visitIsGuild && HomeHidden() && _visitBuildings.Count == 2, "View hold: your board hides, the Guildhall and the War Hall site show");
         Check(_selectionPanel.Visible && CardClear() && DockClear(), "the guild hold card and dock clear the board");
+        await Frames(2);
+        Check(_guild.PresenceOf(_player.Id)?.Action == "in the guild hold" && _selectionPanel.Body.GetParsedText().Contains("Bryn · building the War Hall · just now"),
+            $"the hold reports your presence and shows the latest member activity ({_selectionPanel.Body.GetParsedText().Replace('\n', '/')})");
         await Shot("hold_building_day");
         _sky.JumpTo(DayPhase.Night);
         _sky.SetWeather(Weather.Snow);
@@ -229,19 +245,29 @@ public partial class Main
         await Shot("hero_kingdom_guild");
 
         // Save round trip (the file holds the guild exactly; loading gives the same snapshot).
-        Check(SaveGuild(UnixMsNow()), "save the guild");
+        Check(FlushGuild(), "the service stores the guild");
         string savedJson = System.IO.File.ReadAllText(GuildFileOnDisk);
         Check(savedJson.Contains("\"war_hall\"") && savedJson.Contains("\"tier\": 2") && savedJson.Contains("GuildMaster"), "guild.json holds tier, halls and ranks");
-        var before = GuildSave.ToJson(_guild, 0);
-        Check(LoadGuild(UnixMsNow()) && GuildSave.ToJson(_guild, 0) == before && _hero.StrengthBonus == strBefore + 2, "loading gives the same guild and bonus");
+        var before = _guild.StateJson();
+        Check(await OpenGuild(FileGuildService()) && _guild.StateJson() == before && _hero.StrengthBonus == strBefore + 2, "a restarted service loads the same guild and bonus");
         long savedAt = UnixMsNow();
         int xpBefore = _hero.Kingdom.XpBonusPercent;
-        Check(_guild.StartBuild(_guildActor, "sanctum", savedAt).Ok && SaveGuild(savedAt), "save a Sanctum in progress");
+        _hud.ShowTab(_guildPage);
+        Click(Find<Button>("GuildHallsView"));
+        await Frames(2);
+        while (GameCore.Guild.Halls[_guildHall].Id != "sanctum") CycleGuildHall(1);
+        Click(_guildBuildButton);
+        await Frames(2);
+        Check(_guild.Building == "sanctum", "start a Sanctum (the service stores it at once)");
         Check(System.IO.File.ReadAllText(GuildFileOnDisk).Contains($"\"buildDoneUnixMs\": {savedAt + GameCore.Guild.BuildMsPerTier}"), "guild.json keeps the build's real finish time");
-        Check(LoadGuild(savedAt + 5_000) && _guild.HallState("sanctum").LeftMs(savedAt + 5_000) == GameCore.Guild.BuildMsPerTier - 5_000,
-            "loading resumes construction from the saved time");
-        Check(LoadGuild(savedAt + GameCore.Guild.BuildMsPerTier) && _guild.HallState("sanctum").Tier == 1
-              && _hero.Kingdom.XpBonusPercent == xpBefore + 5, "loading after completion restores the finished hall and publishes its bonus");
+        Check(await OpenGuild(FileGuildService(() => savedAt + 5_000)) && _guild.HallState("sanctum").LeftMs(savedAt + 5_000) == GameCore.Guild.BuildMsPerTier - 5_000,
+            "a restarted service resumes construction from the saved time");
+        Check(await OpenGuild(FileGuildService(() => savedAt + GameCore.Guild.BuildMsPerTier)) && _guild.HallState("sanctum").Tier == 1
+              && _hero.Kingdom.XpBonusPercent == xpBefore + 5, "a service started after completion has the finished hall and the bonus is published");
+        SkipClock(GameCore.Guild.BuildMsPerTier);
+        Check(await OpenGuild(FileGuildService()) && _guild.HallState("sanctum").Tier == 1, "back on the shared clock");
+        Click(Find<Button>("GuildMainView"));
+        await Frames(2);
 
         // ---- visits: a shared card, the sample, a raw board save
         _hud.ShowTab(_guildPage);
@@ -299,6 +325,16 @@ public partial class Main
         Check(_visitKeysBlocked == blocked + 4 && _encounter == null && HomeHidden()
               && System.IO.Directory.GetFiles(VisitDirOnDisk, "*.json").Length == 1,
             "staff skirmish, Save, Load and sharing also respect the visit guard");
+        // A visitor cannot change the guild either: the guild buttons are refused while away, nothing reaches the service.
+        blocked = _visitKeysBlocked;
+        long guildRev = _guild.Revision;
+        int woodHome = _hud.Get("Wood");
+        DonateToGuild("Wood");
+        StartGuildBuild();
+        UnlockGuildTier();
+        Check(_visitKeysBlocked == blocked + 3 && _guild.Revision == guildRev && _hud.Get("Wood") == woodHome,
+            "donate, build and unlock are refused during a visit (no request sent, stores untouched)");
+        Check(_guild.PresenceOf(_player.Id)?.Action == "visiting Rowan of Ashford", "your presence says whom you are visiting");
         _hud.ShowTab(_guildPage);
         await Frames(2);
         var tilesBefore = _visit.Tiles;

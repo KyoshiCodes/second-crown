@@ -319,7 +319,8 @@ unit shoulders, helmets and the horse's back; units walk at 60% speed. Rain: pud
 on paths and yards, surfaces turn dark and glossy, units walk at 85%, flags and smoke get
 more wind. Clear: the snow melts and the puddles dry up.
 
-**Guild kingdom (Guild ▸ Treasury / Halls).** A local guild with its own treasury and board.
+**Guild kingdom (Guild ▸ Treasury / Halls).** A guild with its own treasury and board. Every change goes through the
+guild service, which today runs inside the game (see *Guild service* below), so it works with no server.
 
 - **Found guild** creates the guild with you as **Guild Master**. Click the current rank and name to cycle through
   yourself and the local stand-ins **Bryn (Officer)** and **Odo (Member)**. Hover for permissions and the roster.
@@ -345,8 +346,12 @@ more wind. Clear: the snow melts and the puddles dry up.
   and **Personal hold** sources.
 - **View hold** shows the guild board with gold tier pips and construction sites on dirt pads. Click a hall to inspect
   its condition and tier. The card also shows the guild bonus and a build's remaining time. **Esc** or **Leave hold** goes back.
-- Saved to `user://guild.json` (Windows `%APPDATA%\Godot\app_userdata\Second Crown Buildings\guild.json`) after every
-  action, every 15 s, on Menu and on quit. A damaged or unreadable guild save is kept and founding is paused for the session.
+- **Presence.** The service remembers each member's last activity (`donating Wood`, `building the War Hall`,
+  `in the guild hold`, `visiting Rowan of Ashford`, `on their board`) and when it happened. The guild hold card shows the
+  latest one from another member, for example `Bryn · building the War Hall · 2m ago`. Hover the role button for everyone's.
+- The service saves to `user://guild.json` (Windows `%APPDATA%\Godot\app_userdata\Second Crown Buildings\guild.json`)
+  after every confirmed change, at least every 15 s while the game runs, on Menu and on quit. If the guild file is damaged
+  or unreadable, the service keeps it untouched and refuses every guild action for the session.
 
 **Visiting (Guild tab ▸ Visit).** Look around someone else's kingdom without changing it.
 
@@ -355,7 +360,8 @@ more wind. Clear: the snow melts and the puddles dry up.
 - **Open snapshot** shows the saved buildings, wear, construction sites and trained units under your sky. The **Read-only**
   card shows the owner, activity, bonuses, hero and stores. **Hold bonuses** come from the saved board. For a hero-only
   file, the card labels the values **Saved hero bonuses** and shows the default layout. Left-click a tile to outline and inspect it.
-- Build, training, building actions, staff board controls, save/load and board selection shortcuts are blocked during a visit.
+- Build, training, building actions, staff board controls, save/load, board selection shortcuts and the guild's
+  donate / build / unlock buttons are blocked during a visit. (The guild service also refuses anyone who is not on the roster.)
   Camera controls, help, weather and your hero controls are still available. **Esc** or **Leave visit** returns to your running hold.
 - From home, **Share mine** writes a new card with your board, hero and name. If that name already has a card, the new file
   gets a numeric suffix. Send the `.json` to a friend to put in their visits folder.
@@ -638,6 +644,79 @@ intentional no-op that answers "no answer". `Main` calls it from these places:
 | `SendPresence(wire)` | every marker move | does nothing | sends `Main.PresenceWire()` |
 
 The server must be the authority: a client flag never unlocks anything on the server.
+
+### Guild service (server-authoritative)
+
+The guild belongs to a **service**, not to the game window. The game asks; the service decides, applies, saves and
+answers. Code: `godot/core/Game.Core/GuildService.cs` (pure C#, no Godot) and `scripts/MainGuild.cs` (the client).
+
+**The interface (`IGuildService`).** Every method is async and returns a `GuildReply`.
+
+| Method | Who may | What the service does |
+|---|---|---|
+| `Fetch(actor)` | anyone | finishes builds that are due, returns the guild (or `NoGuild`) |
+| `Found(actor, name, guildName)` | anyone without a guild | makes the guild with the actor as Guild Master |
+| `Donate(actor, store, amount)` | any member | adds to the treasury, records the donor |
+| `StartBuild(actor, hallId)` | Officer, Guild Master | pays from the treasury, starts the build on **its own clock** |
+| `UnlockTier(actor)` | Guild Master | pays from the treasury, raises the guild tier |
+| `ReportPresence(actor, name, action)` | any member | stores last active + current action, keeps the roster name current |
+
+A `GuildReply` holds a status (`Ok`, `Refused`, `NoGuild`, `Unavailable`), a message, the halls that finished while the
+request was handled, whether the change was saved, and a `GuildView`.
+
+**How a change is confirmed.**
+
+1. You press a button. The client sends the request and changes nothing itself. (For a donation it sets the 25 aside from
+   your strip first and gives it back if the service says no.)
+2. The service checks the rules from the core (`Guild.Can`: rank, treasury, tier, one build at a time, on the roster),
+   applies the change, saves, and raises the guild's **revision** number.
+3. The reply carries a fresh, read-only `GuildView`. The client swaps it in only if its revision is at least as new as
+   the one it has, so a late answer can never roll the guild back. The tab, the hold and the hero's guild bonus all
+   redraw from that view.
+
+A `GuildView` has no methods that change anything. `Can(...)` on it only greys out buttons; the service checks again.
+
+**Time.** The service stamps a build with its own clock as absolute start and finish times (Unix ms). The client never
+sends a time. When a build's finish time passes, the client asks the service, which finishes it. Otherwise the client
+fetches every 5 s.
+
+**The local stub (`LocalGuildService`).** The in-process service the prototype uses today. It reads and writes
+`guild.json` through `GuildFileStore` (batch runs use `MemoryGuildStore`, so they never touch your file). Every answer
+comes back instantly. Presence lives in memory and starts empty each run.
+
+**Swapping the stub for the Oracle server later.**
+
+1. Write a class in `scripts/` that implements `IGuildService` with `System.Net.Http.HttpClient` (or a socket). Each method
+   sends its request and turns the response body into a reply with `GuildWire.FromJson(body)`.
+2. Change one line: `CreateGuildService()` in `scripts/MainGuild.cs`. Nothing else in the game changes.
+3. The server takes the actor from the signed-in session and ignores the `actor` value. The "act as" stand-ins are for
+   local testing only.
+
+Suggested endpoints (nothing exists on the server yet):
+
+| Request | Endpoint |
+|---|---|
+| Fetch | `GET /api/guild` |
+| Found | `POST /api/guild` `{ "name": "..." }` |
+| Donate | `POST /api/guild/donate` `{ "store": "Wood", "amount": 25 }` |
+| StartBuild | `POST /api/guild/halls/{hallId}/build` |
+| UnlockTier | `POST /api/guild/tier` |
+| ReportPresence | `POST /api/guild/presence` `{ "action": "in the guild hold" }` |
+
+Every response body is `GuildWire` JSON:
+
+```json
+{ "wire": 1, "status": "Ok", "message": "+25 Wood to the treasury", "finished": [], "persisted": true,
+  "view": { "revision": 7, "serverUnixMs": 1764500000000,
+            "guild": { "version": 2, "name": "Aster's Guild", "tier": 1, "treasury": { "Wood": 25 }, "...": "guild.json format" },
+            "presence": [ { "id": "me", "name": "Aster", "lastActiveUnixMs": 1764500000000, "action": "donating Wood" } ] } }
+```
+
+If the server cannot be reached, the client shows **Guild service unreachable. Nothing changed.** and keeps the last view.
+
+**Open decision.** The Oracle server (`server/index.mjs`) is Node, and ADR-011 says shared holds run `packages/sim` on the
+server. The guild rules here are C#. Before going live, choose between a small .NET service running `Game.Core` beside the
+Node server, or moving the guild rules into `packages/sim`. Do not copy the rules into `server/`.
 
 ## Shared time and the players list
 
@@ -1005,6 +1084,8 @@ removes snow caps and puddles.
   It saves `gear_sets_day.png`, `gear_two_sets.png`, `gear_mastery_day.png`, `gear_mastery_night.png` and
   `gear_sets_night.png`.
 - **Guild check** runs in a window with `--resolution 1280x720 -- --guild` and uses disposable files under `exports/`.
+  It drives the guild service: the treasury only changes in a confirmed view, an older reply is ignored, a visitor
+  (not on the roster) is refused, guild buttons are refused during a visit, and presence shows in the hold card.
   It checks rank permissions, short donations, the core's combined bonuses, and guild save/load with an in-progress
   hall, a completed hall and a refused file. It checks a hall at the halfway point and on both sides of the finish boundary.
   It opens the guild hold, Ashford Hold, a shared visit card and a board save.
@@ -1062,9 +1143,15 @@ scripts/MainGear.cs          Gear slots (wear from the stash), sets / sidegrade 
                              (items, slots), Foes, Combat (events, formulas), Hero (state + Tick), Offline (catch-up +
                              summary), HeroSave (JSON), Kingdom (KingdomModifierSnapshot + rules table, Expedition),
                              ActiveSkills (Quick Strike / Guard / Second Wind, the idle script's Swing), Equipment
-                             also holds the stash, GearSets and sidegrade perks, Mastery (pool and checkpoints).
+                             also holds the stash, GearSets and sidegrade perks, Mastery (pool and checkpoints),
+                             Guild (rules), GuildService (IGuildService, GuildView, LocalGuildService stub, presence),
+                             GuildWire (server reply JSON), GuildSave, Visit, Clock.
                              Referenced by SecondCrownBuildings.csproj
 ../core/Game.Core.Check/     Console self-check for the core, `offline <seconds> [seed]` summary runner and `balance`
+scripts/MainGuild.cs         Guild tab client (partial Main): holds the last confirmed GuildView, sends requests,
+                             CreateGuildService() swap point, presence reports. MainGuildCheck.cs is the --guild check
+scripts/MainVisit.cs         Kingdom visits and the guild hold view (read-only snapshots, visit guard)
+scripts/GuildFileStore.cs    guild.json for the local guild service (atomic write)
 scripts/OracleHooks.cs       IOracleServer (shared time, Discord link / verify, staff check, presence) and the
                              no-op OfflineOracle used by the prototype
 scripts/TrainingSite.cs      Training state for a placed unit: ground-level arrival, ready pose, drill stakes, finish ring

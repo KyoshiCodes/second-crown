@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot prototype: server-authoritative guild service (asset work only)
+
+- **Core (`godot/core/Game.Core/GuildService.cs`):** `IGuildService` (async `Fetch`, `Found`, `Donate`, `StartBuild`, `UnlockTier`, `ReportPresence`) owns the guild. Each `GuildReply` carries a status (`Ok`, `Refused`, `NoGuild`, `Unavailable`), a message, the halls finished while handling it, a `Persisted` flag and a read-only `GuildView`. The view wraps a private clone of `Guild` and exposes only reads plus `Can` for button hints. Its `Revision` goes up with every confirmed change. `GuildPresence` holds last active (service clock) and current action per member.
+- **Stub:** `LocalGuildService(IGuildStore, clock)` is the in-process implementation. It stamps builds from its own clock, finishes due builds on any request, stores after every confirmed change (and at least every 15 s on `Fetch`), keeps a change and retries when a write fails, and refuses everything without overwriting when the store is unreadable. It also refuses mutations from anyone not on the roster. `MemoryGuildStore` is for checks and batch runs. `GuildFileStore` (Godot) writes `guild.json` atomically.
+- **Wire (`GuildWire.cs`):** the reply JSON a server would send (`wire: 1`, status, message, finished, persisted, and a view with revision, server time, the guild in `GuildSave` format and presence). It round-trips exactly. An unknown wire version is refused.
+- **Godot shell (`MainGuild.cs`):** holds only the last confirmed `GuildView`. Actions send requests and apply the reply. Donations set the stores aside and refund on refusal. A due build triggers a fetch (retried once a second), plus a routine fetch every 5 s. `CreateGuildService()` is the single swap point. Presence reports "on their board", "in the guild hold" and "visiting <owner>". The guild hold card shows the most recent other member's activity, and the roster tooltip lists everyone's. Guild buttons are refused during a visit to someone else's kingdom.
+- **Checks:** 20 new core checks (no-guild, ranks, visitor refusal, service clock boundaries, presence, wire round trip, restart, failed write, unreadable store). `-- --guild` now drives the service: it checks confirmation-only updates, a stale reply being ignored, visitor refusal, presence in the hold card and while visiting, a refused file, and restarted services before, during and after a build.
+
 ## 2026-11-30 — Godot wall-clock timer polish
 
 - Matched expedition and hall countdowns across the dock and board cards. Cooling skills have higher contrast and short building actions show a tenth-second countdown. Timer tooltips include the dated local deadline.

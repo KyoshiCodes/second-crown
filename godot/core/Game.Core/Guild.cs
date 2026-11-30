@@ -389,6 +389,17 @@ public sealed class Guild
 
     // ---------------------------------------------------------------- save helpers
 
+    /// <summary>A deep copy (the service hands copies to clients inside a <see cref="GuildView"/>, never its own guild).</summary>
+    internal Guild Clone()
+    {
+        var c = new Guild(Name) { Tier = Tier };
+        foreach (var (store, amount) in _treasury) c._treasury[store] = amount;
+        foreach (var m in _members) c._members.Add(new GuildMember(m.Id, m.Name, m.Rank) { Donated = m.Donated });
+        foreach (var (id, st) in _halls) c._halls[id] = st;
+        c._log.AddRange(_log);
+        return c;
+    }
+
     internal void RestoreTreasury(string store, long amount) => _treasury[store] = Math.Max(0, amount);
     internal void RestoreHall(string id, int tier, WallTimer build) => _halls[id] = new GuildHallState(id, tier, build);
     internal void RestoreLog(IEnumerable<string> lines)

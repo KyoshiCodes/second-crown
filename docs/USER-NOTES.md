@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-30 — The guild now asks a "server" before anything changes (Godot test bench)
+
+- **Same buttons, new plumbing.** Founding, donating, building halls and unlocking tiers all work as before. Behind the scenes, each one is now a request to a guild service, and the Guild tab only shows what the service confirmed. Today that service runs inside the game, so you can still play with no internet. Later it can live on the real server.
+- **See who is around.** The guild hold card shows the last thing another member did, for example `Bryn · building the War Hall · 2m ago`. Hover the role button in **Guild ▸ Treasury** to see every member's last activity.
+- **Visits stay look-only.** While you look around someone else's kingdom, the guild buttons do nothing. Press **Esc** to go home first.
+- Your existing `guild.json` loads unchanged.
+
 ## 2026-11-30 — Timers now run on real-world time (Godot test bench)
 
 - **Expeditions, guild hall builds and skill cooldowns count down in real time.** Each one remembers the real moment it ends, so closing the game does not pause it: a hall that was due at 14:33 is finished when you come back at 15:00.

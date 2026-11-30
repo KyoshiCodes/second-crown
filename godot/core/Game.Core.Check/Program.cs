@@ -856,6 +856,85 @@ foreach (var sc in scenarios)
     Check(trimmed.HallState("war_hall").Tier == 1 && trimmed.Snapshot().StrengthBonus == 2, "hand-edited tiers are trimmed to the guild tier");
 }
 
+// ---- guild service: the service owns the guild; clients get read-only views; the service clock times builds
+{
+    long clock = 1_700_000_000_000;
+    var store = new MemoryGuildStore();
+    var svc = new LocalGuildService(store, () => clock);
+    GuildReply Run(System.Threading.Tasks.Task<GuildReply> t)
+    {
+        Check(t.IsCompleted, "the local stub answers synchronously");
+        return t.Result;
+    }
+    var none = Run(svc.Fetch("me"));
+    Check(none.Status == GuildReplyStatus.NoGuild && none.View == null && store.Text == null, "no guild: Fetch says NoGuild and stores nothing");
+    Check(Run(svc.Donate("me", "Wood", 25)).Status == GuildReplyStatus.NoGuild, "mutations without a guild are refused");
+    var founded = Run(svc.Found("me", "Aster", "Crownwardens"));
+    Check(founded.Ok && founded.View!.Master!.Id == "me" && founded.View.Revision == 1 && store.Writes == 1, "Found makes a guild, stores it and returns revision 1");
+    Check(!Run(svc.Found("me", "Aster", "Again")).Ok, "a second Found is refused");
+    var view = founded.View!;
+    var don = Run(svc.Donate("me", "Wood", 25));
+    Check(don.Ok && don.View!.Treasury("Wood") == 25 && view.Treasury("Wood") == 0 && don.View.Revision == 2,
+        "a confirmed donation arrives in a new view; the old view is a copy and does not change");
+    var visitor = Run(svc.Donate("visitor", "Wood", 25));
+    Check(visitor.Status == GuildReplyStatus.Refused && visitor.Message == "Not a guild member" && visitor.View!.Revision == 2 && visitor.View.Treasury("Wood") == 25,
+        "a visitor (not on the roster) cannot donate; nothing changes");
+    Check(!Run(svc.StartBuild("visitor", "war_hall")).Ok && !Run(svc.UnlockTier("visitor")).Ok && !Run(svc.ReportPresence("visitor", "V", "looking")).Ok,
+        "a visitor cannot build, unlock or post presence");
+    var peek = Run(svc.Fetch("visitor"));
+    Check(peek.Ok && peek.View!.Revision == 2, "a visitor may read the guild (read-only view)");
+    Check(!Run(svc.StartBuild("local-member", "war_hall")).Ok, "the service applies rank rules (member cannot build)");
+    foreach (var s in Guild.Stores) Run(svc.Donate("local-member", s, 400));
+    clock += 1_234;
+    var build = Run(svc.StartBuild("local-officer", "war_hall"));
+    Check(build.Ok && build.View!.HallState("war_hall").Build == WallTimer.Start(clock, Guild.BuildMsPerTier),
+        "the build starts on the service clock (absolute start and finish)");
+    clock += Guild.BuildMsPerTier - 1;
+    Check(Run(svc.Fetch("me")).View!.Building == "war_hall", "still building 1 ms before the deadline");
+    clock += 1;
+    var done = Run(svc.Fetch("me"));
+    Check(done.Finished.SequenceEqual(new[] { "War Hall I" }) && done.View!.HallState("war_hall").Tier == 1 && done.View.Snapshot().StrengthBonus == 2,
+        "Fetch at the deadline finishes the hall on the service");
+    Check(store.Text!.Contains("\"war_hall\"") && GuildSave.FromJson(store.Text, out _).HallState("war_hall").Tier == 1, "the finished hall is stored");
+    var pres = Run(svc.ReportPresence("me", "Aster the Bold", "in the guild hold"));
+    Check(pres.Ok && pres.View!.PresenceOf("me")!.Action == "in the guild hold" && pres.View.PresenceOf("me")!.LastActiveUnixMs == clock
+          && pres.View.Master!.Name == "Aster the Bold", "presence carries last active and action; a new name renames the member");
+    Check(pres.View.PresenceOf("local-officer")!.Action == "building the War Hall" && pres.View.PresenceOf("local-member")!.Action == "donating Gold",
+        "mutations update the actor's presence");
+    Check(pres.View.PresenceOf("local-officer")!.Line(clock + 120_000) == "Bryn · building the War Hall · 2m ago", "presence line");
+
+    // The wire format a server will send round-trips into the same view.
+    string wire = GuildWire.ToJson(pres);
+    var back = GuildWire.FromJson(wire);
+    Check(back.Ok && back.View!.StateJson() == pres.View.StateJson() && back.View.Revision == pres.View.Revision
+          && back.View.Presence.SequenceEqual(pres.View.Presence) && back.View.ServerUnixMs == clock, "a reply survives the wire");
+    bool badWire;
+    try { GuildWire.FromJson("{\"wire\":9}"); badWire = false; } catch (FormatException) { badWire = true; }
+    Check(badWire, "an unknown wire version is refused");
+
+    // Restart: a new service reads the store; a build in flight keeps its absolute finish time.
+    Check(Run(svc.StartBuild("me", "sanctum")).Ok, "start a Sanctum");
+    long due = clock + Guild.BuildMsPerTier;
+    var again = new LocalGuildService(store, () => clock + 5_000);
+    var reread = Run(again.Fetch("me"));
+    Check(reread.View!.HallState("sanctum").Build.EndUnixMs == due && reread.View.Presence.All(p => p.LastActiveUnixMs == 0),
+        "a restarted service resumes the build; presence starts empty");
+
+    // A store that fails to write: the change is kept, reported unpersisted, and retried on the next request.
+    store.FailWrites = true;
+    var kept = Run(again.Donate("me", "Food", 25));
+    Check(kept.Ok && !kept.Persisted, "a write failure keeps the change and says it is not stored yet");
+    store.FailWrites = false;
+    Check(Run(again.Fetch("me")).Persisted && GuildSave.FromJson(store.Text!, out _).Treasury("Food") == kept.View!.Treasury("Food"), "the next Fetch stores it");
+
+    // An unreadable store: everything is refused and nothing is overwritten.
+    var broken = new MemoryGuildStore("{ not json");
+    var blocked = new LocalGuildService(broken, () => clock);
+    Check(blocked.UnavailableReason != null && Run(blocked.Fetch("me")).Status == GuildReplyStatus.Unavailable
+          && Run(blocked.Found("me", "Aster", "X")).Status == GuildReplyStatus.Unavailable && broken.Writes == 0 && broken.Text == "{ not json",
+        "an unreadable store makes the service unavailable and it never overwrites the store");
+}
+
 // ---- kingdom visit: a read-only snapshot with a presence line
 {
     var tiles = new List<VisitTile> { new("Keep", 2, 2, BuildingState.Ready), new("Barracks", 2, 3, BuildingState.Worn) };

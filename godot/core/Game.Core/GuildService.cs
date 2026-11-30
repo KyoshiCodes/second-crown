@@ -1,0 +1,349 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace GameCore;
+
+/// <summary>How the guild service answered a request.</summary>
+public enum GuildReplyStatus
+{
+    /// <summary>Done. The reply's view already includes the change.</summary>
+    Ok,
+    /// <summary>Refused by the rules (rank, treasury, tier, not a member). Nothing changed.</summary>
+    Refused,
+    /// <summary>This player has no guild yet (only Found works).</summary>
+    NoGuild,
+    /// <summary>The service cannot load or reach the guild. Nothing changes and nothing is overwritten.</summary>
+    Unavailable,
+}
+
+/// <summary>
+/// Where a guild member is and what they are doing, as the service last heard it. <see cref="LastActiveUnixMs"/> is the
+/// service's own clock (0 = not seen since the service started).
+/// </summary>
+public sealed record GuildPresence(string MemberId, string Name, long LastActiveUnixMs, string Action)
+{
+    public const int MaxActionLength = 40;
+
+    /// <summary>"Bryn · donating Stone · 3m ago", or "Odo · not seen yet".</summary>
+    public string Line(long nowUnixMs) => LastActiveUnixMs <= 0
+        ? $"{Name} · not seen yet"
+        : $"{Name} · {Action} · {KingdomVisit.Ago(LastActiveUnixMs, nowUnixMs)}";
+}
+
+/// <summary>
+/// The service's answer. <see cref="View"/> is the guild after the request (also after a refusal, so the client stays
+/// current); <see cref="Finished"/> names halls the service finished while handling it ("War Hall I").
+/// <see cref="Persisted"/> is false when the service kept the change but could not store it yet (it retries).
+/// </summary>
+public sealed record GuildReply(
+    GuildReplyStatus Status, string Message, GuildView? View, IReadOnlyList<string> Finished, bool Persisted = true)
+{
+    public bool Ok => Status == GuildReplyStatus.Ok;
+}
+
+/// <summary>
+/// A read-only copy of the guild as the service confirmed it. It wraps a private clone of the core
+/// <see cref="Guild"/> and exposes only reads, so the client can draw it and ask <see cref="Can"/> for button hints but
+/// cannot change it: every change is a request to <see cref="IGuildService"/>. <see cref="Revision"/> goes up with each
+/// confirmed change; a client keeps the newest view it has seen.
+/// </summary>
+public sealed class GuildView
+{
+    private readonly Guild _g;
+
+    internal GuildView(Guild clone, long revision, long serverUnixMs, IEnumerable<GuildPresence> presence)
+    {
+        _g = clone;
+        Revision = revision;
+        ServerUnixMs = serverUnixMs;
+        Presence = new ReadOnlyCollection<GuildPresence>(presence.ToList());
+    }
+
+    internal Guild State => _g;
+
+    /// <summary>Goes up by at least one with every confirmed change (and finished build).</summary>
+    public long Revision { get; }
+    /// <summary>The service's clock when it made this view.</summary>
+    public long ServerUnixMs { get; }
+    /// <summary>One entry per member, in roster order.</summary>
+    public IReadOnlyList<GuildPresence> Presence { get; }
+
+    public string Name => _g.Name;
+    public int Tier => _g.Tier;
+    public IReadOnlyList<GuildMember> Members => _g.Members;
+    public GuildMember? Master => _g.Master;
+    public GuildMember? Member(string? id) => _g.Member(id);
+    public IReadOnlyList<string> Log => _g.Log;
+    public long Treasury(string store) => _g.Treasury(store);
+    public GuildHallState HallState(string id) => _g.HallState(id);
+    public string? Building => _g.Building;
+    /// <summary>The service's rules, read-only: why the member cannot do it now (null = the service should accept).</summary>
+    public string? Can(string? memberId, GuildAction action, string? hallId = null) => _g.Can(memberId, action, hallId);
+    public KingdomModifierSnapshot Snapshot() => _g.Snapshot();
+    public IReadOnlyList<VisitTile> Tiles() => _g.Tiles();
+    public GuildPresence? PresenceOf(string? memberId) => Presence.FirstOrDefault(p => p.MemberId == memberId);
+
+    /// <summary>The guild's state as save JSON without a time stamp (for comparing two views).</summary>
+    public string StateJson() => GuildSave.ToJson(_g, 0);
+}
+
+/// <summary>
+/// The guild's authority. It owns the guild state; a client never changes a guild itself. Every mutation is a request
+/// that the service checks against the core rules (<see cref="Guild"/>), applies, stores and answers with a fresh
+/// <see cref="GuildView"/>. The service reads its own clock, so build start and finish times are absolute real-world
+/// timestamps from the service, never from the client. Due builds finish when the service next handles any request.
+///
+/// <paramref name="actorId"/>: in the prototype the client says which member presses the button (the local stand-ins).
+/// A real server takes the actor from the signed-in session and ignores this value.
+///
+/// Implementations: <see cref="LocalGuildService"/> (in-process stub, today). Later an HTTP / socket client to the
+/// Oracle server, sending and receiving <see cref="GuildWire"/> JSON. Methods are async so a network call fits.
+/// </summary>
+public interface IGuildService
+{
+    /// <summary>False for the in-process stub; true for a client that talks to a server.</summary>
+    bool Remote { get; }
+
+    /// <summary>The guild as it stands now (finishes due builds first). Anyone may read; NoGuild when there is none.</summary>
+    Task<GuildReply> Fetch(string actorId);
+
+    /// <summary>Founds a guild with the actor as Guild Master.</summary>
+    Task<GuildReply> Found(string actorId, string actorName, string guildName);
+
+    /// <summary>Records a donation into the treasury. The caller has already set the stores aside (refund on refusal).</summary>
+    Task<GuildReply> Donate(string actorId, string store, int amount);
+
+    /// <summary>Starts a hall build or upgrade, paid from the treasury, timed on the service clock.</summary>
+    Task<GuildReply> StartBuild(string actorId, string hallId);
+
+    /// <summary>Unlocks the next guild tier (Guild Master only).</summary>
+    Task<GuildReply> UnlockTier(string actorId);
+
+    /// <summary>
+    /// Updates the actor's presence (what they are doing) and display name. Changes no guild rules. Refused for a
+    /// non-member.
+    /// </summary>
+    Task<GuildReply> ReportPresence(string actorId, string displayName, string action);
+}
+
+/// <summary>Where <see cref="LocalGuildService"/> keeps the guild between runs. The core never touches files itself.</summary>
+public interface IGuildStore
+{
+    /// <summary>The stored text, or null when nothing is stored yet. May throw IOException / UnauthorizedAccessException.</summary>
+    string? Read();
+
+    /// <summary>Replaces the stored text. May throw IOException / UnauthorizedAccessException.</summary>
+    void Write(string text);
+}
+
+/// <summary>An <see cref="IGuildStore"/> in memory (checks, and batch runs that must not write files).</summary>
+public sealed class MemoryGuildStore : IGuildStore
+{
+    public string? Text { get; set; }
+    /// <summary>Set to make the next writes fail (to test "kept but not stored").</summary>
+    public bool FailWrites { get; set; }
+    public int Writes { get; private set; }
+
+    public MemoryGuildStore(string? text = null) => Text = text;
+
+    public string? Read() => Text;
+
+    public void Write(string text)
+    {
+        if (FailWrites) throw new System.IO.IOException("store is read-only");
+        Text = text;
+        Writes++;
+    }
+}
+
+/// <summary>
+/// The in-process guild service: the same contract a server will honour, run inside the game. It holds the only
+/// mutable <see cref="Guild"/>, reads time from the clock it was given, stores the guild with <see cref="GuildSave"/>
+/// after each confirmed change (and at least every <see cref="SaveEveryMs"/> on <see cref="IGuildService.Fetch"/>), and
+/// keeps presence in memory. An unreadable store makes it <see cref="GuildReplyStatus.Unavailable"/>: it refuses
+/// everything and never overwrites what is there. Every reply completes synchronously.
+/// </summary>
+public sealed class LocalGuildService : IGuildService
+{
+    public const long SaveEveryMs = 15_000;
+
+    private readonly IGuildStore _store;
+    private readonly Func<long> _clock;
+    private readonly Dictionary<string, GuildPresence> _presence = new();
+    private Guild? _guild;
+    private long _revision;
+    private bool _dirty;
+    private long _savedAt;
+
+    /// <param name="store">Where the guild lives between runs.</param>
+    /// <param name="clock">The service's clock (Unix ms). Build times come only from here.</param>
+    public LocalGuildService(IGuildStore store, Func<long> clock)
+    {
+        _store = store;
+        _clock = clock;
+        Load();
+    }
+
+    public bool Remote => false;
+
+    /// <summary>Why the stored guild could not be loaded (null when it loaded or there was none).</summary>
+    public string? UnavailableReason { get; private set; }
+
+    private void Load()
+    {
+        string? text;
+        try { text = _store.Read(); }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+        {
+            UnavailableReason = e.Message;
+            return;
+        }
+        if (text == null) return;
+        long savedAt;
+        try { _guild = GuildSave.FromJson(text, out savedAt); }
+        catch (FormatException e)
+        {
+            UnavailableReason = e.Message;
+            return;
+        }
+        long now = _clock();
+        // Builds keep running while nobody is connected: their finish times are absolute. A clock set back since the
+        // save moves running builds back with it, so they keep their time left.
+        if (savedAt > 0 && now < savedAt) _guild.Rebase(now - savedAt);
+        _guild.Update(now);
+        _revision = 1;
+        _savedAt = now;
+    }
+
+    // ---------------------------------------------------------------- the contract
+
+    public Task<GuildReply> Fetch(string actorId)
+    {
+        if (Blocked() is { } no) return Task.FromResult(no);
+        long now = _clock();
+        var finished = Advance(now);
+        if (_guild == null) return Task.FromResult(Reply(GuildReplyStatus.NoGuild, "No guild yet", now, finished));
+        bool persisted = !_dirty;
+        if (_dirty || now - _savedAt >= SaveEveryMs) persisted = Save(now); // finished builds, a failed write, or the periodic save
+        return Task.FromResult(Reply(GuildReplyStatus.Ok, "", now, finished, persisted));
+    }
+
+    public Task<GuildReply> Found(string actorId, string actorName, string guildName)
+    {
+        if (Blocked() is { } no) return Task.FromResult(no);
+        long now = _clock();
+        if (_guild != null) return Task.FromResult(Reply(GuildReplyStatus.Refused, "Already in a guild", now, Advance(now)));
+        if (string.IsNullOrWhiteSpace(actorId)) return Task.FromResult(Reply(GuildReplyStatus.Refused, "Sign in first", now, Array.Empty<string>()));
+        _guild = Guild.Founded(guildName, actorId, actorName);
+        _presence.Clear();
+        _revision++;
+        Touch(actorId, "founding the guild", now);
+        return Task.FromResult(Reply(GuildReplyStatus.Ok, "Guild founded", now, Array.Empty<string>(), Save(now)));
+    }
+
+    public Task<GuildReply> Donate(string actorId, string store, int amount) =>
+        Mutate(actorId, $"donating {store}", g => g.Donate(actorId, store, amount));
+
+    public Task<GuildReply> StartBuild(string actorId, string hallId) =>
+        Mutate(actorId, $"building the {Guild.Hall(hallId)?.Name ?? "hall"}", g => g.StartBuild(actorId, hallId, _clock()));
+
+    public Task<GuildReply> UnlockTier(string actorId) =>
+        Mutate(actorId, "raising the guild tier", g => g.UnlockTier(actorId));
+
+    public Task<GuildReply> ReportPresence(string actorId, string displayName, string action)
+    {
+        if (Blocked() is { } no) return Task.FromResult(no);
+        long now = _clock();
+        var finished = Advance(now);
+        if (_guild == null) return Task.FromResult(Reply(GuildReplyStatus.NoGuild, "No guild yet", now, finished));
+        if (_guild.Member(actorId) is not { } m) return Task.FromResult(Reply(GuildReplyStatus.Refused, "Not a guild member", now, finished));
+        bool renamed = !string.IsNullOrWhiteSpace(displayName) && m.Name != displayName.Trim();
+        if (renamed)
+        {
+            _guild.Rename(actorId, displayName);
+            _revision++;
+        }
+        Touch(actorId, action, now);
+        bool persisted = renamed || finished.Count > 0 ? Save(now) : !_dirty;
+        return Task.FromResult(Reply(GuildReplyStatus.Ok, "", now, finished, persisted));
+    }
+
+    /// <summary>Stores the guild now (the prototype calls this on Menu and quit). False when it could not.</summary>
+    public bool Flush() => _guild != null && UnavailableReason == null && Save(_clock());
+
+    // ---------------------------------------------------------------- inside the service
+
+    private GuildReply? Blocked() => UnavailableReason == null ? null
+        : new GuildReply(GuildReplyStatus.Unavailable, "Guild file not loaded", null, Array.Empty<string>());
+
+    private Task<GuildReply> Mutate(string actorId, string presence, Func<Guild, GuildResult> op)
+    {
+        if (Blocked() is { } no) return Task.FromResult(no);
+        long now = _clock();
+        var finished = Advance(now);
+        if (_guild == null) return Task.FromResult(Reply(GuildReplyStatus.NoGuild, "No guild yet", now, finished));
+        var r = op(_guild);
+        if (r.Ok)
+        {
+            _revision++;
+            Touch(actorId, presence, now);
+        }
+        bool persisted = r.Ok || finished.Count > 0 ? Save(now) : !_dirty;
+        return Task.FromResult(Reply(r.Ok ? GuildReplyStatus.Ok : GuildReplyStatus.Refused, r.Message, now, finished, persisted));
+    }
+
+    /// <summary>Finishes builds that are due on the service clock.</summary>
+    private IReadOnlyList<string> Advance(long now)
+    {
+        if (_guild == null) return Array.Empty<string>();
+        var done = _guild.Update(now);
+        if (done.Count > 0)
+        {
+            _revision++;
+            _dirty = true;
+        }
+        return done;
+    }
+
+    private void Touch(string actorId, string action, long now)
+    {
+        if (_guild?.Member(actorId) is not { } m) return;
+        action = (action ?? "").Trim();
+        if (action.Length == 0) action = "active";
+        if (action.Length > GuildPresence.MaxActionLength) action = action[..GuildPresence.MaxActionLength];
+        _presence[m.Id] = new GuildPresence(m.Id, m.Name, now, action);
+    }
+
+    private bool Save(long now)
+    {
+        if (_guild == null) return true;
+        try
+        {
+            _store.Write(GuildSave.ToJson(_guild, now));
+            _dirty = false;
+            _savedAt = now;
+            return true;
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+        {
+            _dirty = true;
+            return false;
+        }
+    }
+
+    private GuildReply Reply(GuildReplyStatus status, string message, long now, IReadOnlyList<string> finished, bool persisted = true)
+    {
+        GuildView? view = null;
+        if (_guild != null)
+        {
+            var presence = _guild.Members.Select(m => _presence.TryGetValue(m.Id, out var p)
+                ? p with { Name = m.Name }
+                : new GuildPresence(m.Id, m.Name, 0, ""));
+            view = new GuildView(_guild.Clone(), _revision, now, presence);
+        }
+        return new GuildReply(status, message, view, finished, persisted);
+    }
+}

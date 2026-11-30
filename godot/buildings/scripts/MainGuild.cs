@@ -1,40 +1,58 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using GameCore;
 using Godot;
 
 namespace SecondCrownBuildings;
 
 /// <summary>
-/// The local guild kingdom (partial <see cref="Main"/>): a thin shell around <see cref="GameCore.Guild"/> in the pure core.
+/// The guild kingdom (partial <see cref="Main"/>): a thin client of a server-authoritative <see cref="IGuildService"/>.
 ///
-///   State      one guild in user://guild.json (own file, like hero.json). No file = no guild until you press
-///              Found guild. Saved after every action, every 15 s and on Menu / quit. Builds in flight keep running
-///              while the game is closed: on load the time since the save is passed to <see cref="Guild.Advance"/>.
+///   Authority  the service owns the guild. This shell holds only the last <see cref="GuildView"/> the service
+///              confirmed (read-only: no method on it changes anything). Found, donate, build and unlock are requests;
+///              the tab redraws from the view in the reply, never from a local guess. <see cref="GuildView.Can"/> only
+///              greys buttons out. Replies with an older revision than ours are ignored.
+///   Service    <see cref="CreateGuildService"/> is the swap point. Today: <see cref="LocalGuildService"/> in-process,
+///              on user://guild.json (live) or in memory (batch runs). Later: an Oracle client speaking
+///              <see cref="GuildWire"/> JSON.
+///   Time       the service stamps builds with its own clock (absolute Unix ms). When a build's finish time passes on
+///              the shared clock, this asks the service, which finishes it; otherwise it fetches every 5 s.
+///   Presence   the service keeps each member's last active time and current action; this reports yours (on your
+///              board, in the guild hold, visiting someone) and shows the others' in the hold card and roster tooltip.
 ///   Ranks      you are the Guild Master; Bryn (Officer) and Odo (Member) are local stand-ins so ranked actions can be
-///              tried on one machine. "Act as" picks who presses the buttons; the core decides what each rank may do.
-///   Treasury   Donate moves 25 of a store from your board's strip into the treasury (your stores pay, the guild
-///              records the donor). Halls and tiers are paid from the treasury only.
+///              tried on one machine. "Act as" picks who presses the buttons; the service decides what each rank may
+///              do. A real server takes the actor from the session instead.
+///   Treasury   Donate sets 25 of a store aside from your board's strip and asks the service; a refusal gives it back.
+///              Halls and tiers are paid from the treasury only.
+///   Visits     while you look around another kingdom, guild changes are refused here, and the service refuses any
+///              actor who is not on the roster.
 ///   Modifiers  the guild's own <see cref="KingdomModifierSnapshot"/> (<see cref="Guild.Snapshot"/>) is combined with the
 ///              board's in <see cref="PublishKingdom"/> (<see cref="KingdomModifierSnapshot.Combine"/>), so the hero gets
 ///              one snapshot; Hero ▸ Kingdom lists the guild part in teal.
 ///   Hold       Halls ▸ View guild hold draws the guild kingdom on its own board (MainVisit), with tier pips.
-/// Batch runs (other than `-- --guild`) never read or write guild.json, so their numbers stay the board's alone.
+/// Batch runs never read or write guild.json (their service keeps the guild in memory), so their numbers stay the
+/// board's alone; `-- --guild` opens its own file-backed service on a disposable file.
 /// </summary>
 public partial class Main
 {
     private const string DefaultGuildPath = "user://guild.json";
-    private const float GuildSaveEvery = 15f;
+    /// <summary>Seconds between routine fetches (the stub also stores the guild on a fetch at least every 15 s).</summary>
+    private const float GuildSyncEvery = 5f;
     /// <summary>Guild text: light teal, readable on the walnut day card and the slate night card.</summary>
     internal static readonly Color GuildColor = new(0.55f, 0.90f, 0.84f);
 
     private string _guildPath = DefaultGuildPath;
     private bool _guildLive;                // reads / writes guild.json (off in batch runs except --guild)
-    private bool _guildSaveBlocked;
-    private GameCore.Guild _guild;
+    private bool _guildSaveBlocked;         // the service could not load the guild (Unavailable)
+    private IGuildService _guildService;
+    private GuildView _guild;               // last view the service confirmed (null = no guild)
+    private bool _guildBusy;                // a request is in flight
+    private long _guildDueRetryAt;          // shared-clock ms before asking again about a due build
+    private string _guildPresence = "on their board";
     private string _guildActor;             // member id pressing the buttons
     private int _guildHall;                 // index into Guild.Halls (Halls view)
-    private float _guildSaveTimer;
+    private float _guildSyncTimer;
     private string _guildNote = "";
 
     private VBoxContainer _guildPage, _guildMainView, _guildHallsView, _visitView;
@@ -46,6 +64,9 @@ public partial class Main
 
     private string GuildFileOnDisk => ProjectSettings.GlobalizePath(_guildPath);
     private string GuildHex => UiTheme.Hex(GuildColor);
+
+    /// <summary>Your id on the guild roster (the profile id).</summary>
+    private string MyGuildId => _player?.Id ?? "me";
 
     /// <summary>The guild's snapshot for <see cref="PublishKingdom"/> (null when you have no guild).</summary>
     private KingdomModifierSnapshot GuildSnapshot() => _guild?.Snapshot();
@@ -213,104 +234,144 @@ public partial class Main
         _guildHallText.GetVScrollBar().FocusMode = Control.FocusModeEnum.None;
         halls.AddChild(_guildHallText);
 
-        if (_guildLive) LoadGuild(UnixMsNow());
-        RefreshGuildUi();
+        _ = OpenGuild(CreateGuildService()); // the stub answers at once; a server reply would land a few frames later
     }
 
-    // ---------------------------------------------------------------- live time and saving
+    // ---------------------------------------------------------------- the service (swap point), syncing and saving
 
     /// <summary>
-    /// Called every frame from _Process: builds finish at their absolute real-world time on the shared clock;
-    /// finished halls republish the kingdom.
+    /// SWAP POINT: the only line that picks the guild service. Today the in-process stub, stored in guild.json for live
+    /// runs and in memory for batch runs. Later: a client for the Oracle server that implements <see cref="IGuildService"/>
+    /// over HTTP or a socket and parses replies with <see cref="GuildWire.FromJson"/>. Nothing else in the shell changes.
     /// </summary>
-    private void UpdateGuild(double delta)
+    private IGuildService CreateGuildService() => _guildLive
+        ? FileGuildService()
+        : new LocalGuildService(new MemoryGuildStore(), () => ClockNow);
+
+    /// <summary>The stub on guild.json (or the check's file). <paramref name="clock"/> defaults to the shared clock.</summary>
+    private LocalGuildService FileGuildService(System.Func<long> clock = null) =>
+        new(new GuildFileStore(GuildFileOnDisk), clock ?? (() => ClockNow));
+
+    /// <summary>Uses <paramref name="service"/> from now on and fetches the guild from it. True when there is a guild.</summary>
+    private async Task<bool> OpenGuild(IGuildService service)
     {
-        if (_guild == null) return;
-        var done = _guild.Update(ClockNow);
-        if (done.Count > 0) OnGuildChanged($"{string.Join(", ", done)} finished", true);
-        if (_guildLive)
+        bool hadGuild = _guild != null;
+        _guildService = service;
+        _guild = null;               // a new service starts its own revision count
+        _guildSaveBlocked = false;
+        _guildBusy = false;
+        _guildDueRetryAt = 0;
+        var r = await GuildCall(service.Fetch(MyGuildId));
+        if (r?.Status == GuildReplyStatus.Unavailable)
         {
-            _guildSaveTimer += (float)delta;
-            if (_guildSaveTimer >= GuildSaveEvery)
-            {
-                _guildSaveTimer = 0f;
-                SaveGuild(UnixMsNow());
-            }
+            string why = (service as LocalGuildService)?.UnavailableReason ?? r.Message;
+            GD.PushWarning($"Guild file not loaded ({GuildFileOnDisk}): {why}");
+            _hud.Toast("Guild file not loaded", "Keeping the existing file. Guild saving is paused for this session.", false);
         }
-        if (_guild.Building != null && _guildPage.Visible) RefreshGuildUi();
+        if (_guild != null) _guildActor = _guild.Member(MyGuildId) != null ? MyGuildId : _guild.Master?.Id;
+        if (_guild != null || hadGuild) PublishKingdom(force: true);
+        RefreshGuildHold(); // MainVisit
+        RefreshGuildUi();
+        if (_guild != null) ReportGuildPresence(Visiting ? null : "on their board");
+        return _guild != null;
     }
 
-    private bool SaveGuild(long nowUnixMs)
+    /// <summary>
+    /// Sends one request and applies what the service confirmed: the reply's view replaces ours when it is at least as
+    /// new. Returns null when the service could not be reached (nothing applied).
+    /// </summary>
+    private async Task<GuildReply> GuildCall(Task<GuildReply> call)
     {
-        if (_guild == null || _guildSaveBlocked) return false;
-        string path = GuildFileOnDisk, tmp = $"{path}.{System.Guid.NewGuid():N}.tmp";
+        _guildBusy = true;
         try
         {
-            System.IO.Directory.CreateDirectory(path.GetBaseDir());
-            System.IO.File.WriteAllText(tmp, GuildSave.ToJson(_guild, nowUnixMs));
-            System.IO.File.Move(tmp, path, overwrite: true);
-            return true;
+            var r = await call;
+            _guildSaveBlocked = r.Status == GuildReplyStatus.Unavailable;
+            if (r.View != null && (_guild == null || r.View.Revision >= _guild.Revision)) _guild = r.View;
+            else if (r.Status == GuildReplyStatus.NoGuild) _guild = null;
+            return r;
         }
-        catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException)
+        catch (System.Exception e)
         {
-            GD.PushWarning($"Could not save the guild to {path}: {e.Message}");
-            return false;
+            GD.PushWarning($"Guild service: {e.Message}");
+            _hud.Toast("Guild", "Guild service unreachable. Nothing changed.", false);
+            return null;
         }
         finally
         {
-            if (FileAccess.FileExists(tmp)) DirAccess.RemoveAbsolute(tmp);
+            _guildBusy = false;
         }
     }
 
-    /// <summary>Reads guild.json and runs the time since the save through the builds. A bad file is kept and not overwritten.</summary>
-    private bool LoadGuild(long nowUnixMs)
+    /// <summary>
+    /// Called every frame from _Process. A build whose absolute finish time has passed on the shared clock asks the
+    /// service (which finishes it); otherwise the guild is fetched every <see cref="GuildSyncEvery"/> seconds.
+    /// </summary>
+    private void UpdateGuild(double delta)
     {
-        string path = GuildFileOnDisk;
-        if (!System.IO.File.Exists(path)) return false;
-        long savedAt;
-        try
+        if (_guildService == null) return;
+        _guildSyncTimer += (float)delta;
+        bool due = _guild?.Building is { } b && _guild.HallState(b).Build.Done(ClockNow) && ClockNow >= _guildDueRetryAt;
+        if (!_guildBusy && (due || _guildSyncTimer >= GuildSyncEvery))
         {
-            _guild = GuildSave.FromJson(System.IO.File.ReadAllText(path), out savedAt);
+            _guildSyncTimer = 0f;
+            if (due) _guildDueRetryAt = ClockNow + 1_000; // the service's clock may lag ours: ask again in a second
+            SyncGuild();
         }
-        catch (System.Exception e) when (e is System.FormatException or System.IO.IOException or System.UnauthorizedAccessException)
-        {
-            _guildSaveBlocked = true;
-            GD.PushWarning($"Guild file not loaded ({path}): {e.Message}");
-            _hud.Toast("Guild file not loaded", "Keeping the existing file. Guild saving is paused for this session.", false);
-            return false;
-        }
-        _guildSaveBlocked = false;
-        // Builds keep running while the game is closed: their finish times are absolute. A clock set back since the
-        // save moves running builds back with it, so they keep their time left.
-        if (savedAt > 0 && nowUnixMs < savedAt) _guild.Rebase(nowUnixMs - savedAt);
-        _guild.Update(nowUnixMs);
-        SyncGuildMaster();
-        _guildActor = _guild.Master?.Id;
-        PublishKingdom(force: true);
-        return true;
+        if (_guild?.Building != null && _guildPage.Visible) RefreshGuildUi();
     }
 
-    /// <summary>Menu and quit: keep the guild (live runs only).</summary>
-    private void SaveGuildOnLeave()
+    private async void SyncGuild()
     {
-        if (_guildLive) SaveGuild(UnixMsNow());
+        var r = await GuildCall(_guildService.Fetch(MyGuildId));
+        if (r == null) return;
+        if (r.Finished.Count > 0) OnGuildChanged(r, $"{string.Join(", ", r.Finished)} finished", true);
+        else RefreshGuildUi();
     }
 
-    /// <summary>The master's name follows your profile name; your id is the master id.</summary>
+    /// <summary>Stores the guild now (stub only; a server stores its own). False when it could not.</summary>
+    private bool FlushGuild() => _guildService is LocalGuildService local && local.Flush();
+
+    /// <summary>Menu and quit: keep the guild.</summary>
+    private void SaveGuildOnLeave() => FlushGuild();
+
+    /// <summary>
+    /// Tells the service where you are ("in the guild hold", "visiting Rowan", "on their board"; null keeps the last
+    /// one) and your current profile name, which the service copies onto your roster entry.
+    /// </summary>
+    private async void ReportGuildPresence(string action)
+    {
+        if (action != null) _guildPresence = action;
+        if (_guildService == null || _guild?.Member(MyGuildId) == null || _guildBusy) return;
+        var r = await GuildCall(_guildService.ReportPresence(MyGuildId, _player?.Name ?? "", _guildPresence));
+        if (r == null) return;
+        RefreshGuildUi();
+        if (_visitIsGuild) RefreshGuildHold();
+    }
+
+    /// <summary>The roster name follows your profile name (asks the service; never renames locally).</summary>
     private void SyncGuildMaster()
     {
-        if (_guild?.Master is { } m && _player != null && m.Id == _player.Id) _guild.Rename(m.Id, _player.Name);
+        if (_player == null || _guild?.Member(MyGuildId) is not { } m || _guildBusy) return;
+        string want = _player.Name.Trim();
+        if (want.Length > GameCore.Guild.MaxNameLength) want = want[..GameCore.Guild.MaxNameLength];
+        if (want.Length > 0 && m.Name != want) ReportGuildPresence(null);
     }
 
-    // ---------------------------------------------------------------- actions (the core decides; this only asks)
+    // ---------------------------------------------------------------- actions (the service decides; this only asks)
 
-    private void FoundGuild()
+    /// <summary>Guild changes are refused while you look around someone else's kingdom (the guild hold is yours).</summary>
+    private bool GuildBlockedByVisit() => Visiting && !_visitIsGuild && VisitRefuses();
+
+    private async void FoundGuild()
     {
-        if (_guild != null || _guildSaveBlocked) return;
+        if (_guild != null || _guildSaveBlocked || _guildBusy || _guildService == null || GuildBlockedByVisit()) return;
         string me = _player?.Name ?? "You";
-        _guild = GameCore.Guild.Founded($"{me}'s Guild", _player?.Id ?? "me", me);
-        _guildActor = _guild.Master!.Id;
-        OnGuildChanged("Guild founded", true);
+        var r = await GuildCall(_guildService.Found(MyGuildId, me, $"{me}'s Guild"));
+        if (r == null) return;
+        if (!r.Ok) { GuildRefused(r.Message); return; }
+        _guildActor = MyGuildId;
+        OnGuildChanged(r, "Guild founded", true);
     }
 
     private void CycleGuildActor()
@@ -322,31 +383,41 @@ public partial class Main
         RefreshGuildUi();
     }
 
-    private void DonateToGuild(string store)
+    /// <summary>
+    /// Sets the stores aside from your strip, asks the service, and gives them back if it refuses. The treasury only
+    /// changes in the view the service returns.
+    /// </summary>
+    private async void DonateToGuild(string store)
     {
-        if (_guild == null) return;
+        if (_guild == null || _guildBusy || GuildBlockedByVisit()) return;
         int amount = GameCore.Guild.DonateStep;
-        if (_guild.Can(_guildActor, GuildAction.Donate) is { } why) { GuildRefused(why); return; }
         if (!_hud.Change(store, -amount)) { GuildRefused($"Your {store} store is short"); return; }
-        var r = _guild.Donate(_guildActor, store, amount);
-        if (!r.Ok) { _hud.Change(store, amount); GuildRefused(r.Message); return; } // put it back
-        OnGuildChanged(r.Message, false);
+        var r = await GuildCall(_guildService.Donate(_guildActor, store, amount));
+        if (r is not { Ok: true })
+        {
+            _hud.Change(store, amount); // put it back
+            if (r != null) GuildRefused(r.Message);
+            return;
+        }
+        OnGuildChanged(r, r.Message, false);
     }
 
-    private void StartGuildBuild()
+    private async void StartGuildBuild()
     {
-        if (_guild == null) return;
-        var r = _guild.StartBuild(_guildActor, GameCore.Guild.Halls[_guildHall].Id, ClockNow);
+        if (_guild == null || _guildBusy || GuildBlockedByVisit()) return;
+        var r = await GuildCall(_guildService.StartBuild(_guildActor, GameCore.Guild.Halls[_guildHall].Id));
+        if (r == null) return;
         if (!r.Ok) { GuildRefused(r.Message); return; }
-        OnGuildChanged(r.Message, true);
+        OnGuildChanged(r, r.Message, true);
     }
 
-    private void UnlockGuildTier()
+    private async void UnlockGuildTier()
     {
-        if (_guild == null) return;
-        var r = _guild.UnlockTier(_guildActor);
+        if (_guild == null || _guildBusy || GuildBlockedByVisit()) return;
+        var r = await GuildCall(_guildService.UnlockTier(_guildActor));
+        if (r == null) return;
         if (!r.Ok) { GuildRefused(r.Message); return; }
-        OnGuildChanged(r.Message, true);
+        OnGuildChanged(r, r.Message, true);
     }
 
     private void CycleGuildHall(int dir)
@@ -363,12 +434,12 @@ public partial class Main
         RefreshGuildUi();
     }
 
-    /// <summary>After any change: save, republish the hero's snapshot, redraw the hold if it is open.</summary>
-    private void OnGuildChanged(string note, bool toast)
+    /// <summary>After a confirmed change: republish the hero's snapshot, redraw the hold if it is open, refresh the tab.</summary>
+    private void OnGuildChanged(GuildReply r, string note, bool toast)
     {
+        if (r.Finished.Count > 0 && !note.Contains("finished")) note = $"{note} · {string.Join(", ", r.Finished)} finished";
         _guildNote = note;
-        if (_guildLive && !SaveGuild(UnixMsNow()))
-            _hud.Toast("Guild changes pending", "Could not save guild.json. Changes will be retried.", false);
+        if (!r.Persisted) _hud.Toast("Guild changes pending", "Could not save guild.json. Changes will be retried.", false);
         else if (toast) _hud.Toast("Guild", note, true);
         PublishKingdom();
         RefreshGuildHold(); // MainVisit
@@ -378,7 +449,7 @@ public partial class Main
     // ---------------------------------------------------------------- view
 
     /// <summary>Compact cost for one line ("F120 W120 S160 G250", ✗ after a store the treasury cannot cover).</summary>
-    private static string CostLine(IReadOnlyDictionary<string, int> cost, GameCore.Guild g) =>
+    private static string CostLine(IReadOnlyDictionary<string, int> cost, GuildView g) =>
         string.Join(" ", GameCore.Guild.Stores.Where(cost.ContainsKey).Select(s =>
             $"{s[0]}{cost[s]}{(g.Treasury(s) >= cost[s] ? "" : "✗")}"));
 
@@ -419,7 +490,7 @@ public partial class Main
         if (_guildActorButton.Text != act) _guildActorButton.Text = act;
         _guildActorButton.TooltipText = "Act as a local guild member. Click to switch roles.\n" +
             "Member · Donate\nOfficer · Donate, build and upgrade\nGuild Master · Donate, build, upgrade and unlock tiers\n\n" +
-            string.Join("\n", g.Members.Select(m => $"{m.Name} · {GameCore.Guild.RankName(m.Rank)} · {m.Donated:N0} donated"));
+            string.Join("\n", g.Members.Select(m => $"{m.Name} · {GameCore.Guild.RankName(m.Rank)} · {m.Donated:N0} donated · {PresenceText(g, m.Id)}"));
 
         var snap = g.Snapshot();
         string treasury = "[b]Treasury[/b]  " + string.Join(" · ", GameCore.Guild.Stores.Select(s =>
@@ -477,6 +548,17 @@ public partial class Main
         _guildHoldButton.Text = _visitIsGuild ? "Leave hold" : "View hold";
     }
 
+    /// <summary>"in the guild hold, just now" or "not seen yet" (the service's presence for one member).</summary>
+    private string PresenceText(GuildView g, string memberId) => g.PresenceOf(memberId) is { LastActiveUnixMs: > 0 } p
+        ? $"{p.Action}, {KingdomVisit.Ago(p.LastActiveUnixMs, ClockNow)}"
+        : "not seen yet";
+
+    /// <summary>The most recently active member other than you, as one line for the guild hold card (null if nobody).</summary>
+    private string LatestGuildPresence() => _guild?.Presence
+        .Where(p => p.MemberId != MyGuildId && p.LastActiveUnixMs > 0)
+        .OrderByDescending(p => p.LastActiveUnixMs)
+        .FirstOrDefault()?.Line(ClockNow);
+
     private void RefreshGuildDonations()
     {
         if (_guildActorButton == null) return;
@@ -490,7 +572,7 @@ public partial class Main
         }
     }
 
-    private string HallList(GameCore.Guild g)
+    private string HallList(GuildView g)
     {
         string dim = UiTheme.Hex(UiTheme.Dim), teal = GuildHex, amber = UiTheme.Hex(GameHud.SpendColor);
         var lines = new List<string>();
