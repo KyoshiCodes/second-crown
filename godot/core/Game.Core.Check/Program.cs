@@ -87,8 +87,10 @@ void Check(bool ok, string what)
     var log = new List<CombatEvent>();
     for (int i = 0; i < 6000; i++) online.Tick(log.Add);
     var offline = new Hero(5);
-    var sum = Offline.Run(offline, 6000L * Hero.TickMs);
+    var replay = new List<CombatEvent>();
+    var sum = Offline.Run(offline, 6000L * Hero.TickMs, onEvent: replay.Add);
     Check(HeroSave.ToJson(online, 0) == HeroSave.ToJson(offline, 0), "online ticks and offline catch-up end identical");
+    Check(log.SequenceEqual(replay), "online and offline emit the same combat events in order");
     Check(sum.Kills == online.Kills && sum.Kills == log.Count(e => e.Kind == CombatEventKind.FoeSlain), "summary kills match the event log");
     Check(sum.DamageDealt == log.Where(e => e.Kind == CombatEventKind.HeroHit).Sum(e => e.Amount), "summary damage matches the log");
     long styleXp = sum.DamageDealt * CombatRules.StyleXpPerDamage;
@@ -106,7 +108,9 @@ void Check(bool ok, string what)
     var back = Offline.Run(new Hero(1), -10_000);
     Check(back.Empty && !back.Capped && back.AwayMs == 0, "a clock set back counts as zero");
     var tiny = Offline.Run(new Hero(1), Hero.TickMs - 1);
-    Check(tiny.Empty, "less than one tick does nothing");
+    Check(tiny.Empty && !tiny.Capped, "less than one tick does nothing and does not count as capped");
+    var partial = Offline.Run(new Hero(1), Hero.TickMs + 1, capMs: Hero.TickMs + 1);
+    Check(partial.Ticks == 1 && !partial.Capped, "rounding at the cap does not report time cut off");
     Check(capped.Lines()[0].Contains("cap"), "the summary says when the cap applied");
 }
 

@@ -28,11 +28,11 @@ public partial class Main
     /// <summary>Time away shorter than this opens no summary card (the catch-up still runs).</summary>
     private const long HeroSummaryMinMs = 60_000;
     private const int HeroLogLines = 6;
-    private const float HeroLineHeight = 16f;
 
     private string _heroPath = DefaultHeroPath;
     private GameCore.Hero _hero;
     private bool _heroLive;            // ticks in real time and saves to disk (off in batch runs except --hero)
+    private bool _heroSaveBlocked;
     private double _heroAccumMs;
     private float _heroSaveTimer;
     private readonly List<string> _heroLog = new();   // newest first, BBCode lines
@@ -42,7 +42,8 @@ public partial class Main
     private Label _heroHeader;
     private readonly Label[] _skillLabels = new Label[4];
     private readonly ProgressBar[] _skillBars = new ProgressBar[4];
-    private RichTextLabel _gearText, _heroLogText;
+    private readonly Label[] _gearLabels = new Label[4];
+    private RichTextLabel _heroBonuses, _heroLogText;
     private readonly Button[] _styleButtons = new Button[3];
     private Button _foeButton, _fightButton;
     private ProgressBar _heroHpBar, _foeHpBar;
@@ -73,16 +74,41 @@ public partial class Main
 
         var page = _heroPage = _hud.AddTab("Hero");
         page.Name = "HeroPage";
+        var views = GameHud.Row(page);
+        var combat = new VBoxContainer { Name = "HeroCombat" };
+        var skills = new VBoxContainer { Name = "HeroSkills", Visible = false };
+        var viewGroup = new ButtonGroup();
+        Button ViewButton(string title, bool showCombat)
+        {
+            var button = UiTheme.Button(views, title, () =>
+            {
+                combat.Visible = showCombat;
+                skills.Visible = !showCombat;
+            }, fill: true);
+            button.Alignment = HorizontalAlignment.Center;
+            button.ToggleMode = true;
+            button.ButtonGroup = viewGroup;
+            button.SetPressedNoSignal(showCombat);
+            return button;
+        }
+        ViewButton("Combat", true).Name = "HeroCombatView";
+        ViewButton("Skills & gear", false).Name = "HeroSkillsView";
+        foreach (var view in new[] { combat, skills })
+        {
+            view.AddThemeConstantOverride("separation", 3);
+            page.AddChild(view);
+        }
+
         _heroHeader = UiTheme.Caption("", UiTheme.Small);
         _heroHeader.Name = "HeroHeader";
         _heroHeader.ClipText = true;
         _heroHeader.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        page.AddChild(_heroHeader);
+        skills.AddChild(_heroHeader);
 
         var grid = new GridContainer { Columns = 2 };
         grid.AddThemeConstantOverride("h_separation", 8);
         grid.AddThemeConstantOverride("v_separation", 2);
-        page.AddChild(grid);
+        skills.AddChild(grid);
         for (int i = 0; i < SkillSet.All.Length; i++)
         {
             var cell = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -97,10 +123,24 @@ public partial class Main
             cell.AddChild(_skillBars[i]);
         }
 
-        _gearText = SmallRich("HeroGear", 2);
-        page.AddChild(_gearText);
+        var gear = new GridContainer { Columns = 2 };
+        gear.AddThemeConstantOverride("h_separation", 8);
+        gear.AddThemeConstantOverride("v_separation", 0);
+        skills.AddChild(gear);
+        foreach (var slot in System.Enum.GetValues<EquipSlot>())
+        {
+            var label = UiTheme.Caption();
+            label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            label.ClipText = true;
+            label.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            label.MouseFilter = Control.MouseFilterEnum.Pass;
+            _gearLabels[(int)slot] = label;
+            gear.AddChild(label);
+        }
+        _heroBonuses = HeroText("HeroBonuses", 20f);
+        skills.AddChild(_heroBonuses);
 
-        var styleRow = GameHud.Row(page);
+        var styleRow = GameHud.Row(combat);
         var group = new ButtonGroup();
         foreach (var style in new[] { Style.Attack, Style.Strength, Style.Defence })
         {
@@ -113,7 +153,7 @@ public partial class Main
             _styleButtons[(int)s] = b;
         }
 
-        var foeRow = GameHud.Row(page);
+        var foeRow = GameHud.Row(combat);
         var prevFoe = UiTheme.Button(foeRow, "◂", () => CycleHeroFoe(-1), "button only");
         prevFoe.Alignment = HorizontalAlignment.Center;
         prevFoe.CustomMinimumSize = new Vector2(26f, 0f);
@@ -125,13 +165,17 @@ public partial class Main
         _fightButton.SizeFlagsStretchRatio = 0.42f;
         _fightButton.Alignment = HorizontalAlignment.Center;
 
-        var hpRow = GameHud.Row(page);
+        var hpRow = GameHud.Row(combat);
         hpRow.AddThemeConstantOverride("separation", 6);
         (_heroHpLabel, _heroHpBar) = HpCell(hpRow, GameHud.GainColor);
         (_foeHpLabel, _foeHpBar) = HpCell(hpRow, GameHud.RefuseColor);
 
-        _heroLogText = SmallRich("HeroLog", HeroLogLines);
-        page.AddChild(_heroLogText);
+        _heroLogText = HeroText("HeroLog", 38f);
+        _heroLogText.ScrollActive = true;
+        _heroLogText.MouseFilter = Control.MouseFilterEnum.Stop;
+        _heroLogText.MouseForcePassScrollEvents = false;
+        _heroLogText.GetVScrollBar().FocusMode = Control.FocusModeEnum.None;
+        combat.AddChild(_heroLogText);
 
         BuildHeroSummaryCard();
         RefreshHeroUi();
@@ -167,7 +211,7 @@ public partial class Main
         return (label, bar);
     }
 
-    private static RichTextLabel SmallRich(string name, int lines)
+    private static RichTextLabel HeroText(string name, float height)
     {
         var r = new RichTextLabel
         {
@@ -175,13 +219,14 @@ public partial class Main
             BbcodeEnabled = true,
             FitContent = false,
             ScrollActive = false,
-            AutowrapMode = TextServer.AutowrapMode.Off,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
             ClipContents = true,
             MouseFilter = Control.MouseFilterEnum.Ignore,
-            CustomMinimumSize = new Vector2(GameHud.DockWidth - 2 * UiTheme.Pad, lines * HeroLineHeight + 4f),
+            CustomMinimumSize = new Vector2(0f, height),
         };
-        r.AddThemeFontSizeOverride("normal_font_size", UiTheme.Small);
-        r.AddThemeFontSizeOverride("bold_font_size", UiTheme.Small);
+        r.AddThemeColorOverride("default_color", UiTheme.Text);
+        r.AddThemeFontSizeOverride("normal_font_size", UiTheme.Body);
+        r.AddThemeFontSizeOverride("bold_font_size", UiTheme.Body);
         r.AddThemeConstantOverride("line_separation", -1);
         return r;
     }
@@ -196,7 +241,7 @@ public partial class Main
         _heroSummaryCard.AddThemeStyleboxOverride("panel", UiTheme.ModalCard);
         center.AddChild(_heroSummaryCard);
         var col = new VBoxContainer { CustomMinimumSize = new Vector2(380f, 0f) };
-        col.AddThemeConstantOverride("separation", 8);
+        col.AddThemeConstantOverride("separation", 10);
         _heroSummaryCard.AddChild(col);
         var head = new HBoxContainer();
         head.AddThemeConstantOverride("separation", UiTheme.Gap);
@@ -215,6 +260,9 @@ public partial class Main
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         _heroSummaryText.AddThemeFontSizeOverride("normal_font_size", UiTheme.Body);
+        _heroSummaryText.AddThemeFontSizeOverride("bold_font_size", UiTheme.Body);
+        _heroSummaryText.AddThemeConstantOverride("line_separation", 2);
+        _heroSummaryText.AddThemeColorOverride("default_color", UiTheme.Text);
         col.AddChild(_heroSummaryText);
         var row = new HBoxContainer();
         col.AddChild(row);
@@ -294,8 +342,8 @@ public partial class Main
         {
             CombatEventKind.HeroHit => UiTheme.Hex(GameHud.GainColor),
             CombatEventKind.FoeHit or CombatEventKind.HeroDown => UiTheme.Hex(GameHud.RefuseColor),
-            CombatEventKind.LevelUp or CombatEventKind.Loot or CombatEventKind.Equipped or CombatEventKind.Gold => UiTheme.Hex(UiTheme.Gold),
-            _ => UiTheme.Hex(UiTheme.Dim),
+            CombatEventKind.FoeSlain or CombatEventKind.LevelUp or CombatEventKind.Loot or CombatEventKind.Equipped or CombatEventKind.Gold => UiTheme.Hex(UiTheme.Gold),
+            _ => UiTheme.Hex(UiTheme.Text),
         };
         AddHeroLog($"[color=#{color}]{e.Describe()}[/color]");
         switch (e.Kind)
@@ -319,8 +367,7 @@ public partial class Main
     {
         if (_heroHeader == null || _hero == null) return;
         var h = _hero;
-        string state = h.Down ? "knocked down" : !h.Fighting ? "resting" : h.FoePresent ? $"fighting {h.Foe.Name}" : "looking for a foe";
-        _heroHeader.Text = $"Total level {h.Skills.TotalLevel()} · {h.Kills} slain · {state}";
+        _heroHeader.Text = $"Total level {h.Skills.TotalLevel()} · {h.Kills:N0} slain";
         for (int i = 0; i < SkillSet.All.Length; i++)
         {
             var s = SkillSet.All[i];
@@ -328,22 +375,22 @@ public partial class Main
             _skillBars[i].Value = XpTable.ProgressPermille(h.Skills.Xp(s));
         }
         string dim = UiTheme.Hex(UiTheme.Dim), gold = UiTheme.Hex(UiTheme.Gold);
-        string Slot(EquipSlot slot) => h.Gear[slot] is { } item
-            ? $"[color=#{dim}]{slot}:[/color] {item.Name}"
-            : $"[color=#{dim}]{slot}: —[/color]";
-        _gearText.Text =
-            $"{Slot(EquipSlot.Weapon)}  ·  {Slot(EquipSlot.Shield)}\n{Slot(EquipSlot.Head)}  ·  {Slot(EquipSlot.Body)}\n" +
-            $"[color=#{gold}]Atk +{h.Gear.Attack} · Str +{h.Gear.Strength} · Def +{h.Gear.Defence} · max hit {h.MaxHit} · " +
-            $"hit {h.HitChance / 10}%[/color]";
-        _gearText.CustomMinimumSize = new Vector2(GameHud.DockWidth - 2 * UiTheme.Pad, 3 * HeroLineHeight + 4f);
+        for (int i = 0; i < _gearLabels.Length; i++)
+        {
+            var slot = (EquipSlot)i;
+            _gearLabels[i].Text = $"{slot} · {h.Gear[slot]?.Name ?? "—"}";
+            _gearLabels[i].TooltipText = _gearLabels[i].Text;
+        }
+        _heroBonuses.Text =
+            $"[color=#{gold}]Atk +{h.Gear.Attack} · Str +{h.Gear.Strength} · Def +{h.Gear.Defence} · Hit {h.HitChance / 10}% · Max {h.MaxHit}[/color]";
         for (int i = 0; i < _styleButtons.Length; i++) _styleButtons[i].SetPressedNoSignal((int)h.Style == i);
         _foeButton.Text = $"{h.Foe.Name} (lv {h.Foe.Level}) ▸";
         _fightButton.Text = h.Fighting ? "Rest" : "Fight";
         _fightButton.TooltipText = h.Fighting ? "Stop fighting and heal faster" : "Go back to fighting";
-        _heroHpLabel.Text = $"You {h.Hp}/{h.MaxHp}";
+        _heroHpLabel.Text = h.Down ? "Knocked down" : $"You {h.Hp}/{h.MaxHp} HP";
         _heroHpBar.Value = h.MaxHp == 0 ? 0 : h.Hp * 1000 / h.MaxHp;
         bool foeShown = h.FoePresent && h.Fighting;
-        _foeHpLabel.Text = foeShown ? $"{h.Foe.Name} {h.FoeHp}/{h.Foe.Hp}" : "No foe yet";
+        _foeHpLabel.Text = !h.Fighting ? "Resting" : foeShown ? $"{h.Foe.Name} {h.FoeHp}/{h.Foe.Hp}" : "Waiting for foe";
         _foeHpBar.Value = foeShown ? h.FoeHp * 1000 / h.Foe.Hp : 0;
         if (_heroLog.Count == 0) _heroLogText.Text = $"[color=#{dim}]The log fills as the hero fights.[/color]";
     }
@@ -355,7 +402,7 @@ public partial class Main
     /// <summary>Writes the hero with the given wall-clock time (temp file, then swap). False if the write failed.</summary>
     private bool SaveHero(long nowUnixMs)
     {
-        if (_hero == null) return false;
+        if (_hero == null || _heroSaveBlocked) return false;
         string path = HeroFileOnDisk, tmp = $"{path}.{System.Guid.NewGuid():N}.tmp";
         try
         {
@@ -371,7 +418,7 @@ public partial class Main
         }
         finally
         {
-            if (System.IO.File.Exists(tmp)) System.IO.File.Delete(tmp);
+            if (FileAccess.FileExists(tmp)) DirAccess.RemoveAbsolute(tmp);
         }
     }
 
@@ -388,13 +435,17 @@ public partial class Main
         try { loaded = HeroSave.FromJson(System.IO.File.ReadAllText(path), out savedAt); }
         catch (System.Exception e) when (e is System.FormatException or System.IO.IOException or System.UnauthorizedAccessException)
         {
+            _heroSaveBlocked = true;
             GD.PushWarning($"Hero file not loaded ({path}): {e.Message}");
-            _hud.Toast("Hero file not loaded", "Starting a new hero for this session", false);
+            _hud.Toast("Hero file not loaded", "Keeping the existing file. Hero saving is paused for this session.", false);
             return false;
         }
+        _heroSaveBlocked = false;
+        CloseHeroSummary();
         _hero = loaded;
         _heroAccumMs = 0;
         _heroLog.Clear();
+        _heroLogText.Text = "";
         _lastOffline = Offline.Run(_hero, nowUnixMs - savedAt);
         if (_lastOffline.Gold > 0) _hud.Change("Gold", (int)System.Math.Min(_lastOffline.Gold, int.MaxValue));
         if (!_lastOffline.Empty)
@@ -407,12 +458,31 @@ public partial class Main
 
     private void ShowHeroSummary(OfflineSummary s)
     {
-        var lines = s.Lines();
         string gold = UiTheme.Hex(UiTheme.Gold), dim = UiTheme.Hex(UiTheme.Dim);
-        var text = new System.Text.StringBuilder($"[color=#{dim}]{lines[0]}[/color]\n");
-        foreach (var line in lines.Skip(1))
-            text.Append(line.StartsWith("Level up") || line.StartsWith("Equipped") ? $"[color=#{gold}]{line}[/color]\n" : $"{line}\n");
-        text.Append($"[color=#{dim}]Counted with the same combat ticks as live play (at most {OfflineSummary.Duration(Offline.DefaultCapMs)}).[/color]");
+        var text = new System.Text.StringBuilder($"[color=#{dim}]Away {OfflineSummary.Duration(s.AwayMs)}[/color]");
+        if (s.Capped) text.Append($"  [color=#{dim}]· Counted {OfflineSummary.Duration(s.SimulatedMs)} (offline cap)[/color]");
+        text.AppendLine().AppendLine();
+        text.AppendLine($"[b]Foes slain[/b] {s.Kills:N0}   ·   [b]Knocked down[/b] {s.Deaths:N0}");
+        text.AppendLine($"[color=#{gold}][b]Gold[/b] +{s.Gold:N0}[/color]");
+        text.AppendLine($"[color=#{dim}]Damage {s.DamageDealt:N0} dealt · {s.DamageTaken:N0} taken[/color]");
+        if (s.XpGained.Values.Any(xp => xp > 0))
+        {
+            text.AppendLine().AppendLine($"[color=#{gold}][b]Skill progress[/b][/color]");
+            foreach (var skill in SkillSet.All)
+            {
+                if (!s.XpGained.TryGetValue(skill, out long xp) || xp <= 0) continue;
+                text.Append($"{skill}  +{xp:N0} XP");
+                foreach (var (leveled, from, to) in s.Levels)
+                    if (leveled == skill) text.Append($"  [color=#{gold}]· Level {from} → {to}[/color]");
+                text.AppendLine();
+            }
+        }
+        if (s.ItemsFound.Count > 0)
+            text.AppendLine().Append($"[b]Gear found[/b]  {OfflineSummary.Grouped(s.ItemsFound).Replace(" ×", "\u00A0×")}");
+        if (s.ItemsEquipped.Count > 0)
+            text.AppendLine().Append($"[color=#{gold}][b]Equipped[/b][/color]  {OfflineSummary.Grouped(s.ItemsEquipped)}");
+        if (s.Kills == 0 && s.DamageDealt == 0 && s.DamageTaken == 0)
+            text.Append("No combat recorded.");
         _heroSummaryText.Text = text.ToString();
         _heroSummaryCard.Visible = true;
     }
@@ -475,6 +545,24 @@ public partial class Main
             GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = at, Pressed = true });
             GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = at, Pressed = false });
         }
+        T Find<T>(string name) where T : Node => (T)_hud.Root.FindChild(name, recursive: true, owned: false);
+        Vector2 Screen(Vector3 point) => _camera.UnprojectPosition(point);
+        bool DockClear()
+        {
+            float h = TileSize * 0.5f;
+            var board = new[]
+            {
+                Screen(TileCenter(0, 0) + new Vector3(-h, 0f, -h)),
+                Screen(TileCenter(0, Cols - 1) + new Vector3(h, 0f, -h)),
+                Screen(TileCenter(Rows - 1, Cols - 1) + new Vector3(h, 0f, h)),
+                Screen(TileCenter(Rows - 1, 0) + new Vector3(-h, 0f, h)),
+            };
+            var dock = _hud.Dock.GetGlobalRect();
+            return dock.Size.X <= GameHud.DockWidth + 1 && Geometry2D.IntersectPolygons(new[]
+            {
+                dock.Position, new Vector2(dock.End.X, dock.Position.Y), dock.End, new Vector2(dock.Position.X, dock.End.Y),
+            }, board).Count == 0;
+        }
 
         // Fixed start: a known seed, no real-time ticking during the check (AdvanceHero is driven by hand).
         _heroLive = false;
@@ -491,11 +579,11 @@ public partial class Main
         Check(_heroPage.Visible && _hud.CurrentPage == _heroPage, "the Hero tab opens");
         Check(_hud.IsStaffPage(_heroPage) == false, "the Hero tab is a player tab");
         Check(_skillLabels[0].Text.StartsWith("Attack 1") && _skillLabels[3].Text.StartsWith("Vitality 1"), "skills start at level 1");
-        Check(_gearText.Text.Contains("Wool Hood") && _gearText.Text.Contains("Quilted Tunic"), "starting gear shows");
+        Check(_gearLabels[(int)EquipSlot.Head].Text.Contains("Wool Hood") && _gearLabels[(int)EquipSlot.Body].Text.Contains("Quilted Tunic"), "starting gear shows");
         string Widest() => string.Join(", ", _heroPage.GetChildren().OfType<Control>()
             .Append((Control)_hud.Root.FindChild("PlayerTabs", owned: false))
             .Select(c => $"{c.Name}={c.GetCombinedMinimumSize().X:0}"));
-        Check(_hud.Dock.Size.X <= GameHud.DockWidth + 1, $"the Hero tab keeps the dock width (dock {_hud.Dock.Size.X:0}: {Widest()})");
+        Check(DockClear(), $"the Combat view clears the board (dock {_hud.Dock.GetGlobalRect()}: {Widest()})");
         Check(_styleButtons[0].ButtonPressed && _foeButton.Text.StartsWith("Hedge Thief") && _fightButton.Text == "Rest", "style, foe and fight buttons show the core state");
 
         // ---- real time → whole ticks (600 ms each); remainder carries over
@@ -538,6 +626,32 @@ public partial class Main
         AdvanceHero(30_000);
         await Frames(3);
         await Shot("tab");
+        _sky.JumpTo(DayPhase.Night);
+        _sky.SetWeather(Weather.Snow);
+        await Frames(4);
+        Check(DockClear(), "Combat clears the board at night");
+        await Shot("tab_night");
+        Click(Find<Button>("HeroSkillsView"));
+        await Frames(3);
+        Check(Find<Control>("HeroSkills").Visible && !Find<Control>("HeroCombat").Visible, "Skills & gear opens");
+        Check(DockClear(), "Skills & gear clears the board at night");
+        await Shot("skills_night");
+        Click(Find<Button>("HeroCombatView"));
+        await Frames(3);
+        Check(Find<Control>("HeroCombat").Visible, "Combat reopens");
+        float cameraSize = _camera.Size;
+        GetViewport().PushInput(new InputEventMouseButton
+        {
+            ButtonIndex = MouseButton.WheelDown,
+            Position = _heroLogText.GetGlobalRect().GetCenter(),
+            Pressed = true,
+        });
+        await Frames(2);
+        Check(_heroLogText.GetVScrollBar().Value > 0 && _camera.Size == cameraSize, "the combat log scrolls without zooming the camera");
+        _heroLogText.ScrollToLine(0);
+        foreach (var (row, col) in new[] { (3, 3), (3, 4), (5, 0), (5, 2), (5, 3), (5, 4) })
+            Check(PlacementTileAt(Screen(TileCenter(row, col)), out int r, out int c) && (row, col) == (r, c),
+                $"free tile {TileName(row, col)} is reachable with Combat open");
 
         // ---- save, then come back two hours later: one hour is counted, the same way as the pure core
         long now = UnixMsNow();
@@ -549,18 +663,26 @@ public partial class Main
         Check(LoadHero(now), "load the hero");
         Check(_lastOffline.Capped && _lastOffline.Ticks == Offline.DefaultCapMs / GameCore.Hero.TickMs, $"two hours away count one hour ({_lastOffline.Ticks} ticks)");
         Check(HeroSave.ToJson(_hero, 0) == HeroSave.ToJson(expected, 0), "offline catch-up on the board matches the pure core");
-        Check(_lastOffline.Kills == expectedSummary.Kills && _lastOffline.Gold == expectedSummary.Gold, "the summary numbers match");
+        Check(_lastOffline.Lines().SequenceEqual(expectedSummary.Lines()), "the summary numbers and drops match");
         Check(HeroSummaryOpen && _heroSummaryText.Text.Contains("cap") && _heroSummaryText.Text.Contains("Foes slain"), "the away card shows what happened");
         await Frames(4);
-        Check(_hud.Dock.Size.X <= GameHud.DockWidth + 1, "high levels keep the dock width");
+        var summaryRect = _heroSummaryCard.GetGlobalRect();
+        Check(GetViewport().GetVisibleRect().Encloses(summaryRect)
+            && !summaryRect.Intersects(_hud.Dock.GetGlobalRect())
+            && !summaryRect.Intersects(_selectionPanel.Panel.GetGlobalRect())
+            && !summaryRect.Intersects(_encounterPanel.Panel.GetGlobalRect()), "the summary clears the dock and board cards");
+        await Shot("offline_night");
+        _sky.JumpTo(DayPhase.Day);
+        _sky.SetWeather(Weather.Clear);
+        await Frames(4);
         await Shot("offline");
         KeyPress(Key.Escape);
         await Frames(2);
         Check(!HeroSummaryOpen, "Esc closes the away card");
 
         // A short absence: catch-up runs, but no card.
-        Check(SaveHero(now - 20_000) && LoadHero(now), "save and load 20 s apart");
-        Check(!HeroSummaryOpen && _lastOffline.Ticks == 20_000 / GameCore.Hero.TickMs, "20 s away catches up quietly");
+        Check(SaveHero(now - 20_001) && LoadHero(now), "save and load with a partial tick");
+        Check(!HeroSummaryOpen && !_lastOffline.Capped && _lastOffline.Ticks == 20_001 / GameCore.Hero.TickMs, "20 s away catches up quietly");
         // A clock set back counts as nothing.
         Check(SaveHero(now + 60_000) && LoadHero(now) && _lastOffline.Empty, "a save from the future catches up nothing");
 
@@ -568,19 +690,26 @@ public partial class Main
         string before = HeroSave.ToJson(_hero, 0);
         System.IO.File.WriteAllText(HeroFileOnDisk, "{ damaged");
         Check(!LoadHero(now) && HeroSave.ToJson(_hero, 0) == before, "a damaged file is refused and the hero stays");
+        Check(!SaveHero(now) && System.IO.File.ReadAllText(HeroFileOnDisk) == "{ damaged", "autosave preserves the refused hero file");
         System.IO.File.WriteAllText(HeroFileOnDisk, savedJson.Replace("\"version\": 1", "\"version\": 9"));
         Check(!LoadHero(now) && HeroSave.ToJson(_hero, 0) == before, "a newer file is refused");
         System.IO.File.Delete(HeroFileOnDisk);
         Check(!LoadHero(now), "no file: nothing to load");
 
         // ---- the board still answers its keys with the Hero tab open
-        foreach (var key in new[] { Key.Tab, Key.Q, Key.E, Key.Home, Key.H, Key.H, Key.F2, Key.F2 })
+        foreach (var key in new[] { Key.Tab, Key.Q, Key.E, Key.Home, Key.H, Key.H, Key.F2, Key.F2, Key.W, Key.N })
         {
             int routed = _keysRouted;
             KeyPress(key);
             await Frames(1);
             Check(_keysRouted == routed + 1, $"shortcut {key} reaches the board with the Hero tab open");
         }
+        Click(Find<Button>("StaffTab"));
+        await Frames(2);
+        Check(_hud.StaffBarVisible, "the staff tools open from Hero");
+        Click(Find<Button>("StaffBack"));
+        await Frames(2);
+        Check(_heroPage.Visible && !_hud.StaffBarVisible, "leaving staff tools returns to the Hero tab");
         _hud.ShowTab(_storesPage);
         await Frames(1);
         Check(_storesPage.Visible && !_heroPage.Visible, "other tabs still open");

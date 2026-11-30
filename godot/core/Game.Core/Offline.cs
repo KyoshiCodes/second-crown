@@ -10,7 +10,8 @@ public sealed class OfflineSummary
     public long AwayMs { get; init; }
     public long SimulatedMs { get; init; }
     public long Ticks { get; init; }
-    public bool Capped => AwayMs > SimulatedMs;
+    /// <summary>True when the time away exceeded the cap, independently of whole-tick rounding.</summary>
+    public bool Capped { get; init; }
 
     public long Kills { get; init; }
     public long Deaths { get; init; }
@@ -84,7 +85,8 @@ public static class Offline
     public static OfflineSummary Run(Hero hero, long awayMs, long capMs = DefaultCapMs, Action<CombatEvent>? onEvent = null)
     {
         long away = Math.Max(0, awayMs);
-        long ticks = Math.Min(away, Math.Max(0, capMs)) / Hero.TickMs;
+        long cap = Math.Max(0, capMs);
+        long ticks = Math.Min(away, cap) / Hero.TickMs;
 
         var xpBefore = new Dictionary<SkillId, long>();
         var levelBefore = new Dictionary<SkillId, int>();
@@ -123,6 +125,7 @@ public static class Offline
         {
             AwayMs = away,
             SimulatedMs = ticks * Hero.TickMs,
+            Capped = away > cap,
             Ticks = ticks,
             Kills = hero.Kills - kills,
             Deaths = hero.Deaths - deaths,

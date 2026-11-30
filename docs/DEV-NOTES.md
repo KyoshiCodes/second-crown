@@ -1,4 +1,11 @@
-## 2026-11-30 — Godot character core (`godot/core/Game.Core`) and Hero tab
+## 2026-11-30 — Godot Hero layout and offline recap polish
+
+- `MainHero.cs` keeps both views in the same player tab. **Combat** shows style, foe, Rest / Fight, HP and six recent events in a fixed-height scroll area. **Skills & gear** holds the XP bars and a slot grid with full gear names in tooltips. The scroll area consumes wheel input over the log.
+- `Offline.Run` still calls `Hero.Run` for whole ticks of `Hero.TickMs`. It now sets `Capped` from the clamped duration budget before rounding to ticks. `Game.Core.Check` compares the entire event order and serialized state across live and offline runs.
+- The summary formats structured `OfflineSummary` fields directly. `LoadHero` pauses writes if an existing file is refused. A successful load clears the old recap and log before applying catch-up.
+- Build the library with `dotnet build godot/core/Game.Core/Game.Core.csproj` and run `dotnet run --project godot/core/Game.Core.Check`. The windowed `--resolution 1280x720 -- --hero` batch compares board and core state and checks both themes, staff navigation, the log's wheel input, dock clearance and the six free tile centers.
+
+## 2026-11-30 — Initial Godot character core (`godot/core/Game.Core`) and Hero tab
 
 - **Layout:** the core lives **outside** `godot/buildings/` on purpose. The Godot SDK compiles every `.cs` under its project folder, so a library inside it would be compiled twice. `SecondCrownBuildings.csproj` pulls it in with a `ProjectReference`; `dotnet build godot/buildings/SecondCrownBuildings.csproj` builds both. `godot/core/.gitignore` ignores `bin/` and `obj/`.
 - **Purity rules (keep them):** no `using Godot`, no `DateTime.Now` / `Environment.TickCount`, no file or network I/O, no `float` / `double` in rules. Randomness only through `Hero.Rng` (SplitMix64; `State` is saved as a decimal string because JSON readers round 64-bit numbers). `HeroSave.ToJson(hero, savedAtUnixMs)` takes the time from the caller. `Game.Core.Check` pins `new Rng(1).NextU64()`: if that value changes, every saved hero's future changes.

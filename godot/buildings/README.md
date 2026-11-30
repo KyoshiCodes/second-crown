@@ -381,9 +381,8 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
   - **You:** **Name** and **Apply**, eight banner swatches with the selected colour named and checked, the
     marker's current target, then your Discord status with **Link Discord** / **Unlink** and **Sign out**. Hover the
     colour label for your profile path.
-  - **Hero:** the idle fighter from the character core (see **Hero and offline summary** below): four skills with
-    xp bars, worn gear and its bonuses, **Attack / Strength / Defence** training style, **◂ foe ▸**, **Rest** /
-    **Fight**, both hit-point bars and the last six lines of the combat log.
+  - **Hero** opens **Combat** with training style, foe, Rest / Fight, hit points and the recent log. Switch to
+    **Skills & gear** for skill progress, worn items and combat bonuses.
   - The footer shows the scout's state and the last export, screenshot or save / load message. **H** hides the dock
     (and the Players card with it).
 - **Players card (above the dock, left edge):** the header shows the player count. The **You** row shows your name,
@@ -604,9 +603,13 @@ This is groundwork for playing together. Nothing is sent to or received from a s
 
 ## Hero and offline summary (character core)
 
-The **Hero** tab runs a small idle fighter. All of its numbers come from a **pure C# library** in
-`godot/core/Game.Core/` that has no Godot code in it. The board only shows the numbers and decides when to tick.
+The **Hero** tab runs an idle fighter through the pure .NET 8 library in `godot/core/Game.Core/`. The board schedules
+ticks, shows the resulting state and transfers earned gold to the resource strip.
 
+- **Combat** keeps the foe, style, Rest / Fight and HP together. The log keeps the latest six events with newest
+  first. Scroll over the log to see older entries. **Skills & gear** shows the four skills, XP bars, each gear slot
+  and the current combat bonuses. Hover a clipped gear label for the full name. Both views fit the default 6×6 board
+  at 1280×720.
 - **Skills:** Attack (lands blows), Strength (bigger hits), Defence (turns blows aside), Vitality (more hit points).
   Every blow that lands gives 4 xp per damage to the trained style and 2 xp per damage to Vitality.
 - **Gear:** four slots (Weapon, Shield, Head, Body). Each item adds Attack, Strength or Defence; a weapon also sets
@@ -617,15 +620,17 @@ The **Hero** tab runs a small idle fighter. All of its numbers come from a **pur
   for a few ticks, then get back up at full health. **Rest** stops fighting and heals faster.
 - **Saving:** the hero lives in its own file, `user://hero.json` (Windows
   `%APPDATA%\Godot\app_userdata\Second Crown Buildings\hero.json`), separate from the F5 board save. It is
-  written every 15 s, when you press **Menu**, and when you close the window.
+  written every 15 s, when you press **Menu**, and when you close the window. If the file cannot be read or uses a
+  newer save version, the prototype preserves it and pauses hero saves for that session.
 - **Return from offline:** when you open the board again, the time since the last save (at most **1 hour** in the
-  prototype) runs through the same combat tick. A **While you were away** card lists the time away, foes slain,
-  knock-downs, gold, xp, level-ups and the gear found and equipped. **Continue** or **Esc** closes it. Absences under
-  a minute catch up quietly (a line in the combat log only). If the clock went backwards, nothing is added.
+  prototype) runs through the same combat tick. The **While you were away** card puts time and combat totals above
+  skill gains, level changes and gear. The counted time appears when the one-hour cap applies.
+  **Continue** or **Esc** closes it. Absences under a minute catch up quietly and appear in the combat log when at
+  least one tick runs. If the clock went backwards, nothing is added.
 
 ### Building the core and running an offline summary without Godot
 
-From PowerShell in the repo folder:
+Run these commands from PowerShell in the repo folder.
 
 ```powershell
 dotnet build godot/core/Game.Core/Game.Core.csproj
@@ -634,9 +639,9 @@ dotnet run --project godot/core/Game.Core.Check -- offline 3600
 ```
 
 1. The first line builds the core library on its own. (Building the Godot project also builds it.)
-2. The second runs the core's self-check: about 40 lines ending in `Game.Core check passed`. It checks the random
-   generator, xp curve, gear, that ticks split any way give the same result, that live ticks and offline catch-up
-   end identical, the 1-hour cap and the save round trip.
+2. The second runs the core's self-check and ends with `Game.Core check passed`. It checks the random generator,
+   XP curve, gear, tick batching, the one-hour cap and the save round trip. It compares the final state and full
+   event sequence for live ticks and offline catch-up.
 3. The third prints an offline summary for 3600 seconds away with a fresh hero. Change the number for another time
    away (anything over 3600 is cut to one hour). Add a seed to try another hero: `-- offline 900 42`.
 
@@ -736,12 +741,10 @@ removes snow caps and puddles.
   It also checks the scrollable Players card, **Hide** / **Show**, **F2**, **H**, clearance on all eight tabs, all six
   free tile centers and board shortcut routing. It saves `shared_day.png`, `shared_night_remote.png` and
   `shared_closed.png` in `godot/buildings/exports/`.
-- **Hero check:** same exe with `--resolution 1280x720 -- --hero`. It uses a disposable hero file. It checks that the
-  Hero tab shows the core's numbers and keeps the dock width, that real time turns into whole 0.6 s ticks, the log and
-  the Gold store, the style / foe / Rest buttons, a save from two hours ago catching up exactly one hour the same way
-  as the pure core, the away card and **Esc**, quiet short absences, a save from the future, refused files and board
-  shortcuts with the tab open. It saves `hero_tab.png` and `hero_offline.png`. Needs a window. Two warnings about a
-  damaged and a newer hero file are expected (they are the refusal tests).
+- **Hero check** runs in a window with `--resolution 1280x720 -- --hero` and uses a disposable hero file. It checks
+  day and night dock clearance, scroll input, all six free tiles, staff navigation, board shortcuts, and agreement
+  between Godot and the pure core for live and capped offline combat. It writes day and night `hero_*.png` captures
+  under `exports/`. Two expected warnings come from the damaged and newer save tests.
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run
   `dotnet build godot/buildings/SecondCrownBuildings.csproj` (or press F5 once in the **editor**, where F5 runs the
   project; in the running game F5 saves the board) before a batch run.

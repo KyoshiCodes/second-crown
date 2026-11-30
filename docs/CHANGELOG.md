@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot Hero view and offline recap polish
+
+- Split the Hero tab into **Combat** and **Skills & gear** so the dock clears the board. The recent log uses brighter text and scrolls without zooming the board.
+- Grouped time, combat, XP and gear in **While you were away**. The summary reports a cap only when time exceeded the configured limit.
+- Hero autosaving pauses for the session when a save cannot be loaded, preserving the existing file.
+- Added event-by-event parity to the core check and day/night layout and staff-navigation checks to `--hero`.
+
 ## 2026-11-30 — Godot prototype: pure character core, Hero tab and offline summary (asset work only)
 
 - **`godot/core/Game.Core/` (new, no Godot references):** `Rng` (seeded SplitMix64, whole state in one `ulong`), `Skills` (Attack, Strength, Defence, Vitality; integer xp curve, max level 60), `Equipment` (Weapon, Shield, Head, Body; 14 items with Attack / Strength / Defence bonuses and weapon speed), `Foes` (six foes, gold range, drop table), `Combat` (events and integer formulas), `Hero` (state and `Tick`), `Offline` (`Run` + `OfflineSummary`, 1-hour default cap), `HeroSave` (versioned JSON; the caller passes the save time in).

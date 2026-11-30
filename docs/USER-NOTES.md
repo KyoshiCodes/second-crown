@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-30 — A clearer Hero tab
+
+- Open **Hero ▸ Combat** for your foe, training style, health and the recent combat log. Scroll over the log for older entries. **Skills & gear** shows what you have trained and equipped.
+- **While you were away** groups combat totals, skill gains and gear. It shows how much time counted when you were away for more than an hour. Press **Continue** or **Esc** to close it.
+- If the test bench cannot read your hero file, it keeps the file and pauses hero saving for that session.
+
 ## 2026-11-30 — A hero who fights while you are away (Godot test bench, not in the game yet)
 
 - **Nothing changes in the web game.** This is the separate Godot test bench (`godot/buildings/`).
