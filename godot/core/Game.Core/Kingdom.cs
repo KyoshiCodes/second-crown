@@ -62,6 +62,38 @@ public sealed record KingdomModifierSnapshot
 
     public static readonly KingdomModifierSnapshot None = new();
 
+    /// <summary>
+    /// The guild's share of this snapshot, when it was made with <see cref="Combine"/> (display only: the effect fields
+    /// above already include it). Null for a board-only snapshot. Not part of <see cref="SameEffect"/> or the hero save.
+    /// </summary>
+    public KingdomModifierSnapshot? Guild { get; init; }
+
+    /// <summary>
+    /// The personal board plus the guild kingdom: every number adds up and is capped with the same caps as
+    /// <see cref="FromBuildings"/>; "open" flags are or-ed. <see cref="Sources"/> stays the personal board's list and
+    /// <see cref="Guild"/> keeps the guild part for the UI. A null or empty guild returns <paramref name="personal"/>.
+    /// </summary>
+    public static KingdomModifierSnapshot Combine(KingdomModifierSnapshot personal, KingdomModifierSnapshot? guild)
+    {
+        personal ??= None;
+        if (guild == null || guild.IsEmpty) return guild == null ? personal : personal with { Guild = guild };
+        return new KingdomModifierSnapshot
+        {
+            XpBonusPercent = Math.Min(personal.XpBonusPercent + guild.XpBonusPercent, MaxXpBonusPercent),
+            AttackBonus = Math.Min(personal.AttackBonus + guild.AttackBonus, MaxStatBonus),
+            StrengthBonus = Math.Min(personal.StrengthBonus + guild.StrengthBonus, MaxStatBonus),
+            DefenceBonus = Math.Min(personal.DefenceBonus + guild.DefenceBonus, MaxStatBonus),
+            MaxHpBonus = Math.Min(personal.MaxHpBonus + guild.MaxHpBonus, MaxHpBonusCap),
+            OfflineCapBonusMs = Math.Min(personal.OfflineCapBonusMs + guild.OfflineCapBonusMs, MaxOfflineCapBonusMs),
+            ExpeditionsOpen = personal.ExpeditionsOpen || guild.ExpeditionsOpen,
+            ExpeditionTicksSaved = Math.Min(personal.ExpeditionTicksSaved + guild.ExpeditionTicksSaved, MaxExpeditionTicksSaved),
+            DrillYard = personal.DrillYard || guild.DrillYard,
+            Library = personal.Library || guild.Library,
+            Sources = personal.Sources,
+            Guild = guild,
+        };
+    }
+
     // ---------------------------------------------------------------- the rules table
 
     /// <summary>Caps so a crowded board cannot run away with the numbers.</summary>

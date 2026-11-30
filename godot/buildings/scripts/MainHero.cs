@@ -707,7 +707,11 @@ public partial class Main
 
     public override void _Notification(int what)
     {
-        if (what == NotificationWMCloseRequest) SaveHeroOnLeave();
+        if (what == NotificationWMCloseRequest)
+        {
+            SaveHeroOnLeave();
+            SaveGuildOnLeave();
+        }
     }
 
     // ---------------------------------------------------------------- batch check

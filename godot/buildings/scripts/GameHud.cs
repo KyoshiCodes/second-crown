@@ -31,6 +31,10 @@ public sealed class GameHud
     public Control PanelRoot { get; }
     public PanelContainer Dock { get; }
     public Label Status { get; }
+    /// <summary>Seconds a footer status message stays before the scout line comes back.</summary>
+    public const float StatusSeconds = 10f;
+    private string _statusSeen = "";
+    private float _statusAge;
     public Label ScoutStatus { get; }
     public PresenceList Players { get; }
     public bool HelpOpen => _helpOverlay.Visible;
@@ -484,7 +488,16 @@ public sealed class GameHud
             DayPhase.Night => new Color(0.55f, 0.74f, 1.00f),
             _ => UiTheme.Gold,
         };
+        // The footer keeps one line so the dock never grows into the board's west corner: a status message (save, load,
+        // export) takes the scout line's place and clears itself after StatusSeconds.
+        if (Status.Text != _statusSeen)
+        {
+            _statusSeen = Status.Text;
+            _statusAge = 0f;
+        }
+        else if (Status.Text != "" && (_statusAge += (float)delta) > StatusSeconds) Status.Text = _statusSeen = "";
         Status.Visible = Status.Text != "";
+        ScoutStatus.Visible = !Status.Visible;
 
         if (_toastLeft > 0f)
         {

@@ -1,0 +1,346 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using GameCore;
+using Godot;
+
+namespace SecondCrownBuildings;
+
+/// <summary>`-- --guild` batch check (partial <see cref="Main"/>). Needs a window (1280×720).</summary>
+public partial class Main
+{
+    /// <summary>
+    /// The guild kingdom (found, ranked donations / builds / tier, the snapshot reaching the hero through the core, save
+    /// round trip), the guild hold view, kingdom visits (sample, a shared visit card, a raw board save: read-only, home
+    /// hidden and restored, files untouched, presence line), day and night clearance of the dock and the visit card,
+    /// and that the board, hero, gear, mastery, skills, offline switch, expeditions and staff tools still work.
+    /// Saves guild_*.png. Uses its own temporary files; never touches guild.json, hero.json or board_save.json.
+    /// </summary>
+    private async void BatchGuild()
+    {
+        string dir = ExportDir();
+        string tag = System.Guid.NewGuid().ToString("N");
+        _guildPath = $"{dir}/guild_check_{tag}.json";
+        _heroPath = $"{dir}/guild_hero_check_{tag}.json";
+        _savePath = $"{dir}/guild_board_check_{tag}.json";
+        _visitDir = $"{dir}/guild_visits_{tag}";
+        bool passed = true;
+        void Check(bool condition, string description)
+        {
+            if (condition) return;
+            GD.PushError($"Guild check failed: {description}");
+            passed = false;
+        }
+        async Task Frames(int n)
+        {
+            for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        async Task Shot(string name)
+        {
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            string path = $"{dir}/guild_{name}.png";
+            var error = GetViewport().GetTexture().GetImage().SavePng(path);
+            Check(error == Error.Ok, $"save {path}: {error}");
+            if (error == Error.Ok) GD.Print($"Saved {path}");
+        }
+        void KeyPress(Key key)
+        {
+            GetViewport().PushInput(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
+            GetViewport().PushInput(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+        }
+        void ClickAt(Vector2 at)
+        {
+            GetViewport().PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+            GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = at, Pressed = true });
+            GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = at, Pressed = false });
+        }
+        void Click(Control c) => ClickAt(c.GetGlobalRect().GetCenter());
+        T Find<T>(string name) where T : Node => (T)_hud.Root.FindChild(name, recursive: true, owned: false);
+        Vector2 Screen(Vector3 point) => _camera.UnprojectPosition(point);
+        Vector2[] BoardPolygon()
+        {
+            float half = TileSize * 0.5f;
+            return new[]
+            {
+                Screen(TileCenter(0, 0) + new Vector3(-half, 0f, -half)), Screen(TileCenter(0, Cols - 1) + new Vector3(half, 0f, -half)),
+                Screen(TileCenter(Rows - 1, Cols - 1) + new Vector3(half, 0f, half)), Screen(TileCenter(Rows - 1, 0) + new Vector3(-half, 0f, half)),
+            };
+        }
+        Vector2[] Corners(Rect2 r) => new[] { r.Position, new Vector2(r.End.X, r.Position.Y), r.End, new Vector2(r.Position.X, r.End.Y) };
+        bool Clear(Control c)
+        {
+            var r = c.GetGlobalRect();
+            return GetViewport().GetVisibleRect().Encloses(r) && Geometry2D.IntersectPolygons(Corners(r), BoardPolygon()).Count == 0;
+        }
+        bool DockClear() => _hud.Dock.GetGlobalRect().Size.X <= GameHud.DockWidth + 1 && Clear(_hud.Dock);
+        bool CardClear() => !_selectionPanel.Visible || Clear(_selectionPanel.Panel);
+        bool Fits(Control c) => c.GetCombinedMinimumSize().X <= c.Size.X + 0.5f;
+        bool TextFits(RichTextLabel r) => r.GetContentHeight() <= r.Size.Y + 1f || r.ScrollActive;
+        bool HomeHidden() => _homeHidden.Count > 0 && _homeHidden.All(n => !IsInstanceValid(n) || !n.Visible)
+            && GetChildren().OfType<Node3D>().Where(n => n != _sky && n != _camera && n != _visitRoot).All(n => !n.Visible);
+        bool HomeShown() => _homeHidden.Count == 0 && FindChild("Board", false, false) is Node3D { Visible: true }
+            && FindChild("Units", false, false) is Node3D { Visible: true } && _visitRoot == null;
+
+        _heroLive = false;
+        _guildLive = false;
+        _sky.JumpTo(DayPhase.Day);
+        _sky.SetWeather(Weather.Clear);
+        _hero = new GameCore.Hero(2026);
+        ResetKingdomFor(_hero);
+        foreach (var s in GameHud.StoreNames) _hud.Set(s, 1000);
+        _hud.ShowTab(_guildPage);
+        await Frames(10);
+
+        // ---- before a guild: the hero has only the board
+        var boardOnly = ReadKingdom();
+        Check(_guild == null && _hero.Kingdom.Guild == null && _hero.Kingdom.SameEffect(boardOnly), "no guild: the hero's snapshot is the board's");
+        Check(_guildFoundButton.Visible && !_guildActorButton.Visible && _donateButtons.All(b => b.Disabled), "no guild: Found guild shows, donations are off");
+        Check(DockClear(), $"the Guild tab clears the board (dock {_hud.Dock.GetGlobalRect()})");
+        Check(_donateButtons.All(Fits) && Fits(_guildTierButton) && Fits(_guildFoundButton), "donation and tier buttons show their whole labels");
+        Check(Fits(Find<Button>("GuildTab")) && Fits(Find<Button>("HeroTab")) && Fits(Find<Button>("BuildTab")), "the five player tabs fit the dock");
+
+        // ---- found it; ranks act through the core
+        Click(_guildFoundButton);
+        await Frames(3);
+        Check(_guild != null && _guild.Master?.Id == _player.Id && _guildActor == _player.Id && _guild.Members.Count == 3, "Found guild makes you Guild Master with two stand-ins");
+        Check(_hero.Kingdom.Guild != null && _hero.Kingdom.Guild.IsEmpty && _hero.Kingdom.SameEffect(boardOnly), "an empty guild adds nothing yet");
+        Check(_guildHeader.Text.Contains("Tier 1") && _guildActorButton.Text.Contains("Guild Master"), "header and act-as name the tier and your rank");
+        int wood = _hud.Get("Wood");
+        Click(Find<Button>("GuildDonateWood"));
+        await Frames(2);
+        Check(_donateButtons.All(Fits) && Fits(_guildActorButton), "with a guild, every donation label fits");
+        Check(_hud.Get("Wood") == wood - 25 && _guild.Treasury("Wood") == 25 && _guild.Member(_player.Id)!.Donated == 25,
+            "donating moves 25 Wood from your strip to the treasury");
+        Click(_guildActorButton);
+        Click(_guildActorButton);
+        await Frames(2);
+        Check(_guild.Member(_guildActor)!.Rank == GuildRank.Member && _guildActorButton.Text.Contains("Odo · Member"), "act as the Member");
+        foreach (var s in GameCore.Guild.Stores)
+            for (int i = 0; i < 8; i++) DonateToGuild(s);
+        Check(_guild.Treasury("Stone") == 200 && _guild.Member("local-member")!.Donated == 800, "the member donates (8 × 25 of each)");
+        Click(Find<Button>("GuildHallsView"));
+        await Frames(3);
+        Check(_guildHallsView.Visible && DockClear() && TextFits(_guildHallText), "the Halls view opens and clears the board");
+        Check(_guildBuildButton.Disabled && _guildBuildLabel.Text.Contains("Officers"), "a member cannot start a build (button off, reason shown)");
+        Check(!_guild.StartBuild(_guildActor, "war_hall").Ok, "and the core refuses it");
+        CycleGuildActor();
+        CycleGuildActor();
+        await Frames(2);
+        Check(_guild.Member(_guildActor)!.Rank == GuildRank.Officer, "act as the Officer");
+        Check(!_guildBuildButton.Disabled && _guildHallButton.Text.StartsWith("War Hall"), "the officer may build the War Hall");
+        int strBefore = _hero.StrengthBonus, attBefore = _hero.AttackBonus;
+        Click(_guildBuildButton);
+        await Frames(2);
+        Check(_guild.Building == "war_hall" && _guildBuildButton.Disabled && _guildBuildLabel.Text.StartsWith("Tier 1 · done in"), "the War Hall starts; the bar counts down");
+        Check(_hero.StrengthBonus == strBefore, "a hall under construction gives nothing");
+        Click(Find<Button>("GuildViewHold"));
+        await Frames(8);
+        Check(Visiting && _visitIsGuild && HomeHidden() && _visitBuildings.Count == 2, "View hold: your board hides, the Guildhall and the War Hall site show");
+        Check(_selectionPanel.Visible && CardClear() && DockClear(), "the guild hold card and dock clear the board");
+        await Shot("hold_building_day");
+        UpdateGuild(GameCore.Guild.BuildMsPerTier / 1000.0 + 0.05);
+        await Frames(6);
+        Check(_guild.HallState("war_hall").Tier == 1 && _hero.StrengthBonus == strBefore + 2 && _hero.AttackBonus == attBefore + 1,
+            $"War Hall I reaches the hero through the core: Str +2, Atk +1 (Str {_hero.StrengthBonus} vs {strBefore})");
+        Check(_hero.Kingdom.Guild is { StrengthBonus: 2, AttackBonus: 1 } && !_hero.Kingdom.Guild.ExpeditionsOpen, "the hero's snapshot carries the guild part");
+        Check(_visitBuildings.Count == 2 && _visitRoot.FindChild("TierPip1", true, false) != null, "the hold redraws with tier pips");
+        var twin = new GameCore.Hero(2026);
+        twin.SetKingdom(KingdomModifierSnapshot.Combine(ReadKingdom(), _guild.Snapshot()));
+        Check(twin.Kingdom.SameEffect(_hero.Kingdom), "the board publishes exactly Combine(board, guild)");
+        _sky.JumpTo(DayPhase.Night);
+        _sky.SetWeather(Weather.Snow);
+        await Frames(30);
+        Check(CardClear() && DockClear(), "the hold reads at night in snow (card and dock clear)");
+        await Shot("hold_night");
+        _sky.JumpTo(DayPhase.Day);
+        _sky.SetWeather(Weather.Clear);
+        KeyPress(Key.Escape);
+        await Frames(4);
+        Check(!Visiting && HomeShown(), "Esc leaves the hold and shows your board again");
+
+        // Tier: only the master; then a tier-2 hall.
+        Click(Find<Button>("GuildMainView"));
+        await Frames(2);
+        Check(_guildTierButton.Disabled && _guildTierLabel.Text.Contains("Only the Guild Master"), "the officer cannot unlock a tier");
+        foreach (var s in GameCore.Guild.Stores) for (int i = 0; i < 6; i++) DonateToGuild(s);
+        CycleGuildActor();
+        CycleGuildActor(); // officer → member → master
+        await Frames(2);
+        Check(_guild.Member(_guildActor)!.Rank == GuildRank.GuildMaster && !_guildTierButton.Disabled, "the master may unlock tier 2");
+        Click(_guildTierButton);
+        await Frames(2);
+        Check(_guild.Tier == 2 && _guildHeader.Text.Contains("Tier 2"), "tier 2 unlocked");
+        Check(DockClear() && TextFits(_guildText), "the Guild view clears the board");
+        await Shot("guild_day");
+
+        // Hero ▸ Kingdom lists the guild part.
+        _hud.ShowTab(_heroPage);
+        await Frames(2);
+        Click(Find<Button>("HeroKingdomView"));
+        await Frames(3);
+        Check(_kingdomView.Visible, "Hero ▸ Kingdom opens");
+        Check(_kingdomSources.Text.Contains("Guild · ") && _kingdomSources.Text.Contains("War Hall I") && _kingdomTotal.TooltipText.Contains("include your guild"),
+            "Hero ▸ Kingdom shows the guild's bonus first");
+        Check(DockClear(), "the Kingdom view still clears the board");
+        await Shot("hero_kingdom_guild");
+
+        // Save round trip (the file holds the guild exactly; loading gives the same snapshot).
+        Check(SaveGuild(UnixMsNow()), "save the guild");
+        string savedJson = System.IO.File.ReadAllText(GuildFileOnDisk);
+        Check(savedJson.Contains("\"war_hall\"") && savedJson.Contains("\"tier\": 2") && savedJson.Contains("GuildMaster"), "guild.json holds tier, halls and ranks");
+        var before = GuildSave.ToJson(_guild, 0);
+        Check(LoadGuild(UnixMsNow()) && GuildSave.ToJson(_guild, 0) == before && _hero.StrengthBonus == strBefore + 2, "loading gives the same guild and bonus");
+
+        // ---- visits: a shared card, the sample, a raw board save
+        _hud.ShowTab(_guildPage);
+        Click(Find<Button>("GuildVisitView"));
+        await Frames(3);
+        Check(_visitView.Visible && DockClear(), "the Visit view clears the board");
+        Wear.Apply(_placed.First(p => p.Node.Name == "Mint").Node, WearStage.Damaged);
+        Check(SaveBoard(), "save the board (a file to visit)");
+        Click(_visitShareButton);
+        await Frames(3);
+        string cardPath = System.IO.Directory.GetFiles(VisitDirOnDisk, "*.json").SingleOrDefault();
+        Check(cardPath != null && _visitSources.Any(s => s.Path == cardPath), "Share mine writes a visit card into the visits folder");
+        string cardText = cardPath == null ? "" : System.IO.File.ReadAllText(cardPath);
+        string boardText = System.IO.File.ReadAllText(SaveFileOnDisk);
+        var cardTime = System.IO.File.GetLastWriteTimeUtc(cardPath ?? SaveFileOnDisk);
+
+        // Sample first.
+        _visitSourceIndex = 0;
+        RefreshGuildUi();
+        Check(_visitText.Text.Contains("Rowan of Ashford") && _visitText.Text.Contains("Last active"), "the sample previews its owner and presence");
+        int boardBuildings = _placed.Count;
+        Click(_visitGoButton);
+        await Frames(8);
+        Check(Visiting && !_visitIsGuild && _visit.Owner == "Rowan of Ashford" && HomeHidden(), "Visit opens the sample; your board hides");
+        Check(_visitBuildings.Count >= 20 && _visitBuildings.All(b => !_placed.Any(p => p.Node == b)), "the visited buildings are drawn but never join your board");
+        string card = _selectionPanel.Body.GetParsedText();
+        Check(card.Contains("Last active just now") && card.Contains("expedition out, back in") && card.Contains("fighting Grey Wolf"),
+            $"the card shows presence and activity ({card.Split('\n').ElementAtOrDefault(1)})");
+        Check(card.Contains("Kingdom: ") && card.Contains("Hero: total level") && card.Contains("Food"), "the card shows their bonus, hero and stores");
+        Check(CardClear() && DockClear(), "card and dock clear the visited board (day)");
+        await Shot("visit_day");
+        // Read-only: board shortcuts are refused, nothing on your board or theirs changes.
+        int blocked = _visitKeysBlocked;
+        foreach (var key in new[] { Key.A, Key.I, Key.Key5, Key.Backspace, Key.G, Key.F, Key.K, Key.F5, Key.Tab })
+        {
+            KeyPress(key);
+            await Frames(1);
+        }
+        Check(_visitKeysBlocked == blocked + 9 && !_placing && !_training && _encounter == null, "build, train, actions, wear, events, save and Tab are refused");
+        int actionsBefore = _lastAction.Count;
+        StartPlacing();
+        RunBuildingAction(0);
+        Check(!_placing && _placed.Count == boardBuildings && _lastAction.Count == actionsBefore, $"the dock's build and action entry points refuse too (placing {_placing}, {_placed.Count} vs {boardBuildings})");
+        var tilesBefore = _visit.Tiles;
+        ClickAt(Screen(TileCenter(3, 3)));
+        await Frames(3);
+        Check(_visitPick == (3, 3) && _selectionPanel.Body.GetParsedText().Contains("D4 Academy · clean") && ReferenceEquals(tilesBefore, _visit.Tiles),
+            "a click only inspects the tile (D4 Academy)");
+        ClickAt(Screen(TileCenter(3, 4)));
+        await Frames(3);
+        Check(_selectionPanel.Body.GetParsedText().Contains("E4 Watchtower · under construction"), "a site reads as under construction");
+        foreach (var key in new[] { Key.Q, Key.E, Key.Home })
+        {
+            int r = _keysRouted;
+            KeyPress(key);
+            await Frames(1);
+            Check(_keysRouted == r + 1, $"camera key {key} works while visiting");
+        }
+        _sky.JumpTo(DayPhase.Night);
+        await Frames(30);
+        Check(CardClear() && DockClear(), "card and dock clear the visited board (night)");
+        await Shot("visit_night");
+        _sky.JumpTo(DayPhase.Day);
+
+        // The shared card: switch straight from one visit to another.
+        Click(_visitGoButton); // leave
+        await Frames(3);
+        Check(!Visiting && HomeShown(), "Leave visit restores your board");
+        _visitSourceIndex = _visitSources.FindIndex(s => s.Path == cardPath);
+        Click(_visitGoButton);
+        await Frames(8);
+        Check(Visiting && _visit.Owner == _player.Name && _visit.Source == "visit card" && _visit.Hero != null, "your visit card opens as a snapshot");
+        var mint = _visit.Tiles.FirstOrDefault(t => t.Kind == "Mint");
+        Check(mint.State == BuildingState.Damaged, "the card carries the board's wear (damaged Mint)");
+        Check(_visit.Modifiers.SameEffect(boardOnly with { }) || _visit.Modifiers.SameEffect(ReadKingdom()), "the card's kingdom bonus is the board's own (no guild part)");
+        KeyPress(Key.Escape);
+        await Frames(3);
+
+        // A raw board save (your own F5 file) visits too.
+        ScanVisitSources();
+        _visitSourceIndex = _visitSources.FindIndex(s => s.Label == "Your last board save");
+        Check(_visitSourceIndex > 0, "your last board save is listed");
+        Click(_visitGoButton);
+        await Frames(6);
+        Check(Visiting && _visit.Source == "board save" && _visit.Tiles.Any(t => t.Kind == "Mint" && t.State == BuildingState.Damaged), "a board save opens as a snapshot");
+        KeyPress(Key.Escape);
+        await Frames(3);
+        Check(System.IO.File.ReadAllText(cardPath ?? SaveFileOnDisk) == cardText && System.IO.File.GetLastWriteTimeUtc(cardPath ?? SaveFileOnDisk) == cardTime
+              && System.IO.File.ReadAllText(SaveFileOnDisk) == boardText, "visiting never writes the files it reads");
+        System.IO.File.WriteAllText($"{VisitDirOnDisk}/broken.json", "{ not json");
+        ScanVisitSources();
+        _visitSourceIndex = _visitSources.FindIndex(s => s.Label == "broken");
+        RefreshGuildUi();
+        Click(_visitGoButton);
+        await Frames(2);
+        Check(!Visiting && _visitText.Text.Contains("Cannot visit"), "a damaged file is refused and you stay home");
+        Wear.Apply(_placed.First(p => p.Node.Name == "Mint").Node, WearStage.Clean);
+
+        // ---- everything else still works
+        Check(HomeShown() && _placed.Count == boardBuildings, "home board back, unchanged");
+        foreach (var (row, col) in new[] { (3, 3), (3, 4), (5, 0), (5, 2), (5, 3), (5, 4) })
+            Check(PlacementTileAt(Screen(TileCenter(row, col)), out int r, out int c) && (row, col) == (r, c),
+                $"free tile {TileName(row, col)} is reachable with the Guild tab open");
+        KeyPress(Key.A);
+        await Frames(2);
+        Check(_placing, "A starts placing again at home");
+        KeyPress(Key.Escape);
+        await Frames(1);
+        _selected = _placed.FindIndex(p => p.Node.Name == "Farm");
+        _unitSelected = false;
+        int food = _hud.Get("Food");
+        KeyPress(Key.Key5);
+        await Frames(2);
+        Check(_hud.Get("Food") > food, "building actions work at home");
+        _hud.ShowTab(_heroPage);
+        await Frames(2);
+        Click(Find<Button>("HeroCombatView"));
+        await Frames(3);
+        Check(_skillOverlay.Visible && !_skillOverlay.GetGlobalRect().Intersects(_hud.Dock.GetGlobalRect()), "the combat overlay is still there");
+        bool offline = _hero.OfflineCombat;
+        Click(_offlineToggle);
+        await Frames(2);
+        Check(_hero.OfflineCombat != offline, "the Offline combat switch flips");
+        Click(_offlineToggle);
+        while (!_hero.FoePresent) AdvanceHero(GameCore.Hero.TickMs);
+        int routed = _keysRouted;
+        KeyPress(Key.Key8);
+        await Frames(1);
+        Check(_keysRouted == routed + 1 && _hero.Queued == ActiveSkill.Guard, "skill keys queue in the core");
+        while (_hero.ExpeditionOut) AdvanceHero(GameCore.Hero.TickMs);
+        Check(SendExpedition() && _hero.ExpeditionOut, "expeditions set out");
+        Click(Find<Button>("HeroSkillsView"));
+        await Frames(2);
+        Check(_setText.Text.Contains("Warden") && DockClear(), $"gear sets show (status '{_hud.Status.Text}', dock {_hud.Dock.GetGlobalRect()}, board {string.Join(" ", BoardPolygon())})");
+        Click(Find<Button>("HeroMasteryView"));
+        await Frames(2);
+        Check(_masteryLabel.Text.StartsWith("Mastery") && DockClear(), "mastery shows");
+        Check(_staff && _hud.Staff, "staff tools are on in batch runs");
+        KeyPress(Key.K);
+        await Frames(4);
+        Check(_encounter != null, "K (staff) starts a skirmish again");
+        KeyPress(Key.K);
+        await Frames(2);
+        KeyPress(Key.Tab);
+        await Frames(1);
+        Check(!_unitSelected, "Tab still selects buildings");
+
+        foreach (var f in new[] { GuildFileOnDisk, SaveFileOnDisk, HeroFileOnDisk })
+            if (System.IO.File.Exists(f)) System.IO.File.Delete(f);
+        if (System.IO.Directory.Exists(VisitDirOnDisk)) System.IO.Directory.Delete(VisitDirOnDisk, true);
+        GD.Print(passed ? "Guild check passed" : "Guild check FAILED");
+        GetTree().Quit(passed ? 0 : 1);
+    }
+}

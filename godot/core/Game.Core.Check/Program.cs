@@ -762,5 +762,103 @@ foreach (var sc in scenarios)
     Check(wolfActive.Xp < wolfIdle.Xp * 3 / 2, "the bar is not a raw power multiplier (xp under +50%)");
 }
 
+// ---- guild kingdom: ranks, treasury, builds and tiers, the guild snapshot, combine, save
+{
+    var g = Guild.Founded("Crownwardens", "me", "Aster");
+    Check(g.Members.Count == 3 && g.Master?.Id == "me" && g.Member("local-officer")!.Rank == GuildRank.Officer
+          && g.Member("local-member")!.Rank == GuildRank.Member, "a founded guild has a master, an officer and a member");
+    Check(g.Snapshot().IsEmpty && g.Tiles().Count == 1, "an empty guild gives nothing and shows only its Guildhall");
+    Check(!g.Donate("stranger", "Wood", 25).Ok && !g.Donate("me", "Mana", 25).Ok && !g.Donate("me", "Wood", 0).Ok,
+        "strangers, unknown stores and empty donations are refused");
+    foreach (var s in Guild.Stores) Check(g.Donate("local-member", s, 200).Ok, $"a member donates 200 {s}");
+    Check(g.Treasury("Gold") == 200 && g.Member("local-member")!.Donated == 800, "the treasury and the donor's tally rise");
+
+    Check(g.StartBuild("local-member", "war_hall").Ok == false && g.Can("local-member", GuildAction.StartBuild, "war_hall")!.Contains("Officers"),
+        "a member cannot start a build");
+    Check(g.Can("local-officer", GuildAction.StartBuild, "caravanserai")!.Contains("tier 2"), "the Caravanserai needs guild tier 2");
+    var warCost = Guild.BuildCost(Guild.Hall("war_hall")!, 1);
+    long wood0 = g.Treasury("Wood");
+    Check(g.StartBuild("local-officer", "war_hall").Ok && g.Treasury("Wood") == wood0 - warCost["Wood"], "an officer starts the War Hall, paid from the treasury");
+    Check(g.Building == "war_hall" && !g.StartBuild("me", "sanctum").Ok, "one build at a time");
+    var mid = g.Snapshot();
+    Check(mid.IsEmpty && mid.Sources.Single().State == BuildingState.Building && g.Tiles().Count == 2, "a hall under construction gives nothing yet");
+    Check(g.Advance(Guild.BuildMsPerTier - 1).Count == 0 && g.Advance(1).SequenceEqual(new[] { "War Hall I" }), "the build finishes on time, to the millisecond");
+    var s1 = g.Snapshot();
+    Check(s1.AttackBonus == 1 && s1.StrengthBonus == 2 && s1.Sources.Single().Kind == "War Hall I", "War Hall I: Atk +1 · Str +2");
+    Check(g.Can("me", GuildAction.StartBuild, "war_hall")!.Contains("tier 2"), "halls cannot pass the guild tier");
+
+    Check(!g.UnlockTier("local-officer").Ok && g.Can("local-officer", GuildAction.UnlockTier)!.Contains("Guild Master"), "only the master unlocks tiers");
+    foreach (var s in Guild.Stores) g.Donate("me", s, 400);
+    Check(g.UnlockTier("me").Ok && g.Tier == 2, "the master unlocks tier 2");
+    Check(g.StartBuild("local-officer", "war_hall").Ok && g.Snapshot().StrengthBonus == 2, "an upgrade keeps the finished tier's bonus while it runs");
+    g.Advance(Guild.BuildMsPerTier * 2);
+    Check(g.HallState("war_hall").Tier == 2 && g.Snapshot().StrengthBonus == 4, "War Hall II doubles it");
+    Check(g.StartBuild("me", "sanctum").Ok, "the master can build too");
+    g.Advance(Guild.BuildMsPerTier);
+    var gs = g.Snapshot();
+    Check(gs.XpBonusPercent == 5 && gs.EffectText().Contains("+5% skill xp") && !gs.ExpeditionsOpen && !gs.DrillYard,
+        "the guild snapshot carries the Sanctum's xp; it opens no expeditions or mastery gates");
+
+    // Combine: sums, the board's caps, flags or-ed, the guild part kept for display.
+    var board = KingdomModifierSnapshot.FromBuildings(new[] { new KingdomBuilding("Barracks", BuildingState.Ready), new KingdomBuilding("Academy", BuildingState.Ready) });
+    var both = KingdomModifierSnapshot.Combine(board, gs);
+    Check(both.XpBonusPercent == 15 && both.StrengthBonus == 8 && both.AttackBonus == 2 && both.ExpeditionsOpen && both.DrillYard && both.Library,
+        "combine adds the guild to the board");
+    Check(both.Sources.SequenceEqual(board.Sources) && both.Guild == gs && !both.SameEffect(board), "combine keeps the board's sources and the guild part");
+    Check(KingdomModifierSnapshot.Combine(board, null) == board && KingdomModifierSnapshot.Combine(board, KingdomModifierSnapshot.None).SameEffect(board),
+        "no guild changes nothing");
+    var huge = new KingdomModifierSnapshot { XpBonusPercent = 98, StrengthBonus = 29, MaxHpBonus = 39 };
+    var capped = KingdomModifierSnapshot.Combine(huge, gs);
+    Check(capped.XpBonusPercent == KingdomModifierSnapshot.MaxXpBonusPercent && capped.StrengthBonus == KingdomModifierSnapshot.MaxStatBonus,
+        "combined bonuses respect the board's caps");
+    var hero = new Hero(9);
+    hero.SetKingdom(both);
+    Check(hero.StrengthBonus == hero.Gear.Strength + 8 && hero.Kingdom.ScaleXp(100) == 115, "the hero reads the combined snapshot");
+    var reloaded = HeroSave.FromJson(HeroSave.ToJson(hero, 0), out _);
+    Check(reloaded.Kingdom.SameEffect(both), "the hero save keeps the combined effect for offline catch-up");
+
+    // Save round trip, an in-flight build that finishes on load, and refusals.
+    Check(g.StartBuild("local-officer", "bastion").Ok, "a build is under way at save time");
+    string gj = GuildSave.ToJson(g, 1234);
+    var back = GuildSave.FromJson(gj, out long at);
+    Check(at == 1234 && GuildSave.ToJson(back, 1234) == gj && back.Building == "bastion" && back.Member("local-member")!.Donated == 800,
+        "guild save round-trips (tier, treasury, roster, halls, the build in flight)");
+    back.Advance(Guild.BuildMsPerTier * 10);
+    Check(back.HallState("bastion").Tier == 1 && back.Building == null, "time away finishes the build");
+    var badRank = System.Text.Json.Nodes.JsonNode.Parse(gj)!.AsObject();
+    badRank["members"]![0]!["rank"] = "Emperor";
+    bool refusedRank;
+    try { GuildSave.FromJson(badRank.ToJsonString(), out _); refusedRank = false; } catch (FormatException) { refusedRank = true; }
+    Check(refusedRank, "an unknown rank is refused");
+    var cheat = System.Text.Json.Nodes.JsonNode.Parse(gj)!.AsObject();
+    cheat["halls"]!["war_hall"]!["tier"] = 9;
+    cheat["tier"] = 1;
+    var trimmed = GuildSave.FromJson(cheat.ToJsonString(), out _);
+    Check(trimmed.HallState("war_hall").Tier == 1 && trimmed.Snapshot().StrengthBonus == 2, "hand-edited tiers are trimmed to the guild tier");
+}
+
+// ---- kingdom visit: a read-only snapshot with a presence line
+{
+    var tiles = new List<VisitTile> { new("Keep", 2, 2, BuildingState.Ready), new("Barracks", 2, 3, BuildingState.Worn) };
+    var h = new Hero(4);
+    h.SetKingdom(KingdomModifierSnapshot.FromBuildings(new[] { new KingdomBuilding("Gate", BuildingState.Ready) }));
+    Check(h.StartExpedition(), "the visited hero has a party out");
+    long saved = 1_000_000_000_000;
+    var v = KingdomVisit.Create(" Rowan ", "hero save", saved, tiles, null, h.Kingdom, HeroGlance.From(h));
+    tiles.Add(new VisitTile("Mint", 0, 0, BuildingState.Ready));
+    Check(v.Owner == "Rowan" && v.Tiles.Count == 2, "the snapshot copies its tiles (later changes to the source list do not leak in)");
+    Check(v.Tiles is not List<VisitTile> && v.Units.Count == 0 && v.Stores is not Dictionary<string, int>, "its lists are read-only collections");
+    bool threw;
+    try { ((IList<VisitTile>)v.Tiles).Add(new VisitTile("Mint", 0, 0, BuildingState.Ready)); threw = false; } catch (NotSupportedException) { threw = true; }
+    Check(threw, "adding to a visited hold's tiles throws");
+    h.Run(5, null);
+    Check(v.Hero!.ExpeditionWaitTicks == Expedition.BaseTicks, "the glance does not follow the live hero");
+    Check(v.Presence(saved + 30_000) == "Last active just now · expedition out, back in ~30s · fighting Hedge Thief",
+        $"presence line: {v.Presence(saved + 30_000)}");
+    Check(v.Presence(saved + 2 * 3_600_000).Contains("expedition due home") && v.Presence(saved + 2 * 3_600_000).Contains("2h 00m ago"),
+        "the expedition clock runs on from the save time");
+    Check(KingdomVisit.Ago(0, saved) == "unknown" && KingdomVisit.Ago(saved, saved + 3 * 86_400_000L) == "3d ago", "ages read naturally");
+}
+
 Console.WriteLine(failures == 0 ? "Game.Core check passed" : $"Game.Core check FAILED ({failures})");
 return failures == 0 ? 0 : 1;

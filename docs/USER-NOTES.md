@@ -2,6 +2,18 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-30 — A guild of your own, and visiting other kingdoms (Godot test bench)
+
+- **Nothing changes in the web game.** This is the separate Godot test bench.
+- **Found a guild.** Open the new **Guild** tab and press **Found guild**. You are the **Guild Master**. Two stand-in members, Bryn (Officer) and Odo (Member), let you try the other ranks: press **Act as …** to switch who is pressing the buttons.
+- **Fill the treasury.** The four **+25** buttons give 25 of a store from your own stores to the guild. Anyone can donate.
+- **Raise guild halls (Guild ▸ Halls).** Pick a hall with **◂ ▸** and press **Build** or **Upgrade**. Officers and the Guild Master can build; members cannot. One hall builds at a time, and it keeps building while the game is closed. The War Hall, Sanctum, Hospice and Bastion are open from the start; the Caravanserai and Storehouse need guild tier 2.
+- **Unlock tiers.** Only the Guild Master can raise the guild to tier 2 and 3. A hall can't go above the guild's tier.
+- **Your hero gets the bonus.** Finished halls add to your kingdom's bonus. **Hero ▸ Kingdom** lists the guild's part first, in teal. **View hold** shows the guild's own little kingdom with gold pips for each tier.
+- **Visit someone (Guild ▸ Visit).** Pick a hold with **◂ ▸** and press **Visit**. Your own board steps aside and theirs appears. The card at the bottom right says who lives there, when they were last active, whether their party is out and what their hero is fighting. Click a tile to see what's on it. You can look around with the arrows, mouse wheel and **Q / E**, but you can't change anything. **Esc** or **Leave visit** takes you home.
+- **Share your kingdom.** **Share mine** writes a file with your board and hero into your visits folder (`%APPDATA%\Godot\app_userdata\Second Crown Buildings\visits\`). Send it to a friend; they drop it into the same folder on their machine. A sample hold is always there to try.
+- **Small fix:** after saving or loading, the message at the bottom of the dock now replaces the scout line for 10 seconds instead of making the dock taller.
+
 ## 2026-11-30 — Gear sets, sidegrades and a mastery pool (Godot test bench)
 
 - **Nothing changes in the web game.** This is the separate Godot test bench.

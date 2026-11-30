@@ -131,7 +131,7 @@ public partial class Main
         string why = ActionBlock(b);
         var recent = b == null ? default : _lastAction.GetValueOrDefault(b);
         double wait = recent.ReadyAt - Now;
-        bool hasActions = actions != null && !_sites.ContainsKey(b);
+        bool hasActions = actions != null && !_sites.ContainsKey(b) && !Visiting;
         for (int i = 0; i < 2; i++)
         {
             var a = actions != null && i < actions.Length ? actions[i] : null;
@@ -204,6 +204,7 @@ public partial class Main
     /// <summary>Runs action <paramref name="index"/> of the selected building (5 / 6, the Selected card or the Stores tab).</summary>
     private void RunBuildingAction(int index)
     {
+        if (VisitRefuses()) return;
         var b = _unitSelected ? null : SelectedBuilding;
         var actions = b == null ? null : BuildingActions.GetValueOrDefault(b.Name);
         if (actions == null || index >= actions.Length)

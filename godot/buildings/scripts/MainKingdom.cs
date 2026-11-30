@@ -12,6 +12,8 @@ namespace SecondCrownBuildings;
 /// skills, gear, hp or gold itself. The core applies the snapshot inside its tick (xp bonus, combat stats, max hp,
 /// offline cap, expedition length).
 ///
+///   Guild      the local guild kingdom's snapshot (MainGuild) is added with KingdomModifierSnapshot.Combine before
+///              publishing; its part is listed first in Hero ▸ Kingdom, in teal.
 ///   Read       every 0.25 s: each placed building → (kind, Ready / Worn / Damaged / Building). Construction sites and
 ///              damaged buildings give nothing, worn ones half. A new snapshot is published only when it differs.
 ///   Show       Hero ▸ Kingdom: the total effect, one line per contributing building, and the expedition.
@@ -72,8 +74,9 @@ public partial class Main
     private bool PublishKingdom(bool force = false)
     {
         if (_hero == null) return false;
-        var snap = ReadKingdom();
-        string key = SourcesKey(snap);
+        // The board's own snapshot plus the guild kingdom's (MainGuild); the hero only ever sees the combined one.
+        var snap = KingdomModifierSnapshot.Combine(ReadKingdom(), GuildSnapshot());
+        string key = SourcesKey(snap) + (snap.Guild == null ? "" : "#" + SourcesKey(snap.Guild));
         bool effectChanged = !snap.SameEffect(_hero.Kingdom);
         if (!force && !effectChanged && key == _kingdomKey) return false;
         _hero.SetKingdom(snap);
@@ -178,6 +181,8 @@ public partial class Main
             : $"{Bonus("Skill XP", $"+{k.XpBonusPercent}%")}  ·  {Bonus("Max HP", $"+{k.MaxHpBonus}")}\n" +
               $"{Bonus("Attack", $"+{k.AttackBonus}")}  ·  {Bonus("Strength", $"+{k.StrengthBonus}")}  ·  {Bonus("Defence", $"+{k.DefenceBonus}")}\n{offline}";
         if (_kingdomTotal.Text != modifierText) _kingdomTotal.Text = modifierText;
+        _kingdomTotal.TooltipText = k.Guild is { IsEmpty: false } gp
+            ? $"Totals include your guild: {gp.EffectText()}" : "Totals come from your board" + (k.Guild != null ? " (no guild bonus yet)" : "");
         var lines = new List<string>();
         foreach (var s in k.Sources.OrderBy(s => s.State).ThenBy(s => s.Kind, System.StringComparer.Ordinal))
         {
@@ -191,6 +196,22 @@ public partial class Main
             });
         }
         string text = lines.Count == 0 ? $"[color=#{dim}]No modifier sources on the board.[/color]" : string.Join("\n", lines);
+        if (k.Guild is { } guild)
+        {
+            // Guild first (it is the newer, easily missed part): its total, then one line per finished hall.
+            string teal = GuildHex;
+            var g = new List<string>
+            {
+                guild.IsEmpty
+                    ? $"[color=#{teal}]Guild · {_guild?.Name}[/color] [color=#{dim}]· no hall finished yet[/color]"
+                    : $"[color=#{teal}][b]Guild · {_guild?.Name}[/b] adds {guild.EffectText()}[/color]",
+            };
+            foreach (var s in guild.Sources)
+                g.Add(s.State == BuildingState.Building
+                    ? $"[color=#{dim}]{s.Kind}[/color] · [color=#{amber}]under construction[/color]"
+                    : $"{s.Kind} · [color=#{teal}]{s.Effect}[/color]");
+            text = string.Join("\n", g) + "\n" + text;
+        }
         text += "\n" + KingdomMasteryLines(k); // MainGear: the Barracks / Academy gates on the mastery pool
         if (_kingdomSources.Text != text) _kingdomSources.Text = text;
 

@@ -136,6 +136,7 @@ public partial class Main
 
     private void StartPlacing()
     {
+        if (VisitRefuses()) return;
         if (_training) StopTraining();
         _placing = true;
         _buildNote = "";
@@ -458,7 +459,10 @@ public partial class Main
     }
 
     /// <summary>Backspace: take away the newest placed building (finished or still going up) and bring the scenery back.</summary>
-    private void RemoveLastPlaced() => RemoveNewestBuilt(fx: true);
+    private void RemoveLastPlaced()
+    {
+        if (!VisitRefuses()) RemoveNewestBuilt(fx: true);
+    }
 
     /// <summary>Removes the newest placed building; <paramref name="fx"/> off (loading a save) skips the dust and the note.</summary>
     private void RemoveNewestBuilt(bool fx)

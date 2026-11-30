@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot prototype: local guild kingdom and kingdom visiting (asset work only)
+
+- **Guild core (`godot/core/Game.Core/Guild.cs`, `GuildSave.cs`):** a guild with a name, tier 1–3, a four-store treasury, a roster (Guild Master, Officer, Member) and six halls with per-tier bonuses. `Guild.Can` gates every action by rank, tier, treasury and the one-build-at-a-time rule; a refused action changes nothing. `Advance(ms)` finishes builds (20 s × target tier). `Snapshot()` returns the guild's own `KingdomModifierSnapshot` (opens no expeditions or mastery gates). `GuildSave` v1 trims hand-edited tiers and refuses unknown halls, stores and ranks.
+- **Combine (`Kingdom.cs`):** `KingdomModifierSnapshot.Combine(board, guild)` sums both, applies the board's caps, or-s the flags, keeps the board's `Sources` and stores the guild part in `Guild` (display only). The hero still receives one snapshot via `SetKingdom`; hero saves are unchanged (v4) and keep the combined effect for offline catch-up.
+- **Visit core (`Visit.cs`):** `KingdomVisit` (owner, source, last active, frozen tiles / units / stores, modifiers, `HeroGlance`) and `Presence(now)` — "Last active 12m ago · expedition out, back in ~20s · fighting Grey Wolf".
+- **Godot (`MainGuild.cs`, `MainVisit.cs`):** new **Guild** tab (Guild · Halls · Visit), `user://guild.json`, `user://visits/`, the guild hold and visit renderer, the visit card in the Selected corner, read-only key / button guards, **Share mine**. Hero ▸ Kingdom lists the guild's bonus first in teal.
+- **Dock footer:** a status message (save, load, export) now replaces the scout line and clears after 10 s, so the dock no longer grows into the board's west corner on Skills & gear or Mastery.
+- **Checks:** Game.Core.Check adds guild ranks, costs, tiers, timing, snapshot, combine caps, save round trip and visit immutability / presence. New windowed `-- --guild` batch. `--hero`, `--gear`, `--save`, `--stores`, `--build`, `--train`, `--player`, `--shared`, `--login` re-run. `packages/*` and `server/` untouched.
+
 ## 2026-11-30 — Godot gear sets and mastery polish
 
 - Shortened gear slot labels and added stash previews that identify sidegrades, set pieces and plain upgrades. Each preview names the next item and shows stats, swing time and perks where applicable.

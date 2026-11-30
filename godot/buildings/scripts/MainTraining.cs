@@ -130,6 +130,7 @@ public partial class Main
 
     private void StartTraining()
     {
+        if (VisitRefuses()) return;
         if (_placing) StopPlacing();
         _training = true;
         _trainNote = "";
@@ -308,7 +309,10 @@ public partial class Main
     }
 
     /// <summary>Backspace while training (or Dismiss last): take away the newest trained unit, finished or still training.</summary>
-    private void RemoveLastTrained() => RemoveNewestTrained(fx: true);
+    private void RemoveLastTrained()
+    {
+        if (!VisitRefuses()) RemoveNewestTrained(fx: true);
+    }
 
     /// <summary>Removes the newest trained unit; <paramref name="fx"/> off (loading a save) skips the dust and the note.</summary>
     private void RemoveNewestTrained(bool fx)

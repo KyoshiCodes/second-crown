@@ -192,6 +192,9 @@ public partial class Main : Node3D
         // `-- --gear` checks gear sets, sidegrades and the mastery pool on Skills & gear against the pure core; quits.
         else if (args.Contains("--gear"))
             CallDeferred(MethodName.BatchGear);
+        // `-- --guild` checks the guild kingdom, its modifiers on the hero, the guild hold and read-only visits; quits.
+        else if (args.Contains("--guild"))
+            CallDeferred(MethodName.BatchGuild);
         // `-- --bridge` (or `-- --bridge=Farm`) writes one building to exports/bridge/<Kind>.glb + .json, then quits.
         else if (args.Any(a => a.StartsWith("--bridge")))
             CallDeferred(MethodName.BatchBridge);
@@ -259,6 +262,7 @@ public partial class Main : Node3D
         if (_leaving) return;
         _leaving = true;
         SaveHeroOnLeave();
+        SaveGuildOnLeave();
         var veil = UiTheme.FadeVeil(_hud.Root, 0f);
         var fade = CreateTween();
         fade.TweenProperty(veil, "color:a", 1f, 0.16);
@@ -455,6 +459,12 @@ public partial class Main : Node3D
                 GetViewport().SetInputAsHandled();
                 return;
             }
+            if (Visiting && !VisitAllowsKey(key.Keycode))
+            {
+                VisitRefuses(); // a visited hold is read-only: board shortcuts do nothing (MainVisit)
+                GetViewport().SetInputAsHandled();
+                return;
+            }
             switch (key.Keycode)
             {
                 case Key.N: _sky.ToggleDayNight(); break;
@@ -474,6 +484,7 @@ public partial class Main : Node3D
                 case Key.F2: _hud.Players.Toggle(); break;
                 case Key.Escape when _hud.HelpOpen: _hud.CloseHelp(); break;
                 case Key.Escape when HeroSummaryOpen: CloseHeroSummary(); break;
+                case Key.Escape when Visiting: LeaveVisit(); break;
                 case Key.Escape when _placing: StopPlacing(); break;
                 case Key.Escape when _training: StopTraining(); break;
                 case Key.A: TogglePlacing(); break;
@@ -529,6 +540,7 @@ public partial class Main : Node3D
         {
             if (mb.ButtonIndex == MouseButton.WheelUp) _camera.ZoomBy(0.9f);
             else if (mb.ButtonIndex == MouseButton.WheelDown) _camera.ZoomBy(1.1f);
+            else if (mb.ButtonIndex == MouseButton.Left && Visiting) VisitPickAt(mb.Position);
             else if (mb.ButtonIndex == MouseButton.Left && _placing) TryPlaceAt(mb.Position);
             else if (mb.ButtonIndex == MouseButton.Left && _training) TryTrainAt(mb.Position);
             else if (mb.ButtonIndex == MouseButton.Left) PickAt(mb.Position);
@@ -1372,6 +1384,8 @@ public partial class Main : Node3D
         // Hero: skills, gear, idle combat log and the "While you were away" card (MainHero, pure core in godot/core).
         // Added after Server so the staff tab order stays the same. Then the Sign in panel on top of everything.
         BuildHeroUi();
+        // Guild: the local guild kingdom and kingdom visiting (MainGuild / MainVisit). Last player tab, so indices stay.
+        BuildGuildUi();
         BuildLoginUi();
     }
 
@@ -1518,8 +1532,10 @@ public partial class Main : Node3D
         _selectionPanel.Place(vp);
         _encounterPanel.Place(vp, _hud.TopInset);
         UpdatePresence(dt);
+        UpdateGuild(delta);
         UpdateKingdom(delta);
         UpdateHero(delta);
+        UpdateVisit(); // last: keeps your own board hidden while you look at another hold
     }
 
     // ---------------------------------------------------------------- info panels
@@ -1572,6 +1588,11 @@ public partial class Main : Node3D
     private void RefreshPanels()
     {
         if (_selectionPanel == null) return;
+        if (Visiting)
+        {
+            RefreshVisitPanel(); // MainVisit: the Selected card shows the visited hold
+            return;
+        }
         string dim = HudPanel.Hex(HudPanel.Dim), gold = HudPanel.Hex(HudPanel.Gold);
         var enc = _encounter != null && IsInstanceValid(_encounter) ? _encounter : null;
 

@@ -70,8 +70,8 @@ public partial class Main
 
     // ---------------------------------------------------------------- save
 
-    /// <summary>F5: writes the board to the save file. Returns false (and says why) if the file could not be written.</summary>
-    private bool SaveBoard()
+    /// <summary>The board as the save file's JSON object (also the "board" part of a visit card, MainVisit).</summary>
+    private Godot.Collections.Dictionary BoardSaveData()
     {
         var stores = new Godot.Collections.Dictionary();
         foreach (var s in GameHud.StoreNames) stores[s] = _hud.Get(s);
@@ -122,6 +122,13 @@ public partial class Main
             ["buildings"] = buildings,
             ["units"] = units,
         };
+        return data;
+    }
+
+    /// <summary>F5: writes the board to the save file. Returns false (and says why) if the file could not be written.</summary>
+    private bool SaveBoard()
+    {
+        var data = BoardSaveData();
 
         // Write next to the save first, then swap it in, so a failed write never leaves half a file behind.
         string path = SaveFileOnDisk;
