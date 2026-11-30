@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace SecondCrownBuildings;
@@ -9,8 +10,10 @@ namespace SecondCrownBuildings;
 ///   Top strip     full width, 36 px: crest + hold name, prototype stores (Food, Wood, Stone, Gold), the shared
 ///                 clock (Day n · hh:mm, a LOCAL / SERVER tag, then phase and weather; see <see cref="SharedClock"/>),
 ///                 the player chip (colour dot + name; click opens the You tab), Keys and Menu.
-///   Command dock  bottom-left card with tabs (World · Board · Units · Life · Tools · Build · Stores · You) and a
-///                 two-line status footer (scout, view, last export), with the narrow Players card
+///   Command dock  bottom-left card with the player tabs (Build · Stores · You, plus Staff when unlocked) and a
+///                 two-line status footer (scout, view, last export). Staff swaps the tab bar for the staff tabs
+///                 (◂ · World · Board · Units · Life · Tools · Server) in the same row, so the dock keeps its height.
+///                 Tabs added with staff: true never show without <see cref="SetStaff"/>(true). With the narrow Players card
 ///                 (<see cref="PresenceList"/>, F2 folds it) perched on its top-left edge. H hides both.
 ///   Key help      centred card listing every shortcut (F1 or the Keys button; Esc / F1 closes it).
 /// The Selected (bottom-right) and Encounter (top-right, under the strip) cards are <see cref="HudPanel"/>s that Main
@@ -31,6 +34,37 @@ public sealed class GameHud
     public Label ScoutStatus { get; }
     public PresenceList Players { get; }
     public bool HelpOpen => _helpOverlay.Visible;
+
+    /// <summary>Staff tabs and staff key rows are shown (see <see cref="SetStaff"/>).</summary>
+    public bool Staff { get; private set; }
+
+    /// <summary>The page currently shown in the dock.</summary>
+    public Control CurrentPage => _current >= 0 && _current < _tabs.Count ? _tabs[_current].Page : null;
+
+    /// <summary>True when the staff tab bar is showing.</summary>
+    public bool StaffBarVisible => _staffBar.Visible;
+
+    /// <summary>The Staff button on the player tab bar is showing.</summary>
+    public bool StaffButtonVisible => _staffButton.Visible;
+
+    /// <summary>Discord tag on the player chip ("Discord ✓", "Discord ?", "No Discord").</summary>
+    public string DiscordTagText => _discordTag.Text;
+
+    /// <summary>The STAFF tag on the player chip is showing.</summary>
+    public bool StaffTagVisible => _staffTag.Visible;
+
+    /// <summary>Visible text of the key list (for checks).</summary>
+    public string HelpText
+    {
+        get
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var column in new[] { _helpLeft, _helpRight })
+                foreach (var child in column.GetChildren())
+                    if (child is RichTextLabel label) sb.AppendLine(label.GetParsedText());
+            return sb.ToString();
+        }
+    }
 
     /// <summary>Clicking the player chip on the strip.</summary>
     public event System.Action PlayerChipPressed;
@@ -54,11 +88,18 @@ public sealed class GameHud
     private readonly PanelContainer _playerChip;
     private readonly StyleBoxFlat _playerDotStyle;
     private readonly Label _playerName;
+    private readonly Label _discordTag;
+    private readonly Label _staffTag;
+    private readonly HBoxContainer _staffBar;
+    private readonly Button _staffButton;
+    private readonly ButtonGroup _staffGroup = new();
+    private VBoxContainer _helpLeft, _helpRight;
+    private int _current = -1, _lastPlayer = -1, _lastStaff = -1;
     private readonly Button _keysButton;
     private readonly HBoxContainer _tabBar;
     private readonly VBoxContainer _pages;
     private readonly ButtonGroup _tabGroup = new();
-    private readonly List<(Button Tab, Control Page)> _tabs = new();
+    private readonly List<(Button Tab, Control Page, bool Staff)> _tabs = new();
     private readonly List<Stock> _resources = new();
     private readonly PanelContainer _toast;
     private readonly Label _toastLabel;
@@ -142,7 +183,7 @@ public sealed class GameHud
         _conditions.VerticalAlignment = VerticalAlignment.Center;
         clockBox.AddChild(_conditions);
 
-        _playerChip = MakePlayerChip(out _playerDotStyle, out _playerName);
+        _playerChip = MakePlayerChip(out _playerDotStyle, out _playerName, out _discordTag, out _staffTag);
         row.AddChild(_playerChip);
 
         _keysButton = UiTheme.Button(row, "Keys", ToggleHelp, "F1");
@@ -169,9 +210,22 @@ public sealed class GameHud
         head.AddChild(hint);
         col.AddChild(new HSeparator());
 
-        _tabBar = new HBoxContainer();
-        _tabBar.AddThemeConstantOverride("separation", 0); // eight tabs share the 292 px dock
+        // Player tabs and staff tabs share one row: only one bar shows at a time.
+        _tabBar = new HBoxContainer { Name = "PlayerTabs" };
+        _tabBar.AddThemeConstantOverride("separation", 0);
         col.AddChild(_tabBar);
+        _staffBar = new HBoxContainer { Name = "StaffTabs", Visible = false };
+        _staffBar.AddThemeConstantOverride("separation", 0); // ◂ plus six staff tabs share the 292 px dock
+        col.AddChild(_staffBar);
+        _staffButton = StyleTab(UiTheme.Button(_tabBar, "Staff", () => ShowTab(_lastStaff), fill: true), _tabGroup);
+        _staffButton.Name = "StaffTab";
+        _staffButton.TooltipText = "Staff tools: testing, time, weather, exports, save / load";
+        _staffButton.Visible = false;
+        var back = StyleTab(UiTheme.Button(_staffBar, "◂", () => ShowTab(_lastPlayer)), null);
+        back.Name = "StaffBack";
+        back.ToggleMode = false;
+        back.CustomMinimumSize = new Vector2(24f, 0f);
+        back.TooltipText = "Back to the player tabs";
         _pages = new VBoxContainer();
         col.AddChild(_pages);
 
@@ -246,8 +300,31 @@ public sealed class GameHud
     {
         _playerName.Text = name;
         _playerDotStyle.BgColor = color;
-        _playerChip.TooltipText = $"{name}\nOpen your local name and banner controls";
+        UpdateChipTip();
     }
+
+    /// <summary>Discord link and staff badge on the player chip.</summary>
+    public void SetAccount(string discordText, DiscordLink link, bool staff)
+    {
+        _discordTag.Text = discordText;
+        _discordTag.AddThemeColorOverride("font_color", link switch
+        {
+            DiscordLink.Verified => GainColor,
+            DiscordLink.Pending => SpendColor,
+            _ => UiTheme.Dim,
+        });
+        _discordTag.TooltipText = link switch
+        {
+            DiscordLink.Verified => "Discord linked and verified by the server",
+            DiscordLink.Pending => "Discord linked on this computer · waiting for the server to verify",
+            _ => "Discord not linked · You tab ▸ Link Discord",
+        };
+        _staffTag.Visible = staff;
+        UpdateChipTip();
+    }
+
+    private void UpdateChipTip() => _playerChip.TooltipText =
+        $"{_playerName.Text}\n{_discordTag.TooltipText}{(_staffTag.Visible ? "\nStaff tools unlocked" : "")}\nOpen your name, banner and Discord controls";
 
     public bool CoversPresence(Rect2 rect) => HelpOpen || rect.Position.Y < TopInset
         || (Dock.Visible && Dock.GetGlobalRect().Grow(4f).Intersects(rect))
@@ -256,39 +333,81 @@ public sealed class GameHud
 
     // ---------------------------------------------------------------- tabs
 
-    /// <summary>Adds a dock tab and returns its page; put rows / buttons in the page.</summary>
-    public VBoxContainer AddTab(string name)
+    /// <summary>
+    /// Adds a dock tab and returns its page; put rows / buttons in the page. A <paramref name="staff"/> tab goes on the
+    /// staff bar and stays hidden (button and page; Main also blocks its shortcuts) until <see cref="SetStaff"/>(true).
+    /// </summary>
+    public VBoxContainer AddTab(string name, bool staff = false)
     {
-        var page = new VBoxContainer { Visible = _tabs.Count == 0 };
+        var page = new VBoxContainer { Name = $"{name}Page", Visible = false };
         page.AddThemeConstantOverride("separation", 3);
         _pages.AddChild(page);
-        var tab = UiTheme.Button(_tabBar, name, null, fill: true);
+        var tab = StyleTab(UiTheme.Button(staff ? _staffBar : _tabBar, name, null, fill: true), staff ? _staffGroup : _tabGroup);
+        tab.Name = $"{name}Tab";
+        int index = _tabs.Count;
+        tab.Pressed += () => ShowTab(index);
+        _tabs.Add((tab, page, staff));
+        if (staff) { if (_lastStaff < 0) _lastStaff = index; }
+        else
+        {
+            if (_lastPlayer < 0) _lastPlayer = index;
+            _tabBar.MoveChild(_staffButton, -1); // Staff stays last on the player bar
+        }
+        return page;
+    }
+
+    private static Button StyleTab(Button tab, ButtonGroup group)
+    {
         tab.ToggleMode = true;
-        tab.ButtonGroup = _tabGroup;
+        tab.ButtonGroup = group;
         tab.Alignment = HorizontalAlignment.Center;
-        tab.ButtonPressed = _tabs.Count == 0;
         tab.AddThemeStyleboxOverride("normal", UiTheme.TabNormal);
         tab.AddThemeStyleboxOverride("hover", UiTheme.TabHover);
         tab.AddThemeStyleboxOverride("pressed", UiTheme.TabPressed);
         tab.AddThemeStyleboxOverride("hover_pressed", UiTheme.TabHoverPressed);
         tab.AddThemeFontSizeOverride("font_size", UiTheme.Small);
-        int index = _tabs.Count;
-        tab.Pressed += () => ShowTab(index);
-        _tabs.Add((tab, page));
-        return page;
+        return tab;
     }
 
+    /// <summary>
+    /// Shows a tab by its add order. Without staff access a staff tab is never shown: the last player tab shows instead.
+    /// </summary>
     public void ShowTab(int index)
     {
+        if (index < 0 || index >= _tabs.Count) return;
+        if (_tabs[index].Staff && !Staff) index = _lastPlayer;
+        if (index < 0) return;
+        bool staffView = _tabs[index].Staff;
+        if (staffView) _lastStaff = index;
+        else _lastPlayer = index;
+        _current = index;
         for (int i = 0; i < _tabs.Count; i++)
         {
             _tabs[i].Page.Visible = i == index;
             _tabs[i].Tab.SetPressedNoSignal(i == index);
         }
+        _staffButton.SetPressedNoSignal(false);
+        _tabBar.Visible = !staffView;
+        _staffBar.Visible = staffView;
         Dock.ResetSize();
     }
 
     public void ShowTab(Control page) => ShowTab(_tabs.FindIndex(tab => tab.Page == page));
+
+    /// <summary>True when <paramref name="page"/> is a staff page.</summary>
+    public bool IsStaffPage(Control page) => _tabs.Exists(tab => tab.Page == page && tab.Staff);
+
+    /// <summary>
+    /// Unlocks or locks the staff tools: the Staff tab, the staff pages and the staff rows of the key list. Locking
+    /// while a staff page is open returns to the last player tab.
+    /// </summary>
+    public void SetStaff(bool on)
+    {
+        Staff = on;
+        _staffButton.Visible = on;
+        if (_current < 0 || (!on && _tabs[_current].Staff)) ShowTab(_lastPlayer);
+        FillHelp();
+    }
 
     /// <summary>A row inside a page, for two or three buttons side by side.</summary>
     public static HBoxContainer Row(Container page)
@@ -317,6 +436,7 @@ public sealed class GameHud
         _holdName.Visible = viewport.X >= 1440f;
         _titleName.Visible = viewport.X >= 1040f;
         _playerName.Visible = viewport.X >= 950f;
+        _discordTag.Visible = _playerName.Visible;
         foreach (var r in _resources)
         {
             r.Value += r.PerSecond * delta;
@@ -487,7 +607,7 @@ public sealed class GameHud
         return holder;
     }
 
-    private PanelContainer MakePlayerChip(out StyleBoxFlat dotStyle, out Label name)
+    private PanelContainer MakePlayerChip(out StyleBoxFlat dotStyle, out Label name, out Label discord, out Label staff)
     {
         var chip = new PanelContainer
         {
@@ -501,8 +621,8 @@ public sealed class GameHud
             BorderColor = new Color(UiTheme.Gold, 0.50f),
             ContentMarginLeft = 7f,
             ContentMarginRight = 8f,
-            ContentMarginTop = 1f,
-            ContentMarginBottom = 1f,
+            ContentMarginTop = 0f,
+            ContentMarginBottom = 0f,
         };
         box.SetBorderWidthAll(1);
         box.SetCornerRadiusAll(9);
@@ -518,6 +638,10 @@ public sealed class GameHud
         dot.AddThemeStyleboxOverride("panel", dotStyle);
         holder.AddChild(dot);
         inner.AddChild(holder);
+        // Name on top, Discord status and STAFF underneath: the account line costs no strip width.
+        var lines = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Center };
+        lines.AddThemeConstantOverride("separation", -5); // two lines inside the 36 px strip
+        inner.AddChild(lines);
         name = new Label
         {
             VerticalAlignment = VerticalAlignment.Center,
@@ -526,8 +650,18 @@ public sealed class GameHud
             ClipText = true,
             TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
         };
-        name.AddThemeFontSizeOverride("font_size", UiTheme.Small + 1);
-        inner.AddChild(name);
+        name.AddThemeFontSizeOverride("font_size", UiTheme.Small);
+        lines.AddChild(name);
+        var account = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        account.AddThemeConstantOverride("separation", 6);
+        lines.AddChild(account);
+        discord = new Label { Name = "DiscordTag", MouseFilter = Control.MouseFilterEnum.Ignore };
+        discord.AddThemeFontSizeOverride("font_size", 9);
+        account.AddChild(discord);
+        staff = new Label { Name = "StaffTag", Text = "STAFF", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+        staff.AddThemeFontSizeOverride("font_size", 9);
+        staff.AddThemeColorOverride("font_color", UiTheme.Gold);
+        account.AddChild(staff);
         chip.GuiInput += e =>
         {
             if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
@@ -579,71 +713,75 @@ public sealed class GameHud
         return holder;
     }
 
-    private static readonly (string Group, (string Keys, string What)[] Rows)[] HelpRows =
+    // Staff-only rows (S) stay out of the key list until the staff tools are unlocked; a group with no rows left is dropped.
+    private const bool S = true;
+
+    private static readonly (string Group, (string Keys, string What, bool Staff)[] Rows)[] HelpRows =
     {
-        ("World", new[]
+        ("World · staff", new[]
         {
-            ("T / Shift+T", "next / previous time of day"),
-            ("Y", "play / pause the day cycle"),
-            ("N", "quick day ↔ night"),
-            ("W · 1 2 3", "cycle weather · clear / rain / snow"),
-            ("L", "fireflies & leaves"),
+            ("T / Shift+T", "next / previous time of day", S),
+            ("Y", "play / pause the day cycle", S),
+            ("N", "quick day ↔ night", S),
+            ("W · 1 2 3", "cycle weather · clear / rain / snow", S),
+            ("L", "fireflies & leaves", S),
         }),
         ("Board", new[]
         {
-            ("Tab / Shift+Tab · click", "next / previous building"),
-            ("G / Shift+G", "cycle wear (selected / all)"),
-            ("F / Shift+F", "fire on selected / put out all"),
-            ("O", "omen over the selected tile"),
-            ("M", "march the scout"),
-            ("Space", "pause building animations"),
+            ("Tab / Shift+Tab · click", "next / previous building", false),
+            ("G / Shift+G", "cycle wear (selected / all)", S),
+            ("F / Shift+F", "fire on selected / put out all", S),
+            ("O", "omen over the selected tile", S),
+            ("M", "march the scout", S),
+            ("Space", "pause building animations", S),
         }),
         ("Units", new[]
         {
-            ("K", "start / stop / clear skirmish"),
-            ("V / Shift+V · click", "select unit · Esc unselect"),
-            ("R · C", "combat stance · clash"),
-            ("U", "unit wear"),
-            ("Shift+O", "omen over next unit"),
+            ("V / Shift+V · click", "select unit · Esc unselect", false),
+            ("K", "start / stop / clear skirmish", S),
+            ("R · C", "combat stance · clash", S),
+            ("U", "unit wear", S),
+            ("Shift+O", "omen over next unit", S),
         }),
         ("Life", new[]
         {
-            ("Z", "focus on selection (follows unit)"),
-            ("X", "ambient walkers on / off"),
-            ("B", "ring the Chapel bell"),
-            ("J / Shift+J", "bustle: selected building / all"),
+            ("Z", "focus on selection (follows unit)", false),
+            ("X", "ambient walkers on / off", S),
+            ("B", "ring the Chapel bell", S),
+            ("J / Shift+J", "bustle: selected building / all", S),
         }),
         ("Stores", new[]
         {
-            ("= / -", "gather 25 of each / spend 25 of each"),
-            ("5 · 6", "first / second action of the building"),
+            ("5 · 6", "first / second action of the building", false),
+            ("= / -", "gather 25 of each / spend 25 of each", S),
         }),
         ("Placement", new[]
         {
-            ("A", "toggle building placement"),
-            ("I", "toggle unit placement"),
-            ("[ / ]", "previous / next building"),
-            (", / .", "previous / next unit"),
-            ("Left click", "place on a free tile"),
-            ("Backspace", "undo unit in Train mode, else building"),
-            ("Esc / right-click", "stop placement"),
+            ("A", "toggle building placement", false),
+            ("I", "toggle unit placement", false),
+            ("[ / ]", "previous / next building", false),
+            (", / .", "previous / next unit", false),
+            ("Left click", "place on a free tile", false),
+            ("Backspace", "undo unit in Train mode, else building", false),
+            ("Esc / right-click", "stop placement", false),
         }),
         ("Camera & tools", new[]
         {
-            ("Q / E", "rotate 90°"),
-            ("Wheel · P", "zoom · ortho / perspective"),
-            ("Arrows · middle-drag", "pan"),
-            ("Home", "reset view"),
-            ("H · F1", "hide dock · key help"),
-            ("F8 · F9 · F10", "export units · buildings · PNG"),
-            ("F7", "bridge export: one building .glb"),
-            ("F5 · F6", "save board · load board"),
+            ("Q / E", "rotate 90°", false),
+            ("Wheel · P", "zoom · ortho / perspective", false),
+            ("Arrows · middle-drag", "pan", false),
+            ("Home", "reset view", false),
+            ("H · F1", "hide dock · key help", false),
+            ("F8 · F9 · F10", "export units · buildings · PNG", S),
+            ("F7", "bridge export: one building .glb", S),
+            ("F5 · F6", "save board · load board", S),
         }),
         ("You", new[]
         {
-            ("F2 · Players button", "show / hide the players list"),
-            ("You tab · strip chip", "name (Enter) and colour"),
-            ("Click tile / building / unit", "moves your marker"),
+            ("F2 · Players button", "show / hide the players list", false),
+            ("You tab · strip chip", "name (Enter), colour, Discord", false),
+            ("Sign out (You tab)", "back to the sign-in panel", false),
+            ("Click tile / building / unit", "moves your marker", false),
         }),
     };
 
@@ -666,21 +804,38 @@ public sealed class GameHud
         var cols = new HBoxContainer();
         cols.AddThemeConstantOverride("separation", 28);
         col.AddChild(cols);
-        var leftCol = new VBoxContainer();
-        var rightCol = new VBoxContainer();
-        foreach (var c in new[] { leftCol, rightCol })
+        _helpLeft = new VBoxContainer();
+        _helpRight = new VBoxContainer();
+        foreach (var c in new[] { _helpLeft, _helpRight })
         {
             c.AddThemeConstantOverride("separation", 10);
             cols.AddChild(c);
         }
+        col.AddChild(new HSeparator());
+        col.AddChild(UiTheme.Caption("F1, Esc or click outside to close.  Menu button (top right) returns to the title screen."));
+        FillHelp();
+        return card;
+    }
+
+    /// <summary>(Re)writes the key list: staff rows only while <see cref="Staff"/> is on; empty groups are left out.</summary>
+    private void FillHelp()
+    {
+        if (_helpLeft == null) return;
+        foreach (var column in new[] { _helpLeft, _helpRight })
+            foreach (var child in column.GetChildren())
+            {
+                column.RemoveChild(child);
+                child.QueueFree();
+            }
         string gold = UiTheme.Hex(UiTheme.Gold);
-        for (int i = 0; i < HelpRows.Length; i++)
+        foreach (var (group, rows) in HelpRows)
         {
-            var (group, rows) = HelpRows[i];
+            var shown = rows.Where(r => Staff || !r.Staff).ToArray();
+            if (shown.Length == 0) continue;
             var text = new System.Text.StringBuilder($"[color=#{gold}][b]{group}[/b][/color]\n[table=2]");
-            foreach (var (k, w) in rows) text.Append($"[cell][color=#{gold}]{k}[/color]   [/cell][cell]{w}[/cell]");
+            foreach (var (k, w, _) in shown) text.Append($"[cell][color=#{gold}]{k}[/color]   [/cell][cell]{w}[/cell]");
             text.Append("[/table]");
-            var target = group is "World" or "Units" or "Camera & tools" or "Stores" ? leftCol : rightCol;
+            var target = group is "World · staff" or "Units" or "Camera & tools" or "Stores" ? _helpLeft : _helpRight;
             target.AddChild(new RichTextLabel
             {
                 BbcodeEnabled = true,
@@ -691,8 +846,6 @@ public sealed class GameHud
                 MouseFilter = Control.MouseFilterEnum.Ignore,
             });
         }
-        col.AddChild(new HSeparator());
-        col.AddChild(UiTheme.Caption("F1, Esc or click outside to close.  Menu button (top right) returns to the title screen."));
-        return card;
+        _help?.ResetSize();
     }
 }

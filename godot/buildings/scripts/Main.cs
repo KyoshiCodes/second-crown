@@ -142,6 +142,7 @@ public partial class Main : Node3D
         _sky.Changed += OnSkyChanged;
         _march.Changed += RefreshUi;
         RefreshUi();
+        InitLogin();
 
         var args = OS.GetCmdlineUserArgs();
         // Batch mode: `Godot --path godot/buildings -- --export` writes every building and every unit
@@ -181,6 +182,9 @@ public partial class Main : Node3D
         // `-- --shared` checks the shared clock, the players list, the dock staying off the board and every shortcut; quits.
         else if (args.Contains("--shared"))
             CallDeferred(MethodName.BatchShared);
+        // `-- --login` checks the Sign in panel, Discord placeholder, the locked staff tools and the server hooks; quits.
+        else if (args.Contains("--login"))
+            CallDeferred(MethodName.BatchLogin);
         // `-- --bridge` (or `-- --bridge=Farm`) writes one building to exports/bridge/<Kind>.glb + .json, then quits.
         else if (args.Any(a => a.StartsWith("--bridge")))
             CallDeferred(MethodName.BatchBridge);
@@ -436,7 +440,13 @@ public partial class Main : Node3D
     {
         if (e is InputEventKey { Pressed: true, Echo: false } key)
         {
-            if (_nameEdit?.HasFocus() == true) return;
+            if (_nameEdit?.HasFocus() == true || LoginOpen) return;
+            if (!_staff && IsStaffKey(key.Keycode))
+            {
+                _staffKeysBlocked++; // testing shortcut: staff only (MainLogin)
+                GetViewport().SetInputAsHandled();
+                return;
+            }
             switch (key.Keycode)
             {
                 case Key.N: _sky.ToggleDayNight(); break;
@@ -501,6 +511,7 @@ public partial class Main : Node3D
             _keysRouted++;
             GetViewport().SetInputAsHandled();
         }
+        else if (LoginOpen) return;
         else if (e is InputEventMouseButton { Pressed: true } mb)
         {
             if (mb.ButtonIndex == MouseButton.WheelUp) _camera.ZoomBy(0.9f);
@@ -1241,8 +1252,9 @@ public partial class Main : Node3D
 
         _hud = new GameHud(layer, GoToMenu);
 
+        // Staff tabs (World, Board, Units, Life, Tools, Server) hold the testing tools: hidden unless staff (MainLogin).
         // World: time of day, weather, fireflies.
-        var world = _hud.AddTab("World");
+        var world = _hud.AddTab("World", staff: true);
         var timeRow = GameHud.Row(world);
         _phaseButton = Btn(timeRow, () => _sky.StepPhase(1), "T (Shift+T back)");
         _playButton = Btn(timeRow, () => _sky.TogglePlay(), "Y");
@@ -1263,7 +1275,7 @@ public partial class Main : Node3D
         _motesButton = Btn(world, ToggleMotes, "L");
 
         // Board: building selection, wear, events, animations.
-        var board = _hud.AddTab("Board");
+        var board = _hud.AddTab("Board", staff: true);
         var selRow = GameHud.Row(board);
         Btn(selRow, () => SelectNext(-1), "Shift+Tab", "◂ Prev").SizeFlagsStretchRatio = 0.45f;
         Btn(selRow, () => SelectNext(1), "Tab", "Next building ▸");
@@ -1278,7 +1290,7 @@ public partial class Main : Node3D
         _pauseButton = Btn(board, () => { _ambient.Paused = !_ambient.Paused; RefreshUi(); }, "Space");
 
         // Units: skirmish first, then selection, stance, wear, omen.
-        var units = _hud.AddTab("Units");
+        var units = _hud.AddTab("Units", staff: true);
         _encounterButton = Btn(units, ToggleEncounter, "K");
         var unitRow = GameHud.Row(units);
         Btn(unitRow, () => SelectNextUnit(-1), "Shift+V", "◂ Prev").SizeFlagsStretchRatio = 0.45f;
@@ -1291,7 +1303,7 @@ public partial class Main : Node3D
         _unitOmenButton = Btn(units, NextUnitOmen, "Shift+O");
 
         // Life: ambient walkers, building activity events, market hours, focus.
-        var life = _hud.AddTab("Life");
+        var life = _hud.AddTab("Life", staff: true);
         _walkersButton = Btn(life, ToggleWalkers, "X");
         var eventRow = GameHud.Row(life);
         _bellButton = Btn(eventRow, RingBell, "B", "Ring bell");
@@ -1306,7 +1318,7 @@ public partial class Main : Node3D
         _focusButton = Btn(life, FocusSelection, "Z");
 
         // Tools: scout, camera, export.
-        var tools = _hud.AddTab("Tools");
+        var tools = _hud.AddTab("Tools", staff: true);
         BuildSaveUi(tools);
         tools.AddChild(new HSeparator());
         var viewRow = GameHud.Row(tools);
@@ -1337,8 +1349,13 @@ public partial class Main : Node3D
         // Stores: gain / spend, building actions (also on the Selected card).
         BuildStoresUi();
 
-        // You: player name and colour (also the chip on the top strip).
+        // You: player name and colour (also the chip on the top strip), Discord link and Sign out.
         BuildPlayerUi();
+        BuildAccountUi();
+
+        // Staff ▸ Server: Oracle server hooks and shared-time overrides. Then the Sign in panel on top of everything.
+        BuildServerTab();
+        BuildLoginUi();
     }
 
     /// <summary>A dock button: fills its row, clips long text, keeps keyboard focus off (so the board keys keep working).</summary>
@@ -1666,6 +1683,8 @@ public partial class Main : Node3D
         _selectionPanel.SetText(sel);
 
         // ---- encounter
+        // Skirmishes are a staff tool (K): a player only sees the card while one is running.
+        _encounterPanel.Visible = enc != null || _staff;
         if (enc == null)
         {
             _encounterPanel.SetHeader("Encounter", $"[color=#{dim}]K start[/color]");
@@ -1676,8 +1695,8 @@ public partial class Main : Node3D
         int hAlive = enc.Combatants.Count(c => c.Team == Team.Hostile && !c.Down);
         string pCol = TeamHex(Team.Player), hCol = TeamHex(Team.Hostile);
         string statusCol = enc.State == EncounterState.Over && enc.Winner is Team w ? TeamHex(w) : gold;
-        string encounterKey = enc.State == EncounterState.Over ? "K clear" : "K stop";
-        _encounterPanel.SetHeader($"Encounter #{enc.Number}", $"[color=#{dim}]{encounterKey} · [/color][b][color=#{pCol}]{pAlive}[/color][/b] [color=#{dim}]vs[/color] [b][color=#{hCol}]{hAlive}[/color][/b]");
+        string encounterKey = !_staff ? "" : enc.State == EncounterState.Over ? "K clear · " : "K stop · ";
+        _encounterPanel.SetHeader($"Encounter #{enc.Number}", $"[color=#{dim}]{encounterKey}[/color][b][color=#{pCol}]{pAlive}[/color][/b] [color=#{dim}]vs[/color] [b][color=#{hCol}]{hAlive}[/color][/b]");
         var sb = new System.Text.StringBuilder();
         sb.Append($"[b][color=#{statusCol}]{enc.StatusText}[/color][/b]\n");
         sb.Append("[table=3]");

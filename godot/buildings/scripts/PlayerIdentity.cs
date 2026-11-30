@@ -9,10 +9,16 @@ namespace SecondCrownBuildings;
 /// list. It is kept in its own small JSON file (not the board save) so it survives new boards and can later be sent
 /// to a server as-is (<see cref="ToWire"/>). Nothing here talks to a server, packages/sim or the live game.
 /// File: user://player.json (on Windows %APPDATA%\Godot\app_userdata\Second Crown Buildings\player.json).
+///
+/// Version 2 adds the prototype login: <see cref="SignedIn"/>, a Discord link placeholder (<see cref="DiscordId"/>,
+/// <see cref="Discord"/>) and the local staff flag (<see cref="DevStaff"/>). None of these are trusted: the Oracle
+/// server will verify the Discord account and decide staff status (see <see cref="IOracleServer"/>). The staff flag
+/// is a hand-edited testing switch ("staff": true in the file) and is never sent in <see cref="ToWire"/>.
+/// Version 1 files still load (signed out, no Discord, not staff).
 /// </summary>
 public sealed class PlayerIdentity
 {
-    public const int Version = 1;
+    public const int Version = 2;
     public const int MaxNameLength = 16;
     public const string DefaultPath = "user://player.json";
 
@@ -36,6 +42,19 @@ public sealed class PlayerIdentity
     public string Name { get; private set; }
     public int ColorIndex { get; private set; }
     public Color Color => Colors[ColorIndex].Color;
+
+    /// <summary>Discord account id once linked; "" while not linked. A placeholder until the server fills it.</summary>
+    public string DiscordId { get; private set; } = "";
+    public DiscordLink Discord { get; private set; } = DiscordLink.None;
+
+    /// <summary>Passed the login panel on this computer (cleared by Sign out).</summary>
+    public bool SignedIn { get; private set; }
+
+    /// <summary>
+    /// Local testing switch for the Staff tools: "staff": true in player.json. Prototype only, never sent to a server
+    /// and never set from inside the game; the server's answer (<see cref="IOracleServer.CheckStaff"/>) will replace it.
+    /// </summary>
+    public bool DevStaff { get; private set; }
     public string ColorName => Colors[ColorIndex].Name;
 
     /// <summary>Where this identity is stored (user:// path).</summary>
@@ -108,7 +127,17 @@ public sealed class PlayerIdentity
         if (id.Length < 8 || id.Length > 64 || !id.All(char.IsAsciiLetterOrDigit)) problem = "bad id";
         else if (name == null) problem = "bad name";
         else if (color < 0 || color >= Colors.Length) problem = "bad colorIndex";
-        return problem == "" ? new PlayerIdentity(id, name, color) : null;
+        if (problem != "") return null;
+        // Version 2 fields: optional, so a version 1 file loads signed out with no Discord link.
+        var identity = new PlayerIdentity(id, name, color);
+        string discordId = d.TryGetValue("discordId", out var dv) && dv.VariantType == Variant.Type.String ? dv.AsString() : "";
+        var link = d.TryGetValue("discord", out var lv) && lv.VariantType == Variant.Type.String ? ParseLink(lv.AsString()) : DiscordLink.None;
+        if (discordId.Length > 64 || !discordId.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')) discordId = "";
+        identity.DiscordId = link == DiscordLink.None ? "" : discordId;
+        identity.Discord = identity.DiscordId == "" ? DiscordLink.None : link;
+        identity.SignedIn = d.TryGetValue("signedIn", out var sv) && sv.VariantType == Variant.Type.Bool && sv.AsBool();
+        identity.DevStaff = d.TryGetValue("staff", out var st) && st.VariantType == Variant.Type.Bool && st.AsBool();
+        return identity;
     }
 
     /// <summary>
@@ -159,7 +188,64 @@ public sealed class PlayerIdentity
         return false;
     }
 
-    /// <summary>The identity as a server would receive it.</summary>
+    private static DiscordLink ParseLink(string s) => s switch
+    {
+        "pending" => DiscordLink.Pending,
+        "verified" => DiscordLink.Verified,
+        _ => DiscordLink.None,
+    };
+
+    /// <summary>"none", "pending" or "verified" (file and wire spelling).</summary>
+    public string DiscordWire => Discord.ToString().ToLower();
+
+    /// <summary>Short HUD text for the Discord link.</summary>
+    public string DiscordLabel => Discord switch
+    {
+        DiscordLink.Verified => "Discord ✓",
+        DiscordLink.Pending => "Discord ?",
+        _ => "No Discord",
+    };
+
+    /// <summary>
+    /// Prototype "Link Discord": stores a placeholder account id and marks it pending. The real flow will open Discord
+    /// sign-in through the Oracle server (<see cref="IOracleServer.BeginDiscordLink"/>) and only the server can mark the
+    /// link verified (<see cref="SetDiscordFromServer"/>).
+    /// </summary>
+    public bool LinkDiscordPlaceholder() => Apply(() =>
+    {
+        DiscordId = $"placeholder-{Id[..8]}";
+        Discord = DiscordLink.Pending;
+    });
+
+    public bool UnlinkDiscord() => Apply(() =>
+    {
+        DiscordId = "";
+        Discord = DiscordLink.None;
+    });
+
+    /// <summary>Where a server's Discord answer lands (not called yet: there is no server).</summary>
+    public bool SetDiscordFromServer(string discordId, bool verified) => Apply(() =>
+    {
+        DiscordId = discordId ?? "";
+        Discord = DiscordId == "" ? DiscordLink.None : verified ? DiscordLink.Verified : DiscordLink.Pending;
+    });
+
+    public bool SetSignedIn(bool signedIn) => signedIn == SignedIn || Apply(() => SignedIn = signedIn);
+
+    /// <summary>Changes fields, saves, and rolls back (returning false) if the file could not be written.</summary>
+    private bool Apply(System.Action change)
+    {
+        var before = (DiscordId, Discord, SignedIn);
+        change();
+        if (Save()) { Changed?.Invoke(); return true; }
+        (DiscordId, Discord, SignedIn) = before;
+        return false;
+    }
+
+    /// <summary>
+    /// The identity as a server would receive it. The Discord fields are claims for the server to check; the local
+    /// staff flag is deliberately left out (staff status comes from the server, not the client).
+    /// </summary>
     public Godot.Collections.Dictionary ToWire() => new()
     {
         ["version"] = Version,
@@ -167,7 +253,18 @@ public sealed class PlayerIdentity
         ["name"] = Name,
         ["colorIndex"] = ColorIndex,
         ["color"] = $"#{Color.ToHtml(false)}",
+        ["discordId"] = DiscordId,
+        ["discord"] = DiscordWire,
     };
+
+    /// <summary>What player.json holds: the wire fields plus the local-only sign-in and staff flags.</summary>
+    private Godot.Collections.Dictionary ToFile()
+    {
+        var d = ToWire();
+        d["signedIn"] = SignedIn;
+        d["staff"] = DevStaff;
+        return d;
+    }
 
     /// <summary>Writes the identity file (temp file first, then swapped in). Returns false if it could not be written.</summary>
     public bool Save()
@@ -177,7 +274,7 @@ public sealed class PlayerIdentity
         try
         {
             System.IO.Directory.CreateDirectory(disk.GetBaseDir());
-            System.IO.File.WriteAllText(tmp, Json.Stringify(ToWire(), "  "));
+            System.IO.File.WriteAllText(tmp, Json.Stringify(ToFile(), "  "));
             System.IO.File.Move(tmp, disk, overwrite: true);
             return true;
         }
@@ -192,6 +289,9 @@ public sealed class PlayerIdentity
         }
     }
 }
+
+/// <summary>State of the Discord link. Only the Oracle server can move it to <see cref="Verified"/>.</summary>
+public enum DiscordLink { None, Pending, Verified }
 
 /// <summary>What a player is pointing at. Sent next to <see cref="PlayerIdentity.ToWire"/> once there is a server.</summary>
 public enum PresenceKind { None, Tile, Building, Unit }

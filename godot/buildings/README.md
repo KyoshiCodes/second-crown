@@ -356,23 +356,33 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 - **Top strip (36 px):** crest, the **shared clock** (see Shared time below), your **player chip** (a dot in your
   colour and your name, which opens **You** when clicked), **Keys**, **Menu**, and four store totals with separate
   change labels. Phase and weather are visible at 1280 px and up. In narrower windows, hover the clock for both.
-- **Command dock (bottom left):** matching serif-gold header and eight tabs. Hover a button to see its key.
-  - **World:** time of day (next), play / pause the cycle, day ↔ night; weather cycle plus Clear / Rain / Snow;
+- **Player chip:** your name on top; underneath, your Discord status (**No Discord** grey, **Discord ?** amber =
+  linked but not verified yet, **Discord ✓** green = verified by the server) and a gold **STAFF** tag when the staff
+  tools are unlocked. Hover the chip for the full text.
+- **Command dock (bottom left):** matching serif-gold header. Everyone gets **Build · Stores · You**. Staff also get a
+  **Staff** tab; clicking it swaps the row for the staff tabs **◂ · World · Board · Units · Life · Tools · Server**
+  (◂ goes back). Normal players never see the staff tabs (see Sign in, Discord and staff tools below). Hover a button
+  to see its key.
+  - **World** *(staff)*: time of day (next), play / pause the cycle, day ↔ night; weather cycle plus Clear / Rain / Snow;
     fireflies & leaves.
-  - **Board:** previous / next building + **Focus**, wear on the selected building and wear on all side by side, fire, omen, pause animations.
-  - **Units:** start / stop / clear skirmish, previous / next unit + **Focus**, combat stance, clash, unit wear, unit omen.
-  - **Life:** ambient walkers on / off, **Ring bell**, **Sawmill rush** (or **Sawmill down**), **Bustle:** selected
+  - **Board** *(staff)*: previous / next building + **Focus**, wear on the selected building and wear on all side by side, fire, omen, pause animations.
+  - **Units** *(staff)*: start / stop / clear skirmish, previous / next unit + **Focus**, combat stance, clash, unit wear, unit omen.
+  - **Life** *(staff)*: ambient walkers on / off, **Ring bell**, **Sawmill rush** (or **Sawmill down**), **Bustle:** selected
     building + **Busy all ▸** on one row, **Market hours** (auto / open / closed), **Focus camera** / **Focused** /
     **Following** on the selection.
-  - **Tools:** **Save board · F5** and **Load board · F6** sit above the scout and camera controls. The last row
+  - **Tools** *(staff)*: **Save board · F5** and **Load board · F6** sit above the scout and camera controls. The last row
     exports building GLBs, unit GLBs, a board PNG or one bridge GLB.
   - **Build:** a **Buildings** / **Train units** switch at the top. Buildings: ◂ *building* ▸ ([ / ]), **Start placing** /
     **Stop placing** (A), **Undo last** (Backspace). Train units: ◂ *unit* ▸ (, / .), **Start training** /
     **Stop placing** (I), **Dismiss last** (Backspace in Train mode). Both show a tile readout that names the blocker.
-  - **Stores:** **+Food +Wood +Stone +Gold** and **−Food −Wood −Stone −Gold** (25 each), **Gather all +25** (=) and
-    **Spend all −25** (-, all or nothing), the selected building's two actions (5 / 6) and a note line with the last change.
-  - **You:** **Name** and **Apply**, eight banner swatches with the selected colour named and checked, and the
-    marker's current target. Hover the colour label for your profile path.
+  - **Server** *(staff)*: the Oracle server hooks and shared-time overrides: **Ask server time**, **Test snapshot**
+    (next day, noon, tag turns **SERVER**), **Use local time**, **Verify Discord**, **Check staff**, **View as player**.
+  - **Stores:** the selected building's two actions (5 / 6) and a note line with the last change. Staff also get
+    **+Food +Wood +Stone +Gold** and **−Food −Wood −Stone −Gold** (25 each), **Gather all +25** (=) and
+    **Spend all −25** (-, all or nothing).
+  - **You:** **Name** and **Apply**, eight banner swatches with the selected colour named and checked, the
+    marker's current target, then your Discord status with **Link Discord** / **Unlink** and **Sign out**. Hover the
+    colour label for your profile path.
   - The footer shows the scout's state and the last export, screenshot or save / load message. **H** hides the dock
     (and the Players card with it).
 - **Players card (above the dock, left edge):** the header shows the player count. The **You** row shows your name,
@@ -381,7 +391,7 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
   two are present. Your row stays in view. **F2** or **Hide** / **Show** folds the card. **H** hides it with the dock.
   The 150 px width clears the board's west corner at the default view.
 - **Save notices:** a short upper-left card gives the outcome and a detail for about 3.4 s, even with the dock hidden.
-- **Selected** (bottom right) and **Encounter** (top right, under the strip) share the dock's dark cards and gold edges.
+- **Selected** (bottom right) and **Encounter** (top right, under the strip; staff only, or while a skirmish runs) share the dock's dark cards and gold edges.
   The Encounter header keeps the **K** action by the standing counts, with a compact eight-unit roster below.
   Panels, buttons, tooltips and dividers shift from walnut to night slate with a brighter gold rim as night falls.
 - **Keys modal (`F1` / Keys):** balanced two-column modal over a dimming scrim (rendered above the corner cards), with a **Close** button; `F1`, `Esc`, or clicking outside the card closes it.
@@ -389,6 +399,11 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
   the 6x6 board at the default view.
 
 ## Controls
+
+**Staff only:** T, Y, N, L, W, 1 / 2 / 3, G, F, O, M, Space, K, R, C, U, X, B, J, = / -, F5, F6, F7, F8, F9 and F10.
+For a normal player these keys do nothing (and the key list leaves them out). Everyone keeps the camera keys,
+Tab / V / Z / clicks, Build and Train (A, I, [ ], , ., Backspace, Esc), building actions 5 / 6, H, F1 and F2.
+While the **Sign in** panel is open the board takes no keys or clicks.
 
 | Key | Action |
 |---|---|
@@ -447,14 +462,15 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
 | **F9** | Export each building to its own `.glb` (current wear stage) |
 | **F10** | Save the current view as a PNG (interface and selection rings hidden) |
 
-The command dock (bottom left) has buttons for all of these, split over the World / Board / Units / Life / Tools / Build / Stores tabs
-(plus the You tab for your name and colour), and
+The command dock (bottom left) has buttons for all of these, split over the Build / Stores / You tabs and, for staff,
+the World / Board / Units / Life / Tools / Server tabs, and
 shows the scout's state. **Sawmill rush** and **Market hours** are buttons only (Life tab). Clicking a button never steals the keyboard, so the keys keep working.
 Tab picks the building that **F** and **O** act on. CLI flags `-- --export`, `-- --shots` and `-- --skirmish`
 batch-export models, phase screenshots and skirmish previews; `-- --gallery` saves model close-ups and `-- --ui`
 saves interface screenshots, `-- --build` checks build mode, `-- --train` checks train mode, `-- --stores` checks stores and
 building actions, `-- --save` checks save and load, `-- --player` checks the player identity, presence marker and
-shortcut routing, and `-- --bridge` writes one building for the Pixi test (see Exporting
+shortcut routing, `-- --shared` checks the shared clock and players list, `-- --login` checks the Sign in panel,
+Discord placeholder, locked staff tools and server hooks, and `-- --bridge` writes one building for the Pixi test (see Exporting
 below). Batch flags skip the title screen.
 
 ## Save and load
@@ -501,6 +517,72 @@ Your profile and marker are local to the prototype.
 - **Stored in:** `user://player.json`, separate from the board save. On Windows that is
   `%APPDATA%\Godot\app_userdata\Second Crown Buildings\player.json`. It holds the version, id, name and banner
   colour. Loading a board leaves the profile as it was.
+
+## Sign in, Discord and staff tools
+
+Prototype only. Nothing is sent to a server; the Oracle server will check all of this later.
+
+- **Sign in panel:** the first time you open the board (and after **Sign out**) a **Sign in** card covers it. Type a
+  display name (up to 16 characters) and press **Enter** or **Enter the hold**. An empty name is refused with a red
+  line. While the card is open the board ignores keys and clicks. Next time you open the board you are signed in
+  straight away and a notice says *Signed in as …*.
+- **Link Discord:** on the Sign in card or the **You** tab. With no server it saves a placeholder id
+  (`placeholder-…`) and marks the link **pending** (amber **Discord ?** on the chip). Only the server will be able to
+  mark it verified. **Unlink** clears it.
+- **Sign out:** **You** tab ▸ **Sign out**. The staff tools lock and the Sign in card opens again.
+- **Normal players** see Build, Stores (building actions only) and You. The day cycle runs on its own for them (a
+  stand-in for server time). The Staff tab, the Encounter card, the store cheat buttons and the staff keys are not there.
+- **Staff** get the **Staff** tab (World, Board, Units, Life, Tools, Server), the staff keys, the store ±25 buttons
+  and the gold **STAFF** tag. **Staff ▸ Server ▸ View as player** hides the staff tools for the rest of the session
+  (sign out and in to get them back).
+
+### Turning on the staff flag for testing
+
+Either way works; the server will replace both later.
+
+1. **Launch flag (this run only).** From the repo folder:
+
+   ```
+   Godot_v4.7.2-stable_mono_win64.exe --path godot/buildings -- --as-staff
+   ```
+
+   (Use the full path to your Godot exe.) The title menu opens as usual; the board unlocks staff.
+2. **Profile flag (stays on).** Close the game, open
+   `%APPDATA%\Godot\app_userdata\Second Crown Buildings\player.json` in Notepad and change `"staff": false` to
+   `"staff": true`, then save. Staff unlocks after you sign in. Change it back to `false` to play as a normal player.
+   The Sign in card shows a gold line when the flag is set.
+
+The profile file (version 2) now looks like this. `discord` is `none`, `pending` or `verified`. `signedIn` and
+`staff` stay on your computer: `PlayerIdentity.ToWire()` never sends `staff`. Version 1 files still load (signed out).
+
+```json
+{
+  "version": 2,
+  "id": "3f0c…",
+  "name": "Ash of Fen",
+  "colorIndex": 0,
+  "color": "#ed4252",
+  "discordId": "placeholder-3f0c1a2b",
+  "discord": "pending",
+  "signedIn": true,
+  "staff": false
+}
+```
+
+### Server hooks (for the next coder)
+
+`scripts/OracleHooks.cs` defines `IOracleServer`; `OfflineOracle` is the prototype's version and every method is an
+intentional no-op that answers "no answer". `Main` calls it from these places:
+
+| Hook | Called from | Offline today | Later |
+|---|---|---|---|
+| `RequestSharedTime()` | Staff ▸ Server ▸ **Ask server time** | null → clock stays LOCAL | hold clock snapshot → `Main.ApplySharedTime` |
+| `BeginDiscordLink(player)` | **Link Discord** | null → placeholder id, pending | Discord sign-in URL, opened with `OS.ShellOpen` |
+| `VerifyDiscord(player)` | Staff ▸ Server ▸ **Verify Discord** | null → stays pending | confirmed id → `PlayerIdentity.SetDiscordFromServer` |
+| `CheckStaff(player)` | sign-in, **Check staff** | null → local flag decides | server staff list wins over any local flag |
+| `SendPresence(wire)` | every marker move | does nothing | sends `Main.PresenceWire()` |
+
+The server must be the authority: a client flag never unlocks anything on the server.
 
 ## Shared time and the players list
 
@@ -648,6 +730,10 @@ scripts/SharedClock.cs       Shared time: day cycle → Day n · hh:mm, LOCAL / 
 scripts/PresenceList.cs      Players card above the dock: local row, scrollable remote rows, Hide / Show (F2)
 scripts/MainShared.cs        Shared time and players list (partial Main): ApplySharedTime, UseLocalTime,
                              ShowRemotePlayers, --shared batch check
+scripts/MainLogin.cs         Sign in panel, Link Discord, Sign out, staff lock (tabs, keys, store rows, Encounter
+                             card), Staff ▸ Server tab, --login batch check (partial Main)
+scripts/OracleHooks.cs       IOracleServer (shared time, Discord link / verify, staff check, presence) and the
+                             no-op OfflineOracle used by the prototype
 scripts/TrainingSite.cs      Training state for a placed unit: ground-level arrival, ready pose, drill stakes, finish ring
 scripts/ConstructionSite.cs  Construction state for a placed building: pad, scaffolding, rise animation, dust, pop
 scripts/Encounter.cs         Skirmish (K): spawns both squads, advance / attack / hit / fall loop, outcome, team rings

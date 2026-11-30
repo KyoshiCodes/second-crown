@@ -11,7 +11,7 @@ namespace SecondCrownBuildings;
 ///   Gallery  every exported building and unit in a list on the left; the picked model turns on a plinth on the
 ///            right, with wear stage (clean / worn / damaged) and, for units, pose (idle / walk / ready / attack).
 /// Keys: Enter = Play, G = Gallery, Esc = back from the gallery (or quit from the title), Up / Down = previous / next
-/// model in the gallery. Batch flags (-- --export, --shots, --skirmish, --gallery, --ui, --build, --train, --stores, --save, --bridge) skip the menu and go
+/// model in the gallery. Batch flags (-- --export, --shots, --skirmish, --gallery, --ui, --build, --train, --stores, --save, --player, --shared, --login, --bridge) skip the menu and go
 /// straight to the board, which runs them.
 /// </summary>
 public partial class MainMenu : Control
@@ -19,7 +19,7 @@ public partial class MainMenu : Control
     public const string BoardScene = "res://scenes/main.tscn";
     public const string MenuScene = "res://scenes/menu.tscn";
 
-    private static readonly string[] BoardFlags = { "--export", "--shots", "--skirmish", "--gallery", "--ui", "--build", "--train", "--stores", "--save", "--player", "--shared", "--bridge" };
+    private static readonly string[] BoardFlags = { "--export", "--shots", "--skirmish", "--gallery", "--ui", "--build", "--train", "--stores", "--save", "--player", "--shared", "--login", "--bridge" };
     internal static bool IsBoardBatch(string[] args) => args.Any(a => BoardFlags.Contains(a) || a.StartsWith("--bridge="));
 
     private SubViewportContainer _view;

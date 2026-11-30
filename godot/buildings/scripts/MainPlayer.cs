@@ -34,7 +34,7 @@ public partial class Main
     private void InitPlayer()
     {
         var args = OS.GetCmdlineUserArgs();
-        if (args.Contains("--player") || args.Contains("--shared"))
+        if (args.Contains("--player") || args.Contains("--shared") || args.Contains("--login"))
             _player = PlayerIdentity.LoadOrCreate($"{ExportDir()}/player_check_{System.Guid.NewGuid():N}.json");
         else if (MainMenu.IsBoardBatch(args))
             _player = PlayerIdentity.CreateNew();
@@ -201,6 +201,7 @@ public partial class Main
         }
         _playerColorLabel.Text = $"Banner colour · {_player.ColorName}";
         RefreshPlayersList();
+        RefreshAccountUi();
     }
 
     // ---------------------------------------------------------------- presence
@@ -256,7 +257,11 @@ public partial class Main
         _presence = now;
         _presenceMoved = false;
         if (changed && _presenceInfo != null) _presenceInfo.Text = PresenceText(now);
-        if (changed) RefreshPlayersList();
+        if (changed)
+        {
+            RefreshPlayersList();
+            _oracle.SendPresence(PresenceWire()); // SERVER HOOK: no-op until the Oracle server exists
+        }
 
         bool unitHidden = now.Kind == PresenceKind.Unit && (!_selUnit.Visible || _drills.ContainsKey(_selUnit));
         if (!_ui.Visible || _hud.HelpOpen || now.Kind == PresenceKind.None || unitHidden || _hover == (now.Row, now.Col))

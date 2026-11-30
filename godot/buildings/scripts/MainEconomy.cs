@@ -87,7 +87,9 @@ public partial class Main
         var allRow = GameHud.Row(page);
         Btn(allRow, () => ChangeAllStores(StoreStep), "=", $"Gather all +{StoreStep}");
         Btn(allRow, () => ChangeAllStores(-StoreStep), "-", $"Spend all −{StoreStep}");
-        page.AddChild(new HSeparator());
+        var cheatGap = new HSeparator();
+        page.AddChild(cheatGap);
+        _storeCheatRows.AddRange(new Control[] { gainRow, spendRow, allRow, cheatGap }); // staff only (MainLogin)
         var actRow = GameHud.Row(page);
         _dockActions[0] = Btn(actRow, () => RunBuildingAction(0), "5");
         _dockActions[1] = Btn(actRow, () => RunBuildingAction(1), "6");

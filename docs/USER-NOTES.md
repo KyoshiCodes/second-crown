@@ -2,6 +2,15 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-30 — Sign in and staff tools in the Godot test bench (not in the game yet)
+
+- **Nothing changes in the game.** This is the separate Godot test bench (`godot/buildings/`).
+- The first time you open the board, a **Sign in** card asks for your name. Type it and press **Enter**. Next time you go straight in.
+- **Link Discord** (on that card or in **You**) only saves a placeholder for now. The top bar says **Discord ?** until a server can check it.
+- **Sign out** is in **You**. It brings the Sign in card back.
+- Testing tools (time, weather, wear, fire, skirmish, free resources, saves, exports) are now **staff only**. A normal player sees **Build**, **Stores** and **You**, and time moves on its own.
+- Testers who need the tools: start the game with `-- --as-staff`, or set `"staff": true` in your `player.json` (steps in `godot/buildings/README.md`). A gold **STAFF** tag then shows by your name, and a **Staff** tab opens the tools.
+
 ## 2026-11-29 — Easier to read clock and Players card
 
 - The Godot test bench shows a larger clock, with the weather beside it at the default window size. If you make the window narrower, hover the clock to see the weather and time of day.

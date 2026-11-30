@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot prototype: sign in, Discord link and staff tools (asset work only)
+
+- **Sign in card (`MainLogin.cs`):** display name, **Link Discord**, **Enter the hold** (Enter). Shown on the first visit and after **Sign out**; blocks board keys and clicks; an empty name is refused.
+- **Profile v2 (`PlayerIdentity.cs`):** adds `discordId`, `discord` (`none` / `pending` / `verified`), `signedIn` and a local-only `staff` flag. Version 1 files load signed out. `ToWire()` carries the Discord claim, never `staff`. Offline **Link Discord** saves a `placeholder-<id>` as pending; **Unlink** clears it.
+- **HUD:** the strip chip shows the Discord status and a **STAFF** tag under the name (no extra width). **You** adds Discord status, Link / Unlink and **Sign out**.
+- **Staff lock:** World, Board, Units, Life, Tools and the new **Server** tab sit behind a **Staff** tab (the staff row replaces the player row; ◂ returns). Store ±25 rows, the idle Encounter card and the testing keys (T Y N L W 1–3 G F O M Space K R C U X B J = - F5–F10) are staff only and leave the key list for players. Players' day cycle plays on its own.
+- **Staff switches:** `-- --as-staff` launch flag or `"staff": true` in `player.json` (after sign-in). **Staff ▸ Server ▸ View as player** hides the tools for the session.
+- **Server hooks (`OracleHooks.cs`):** `IOracleServer` with `RequestSharedTime`, `BeginDiscordLink`, `VerifyDiscord`, `CheckStaff`, `SendPresence`; `OfflineOracle` answers nothing. No network calls.
+- **Check:** `-- --login`. Other board checks run as staff and still pass.
+
 ## 2026-11-29 — Godot shared clock and Players card polish
 
 - Enlarged the time and source tag. The phase and weather fit on the top strip at 1280×720 and move into the clock tooltip in narrower windows.
