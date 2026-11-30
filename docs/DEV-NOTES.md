@@ -1,4 +1,11 @@
-## 2026-11-30 — Godot active combat overlay and Offline combat switch
+## 2026-11-30 — Godot skill overlay and offline combat polish
+
+- `MainHero` keeps the skill and offline controls in the existing bottom-centred card. It mirrors the day/night card colours, keeps slot widths steady during cooldown and hides the card during Keys and the away recap. Placement and the presence marker account for the visible overlay.
+- Mouse and `7 / 8 / 9` both reach `Hero.QueueSkill`. The view names the queued action, shows the time left on Guard and logs queue replacements and refusals. The log retains twelve recent events.
+- `Offline.Run` still calls `Hero.Run` for both settings. On honors a saved queue through the usual tick. Off uses resting ticks, allowing expeditions to return, and restores the live fight flag even if an event listener interrupts the run. The core check verifies serialized state and event order.
+- Run the windowed `--resolution 1280x720 -- --hero` check for day/night clearance, stable slot layout, mouse and keyboard actions, and the saved Off setting.
+
+## 2026-11-30 — Initial Godot active combat overlay and Offline combat switch
 
 - **One tick for everything.** The skill is an input like `Style`: `Hero.QueueSkill` only sets `Queued`; `Hero.Tick` resolves it. Order inside a tick: expedition → cooldowns and Guard count down → down / rest (both clear `Queued`) → regen → respawn wait (a queued skill waits here) → hero action → foe swing. Hero action: `Queued != None || --HeroWait <= 0`; then `HeroWait = Gear.Speed`, `UseSkill` (cooldown, counter, `SkillUsed` event), and a swing for None or Quick Strike. Guard and Second Wind cost the swing. The foe still rolls its hit while guarded (the rng sequence stays the same shape); a landing blow becomes a `Blocked` event.
 - **No skills = old behaviour, bit for bit.** With nothing queued the scripted path is the old `--HeroWait <= 0` and no extra rng is drawn, so every earlier check and v2 save replays identically.

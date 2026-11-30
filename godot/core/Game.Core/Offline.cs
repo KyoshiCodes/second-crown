@@ -79,8 +79,8 @@ public sealed class OfflineSummary
 }
 
 /// <summary>
-/// Offline catch-up: the same <see cref="Hero.Tick"/> as online play, run many times in a row. No skills are pressed
-/// (the idle script only). With <see cref="Hero.OfflineCombat"/> off, the hero rests for the away time instead of
+/// Offline catch-up: the same <see cref="Hero.Tick"/> as online play, run many times in a row. A saved queued skill
+/// can resolve when combat is enabled. With <see cref="Hero.OfflineCombat"/> off, the hero rests for the away time instead of
 /// fighting — the same tick with <see cref="Hero.Fighting"/> false — and goes back to the fight afterwards.
 /// </summary>
 public static class Offline
@@ -114,18 +114,24 @@ public static class Offline
         bool wasFighting = hero.Fighting;
         bool skipCombat = wasFighting && !hero.OfflineCombat;
         if (skipCombat) hero.Fighting = false;
-        hero.Run(ticks, e =>
+        try
         {
-            switch (e.Kind)
+            hero.Run(ticks, e =>
             {
-                case CombatEventKind.HeroHit: dealt += e.Amount; break;
-                case CombatEventKind.FoeHit: taken += e.Amount; break;
-                case CombatEventKind.Loot: found.Add(Items.Find(e.ItemId)?.Name ?? "?"); break;
-                case CombatEventKind.Equipped: equipped.Add(Items.Find(e.ItemId)?.Name ?? "?"); break;
-            }
-            onEvent?.Invoke(e);
-        });
-        hero.Fighting = wasFighting;
+                switch (e.Kind)
+                {
+                    case CombatEventKind.HeroHit: dealt += e.Amount; break;
+                    case CombatEventKind.FoeHit: taken += e.Amount; break;
+                    case CombatEventKind.Loot: found.Add(Items.Find(e.ItemId)?.Name ?? "?"); break;
+                    case CombatEventKind.Equipped: equipped.Add(Items.Find(e.ItemId)?.Name ?? "?"); break;
+                }
+                onEvent?.Invoke(e);
+            });
+        }
+        finally
+        {
+            hero.Fighting = wasFighting;
+        }
 
         var xpGained = new Dictionary<SkillId, long>();
         var levels = new List<(SkillId, int, int)>();

@@ -293,6 +293,7 @@ public partial class Main
 
     private bool PresenceFits(Rect2 rect) =>
         GetViewport().GetVisibleRect().Grow(-4f).Encloses(rect) && !_hud.CoversPresence(rect)
+        && !(_skillOverlay?.Visible == true && _skillOverlay.GetGlobalRect().Grow(4f).Intersects(rect))
         && !(_selectionPanel.Visible && _selectionPanel.Panel.GetGlobalRect().Grow(4f).Intersects(rect))
         && !(_encounterPanel.Visible && _encounterPanel.Panel.GetGlobalRect().Grow(4f).Intersects(rect));
 

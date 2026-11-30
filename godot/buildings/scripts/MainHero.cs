@@ -34,7 +34,7 @@ public partial class Main
     private const float HeroSaveEvery = 15f;
     /// <summary>Time away shorter than this opens no summary card (the catch-up still runs).</summary>
     private const long HeroSummaryMinMs = 60_000;
-    private const int HeroLogLines = 6;
+    private const int HeroLogLines = 12;
 
     private string _heroPath = DefaultHeroPath;
     private GameCore.Hero _hero;
@@ -59,6 +59,7 @@ public partial class Main
     private Label _nextActionLabel, _offlineWarning;
     private Button _offlineToggle;
     private PanelContainer _skillOverlay;
+    private StyleBoxFlat _skillOverlayStyle;
     private VBoxContainer _heroCombatView;
     private PanelContainer _heroSummaryCard;
     private RichTextLabel _heroSummaryText;
@@ -204,7 +205,7 @@ public partial class Main
     /// <summary>Skill lines and slot text: light blue, readable on the dark card by day and by night.</summary>
     private static readonly Color SkillColor = new(0.62f, 0.84f, 1f);
     private static readonly Color RiskColor = new(1f, 0.72f, 0.5f);
-    private const float SkillSlotWidth = 104f;
+    private const float SkillSlotWidth = 124f;
 
     /// <summary>
     /// The active combat overlay: a small card at the bottom centre, under the board's south tip, shown while
@@ -213,8 +214,12 @@ public partial class Main
     /// </summary>
     private void BuildSkillOverlay()
     {
-        _skillOverlay = new PanelContainer { Name = "HeroSkillOverlay", MouseFilter = Control.MouseFilterEnum.Stop, Visible = false, ZIndex = 4 };
-        var card = (StyleBoxFlat)UiTheme.Card.Duplicate();
+        _skillOverlay = new PanelContainer
+        {
+            Name = "HeroSkillOverlay", MouseFilter = Control.MouseFilterEnum.Stop, MouseForcePassScrollEvents = false,
+            Visible = false, ZIndex = 4,
+        };
+        var card = _skillOverlayStyle = (StyleBoxFlat)UiTheme.Card.Duplicate();
         card.ContentMarginTop = card.ContentMarginBottom = 4f; // slim, so it sits under the board's south tip
         _skillOverlay.AddThemeStyleboxOverride("panel", card);
         _hud.Root.AddChild(_skillOverlay);
@@ -227,22 +232,23 @@ public partial class Main
         columns.AddChild(left);
         var bar = GameHud.Row(left);
         bar.Name = "HeroSkillBar";
-        string[] keys = { "7", "8", "9" };
         foreach (var def in ActiveSkills.All)
         {
             var d = def;
             int slot = ActiveSkills.Slot(d.Id);
-            var b = Btn(bar, () => PressHeroSkill(d.Id), keys[slot], d.Name);
+            string key = (slot + 7).ToString();
+            var b = Btn(bar, () => PressHeroSkill(d.Id), key, d.Name);
             b.Name = $"HeroSkill{d.Id}";
             b.ToggleMode = true;
             b.Alignment = HorizontalAlignment.Center;
             b.CustomMinimumSize = new Vector2(SkillSlotWidth, 0f);
             b.AddThemeFontSizeOverride("font_size", UiTheme.Small);
             b.AddThemeColorOverride("font_color", SkillColor);
+            b.AddThemeColorOverride("font_disabled_color", UiTheme.Dim);
             b.AddThemeColorOverride("font_pressed_color", UiTheme.Gold);
             b.AddThemeColorOverride("font_hover_pressed_color", UiTheme.Gold);
-            b.TooltipText = $"{d.Name} [{keys[slot]}]: {d.Effect}. Cooldown {d.Cooldown * GameCore.Hero.TickMs / 1000.0:0.#}s.\n" +
-                            "Replaces the idle script's next action. Press again to cancel.";
+            b.TooltipText = $"{d.Name} [{key}] · {d.Effect}. Cooldown {d.Cooldown * GameCore.Hero.TickMs / 1000.0:0.#}s.\n" +
+                            "Takes the next action once a foe is present. Press again to cancel.";
             _skillButtons[slot] = b;
         }
         _nextActionLabel = UiTheme.Caption("", UiTheme.Small);
@@ -258,13 +264,13 @@ public partial class Main
         _offlineToggle.Name = "HeroOfflineCombat";
         _offlineToggle.ToggleMode = true;
         _offlineToggle.Alignment = HorizontalAlignment.Center;
-        _offlineToggle.CustomMinimumSize = new Vector2(176f, 0f);
+        _offlineToggle.CustomMinimumSize = new Vector2(236f, 0f);
         _offlineToggle.AddThemeFontSizeOverride("font_size", UiTheme.Small);
-        _offlineToggle.TooltipText = "Offline combat: whether your hero fights while the game is closed.\n" +
-                                     "On: the idle script fights with no skills, so tough foes knock you down more often.\n" +
-                                     "Off: your hero rests instead (no kills or combat xp; expeditions still return).";
+        _offlineToggle.TooltipText = "On continues a fight while the game is closed. Automatic swings can get you knocked down.\n" +
+                                     "Off spends that time resting. Expeditions still return and grant rewards.";
         _offlineWarning = UiTheme.Caption("", UiTheme.Small);
         _offlineWarning.Name = "HeroOfflineWarning";
+        _offlineWarning.HorizontalAlignment = HorizontalAlignment.Center;
         _offlineWarning.MouseFilter = Control.MouseFilterEnum.Pass;
         _offlineWarning.TooltipText = _offlineToggle.TooltipText;
         right.AddChild(_offlineWarning);
@@ -274,9 +280,11 @@ public partial class Main
     private void PlaceSkillOverlay()
     {
         if (_skillOverlay == null) return;
-        bool show = _heroCombatView.IsVisibleInTree() && !LoginOpen;
+        bool show = _heroCombatView.IsVisibleInTree() && !LoginOpen && !_hud.HelpOpen && !HeroSummaryOpen;
         if (_skillOverlay.Visible != show) _skillOverlay.Visible = show;
         if (!show) return;
+        if (_skillOverlayStyle.BgColor != UiTheme.Card.BgColor) _skillOverlayStyle.BgColor = UiTheme.Card.BgColor;
+        if (_skillOverlayStyle.BorderColor != UiTheme.Card.BorderColor) _skillOverlayStyle.BorderColor = UiTheme.Card.BorderColor;
         _skillOverlay.ResetSize();
         var screen = GetViewport().GetVisibleRect().Size;
         _skillOverlay.Position = new Vector2(Mathf.Round((screen.X - _skillOverlay.Size.X) * 0.5f),
@@ -415,17 +423,23 @@ public partial class Main
     {
         if (_hero == null || ActiveSkills.Find(skill) is not { } def) return;
         string dim = UiTheme.Hex(UiTheme.Dim), sky = UiTheme.Hex(SkillColor);
+        string previous = ActiveSkills.Find(_hero.Queued)?.Name;
         if (_hero.QueueSkill(skill))
         {
-            AddHeroLog(_hero.Queued == skill
-                ? $"[color=#{sky}]Queued: {def.Name} (replaces your next {ActiveSkills.ScriptAction}).[/color]"
-                : $"[color=#{dim}]{def.Name} cancelled; the script swings.[/color]");
+            if (_hero.Queued != skill)
+                AddHeroLog($"[color=#{dim}]{def.Name} cancelled · Next: {ActiveSkills.ScriptAction}[/color]");
+            else
+            {
+                string status = _hero.FoePresent ? "next action" : "waiting for foe";
+                string message = previous == null ? $"[b]Queued: {def.Name}[/b] · {status}" : $"[b]{def.Name}[/b] replaces {previous}";
+                AddHeroLog($"[color=#{sky}]{message}[/color]");
+            }
         }
         else
         {
             string why = !_hero.Fighting ? "you are resting" : _hero.Down ? "you are down"
                 : $"ready in {CooldownSeconds(_hero.Cooldown(skill))}s";
-            AddHeroLog($"[color=#{dim}]{def.Name} not ready: {why}.[/color]");
+            AddHeroLog($"[color=#{dim}]{def.Name} not ready · {why}[/color]");
         }
         RefreshHeroUi();
     }
@@ -433,7 +447,7 @@ public partial class Main
     private void ToggleOfflineCombat()
     {
         _hero.OfflineCombat = !_hero.OfflineCombat;
-        AddHeroLog($"[color=#{UiTheme.Hex(UiTheme.Dim)}]Offline combat {(_hero.OfflineCombat ? "on: your hero fights while you are away" : "off: your hero rests while you are away")}.[/color]");
+        AddHeroLog($"[color=#{UiTheme.Hex(UiTheme.Text)}]Offline combat {(_hero.OfflineCombat ? "on · continue current plan" : "off · rest while away")}[/color]");
         RefreshHeroUi();
     }
 
@@ -482,7 +496,8 @@ public partial class Main
                 or CombatEventKind.ExpeditionOut or CombatEventKind.ExpeditionBack => UiTheme.Hex(UiTheme.Gold),
             _ => UiTheme.Hex(UiTheme.Text),
         };
-        AddHeroLog($"[color=#{color}]{e.Describe()}[/color]");
+        string line = e.Describe();
+        AddHeroLog(e.Kind == CombatEventKind.SkillUsed ? $"[color=#{color}][b]{line}[/b][/color]" : $"[color=#{color}]{line}[/color]");
         switch (e.Kind)
         {
             case CombatEventKind.Gold: _hud.Change("Gold", e.Amount); break;
@@ -543,22 +558,27 @@ public partial class Main
     {
         foreach (var def in ActiveSkills.All)
         {
-            var b = _skillButtons[ActiveSkills.Slot(def.Id)];
+            int slot = ActiveSkills.Slot(def.Id);
+            var b = _skillButtons[slot];
             int cd = h.Cooldown(def.Id);
-            bool queued = h.Queued == def.Id;
-            b.Text = queued ? $"▶ {def.Name}" : cd > 0 ? $"{def.Name} {CooldownSeconds(cd)}s" : def.Name;
+            bool available = h.CanQueue(def.Id);
+            bool queued = available && h.Queued == def.Id;
+            b.Text = cd > 0 ? $"{def.Name} · {CooldownSeconds(cd)}s"
+                : $"{slot + 7} · {(queued ? "▶ " : "")}{def.Name}";
             b.SetPressedNoSignal(queued);
-            b.Disabled = !queued && !h.CanQueue(def.Id);
+            b.Disabled = !available;
         }
-        _nextActionLabel.Text = !h.Fighting ? "Resting: skills wait for the fight"
-            : h.Down ? "Knocked down: skills wait"
-            : h.Queued != ActiveSkill.None ? $"Next: ▶ {h.NextAction} (yours, replaces the script)"
-            : $"Next: {h.NextAction} (idle script){(h.Guarding ? " · guarding" : "")}";
-        _nextActionLabel.AddThemeColorOverride("font_color", h.Queued != ActiveSkill.None ? UiTheme.Gold : UiTheme.Dim);
+        _nextActionLabel.Text = h.Down ? "Knocked down · skills unavailable"
+            : !h.Fighting ? "Resting · resume fighting to use skills"
+            : h.Queued != ActiveSkill.None ? $"Queued: {h.NextAction} · {(h.FoePresent ? "next action" : "waiting for a foe")}"
+            : $"Next: {h.NextAction}{(h.Guarding ? $" · Guard active {CooldownSeconds(h.GuardWait)}s" : "")}";
+        _nextActionLabel.AddThemeColorOverride("font_color", h.Queued != ActiveSkill.None ? UiTheme.Gold : UiTheme.Text);
         _offlineToggle.SetPressedNoSignal(h.OfflineCombat);
         _offlineToggle.Text = h.OfflineCombat ? "Offline combat: On" : "Offline combat: Off";
-        _offlineWarning.Text = h.OfflineCombat ? "⚠ Risky: fights unaided while away" : "Rests while away (no kills)";
-        _offlineWarning.AddThemeColorOverride("font_color", h.OfflineCombat ? RiskColor : UiTheme.Dim);
+        bool risk = h.OfflineCombat && h.Fighting;
+        _offlineWarning.Text = !h.OfflineCombat ? "Rests · expeditions still return"
+            : risk ? "Fights while away · knock-down risk" : "Already resting · no offline fights";
+        _offlineWarning.AddThemeColorOverride("font_color", risk ? RiskColor : UiTheme.Text);
     }
 
     // ---------------------------------------------------------------- save / load / offline
@@ -616,8 +636,11 @@ public partial class Main
         _lastOffline = Offline.Run(_hero, nowUnixMs - savedAt);
         if (_lastOffline.Gold > 0) _hud.Change("Gold", (int)System.Math.Min(_lastOffline.Gold, int.MaxValue));
         if (!_lastOffline.Empty)
-            AddHeroLog($"[color=#{UiTheme.Hex(UiTheme.Gold)}]Back after {OfflineSummary.Duration(_lastOffline.AwayMs)}: " +
-                       $"{_lastOffline.Kills} slain, +{_lastOffline.Gold} gold.[/color]");
+        {
+            string result = _lastOffline.CombatSkipped ? "Rested offline" : $"Offline · {_lastOffline.Kills} slain";
+            if (_lastOffline.Gold > 0) result += $" · +{_lastOffline.Gold} Gold";
+            AddHeroLog($"[color=#{UiTheme.Hex(UiTheme.Gold)}]{result}[/color]");
+        }
         if (_lastOffline.AwayMs >= HeroSummaryMinMs) ShowHeroSummary(_lastOffline);
         ResetKingdomFor(_hero); // catch-up used the kingdom saved in the file; from now on the board's own layout counts
         RefreshHeroUi();
@@ -629,6 +652,7 @@ public partial class Main
         string gold = UiTheme.Hex(UiTheme.Gold), dim = UiTheme.Hex(UiTheme.Dim);
         var text = new System.Text.StringBuilder($"[color=#{dim}]Away {OfflineSummary.Duration(s.AwayMs)}[/color]");
         if (s.Capped) text.Append($"  [color=#{dim}]· Counted {OfflineSummary.Duration(s.SimulatedMs)} (offline cap)[/color]");
+        if (s.CombatSkipped) text.AppendLine().Append("[b]Offline combat was off. Your hero rested.[/b]");
         text.AppendLine().AppendLine();
         text.AppendLine($"[b]Foes slain[/b] {s.Kills:N0}   ·   [b]Knocked down[/b] {s.Deaths:N0}");
         text.AppendLine($"[color=#{gold}][b]Gold[/b] +{s.Gold:N0}[/color]");
@@ -650,9 +674,7 @@ public partial class Main
             text.AppendLine().Append($"[b]Gear found[/b]  {OfflineSummary.Grouped(s.ItemsFound).Replace(" ×", "\u00A0×")}");
         if (s.ItemsEquipped.Count > 0)
             text.AppendLine().Append($"[color=#{gold}][b]Equipped[/b][/color]  {OfflineSummary.Grouped(s.ItemsEquipped)}");
-        if (s.CombatSkipped)
-            text.AppendLine().Append($"[color=#{dim}]Offline combat was off: your hero rested instead of fighting.[/color]");
-        else if (s.Kills == 0 && s.DamageDealt == 0 && s.DamageTaken == 0)
+        if (!s.CombatSkipped && s.Kills == 0 && s.DamageDealt == 0 && s.DamageTaken == 0)
             text.Append("No combat recorded.");
         _heroSummaryText.Text = text.ToString();
         _heroSummaryCard.Visible = true;
@@ -822,18 +844,26 @@ public partial class Main
 
         // ---- active skill bar: a press queues in the core and replaces the script's next action on the next tick
         await Frames(2);
-        Check(_skillOverlay.Visible && _skillButtons.All(b => !b.Disabled && b.IsVisibleInTree()) && _skillButtons[1].Text == "Guard",
+        Check(_skillOverlay.Visible && _skillButtons.All(b => !b.Disabled && b.IsVisibleInTree())
+            && _skillButtons.Select(b => b.Text).SequenceEqual(new[] { "7 · Quick Strike", "8 · Guard", "9 · Second Wind" }),
             "the combat overlay shows three ready slots");
         Check(_skillButtons.All(b => b.GetCombinedMinimumSize().X <= b.Size.X + 0.5f) && _offlineToggle.GetCombinedMinimumSize().X <= _offlineToggle.Size.X + 0.5f,
             "slot and switch labels fit without clipping");
         Check(OverlayClear(), $"the overlay clears the board, dock and cards in daylight ({_skillOverlay.GetGlobalRect()})");
-        Check(_nextActionLabel.Text.StartsWith("Next: Swing") && _nextActionLabel.Text.Contains("idle script"), "the script's swing is the next action");
+        Check(_nextActionLabel.Text == "Next: Swing", "the script's swing is the next action");
+        Rect2 readyOverlay = _skillOverlay.GetGlobalRect();
         while (!_hero.FoePresent) AdvanceHero(GameCore.Hero.TickMs);
         var skillTwin = HeroSave.FromJson(HeroSave.ToJson(_hero, 0), out _);
         Click(_skillButtons[1]);
         await Frames(2);
-        Check(_hero.Queued == ActiveSkill.Guard && _skillButtons[1].ButtonPressed && _skillButtons[1].Text == "▶ Guard"
-              && _nextActionLabel.Text.Contains("▶ Guard") && _heroLog[0].Contains("Queued: Guard"), "clicking Guard queues it and the log says so");
+        Check(_hero.Queued == ActiveSkill.Guard && _skillButtons[1].ButtonPressed && _skillButtons[1].Text == "8 · ▶ Guard"
+              && _nextActionLabel.Text == "Queued: Guard · next action" && _heroLog[0].Contains("Queued: Guard"), "clicking Guard queues it and the log says so");
+        KeyPress(Key.Key9);
+        await Frames(2);
+        Check(_hero.Queued == ActiveSkill.SecondWind && _skillButtons[2].ButtonPressed && !_skillButtons[1].ButtonPressed
+              && _heroLog[0].Contains("replaces Guard"), "pressing a different slot replaces the queue");
+        Click(_skillButtons[1]);
+        await Frames(2);
         Click(_skillButtons[1]);
         await Frames(2);
         Check(_hero.Queued == ActiveSkill.None && _heroLog[0].Contains("cancelled"), "clicking it again cancels");
@@ -844,7 +874,8 @@ public partial class Main
         skillTwin.Run(AdvanceHero(GameCore.Hero.TickMs), skillEvents.Add);
         Check(skillEvents.Count > 0 && skillEvents[0].Kind == CombatEventKind.SkillUsed && _heroLog.Any(l => l.Contains("▶ Guard")),
             "Guard fires on the next tick and the log shows it");
-        Check(_hero.Guarding && _skillButtons[1].Disabled && _skillButtons[1].Text.StartsWith("Guard ") && _skillButtons[1].Text.EndsWith("s"),
+        Check(_hero.Guarding && _skillButtons[1].Disabled && _skillButtons[1].Text == "Guard · 12s"
+              && _nextActionLabel.Text.Contains("Guard active 3s"),
             "Guard is up and its slot shows the cooldown");
         int routedSkill = _keysRouted;
         KeyPress(Key.Key7);
@@ -866,20 +897,25 @@ public partial class Main
         skillTwin.Run(AdvanceHero(GameCore.Hero.TickMs), null);
         Check(HeroSave.ToJson(skillTwin, 0) == HeroSave.ToJson(_hero, 0), "the board's skill presses match the pure core tick for tick");
         Check(_heroLogText.Text.Contains("▶ Second Wind"), "Second Wind shows in the log");
+        await Frames(2);
+        Check(_skillOverlay.GetGlobalRect().IsEqualApprox(readyOverlay) && OverlayClear(), "queued skills and cooldowns keep the overlay footprint");
+        await Shot("active_cooldowns");
         AdvanceHero(30_000);
         Check(_skillButtons.All(b => !b.Disabled) && _nextActionLabel.Text.StartsWith("Next: Swing"), "every slot is ready again after its cooldown");
         Click(_fightButton);
         await Frames(2);
-        Check(_skillButtons.All(b => b.Disabled) && _nextActionLabel.Text.StartsWith("Resting"), "resting disables the bar");
+        Check(_skillButtons.All(b => b.Disabled) && _nextActionLabel.Text.StartsWith("Resting")
+              && _offlineWarning.Text.StartsWith("Already resting"), "resting disables the bar and clarifies the offline plan");
         Click(_fightButton);
         await Frames(2);
 
         // ---- Offline combat switch: on by default, with a visible risk line
-        Check(_hero.OfflineCombat && _offlineToggle.ButtonPressed && _offlineToggle.Text.EndsWith("On") && _offlineWarning.Text.Contains("Risky"),
+        Check(_hero.OfflineCombat && _offlineToggle.ButtonPressed && _offlineToggle.Text.EndsWith("On") && _offlineWarning.Text.Contains("knock-down risk"),
             "Offline combat starts on and warns about the risk");
         Click(_offlineToggle);
         await Frames(2);
-        Check(!_hero.OfflineCombat && !_offlineToggle.ButtonPressed && _offlineWarning.Text.StartsWith("Rests") && _heroLog[0].Contains("Offline combat off"),
+        Check(!_hero.OfflineCombat && !_offlineToggle.ButtonPressed && _offlineWarning.Text.Contains("expeditions still return")
+              && _heroLog[0].Contains("Offline combat off") && _skillOverlay.GetGlobalRect().IsEqualApprox(readyOverlay) && OverlayClear(),
             "clicking turns it off");
         Click(_offlineToggle);
         await Frames(2);
@@ -895,6 +931,12 @@ public partial class Main
         Check(DockClear(), "Combat clears the board at night");
         Check(OverlayClear(), "the skill overlay clears the board and cards at night");
         await Shot("tab_night");
+        KeyPress(Key.F1);
+        await Frames(2);
+        Check(_hud.HelpOpen && !_skillOverlay.Visible && _hud.HelpText.Contains("Quick Strike"), "Keys lists the skill bindings and hides the overlay");
+        KeyPress(Key.Escape);
+        await Frames(2);
+        Check(_skillOverlay.Visible, "closing Keys restores the overlay");
         Click(Find<Button>("HeroSkillsView"));
         await Frames(3);
         Check(Find<Control>("HeroSkills").Visible && !Find<Control>("HeroCombat").Visible, "Skills & gear opens");
@@ -1045,7 +1087,8 @@ public partial class Main
         Check(!HeroSummaryOpen, "Esc closes the away card");
 
         // Offline combat off: the same away time is spent resting; the card says so.
-        _hero.OfflineCombat = false;
+        Click(_offlineToggle);
+        await Frames(2);
         Check(SaveHero(now - 10L * 60 * 1000), "save with Offline combat off");
         var restingTwin = HeroSave.FromJson(System.IO.File.ReadAllText(HeroFileOnDisk), out _);
         var restingSummary = Offline.Run(restingTwin, 10L * 60 * 1000);
@@ -1054,8 +1097,10 @@ public partial class Main
             "with Offline combat off the hero rested while away and is back in the fight");
         Check(HeroSave.ToJson(_hero, 0) == HeroSave.ToJson(restingTwin, 0) && _lastOffline.Lines().SequenceEqual(restingSummary.Lines()),
             "resting offline on the board matches the pure core");
-        Check(HeroSummaryOpen && _heroSummaryText.Text.Contains("Offline combat was off"), "the away card says combat was off");
+        Check(HeroSummaryOpen && _heroSummaryText.Text.Contains("Offline combat was off")
+            && _heroLog[0].Contains("Rested offline"), "the away card and log say the hero rested");
         await Frames(4);
+        Check(!_skillOverlay.Visible, "the overlay hides during the away summary");
         await Shot("offline_resting");
         KeyPress(Key.Escape);
         await Frames(2);

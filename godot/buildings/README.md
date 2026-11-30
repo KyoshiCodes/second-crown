@@ -610,7 +610,7 @@ This is groundwork for playing together. Nothing is sent to or received from a s
 The **Hero** tab runs an idle fighter through the pure .NET 8 library in `godot/core/Game.Core/`. The board schedules
 ticks, shows the resulting state and transfers earned gold to the resource strip.
 
-- **Combat** keeps the foe, style, Rest / Fight and HP together. The log keeps the latest six events with newest
+- **Combat** keeps the foe, style, Rest / Fight and HP together. The log keeps the latest twelve events with newest
   first. Scroll over the log to see older entries. **Skills & gear** shows the four skills, XP bars, each gear slot
   and the current combat bonuses. Hover a clipped gear label for the full name. Both views fit the default 6×6 board
   at 1280×720.
@@ -635,24 +635,15 @@ ticks, shows the resulting state and transfers earned gold to the resource strip
 
 ### Active combat overlay (skill bar) and Offline combat
 
-The idle fight keeps running on its own. The overlay lets you step in, and the switch decides what happens while the
-game is closed. It shows at the bottom centre while **Hero ▸ Combat** is open (and hides with the dock, **H**).
+**Hero ▸ Combat** opens the overlay below the board. It hides with **H**, **Keys**, and **While you were away**.
+The hero swings whenever the weapon is ready. Each ready slot shows its keyboard binding.
 
-```
- [ Quick Strike ][ ▶ Guard ][ Second Wind ] | [ Offline combat: On          ]
- Next: ▶ Guard (yours, replaces the script) | ⚠ Risky: fights unaided while away
-```
-
-- **The default script:** the hero's only scripted action is **Swing**, whenever the weapon is ready (every 4–6
-  ticks depending on the weapon).
-- **Intervening:** click a slot or press **7 / 8 / 9**. The skill is **queued** (the slot turns gold with ▶, and
-  the line under the bar says *Next: ▶ Guard (yours, replaces the script)*). On the next tick (at most 0.6 s later) it
-  **replaces the script's next action** and the weapon timer restarts. Press the queued slot again to cancel it; a
-  newer press replaces an older one. While no foe is present the skill waits for the next foe. Resting or being
-  knocked down drops the queued skill without spending it, and the bar is disabled then.
-- **The log** shows each step in light blue: `Queued: Guard (replaces your next Swing).`, then
-  `▶ Guard — you raise your guard (3s).`, then green `You block the Grey Wolf's blow.` A refused press says why
-  (`Guard not ready: ready in 9s.`).
+- Click a slot or press **7**, **8**, or **9** while the board has keyboard input. The gold slot and the line below
+  show which skill is queued. It takes the next action on a tick with a foe present and restarts the swing timer.
+  Press the same slot again to cancel or another ready slot to replace it. Resting or being knocked down drops the
+  queue on a core tick.
+- The combat log records queues, replacements, cancellations, skill use, and blocked blows. Scroll over the log
+  for earlier lines. A refused key press reports the reason.
 
 | Slot | Key | Does | Cooldown |
 |---|---|---|---|
@@ -660,18 +651,16 @@ game is closed. It shows at the bottom centre while **Hero ▸ Combat** is open 
 | **Guard** | 8 | Every blow that lands in the next **3 s** is blocked; costs this swing (safety) | 12 s |
 | **Second Wind** | 9 | Recover **35%** of max HP (at least 4); costs this swing (safety) | 24 s |
 
-A slot on cooldown shows the seconds left (`Guard 9s`). No skill changes a level, a bonus or the gear: they only make
-the fight faster or safer.
+A slot on cooldown shows the seconds left, such as **Guard · 9s**. The line below also shows how long an active
+Guard has left. Skills change the immediate fight through faster swings, blocking or healing.
 
-**Offline combat** (right half of the overlay, saved in `hero.json`):
+The **Offline combat** setting is stored in `hero.json` and applies during catch-up.
 
-- **On** (default, and what older saves do): time away runs the same combat tick with the idle script only (no
-  skills), so against a tough foe the hero is knocked down more often. The orange line warns: *⚠ Risky: fights
-  unaided while away*.
-- **Off:** the away time is spent **resting** (the same tick with Fight off): no kills, no combat XP, HP fills, and
-  expeditions still travel and return. The hero is back in the fight when you open the game. The **While you were
-  away** card says *Offline combat was off: your hero rested instead of fighting.*
-- Live play is the same either way; the switch only changes offline catch-up.
+- **On** continues the saved fight with automatic swings and a risk of knock-downs. A skill already queued in the
+  save can resolve normally. A hero already resting continues to rest.
+- **Off** spends the same core ticks resting. The hero heals and expeditions can still return with rewards. There
+  are no combat kills or combat XP while resting. Loading restores the prior live fight setting and
+  **While you were away** reports the rest.
 
 **Balance sketch** (one hour, seeds 1–5 summed, from `-- balance` below; *active* is a scripted stand-in that heals
 under 45% HP, guards under 75% and otherwise strikes early — a real player is slower):
@@ -848,10 +837,9 @@ removes snow caps and puddles.
   It checks the six free tiles, staff navigation, board shortcuts and wheel input over both lists. It compares
   the wear snapshots and expedition rewards with the pure core and tests the **1h 45m** default cap.
   It writes day and night `hero_*.png` captures under `exports/`, including the expedition in flight and after
-  its return. It also clicks and keys each skill slot and compares the result with the pure core, checks that the
-  overlay clears the board, dock and cards by day and night, hides with Skills & gear and **H**, flips Offline combat
-  and loads a save with it off (`hero_offline_resting.png`). Two expected warnings come from the damaged and newer
-  save tests.
+  its return. It also checks skill queueing, replacement, cooldowns and the live log against the pure core.
+  Captures include the day and night overlay, `hero_active_cooldowns.png` and `hero_offline_resting.png`. Two expected
+  warnings come from the damaged and newer save tests.
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run
   `dotnet build godot/buildings/SecondCrownBuildings.csproj` (or press F5 once in the **editor**, where F5 runs the
   project; in the running game F5 saves the board) before a batch run.

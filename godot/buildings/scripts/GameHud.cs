@@ -750,6 +750,7 @@ public sealed class GameHud
         ("Units", new[]
         {
             ("V / Shift+V · click", "select unit · Esc unselect", false),
+            ("7 · 8 · 9", "Hero: Quick Strike · Guard · Second Wind", false),
             ("K", "start / stop / clear skirmish", S),
             ("R · C", "combat stance · clash", S),
             ("U", "unit wear", S),

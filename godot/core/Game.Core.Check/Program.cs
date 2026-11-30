@@ -473,9 +473,11 @@ void Check(bool ok, string what)
     // Off is exactly online resting for the same ticks (one tick logic).
     var twin = Start(false);
     twin.Fighting = false;
-    twin.Run(sOff.Ticks, null);
+    var restingEvents = new List<CombatEvent>();
+    twin.Run(sOff.Ticks, restingEvents.Add);
     twin.Fighting = true;
-    Check(HeroSave.ToJson(twin, 0) == HeroSave.ToJson(off, 0), "offline with combat off = the same ticks resting online");
+    Check(HeroSave.ToJson(twin, 0) == HeroSave.ToJson(off, 0) && offEvents.SequenceEqual(restingEvents),
+        "offline with combat off matches the state and events of resting online");
 
     var on = Start(true);
     var sOn = Offline.Run(on, 30L * 60 * 1000);
@@ -483,6 +485,29 @@ void Check(bool ok, string what)
         "Offline Combat on: the idle script fights while away");
     var resting = new Hero(42) { Fighting = false, OfflineCombat = false };
     Check(!Offline.Run(resting, 60_000).CombatSkipped, "a hero already resting does not report combat as skipped");
+
+    var queued = new Hero(43);
+    queued.QueueSkill(ActiveSkill.Guard);
+    string savedQueue = HeroSave.ToJson(queued, 0);
+    var onlineEvents = new List<CombatEvent>();
+    queued.Tick(onlineEvents.Add);
+    var resumed = HeroSave.FromJson(savedQueue, out _);
+    var resumedEvents = new List<CombatEvent>();
+    Offline.Run(resumed, Hero.TickMs, onEvent: resumedEvents.Add);
+    Check(resumed.Guarding && HeroSave.ToJson(queued, 0) == HeroSave.ToJson(resumed, 0)
+        && onlineEvents.SequenceEqual(resumedEvents), "offline combat on honors a saved queue through the same tick");
+    var noFight = HeroSave.FromJson(savedQueue, out _);
+    noFight.OfflineCombat = false;
+    var noFightEvents = new List<CombatEvent>();
+    Offline.Run(noFight, Hero.TickMs, onEvent: noFightEvents.Add);
+    Check(noFight.Queued == ActiveSkill.None && noFight.Fighting && !noFightEvents.Any(e => e.Kind == CombatEventKind.SkillUsed),
+        "offline combat off clears the saved queue through a resting tick and restores live fighting");
+
+    var interrupted = Start(false);
+    bool callbackThrew = false;
+    try { Offline.Run(interrupted, 60_000, onEvent: _ => throw new OperationCanceledException()); }
+    catch (OperationCanceledException) { callbackThrew = true; }
+    Check(callbackThrew && interrupted.Fighting, "an interrupted catch-up restores the live fight setting");
 }
 
 // ---- balance sketch: skills buy speed and safety; the idle script still progresses

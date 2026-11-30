@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-30 — Clearer skill slots and offline choices
+
+- Open **Hero ▸ Combat** to see the three numbered slots. Click a skill or press **7**, **8**, or **9**. The gold highlight shows what is queued. The log tells you when a new skill replaces it, when you cancel it and when it fires.
+- **Offline combat On** continues your current fight while away and can get your hero knocked down. **Off** spends that time resting, and expeditions still return. If you are already resting, the hero stays at rest while away.
+
 ## 2026-11-30 — Step into your hero's fights, and choose whether they fight while you're away (Godot test bench)
 
 - **Nothing changes in the web game.** This is the separate Godot test bench.

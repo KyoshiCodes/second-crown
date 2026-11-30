@@ -319,7 +319,8 @@ public partial class Main
         if (!_ui.Visible || _hud.HelpOpen || screen.Y < _hud.TopInset || !GetViewport().GetVisibleRect().HasPoint(screen))
             return false;
         bool Covers(Control card) => card.IsVisibleInTree() && card.GetGlobalRect().HasPoint(screen);
-        if (Covers(_hud.Dock) || Covers(_selectionPanel.Panel) || Covers(_encounterPanel.Panel) || (HeroSummaryOpen && Covers(_heroSummaryCard)))
+        if (Covers(_hud.Dock) || Covers(_selectionPanel.Panel) || Covers(_encounterPanel.Panel)
+            || (_skillOverlay != null && Covers(_skillOverlay)) || (HeroSummaryOpen && Covers(_heroSummaryCard)))
             return false;
         return TileAt(screen, out row, out col);
     }

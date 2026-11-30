@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot skill overlay and offline combat polish
+
+- Put the **7**, **8**, and **9** bindings on ready slots and brightened disabled cooldown text. The queue line distinguishes the next action from waiting for a foe. The combat log retains twelve events, with explicit replacement and cancellation messages.
+- Reworded **Offline combat** to explain the knock-down risk, resting, and expedition returns. The recap puts the offline-rest outcome beside the elapsed time.
+- Matched the overlay to the day/night theme and hid it during key help and the offline recap. The core check compares offline and live event order, including a skill queued at save time.
+
 ## 2026-11-30 — Godot prototype: active combat overlay and Offline combat switch (asset work only)
 
 - **Skill bar (new, `godot/core/Game.Core/ActiveSkills.cs`):** three slots — **Quick Strike** (swing at once, 6 s cooldown), **Guard** (blocks every landing blow for 3 s, costs the swing, 12 s), **Second Wind** (heal 35% max HP, costs the swing, 24 s). The idle script still swings on its own. `Hero.QueueSkill` queues one skill; on the next tick with a foe present it replaces the script's next action and the swing timer restarts. Pressing the queued slot again cancels. Resting or a knock-down drops it unspent. New events `SkillUsed` and `Blocked`.
