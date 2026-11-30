@@ -433,6 +433,7 @@ public partial class Main : Node3D
     {
         if (e is InputEventKey { Pressed: true, Echo: false } key)
         {
+            if (_nameEdit?.HasFocus() == true) return;
             switch (key.Keycode)
             {
                 case Key.N: _sky.ToggleDayNight(); break;
@@ -1037,12 +1038,7 @@ public partial class Main : Node3D
             return;
         }
 
-        var origin = _camera.ProjectRayOrigin(screen);
-        var dir = _camera.ProjectRayNormal(screen);
-        if (Mathf.Abs(dir.Y) < 1e-4f) return;
-        var hit = origin + dir * (-origin.Y / dir.Y);
-        int col = Mathf.RoundToInt(hit.X / TileSize) + OriginCol;
-        int row = Mathf.RoundToInt(hit.Z / TileSize) + OriginRow;
+        if (!TileAt(screen, out int row, out int col)) return;
         int idx = _placed.FindIndex(p => p.Row == row && p.Col == col);
         if (idx < 0)
         {
@@ -1398,7 +1394,7 @@ public partial class Main : Node3D
     {
         if (_selectionPanel == null) return;
         // Arrow keys pan the camera across the board (speed scales with zoom).
-        if (!_hud.HelpOpen)
+        if (!_hud.HelpOpen && _nameEdit?.HasFocus() != true)
         {
             var pan = new Vector2(
                 (Input.IsKeyPressed(Key.Right) ? 1f : 0f) - (Input.IsKeyPressed(Key.Left) ? 1f : 0f),
@@ -1453,8 +1449,6 @@ public partial class Main : Node3D
             _focusMarker.Scale = Vector3.One * s;
         }
 
-        UpdatePresence(dt);
-
         // Z on a unit: keep it centred while it walks; panning, Home or a new selection ends the follow.
         if (_follow != null)
         {
@@ -1484,6 +1478,7 @@ public partial class Main : Node3D
         }
         _selectionPanel.Place(vp);
         _encounterPanel.Place(vp, _hud.TopInset);
+        UpdatePresence(dt);
     }
 
     // ---------------------------------------------------------------- info panels

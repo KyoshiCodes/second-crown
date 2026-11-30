@@ -26,17 +26,20 @@ public partial class Main
     private bool _presenceMoved;
     private VBoxContainer _playerTab;
     private LineEdit _nameEdit;
-    private Label _presenceInfo, _playerFileInfo;
+    private Label _presenceInfo, _playerColorLabel;
     private readonly List<Button> _swatches = new();
     private int _keysRouted;                  // counts board shortcuts handled in _UnhandledInput (checked by -- --player)
 
     /// <summary>Loads (or makes) the identity and adds the marker. Called from _Ready before the UI is built.</summary>
     private void InitPlayer()
     {
-        string path = OS.GetCmdlineUserArgs().Contains("--player")
-            ? $"{ExportDir()}/player_check_{System.Guid.NewGuid():N}.json"
-            : PlayerIdentity.DefaultPath;
-        _player = PlayerIdentity.LoadOrCreate(path);
+        var args = OS.GetCmdlineUserArgs();
+        if (args.Contains("--player"))
+            _player = PlayerIdentity.LoadOrCreate($"{ExportDir()}/player_check_{System.Guid.NewGuid():N}.json");
+        else if (MainMenu.IsBoardBatch(args))
+            _player = PlayerIdentity.CreateNew();
+        else
+            _player = PlayerIdentity.LoadOrCreate();
         _player.Changed += OnPlayerChanged;
         _presenceMarker = new PresenceMarker { Name = "PresenceMarker", Visible = false };
         AddChild(_presenceMarker);
@@ -45,7 +48,7 @@ public partial class Main
 
     // ---------------------------------------------------------------- UI
 
-    /// <summary>You tab: name box, colour swatches, where the marker is, where the identity is stored.</summary>
+    /// <summary>You tab: name box, colour swatches and the marker's current target.</summary>
     private void BuildPlayerUi()
     {
         _playerTab = _hud.AddTab("You");
@@ -65,7 +68,7 @@ public partial class Main
             CaretBlink = true,
             SelectAllOnFocus = true,
             ContextMenuEnabled = false,
-            TooltipText = $"Up to {PlayerIdentity.MaxNameLength} letters. Enter keeps it, Esc cancels.\nShortcuts work again as soon as you leave the box.",
+            TooltipText = $"Up to {PlayerIdentity.MaxNameLength} characters. Enter applies. Esc cancels.",
         };
         _nameEdit.AddThemeFontSizeOverride("font_size", UiTheme.Body);
         _nameEdit.AddThemeColorOverride("font_color", UiTheme.Text);
@@ -85,16 +88,16 @@ public partial class Main
             }
         };
         nameRow.AddChild(_nameEdit);
-        var set = Btn(nameRow, () => { if (_nameEdit.HasFocus()) _nameEdit.ReleaseFocus(); else ApplyName(_nameEdit.Text); }, "Enter", "Set");
+        var set = Btn(nameRow, () => { if (_nameEdit.HasFocus()) _nameEdit.ReleaseFocus(); else ApplyName(_nameEdit.Text); }, "Enter", "Apply");
         set.SizeFlagsHorizontal = Control.SizeFlags.Fill;
-        set.CustomMinimumSize = new Vector2(44f, 0f);
+        set.CustomMinimumSize = new Vector2(57f, 0f);
         set.Alignment = HorizontalAlignment.Center;
 
+        _playerColorLabel = UiTheme.Caption();
+        _playerColorLabel.MouseFilter = Control.MouseFilterEnum.Pass;
+        _playerColorLabel.TooltipText = $"Local profile\n{ProjectSettings.GlobalizePath(_player.Path)}";
+        _playerTab.AddChild(_playerColorLabel);
         var colorRow = GameHud.Row(_playerTab);
-        var colorLabel = UiTheme.Caption("Colour");
-        colorLabel.VerticalAlignment = VerticalAlignment.Center;
-        colorLabel.CustomMinimumSize = new Vector2(44f, 0f);
-        colorRow.AddChild(colorLabel);
         var group = new ButtonGroup();
         for (int i = 0; i < PlayerIdentity.Colors.Length; i++)
         {
@@ -106,16 +109,24 @@ public partial class Main
                 ToggleMode = true,
                 ButtonGroup = group,
                 FocusMode = Control.FocusModeEnum.None,
-                CustomMinimumSize = new Vector2(24f, 22f),
+                CustomMinimumSize = new Vector2(24f, 24f),
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
                 TooltipText = colorName,
                 MouseDefaultCursorShape = Control.CursorShape.PointingHand,
             };
             swatch.AddThemeStyleboxOverride("normal", SwatchBox(color, new Color(0f, 0f, 0f, 0.55f), 1));
             swatch.AddThemeStyleboxOverride("hover", SwatchBox(color.Lightened(0.15f), new Color(UiTheme.Gold, 0.7f), 1));
-            swatch.AddThemeStyleboxOverride("pressed", SwatchBox(color, UiTheme.Gold, 3));
-            swatch.AddThemeStyleboxOverride("hover_pressed", SwatchBox(color.Lightened(0.15f), UiTheme.Gold, 3));
-            swatch.Pressed += () => _player.SetColor(index);
+            var ink = new Color(0.08f, 0.06f, 0.06f);
+            swatch.AddThemeStyleboxOverride("pressed", SwatchBox(color, ink, 2));
+            swatch.AddThemeStyleboxOverride("hover_pressed", SwatchBox(color.Lightened(0.15f), ink, 2));
+            swatch.AddThemeColorOverride("font_pressed_color", ink);
+            swatch.AddThemeColorOverride("font_hover_pressed_color", ink);
+            swatch.Pressed += () =>
+            {
+                if (_player.SetColor(index)) return;
+                OnPlayerChanged();
+                _hud.Toast("Colour not saved", "Check profile file access and try again.", false);
+            };
             colorRow.AddChild(swatch);
             _swatches.Add(swatch);
         }
@@ -124,9 +135,6 @@ public partial class Main
         _presenceInfo = UiTheme.Caption();
         _presenceInfo.AddThemeColorOverride("font_color", UiTheme.Text);
         _playerTab.AddChild(_presenceInfo);
-        _playerFileInfo = UiTheme.Caption();
-        _playerFileInfo.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _playerTab.AddChild(_playerFileInfo);
         OnPlayerChanged();
     }
 
@@ -166,14 +174,17 @@ public partial class Main
     private void ApplyName(string text)
     {
         string before = _player.Name;
-        if (!_player.Rename(text))
+        string clean = PlayerIdentity.CleanName(text);
+        if (clean == null)
         {
             _nameEdit.Text = _player.Name;
-            _hud.Toast("Name not changed", "Type at least one letter.", false);
+            _hud.Toast("Name not changed", "Enter a name and try again.", false);
             return;
         }
+        if (!_player.Rename(clean))
+            _hud.Toast("Name not saved", "Check profile file access and try again.", false);
         _nameEdit.Text = _player.Name;
-        if (_player.Name != before) _hud.Toast($"You are {_player.Name}", "Shown on the strip and on your marker.", true);
+        if (_player.Name != before) _hud.Toast("Name updated", _player.Name, true);
     }
 
     private void OnPlayerChanged()
@@ -182,11 +193,13 @@ public partial class Main
         _presenceMarker.SetPlayer(_player.Name, _player.Color);
         if (_nameEdit == null) return;
         if (!_nameEdit.HasFocus()) _nameEdit.Text = _player.Name;
-        for (int i = 0; i < _swatches.Count; i++) _swatches[i].SetPressedNoSignal(i == _player.ColorIndex);
-        _playerFileInfo.Text = $"{_player.ColorName} · id {_player.Id[..8]} · saved in {_player.Path.GetFile()}. " +
-                               "Only you see the marker for now; it is ready to send to a server.";
-        _playerFileInfo.TooltipText = ProjectSettings.GlobalizePath(_player.Path);
-        _playerFileInfo.MouseFilter = Control.MouseFilterEnum.Pass;
+        for (int i = 0; i < _swatches.Count; i++)
+        {
+            bool selected = i == _player.ColorIndex;
+            _swatches[i].SetPressedNoSignal(selected);
+            _swatches[i].Text = selected ? "✓" : "";
+        }
+        _playerColorLabel.Text = $"Banner colour · {_player.ColorName}";
     }
 
     // ---------------------------------------------------------------- presence
@@ -226,13 +239,13 @@ public partial class Main
 
     private string PresenceText(Presence p) => p.Kind switch
     {
-        PresenceKind.Tile => $"Marker: tile {TileName(p.Row, p.Col)} (empty)",
+        PresenceKind.Tile => $"Marker · tile {TileName(p.Row, p.Col)}",
         PresenceKind.Unit => $"Marker: {UnitFactory.Display(p.Target)} near {TileName(p.Row, p.Col)}",
         PresenceKind.Building => $"Marker: {BuildingFactory.Display(p.Target)} · {TileName(p.Row, p.Col)}",
         _ => "Marker: nothing selected",
     };
 
-    /// <summary>Per frame: follow the pointed thing, keep the pennant at the tile's left screen corner, size with zoom.</summary>
+    /// <summary>Keep the marker near its target, with the name pointing outward and the HUD clear.</summary>
     private void UpdatePresence(float delta)
     {
         var now = CurrentPresence();
@@ -244,28 +257,37 @@ public partial class Main
         if (changed && _presenceInfo != null) _presenceInfo.Text = PresenceText(now);
 
         bool unitHidden = now.Kind == PresenceKind.Unit && (!_selUnit.Visible || _drills.ContainsKey(_selUnit));
-        _presenceMarker.Visible = _ui.Visible && now.Kind != PresenceKind.None && !unitHidden;
-        if (!_presenceMarker.Visible) return;
+        if (!_ui.Visible || _hud.HelpOpen || now.Kind == PresenceKind.None || unitHidden || _hover == (now.Row, now.Col))
+        {
+            _presenceMarker.Visible = false;
+            return;
+        }
 
-        // Camera-left on the ground plane: the pennant stands at that side so it never covers the gold diamond.
-        var right = _camera.GlobalBasis.X;
-        var left = new Vector3(-right.X, 0f, -right.Z).Normalized();
-        Vector3 point;
-        if (now.Kind == PresenceKind.Unit)
+        bool unit = now.Kind == PresenceKind.Unit;
+        var target = unit ? _selUnit.GlobalPosition : TileCenter(now.Row, now.Col);
+        var right = _camera.GlobalBasis.X with { Y = 0f };
+        right = right.Normalized();
+        float reach = unit ? (UnitFactory.Mounted(_selUnit.Kind) || _selUnit.Kind == "Catapult" ? 0.53f : 0.44f) : 1.04f;
+        for (int option = 0; option < 4; option++)
         {
-            var u = _selUnit.GlobalPosition;
-            float reach = UnitFactory.Mounted(_selUnit.Kind) || _selUnit.Kind == "Catapult" ? 0.42f : 0.28f;
-            point = new Vector3(u.X, Mathf.Max(u.Y, 0f), u.Z) + left * reach;
+            int side = option % 2 == 0 ? -1 : 1;
+            bool showName = option < 2;
+            var point = target + right * (side * reach);
+            if (_camera.IsPositionBehind(point)) continue;
+            var rect = _presenceMarker.ScreenBounds(_camera, point, side, showName);
+            if (!PresenceFits(rect)) continue;
+            _presenceMarker.MoveTo(point, flash);
+            _presenceMarker.Tick(delta, _camera, side, showName);
+            _presenceMarker.Visible = true;
+            return;
         }
-        else
-        {
-            var corner = new Vector3(Mathf.Abs(left.X) < 0.2f ? 0f : Mathf.Sign(left.X), 0f, Mathf.Abs(left.Z) < 0.2f ? 0f : Mathf.Sign(left.Z));
-            point = TileCenter(now.Row, now.Col) + corner * 0.74f;
-        }
-        _presenceMarker.MoveTo(point, flash);
-        float s = Mathf.Clamp(_camera.EffectiveViewHeight / IsoCamera.HomeSize * 1.6f, 0.75f, 2.1f);
-        _presenceMarker.Tick(delta, s * (now.Kind == PresenceKind.Unit ? 0.8f : 1f));
+        _presenceMarker.Visible = false;
     }
+
+    private bool PresenceFits(Rect2 rect) =>
+        GetViewport().GetVisibleRect().Grow(-4f).Encloses(rect) && !_hud.CoversPresence(rect)
+        && !(_selectionPanel.Visible && _selectionPanel.Panel.GetGlobalRect().Grow(4f).Intersects(rect))
+        && !(_encounterPanel.Visible && _encounterPanel.Panel.GetGlobalRect().Grow(4f).Intersects(rect));
 
     /// <summary>A left click while the name box has focus but lands elsewhere ends typing (and keeps the name).</summary>
     private void ReleaseNameFocusOnClick(InputEvent e)
@@ -285,6 +307,7 @@ public partial class Main
     private async void BatchPlayer()
     {
         string dir = ExportDir();
+        _savePath = $"{dir}/board_save_check_{System.Guid.NewGuid():N}.json";
         bool passed = true;
         void Check(bool condition, string description)
         {
@@ -332,6 +355,8 @@ public partial class Main
         Check(PlayerIdentity.CleanName("  Ada   of\tthe  Hold ") == "Ada of the Hold", "spaces are collapsed and trimmed");
         Check(PlayerIdentity.CleanName("[b]Bold[/b]\u0007") == "bBold/b", "markup brackets and control characters are dropped");
         Check(PlayerIdentity.CleanName(new string('x', 40))?.Length == PlayerIdentity.MaxNameLength, "long names are cut");
+        Check(PlayerIdentity.CleanName(new string('x', 15) + "𐐀z") == new string('x', 15) + "𐐀",
+            "a character outside the BMP is kept whole at the name limit");
 
         // A fresh identity was made and stored.
         Check(FileAccess.FileExists(ProjectSettings.GlobalizePath(_player.Path)), "identity file written on first run");
@@ -343,14 +368,18 @@ public partial class Main
 
         // Chip → You tab, name box focused; board keys type into the box instead of firing.
         _hud.ShowTab(0);
-        OpenPlayerTab();
+        var chip = (Control)_hud.Root.FindChild("PlayerChip", recursive: true, owned: false);
+        Click(chip.GetGlobalRect().GetCenter());
         await Frames(2);
         Check(_playerTab.Visible && _nameEdit.HasFocus(), "chip opens the You tab with the name box focused");
         var phase = _sky.Phase;
         int routed = _keysRouted;
         TypeText("Tess the Bold");
+        KeyPress(Key.F5);
+        KeyPress(Key.F1);
         await Frames(1);
-        Check(_sky.Phase == phase && _keysRouted == routed, "letters typed in the name box do not reach the board shortcuts");
+        Check(_sky.Phase == phase && _keysRouted == routed && !_hud.HelpOpen && !FileAccess.FileExists(_savePath),
+            "typing and function keys stay in the editor while it has focus");
         KeyPress(Key.Enter);
         await Frames(2);
         Check(!_nameEdit.HasFocus() && _player.Name == "Tess the Bold", $"Enter keeps the name (got '{_player.Name}')");
@@ -393,7 +422,14 @@ public partial class Main
         // Presence: the earlier click on the empty Grove tile pointed there; Tab returns it to a building.
         await Frames(2);
         Check(_presence.Kind == PresenceKind.Tile && _presence.Row == 5 && _presence.Col == 4, "clicking an empty tile moves the marker there");
-        await Frames(20);
+        _sky.JumpTo(DayPhase.Day);
+        ApplyName("Wren of the Hold");
+        Check(_player.Name == "Wren of the Hold", "a longer display name fits the profile");
+        await Frames(12);
+        Check(_presenceMarker.Visible && PresenceFits(_presenceMarker.ScreenBounds(_camera)), "the daylight marker clears the HUD");
+        Check(_hud.Dock.Size.X <= GameHud.DockWidth + 1 && _hud.TopInset <= GameHud.StripHeight, "eight tabs and the strip stay compact");
+        foreach (var (row, col) in new[] { (3, 3), (3, 4), (5, 0), (5, 2), (5, 3), (5, 4) })
+            Check(PlacementTileAt(Screen(TileCenter(row, col)), out int r, out int c) && (r, c) == (row, col), $"{TileName(row, col)} is reachable with You open");
         await Shot("day");
         KeyPress(Key.Tab);
         await Frames(2);
@@ -412,6 +448,7 @@ public partial class Main
         await Frames(2);
         Check(_presence.Kind == PresenceKind.Unit && _presence.Target == unit.Kind, "clicking a unit moves the marker to it");
         await Frames(30);
+        Check(_presenceMarker.Visible && PresenceFits(_presenceMarker.ScreenBounds(_camera)), "the snowy-night unit marker clears the HUD");
         await Shot("unit_night");
         KeyPress(Key.Escape);
         await Frames(2);
@@ -424,7 +461,6 @@ public partial class Main
         await Shot("tab");
 
         // Every board shortcut still reaches the board (exports F7–F10 are left out: they write files and are slow).
-        _savePath = $"{dir}/board_save_check_{System.Guid.NewGuid():N}.json";
         var keys = new (Key Key, bool Shift)[]
         {
             (Key.N, false), (Key.N, false), (Key.T, false), (Key.T, true), (Key.Y, false), (Key.Y, false), (Key.L, false), (Key.L, false),
@@ -446,6 +482,20 @@ public partial class Main
             KeyPress(key, shift);
             await Frames(1);
             Check(_keysRouted == before + 1, $"shortcut {(shift ? "Shift+" : "")}{key} reaches the board");
+        }
+        Check(_player.Name == "Wren of the Hold" && _hud.PlayerChipText == _player.Name && _player.ColorIndex == newColor,
+            "saving and loading the board keeps the separate local profile");
+        if (System.OperatingSystem.IsWindows())
+        {
+            string file = ProjectSettings.GlobalizePath(_player.Path);
+            using (System.IO.File.Open(file, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read))
+            {
+                ApplyName("Lark");
+                Check(_player.Name == "Wren of the Hold" && _hud.ToastText == "Name not saved", "an unwritable profile keeps its current name");
+                _swatches[(newColor + 1) % _swatches.Count].EmitSignal(BaseButton.SignalName.Pressed);
+                Check(_player.ColorIndex == newColor && _swatches[newColor].ButtonPressed && _hud.ToastText == "Colour not saved",
+                    "an unwritable profile keeps its selected colour");
+            }
         }
         DirAccess.RemoveAbsolute(_savePath);
         DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(_player.Path));

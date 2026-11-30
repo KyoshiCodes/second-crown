@@ -120,38 +120,43 @@ public sealed class PlayerIdentity
         if (raw == null) return null;
         var sb = new StringBuilder();
         bool space = false;
-        foreach (char c in raw)
+        int length = 0;
+        foreach (var c in raw.EnumerateRunes())
         {
-            if (char.IsWhiteSpace(c)) { space = sb.Length > 0; continue; }
-            if (char.IsControl(c) || c is '[' or ']' or '<' or '>') continue;
-            if (space) sb.Append(' ');
+            if (Rune.IsWhiteSpace(c)) { space = length > 0; continue; }
+            if (Rune.IsControl(c) || c.Value is '[' or ']' or '<' or '>') continue;
+            if (length + (space ? 2 : 1) > MaxNameLength) break;
+            if (space) { sb.Append(' '); length++; }
             space = false;
-            sb.Append(c);
+            sb.Append(c.ToString());
+            length++;
         }
         string s = sb.ToString();
-        if (s.Length > MaxNameLength) s = s[..MaxNameLength].TrimEnd();
         return s.Length == 0 ? null : s;
     }
 
-    /// <summary>Sets a new name (cleaned). Returns false and changes nothing when the name is empty after cleaning.</summary>
+    /// <summary>Sets a cleaned name once it can be saved.</summary>
     public bool Rename(string raw)
     {
         string clean = CleanName(raw);
         if (clean == null) return false;
         if (clean == Name) return true;
+        string before = Name;
         Name = clean;
-        Save();
-        Changed?.Invoke();
-        return true;
+        if (Save()) { Changed?.Invoke(); return true; }
+        Name = before;
+        return false;
     }
 
-    public void SetColor(int index)
+    public bool SetColor(int index)
     {
         index = Mathf.PosMod(index, Colors.Length);
-        if (index == ColorIndex) return;
+        if (index == ColorIndex) return true;
+        int before = ColorIndex;
         ColorIndex = index;
-        Save();
-        Changed?.Invoke();
+        if (Save()) { Changed?.Invoke(); return true; }
+        ColorIndex = before;
+        return false;
     }
 
     /// <summary>The identity as a server would receive it.</summary>
@@ -183,7 +188,7 @@ public sealed class PlayerIdentity
         }
         finally
         {
-            if (System.IO.File.Exists(tmp)) System.IO.File.Delete(tmp);
+            if (FileAccess.FileExists(tmp)) DirAccess.RemoveAbsolute(tmp);
         }
     }
 }

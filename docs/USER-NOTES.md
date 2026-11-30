@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-29 — Clearer player identity in the Godot test bench
+
+- Click your name in the top bar or open **You**. Press **Enter** or **Apply** to keep a name, or **Esc** to cancel. A checkmark and label show which banner colour you picked.
+- The pennant turns toward the camera and keeps its name legible in daylight and snow. It switches sides when the dock or a card is in the way.
+- Your name and colour stay on this computer, separately from the board save. Board shortcuts resume as soon as you leave the name box.
+
 ## 2026-11-29 — Your name and colour in the Godot test bench (not in the game yet)
 
 - **Nothing changes in the game.** This is the separate Godot test bench (`godot/buildings/`), and it is groundwork for playing with others later.

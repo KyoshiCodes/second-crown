@@ -8,7 +8,7 @@ namespace SecondCrownBuildings;
 /// and right, so the screen corners are free):
 ///   Top strip     full width, 36 px: crest + hold name, prototype stores (Food, Wood, Stone, Gold), time / weather
 ///                 readout, the player chip (colour dot + name; click opens the You tab), Keys and Menu.
-///   Command dock  bottom-left card with tabs (World · Board · Units · Life · Tools · Build · Stores), plus a
+///   Command dock  bottom-left card with tabs (World · Board · Units · Life · Tools · Build · Stores · You), plus a
 ///                 two-line status footer (scout, view, last export). H hides it.
 ///   Key help      centred card listing every shortcut (F1 or the Keys button; Esc / F1 closes it).
 /// The Selected (bottom-right) and Encounter (top-right, under the strip) cards are <see cref="HudPanel"/>s that Main
@@ -231,8 +231,12 @@ public sealed class GameHud
     {
         _playerName.Text = name;
         _playerDotStyle.BgColor = color;
-        _playerChip.TooltipText = $"You: {name}\nClick to change your name and colour (You tab)";
+        _playerChip.TooltipText = $"{name}\nOpen your local name and banner controls";
     }
+
+    public bool CoversPresence(Rect2 rect) => HelpOpen || rect.Position.Y < TopInset
+        || (Dock.Visible && Dock.GetGlobalRect().Grow(4f).Intersects(rect))
+        || (_toast.Visible && _toast.GetGlobalRect().Grow(4f).Intersects(rect));
 
     // ---------------------------------------------------------------- tabs
 
@@ -285,8 +289,9 @@ public sealed class GameHud
     public void Update(double delta, Vector2 viewport, string clock)
     {
         UiTheme.SetDarkness(DayCycle.Darkness);
-        _holdName.Visible = viewport.X >= 1000f;
-        _titleName.Visible = viewport.X >= 900f;
+        _holdName.Visible = viewport.X >= 1150f;
+        _titleName.Visible = viewport.X >= 1040f;
+        _playerName.Visible = viewport.X >= 950f;
         foreach (var r in _resources)
         {
             r.Value += r.PerSecond * delta;
@@ -419,8 +424,8 @@ public sealed class GameHud
         };
         var box = new StyleBoxFlat
         {
-            BgColor = new Color(0f, 0f, 0f, 0.22f),
-            BorderColor = new Color(UiTheme.Gold, 0.30f),
+            BgColor = new Color(0.08f, 0.075f, 0.09f, 0.96f),
+            BorderColor = new Color(UiTheme.Gold, 0.50f),
             ContentMarginLeft = 7f,
             ContentMarginRight = 8f,
             ContentMarginTop = 1f,
@@ -433,14 +438,21 @@ public sealed class GameHud
         inner.AddThemeConstantOverride("separation", 6);
         chip.AddChild(inner);
         var holder = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        var dot = new Panel { CustomMinimumSize = new Vector2(11f, 11f), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var dot = new Panel { CustomMinimumSize = new Vector2(13f, 13f), MouseFilter = Control.MouseFilterEnum.Ignore };
         dotStyle = new StyleBoxFlat { BgColor = Colors.White, BorderColor = new Color(0f, 0f, 0f, 0.6f) };
         dotStyle.SetBorderWidthAll(1);
         dotStyle.SetCornerRadiusAll(6);
         dot.AddThemeStyleboxOverride("panel", dotStyle);
         holder.AddChild(dot);
         inner.AddChild(holder);
-        name = new Label { VerticalAlignment = VerticalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+        name = new Label
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            CustomMinimumSize = new Vector2(120f, 0f),
+            ClipText = true,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+        };
         name.AddThemeFontSizeOverride("font_size", UiTheme.Small + 1);
         inner.AddChild(name);
         chip.GuiInput += e =>
@@ -452,7 +464,7 @@ public sealed class GameHud
             }
         };
         chip.MouseEntered += () => box.BorderColor = new Color(UiTheme.Gold, 0.8f);
-        chip.MouseExited += () => box.BorderColor = new Color(UiTheme.Gold, 0.30f);
+        chip.MouseExited += () => box.BorderColor = new Color(UiTheme.Gold, 0.50f);
         return chip;
     }
 

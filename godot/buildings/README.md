@@ -371,8 +371,8 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
     **Stop placing** (I), **Dismiss last** (Backspace in Train mode). Both show a tile readout that names the blocker.
   - **Stores:** **+Food +Wood +Stone +Gold** and **−Food −Wood −Stone −Gold** (25 each), **Gather all +25** (=) and
     **Spend all −25** (-, all or nothing), the selected building's two actions (5 / 6) and a note line with the last change.
-  - **You:** your **Name** box with a **Set** button, eight **Colour** swatches, a `Marker:` line saying what your
-    presence marker points at, and where your identity is stored (see Player identity and presence below).
+  - **You:** **Name** and **Apply**, eight banner swatches with the selected colour named and checked, and the
+    marker's current target. Hover the colour label for your profile path.
   - The footer shows the scout's state and the last export, screenshot or save / load message. **H** hides the dock.
 - **Save notices:** a short upper-left card gives the outcome and a detail for about 3.4 s, even with the dock hidden.
 - **Selected** (bottom right) and **Encounter** (top right, under the strip) share the dock's dark cards and gold edges.
@@ -471,26 +471,29 @@ below). Batch flags skip the title screen.
 
 ## Player identity and presence
 
-This is groundwork for multiplayer. Nothing is sent to a server yet, and only you see your marker.
+Your profile and marker are local to the prototype.
 
 - **Your identity:** a name (up to 16 characters), one of eight colours (Crimson, Amber, Lime, Jade, Sky, Violet, Rose,
   Pearl) and a hidden id. The first time you open the board you get a name like `Player 427` and a random colour.
 - **Where you see it:** the chip on the top strip (left of **Keys**) and the small pennant on the board.
+  Hover the chip to read the full name if it is shortened.
 - **Change your name:** click the chip, or open the dock's **You** tab and click the **Name** box. Type, then press
-  **Enter** (or click **Set**). **Esc** cancels. Clicking anywhere else also keeps what you typed. An empty name is
-  refused and the old name stays.
-- **Change your colour:** click one of the eight swatches in the **You** tab. The chip and the pennant change at once.
-- **Shortcuts while typing:** letters you type go into the name box, not to the board. As soon as you press Enter or
-  Esc or click elsewhere, every shortcut (T, Tab, A, F5 …) works again.
+  **Enter** (or click **Apply**). **Esc** cancels. Clicking elsewhere also applies the edit. An empty name keeps
+  the previous name.
+- **Change your colour:** click a swatch in **You**. The checkmark, colour label, chip and pennant follow your
+  saved colour. A failed write keeps your previous identity and shows a notice.
+- **Shortcuts while typing:** the name field has the keyboard while you edit. Press **Enter** or **Esc**, or
+  click elsewhere to return to the board controls.
 - **Presence marker:** a small swallow-tail pennant in your colour with your name above it. It goes to:
   - the **building** you select (Tab, Shift+Tab or a click),
   - the **unit** you select (V, Shift+V or a click); it walks with the unit, and **Esc** sends it back to the building,
   - an **empty tile** you click (grove, meadow, field). The building selection stays as it was.
-  It stands at the tile's left corner (beside a unit), so it does not cover the gold selection diamond or the panels.
-  It keeps its colour at night and in snow, and the name is always drawn on top.
+  The pennant faces the camera and chooses a side clear of the cards. The name can drop away in tight space.
+  Opening **Keys** or previewing placement on the marked tile briefly hides the pennant. Its colour stays clear
+  in daylight, night and snow.
 - **Stored in:** `user://player.json`, separate from the board save. On Windows that is
-  `%APPDATA%\Godot\app_userdata\Second Crown Buildings\player.json`. Delete it to get a new name, colour and id.
-  The file holds `id`, `name`, `colorIndex` and `color`: the same fields a server would receive.
+  `%APPDATA%\Godot\app_userdata\Second Crown Buildings\player.json`. It holds the version, id, name and banner
+  colour. Loading a board leaves the profile as it was.
 
 Weather changes fog colour and density, tints the shared materials (wet and
 darker in rain, frosted in snow), turns on rain or snow particles, and grows or
@@ -574,11 +577,9 @@ removes snow caps and puddles.
   board, a failed overwrite on Windows, the save round trip with finished and ongoing work, refusal of invalid files,
   and the board controls after a load. It saves `save_day_saved.png`, `save_saved.png`, `save_loaded.png` and
   `save_refused.png`. Needs a window.
-- **Player check:** same exe with `-- --player` uses a disposable `player_check_*.json` in the batch output folder. It
-  checks name cleaning, the identity file round trip, the strip chip and You tab, that typing in the Name box does not
-  fire shortcuts, Enter / Esc / click-away, the colour swatches, the presence marker on a building, a unit and an
-  empty tile, and that 64 board shortcuts still reach the board (the F7–F10 exports are left out). It saves
-  `player_day.png`, `player_unit_night.png` and `player_tab.png`. Needs a window.
+- **Player check:** same exe with `-- --player` checks the strip chip, compact dock, six free tile centers,
+  day/night marker, editing and shortcut routing, profile round trip and a failed profile write on Windows. It
+  uses a disposable file and saves `player_day.png`, `player_unit_night.png` and `player_tab.png`. Needs a window.
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run
   `dotnet build godot/buildings/SecondCrownBuildings.csproj` (or press F5 once in the **editor**, where F5 runs the
   project; in the running game F5 saves the board) before a batch run.

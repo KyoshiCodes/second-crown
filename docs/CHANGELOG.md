@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-29 — Godot player identity and presence polish
+
+- The strip chip gives the banner colour and name a stable space. **You** keeps the name field, **Apply**, the named colour, a checkmark on the selected swatch, and the marker target in the compact dock.
+- The camera-facing pennant uses a dark rim and a light outlined name. It chooses a side clear of the HUD, drops the name when space is tight, and yields to an active placement preview. Scene depth keeps scenery in front of it where appropriate.
+- **Enter** or click-away applies a name. **Esc** cancels. Function keys and camera panning stay inactive while the name has keyboard focus. A failed profile write keeps the previous name and colour.
+- The `-- --player` check exercises the chip, six free tile centers, day and snowy-night marker layout, editing and shortcuts, profile round trip, and locked-file handling on Windows.
+
 ## 2026-11-29 — Godot prototype: player identity and presence (asset work only)
 
 - **Identity (`PlayerIdentity.cs`):** id (GUID), name (cleaned: no control characters or `[ ] < >`, spaces collapsed, 16 characters max) and one of eight colours (Crimson, Amber, Lime, Jade, Sky, Violet, Rose, Pearl). Stored in `user://player.json` (version 1: `id`, `name`, `colorIndex`, `color`), written through a temp file. First run makes `Player 123` and a random colour; a damaged file is kept as `player.json.bad` and replaced. `ToWire()` returns the same fields for a future server.

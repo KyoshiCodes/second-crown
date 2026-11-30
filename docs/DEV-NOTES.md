@@ -1,4 +1,11 @@
-## 2026-11-29 — Godot player identity and presence
+## 2026-11-29 — Godot player identity and presence polish
+
+- `PlayerIdentity` retains its version 1 file and wire fields. Name cleaning clips at Unicode character boundaries. A failed write restores the previous in-memory name or colour before the UI reports it. The player batch gets an isolated profile file. Other board batches use an in-memory profile.
+- `MainPlayer` still derives presence from the selected building, selected unit or clicked tile. The marker projects conservative flag and text bounds as the camera moves, tries both sides, then tries the pennant alone. It keeps its target during help and on the tile under a placement preview. The name uses scene depth and extends away from the target.
+- The chip keeps a fixed name width and a full-name tooltip. The compact **You** page uses **Apply**, named colour and swatch checkmark, with the profile path in the colour-label tooltip. The name field owns keyboard input while focused, including function keys and the held arrow keys.
+- `-- --player` uses real viewport clicks on the strip chip, tests name entry and shortcut release, checks the six default free tiles and marker bounds, and simulates a locked profile on Windows.
+
+## 2026-11-29 — Godot initial player identity and presence
 
 - **`PlayerIdentity.cs`:** plain C# class (no Node). `LoadOrCreate(path)` reads `user://player.json` with `System.IO` + `Json.Parse`, validates `id` (8–64 ASCII alphanumerics), `name` (via `CleanName`) and `colorIndex` (0–7); a bad file is copied to `.bad` and a fresh identity is written. `Rename` / `SetColor` save immediately (temp file + `File.Move(overwrite)`, as in `MainSave`) and raise `Changed`. `ToWire()` = `{version, id, name, colorIndex, color}`. The same file also holds `Presence` (record struct: `PresenceKind` None / Tile / Building / Unit, row, col, target kind) with `ToWire(playerId)`.
 - **`PresenceMarker.cs`:** `Node3D` with the `fx` meta (skipped by exports and gallery). Pole, swallow-tail pennant built with `SurfaceTool` (dark backing + coloured cloth, cull disabled), ground disc and a `Label3D` (billboard, `FixedSize`, `NoDepthTest`, outline, `UiTheme.Serif`). All materials unshaded. API: `SetPlayer(name, color)`, `MoveTo(point, flash)`, `Tick(delta, scale)`. A remote player needs only another instance fed from server data.
