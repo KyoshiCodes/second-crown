@@ -153,7 +153,7 @@ public partial class Main
         _heroBonuses = HeroText("HeroBonuses", 0f);
         _heroBonuses.FitContent = true;
         _heroBonuses.MouseFilter = Control.MouseFilterEnum.Pass;
-        _heroBonuses.TooltipText = "Combat totals include gear and active Kingdom modifiers. Set bonuses change behaviour, not these numbers.";
+        _heroBonuses.TooltipText = "Combat totals include gear and Kingdom modifiers. Set and sidegrade effects are listed above.";
         skills.AddChild(_heroBonuses);
         BuildMasteryRows(mastery); // MainGear: pool, checkpoint ticks, Rally, the Barracks / Academy gates
 
@@ -247,8 +247,6 @@ public partial class Main
             b.AddThemeColorOverride("font_disabled_color", UiTheme.Dim);
             b.AddThemeColorOverride("font_pressed_color", UiTheme.Gold);
             b.AddThemeColorOverride("font_hover_pressed_color", UiTheme.Gold);
-            b.TooltipText = $"{d.Name} [{key}] · {d.Effect}. Cooldown {d.Cooldown * GameCore.Hero.TickMs / 1000.0:0.#}s.\n" +
-                            "Takes the next action once a foe is present. Press again to cancel.";
             _skillButtons[slot] = b;
         }
         _nextActionLabel = UiTheme.Caption("", UiTheme.Small);
@@ -427,7 +425,7 @@ public partial class Main
         if (_hero.QueueSkill(skill))
         {
             if (_hero.Queued != skill)
-                AddHeroLog($"[color=#{dim}]{def.Name} cancelled · Next: {ActiveSkills.ScriptAction}[/color]");
+                AddHeroLog($"[color=#{dim}]{def.Name} cancelled · Next: {_hero.NextAction}[/color]");
             else
             {
                 string status = _hero.FoePresent ? "next action" : "waiting for foe";
@@ -437,7 +435,7 @@ public partial class Main
         }
         else
         {
-            string why = !_hero.Fighting ? "you are resting" : _hero.Down ? "you are down"
+            string why = !_hero.Fighting ? "you are resting" : _hero.Down ? "you are down" : _hero.SteppedBack ? "recovering after stepping back"
                 : $"ready in {CooldownSeconds(_hero.Cooldown(skill))}s";
             AddHeroLog($"[color=#{dim}]{def.Name} not ready · {why}[/color]");
         }
@@ -574,9 +572,18 @@ public partial class Main
                 : $"{slot + 7} · {(queued ? "▶ " : "")}{def.Name}";
             b.SetPressedNoSignal(queued);
             b.Disabled = !available;
+            string effect = def.Id switch
+            {
+                ActiveSkill.Guard when h.Gear.Has(GearPerk.GuardKeepsSwing) => $"Block blows for {ActiveSkills.GuardTicks * GameCore.Hero.TickMs / 1000.0:0.#}s and keep your swing",
+                ActiveSkill.SecondWind => $"Recover up to {h.SecondWindHeal} HP (costs this swing)",
+                _ => def.Effect,
+            };
+            b.TooltipText = $"{def.Name} [{slot + 7}] · {effect}. Cooldown {h.CooldownFor(def.Id) * GameCore.Hero.TickMs / 1000.0:0.#}s.\n" +
+                            "Takes the next action once a foe is present. Press again to cancel.";
         }
         _nextActionLabel.Text = h.Down ? "Knocked down · skills unavailable"
             : !h.Fighting ? "Resting · resume fighting to use skills"
+            : h.SteppedBack ? "Stepped back · returns at full HP"
             : h.Queued != ActiveSkill.None ? $"Queued: {h.NextAction} · {(h.FoePresent ? "next action" : "waiting for a foe")}"
             : $"Next: {h.NextAction}{(h.Guarding ? $" · Guard active {CooldownSeconds(h.GuardWait)}s" : "")}";
         _nextActionLabel.AddThemeColorOverride("font_color", h.Queued != ActiveSkill.None ? UiTheme.Gold : UiTheme.Text);

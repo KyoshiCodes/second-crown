@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot gear sets and mastery polish
+
+- Shortened gear slot labels and added stash previews that identify sidegrades, set pieces and plain upgrades. Each preview names the next item and shows stats, swing time and perks where applicable.
+- Split gear feedback into set progress, active effects and equipped sidegrade perks. Combat tooltips show effective cooldowns, Second Wind healing and the Guard perk. The combat log reports the script's next action when a queued skill is cancelled.
+- Gave each mastery checkpoint a text status and put the 10% cost on Rally. The pool shows the next threshold and the cost of a knock-down. The gear batch checks Warden's scripted Guard, two full sets, mixed pieces from all three sets, and loss of Drilled after Rally.
+
 ## 2026-11-30 — Godot prototype: gear sets, sidegrades and the mastery pool (asset work only)
 
 - **Stash (`godot/core/Game.Core/Equipment.cs`):** every item found is kept. Auto-equip now only swaps plain gear for better plain gear; set pieces and sidegrades (`ItemDef.Special`) never go on by themselves and a worn one is never swapped out. `Hero.Wear(id)` puts on an owned item.

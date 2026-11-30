@@ -615,8 +615,8 @@ ticks, shows the resulting state and transfers earned gold to the resource strip
 
 - **Combat** keeps the foe, style, Rest / Fight and HP together. The log keeps the latest twelve events with newest
   first. Scroll over the log to see older entries. **Skills & gear** shows the four skills on one row (**Atk · Str ·
-  Def · Vit** with XP bars; hover one for its full name and xp), four gear-slot buttons, the sets / sidegrade lines
-  and the current combat bonuses. Hover a gear button for everything in that slot. **Mastery** shows total level and
+  Def · Vit** with XP bars), four gear-slot buttons, set progress, active effects, equipped sidegrade perks and the
+  current combat bonuses. Hover a skill for its full name and XP, or a slot to compare gear. **Mastery** shows total level and
   kills, the pool and its checkpoints. All four views fit the default 6×6 board at 1280×720.
 - **Skills:** Attack (lands blows), Strength (bigger hits), Defence (turns blows aside), Vitality (more hit points).
   Every blow that lands gives 4 xp per damage to the trained style and 2 xp per damage to Vitality.
@@ -731,10 +731,11 @@ also refreshes the snapshot after loading a board save and before writing a hero
 
 ### Gear sets, sidegrades and the mastery pool
 
-Expeditions (from the Barracks or Gate) now have a **40%** chance to bring back one **find**: a gear-set piece or a
-sidegrade, picked among the ones you don't own yet. A toast says **Found …**; the piece waits in your stash. Open
-**Hero ▸ Skills & gear** and click a gear slot to put on the next item of that slot. Hover the slot to see everything
-you own for it.
+Expeditions from the Barracks or Gate have a **40%** chance to find a set piece or sidegrade you haven't collected.
+A **Found …** toast identifies the type when the item goes into your stash. Open **Hero ▸ Skills & gear** and click
+a slot to wear the next item. Hover the slot first to see which item comes next and compare everything you own for
+that slot, including older gear. The tooltip labels **Sidegrade**, **Set piece**, and **Upgrade** and shows each item's
+stats, weapon swing time and perks where applicable.
 
 **Gear sets.** Wear every piece of a set and it changes *how* your hero plays (speed or safety), not its numbers.
 Each piece is a mid-tier item: the best plain gear still has bigger bonuses, so it is a real choice.
@@ -745,10 +746,11 @@ Each piece is a mid-tier item: the best plain gear still has bigger bonuses, so 
 | **Outrider's Kit** | Outrider's Sabre (Weapon, Atk +8 Str +6) · Riding Leathers (Body, Atk +1 Def +6) | **Swift strike:** Quick Strike recharges in **3 s** instead of 6 s. |
 | **Pilgrim's Vestments** | Pilgrim's Cowl (Head, Def +3) · Pilgrim's Habit (Body, Def +5) | **Pilgrimage:** Second Wind heals **50%** (was 35%) and recharges in **16.2 s** (was 24 s). |
 
-Warden and Pilgrim both want the Head slot, Outrider and Pilgrim both want the Body slot: Warden + Outrider fill all
-four slots; Pilgrim leaves the weapon and shield free for a sidegrade. The **Sets** line under the gear shows
-`Warden's Watch 1/2`, then **`Warden's Watch 2/2 ✓ Script guards`** in gold once it is complete. Hover it for all
-three sets, their pieces (and which you have not found yet) and their bonuses. Take a piece off and the bonus ends.
+Warden and Pilgrim share the Head slot. Outrider and Pilgrim share the Body slot. Warden + Outrider fill all four
+slots, while Pilgrim leaves the weapon and shield open for sidegrades. The **Sets** line shows the equipped count
+for all three, with a gold checkmark when a set is complete. The next line lists current effects such as
+`Auto Guard below 50% HP`. Hover the summary to see full set names, required pieces and bonuses. Take a piece off
+and its set bonus ends. Combat slot tooltips show your effective cooldowns and healing, including mastery effects.
 
 **Sidegrades.** Lower numbers than their tier, plus one behaviour that removes a switch or widens a style:
 
@@ -758,7 +760,7 @@ three sets, their pieces (and which you have not found yet) and their bonuses. T
 | **Herbalist's Cloak** | Body (Def +4) | Below **25%** HP the hero **steps back**, rests until full and goes back in by itself. It replaces the Rest / Fight switch (also offline). No blows are traded while stepped back. |
 | **Parrying Dagger** | Shield (Atk +3 Def +2) | **Guard keeps your swing** (normally Guard costs it). |
 
-The line under **Sets** names a worn sidegrade and its effect in green.
+Blue labels identify worn sidegrades. A blue line under the set effects summarizes their perks.
 
 **Mastery pool.** One pool, 0–100%, that fills from combat: **+1** per point of damage you land, **+4** per foe slain,
 **+1** per skill used (yours or the script's). A **knock-down drains 2.5%**. **Rally** (**0**, or the button on the
@@ -774,10 +776,10 @@ pool refills. The log and a toast say when a checkpoint is reached or lost.
 | **95% · Veteran** | The idle script uses **Quick Strike** whenever it is ready (also offline). | a **clean Academy** |
 
 **Hero ▸ Mastery** shows total level and kills, `Mastery 27.3%` with a gold bar and four tick marks (10 · 25 · 50 · 95),
-**Rally**, and the checkpoint rows: **gold ✓** = on, **amber "needs Barracks"** = reached but the building is
-damaged / missing / worn (Academy), dim = not reached yet. **Hero ▸ Kingdom** lists both building gates as open or
-closed. Rough pace (`-- balance`): about 25–40% per hour of active play with the skill bar, about 13% per hour idle
-against an easy foe; idle play against a foe that knocks you down keeps the pool near zero.
+and **0 · Rally −10%**. Each checkpoint says **Active**, **Below threshold** or which building it needs. The caption
+shows the next threshold and the pool lost on a knock-down. **Hero ▸ Kingdom** lists both building gates as open or
+closed. The `-- balance` sample gains about 25–40% per hour of active play with the skill bar and about 13% per hour
+idle against an easy foe. Frequent knock-downs keep the pool near zero.
 
 ### Building the core and running an offline summary without Godot
 
@@ -908,12 +910,11 @@ removes snow caps and puddles.
   its return. It also checks skill queueing, replacement, cooldowns and the live log against the pure core.
   Captures include the day and night overlay, `hero_active_cooldowns.png` and `hero_offline_resting.png`. Two expected
   warnings come from the damaged and newer save tests.
-- **Gear check** runs in a window with `--resolution 1280x720 -- --gear` and uses a disposable hero file. It clicks the
-  gear slots to wear stash items and compares the hero with the pure core after each change, checks set progress and
-  the gold bonus, the sidegrade line, the worst case of two full sets, the Warden's script guard in idle combat, the
-  mastery bar ticks and checkpoint rows, Quartermaster's 1.5 s building action, the Barracks / Academy gates (damaged
-  and worn), Rally on **0** dropping below 50%, the v4 save, day and night clearance of the 6×6 board for Skills & gear
-  and Mastery, the six free tiles, the combat overlay, the Offline combat switch, expeditions and board shortcuts.
+- **Gear check** runs in a window with `--resolution 1280x720 -- --gear` and uses a disposable hero file. It compares
+  slot changes and Warden's scripted Guard with the pure core. It checks stash previews, older gear, two full sets,
+  mixed pieces from three sets, effective skill tooltips, Quartermaster's 1.5 s building action, and the Barracks and
+  Academy gates. It verifies that **Rally (0)** below 50% turns Drilled off. It also covers the v4 save, clearance of
+  the 6×6 board in day and snowy night, the six free tiles, active skills, Offline combat, expeditions and board shortcuts.
   It saves `gear_sets_day.png`, `gear_two_sets.png`, `gear_mastery_day.png`, `gear_mastery_night.png` and
   `gear_sets_night.png`.
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run

@@ -6,14 +6,14 @@ Newest first. Plain language for playtesters.
 
 - **Nothing changes in the web game.** This is the separate Godot test bench.
 - **Expeditions find special gear.** Each returning expedition has a good chance to bring back a set piece or a "sidegrade". It goes into your stash (a toast tells you). Nothing you find is ever thrown away, so your old gear is still there.
-- **Put it on yourself.** Open **Hero ▸ Skills & gear** and click a gear slot to wear the next item you own for it. Hover a slot to see everything you have.
+- **Choose your gear.** Open **Hero ▸ Skills & gear** and hover a slot to see what clicking will equip. The tooltip lists everything you own for that slot, with its stats and any special effects. Click again to keep cycling, including back to an older item with stats you prefer.
 - **Gear sets** change *how* your hero fights once you wear both pieces:
   - **Warden's Watch** (hat + shield): your hero raises **Guard** by itself when below half health — even while you're away.
   - **Outrider's Kit** (sabre + leathers): **Quick Strike** is ready twice as often.
   - **Pilgrim's Vestments** (cowl + habit): **Second Wind** heals half your health and comes back sooner.
-  The **Sets** line shows your progress (`1/2`) and turns gold with a ✓ when the bonus is on. Set pieces have smaller numbers than the best normal gear, so it's a choice, not a straight upgrade.
-- **Sidegrades** trade numbers for convenience: the **Ash Quarterstaff** trains Attack and Defence together, the **Herbalist's Cloak** makes your hero step back and rest when badly hurt (no more flipping Rest / Fight), and the **Parrying Dagger** lets Guard keep your swing.
-- **Mastery pool (Hero ▸ Mastery).** Fighting fills it; getting knocked down drains a little. At **10%** you get back up faster, at **25%** buildings on the board recharge their actions faster, at **50%** your skills recharge faster (needs a working **Barracks**), and at **95%** your hero uses Quick Strike on their own (needs a clean **Academy**). Fall below a mark and that bonus switches off until you climb back. **Rally (0)** spends 10% to make every skill ready right now.
+  The **Sets** line shows all three counts and marks each completed set with a gold ✓. Active effects appear on the next line. Taking off a piece ends the bonus. The best plain gear still offers higher stats.
+- **Sidegrades** show up in blue when worn and are named in the slot tooltip. The **Ash Quarterstaff** splits XP between your trained skill and Defence (Attack if you are training Defence). The **Herbalist's Cloak** makes your hero step back and rest when badly hurt. The **Parrying Dagger** lets Guard keep your swing.
+- **Mastery pool (Hero ▸ Mastery).** Fighting fills it and a knock-down costs 2.5%. At **10%** you get back up faster. At **25%** building actions recharge faster. At **50%** skills recharge faster with a working **Barracks**. At **95%** your hero uses Quick Strike on their own with a clean **Academy**. Each row says whether its bonus is active, below threshold or needs a building. **Rally (0)** spends 10% to refresh every skill when one is on cooldown. If you fall below a checkpoint, its bonus switches off until the pool refills.
 
 ## 2026-11-30 — Clearer skill slots and offline choices
 

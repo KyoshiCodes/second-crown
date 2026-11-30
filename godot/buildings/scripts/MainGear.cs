@@ -13,11 +13,9 @@ namespace SecondCrownBuildings;
 ///
 ///   Gear slots   four buttons (Weapon · Shield / Head · Body). A click puts on the next item of that slot from the stash
 ///                (<see cref="GameCore.Hero.Wear"/>). Set pieces show their set, sidegrades their perk, in the tooltip.
-///   Sets line    progress for every set with a piece worn ("Warden's Watch 1/2"), the active bonus in gold with a ✓, and
-///                a worn sidegrade's perk. The tooltip lists all three sets, their pieces and bonuses.
-///   Mastery      the pool percent, the next checkpoint, a bar with four ticks (10 · 25 · 50 · 95) and a checkpoint row:
-///                gold ✓ = on, amber = reached but its building is missing, dim = not reached. Rally (0) spends 10% to
-///                make every skill ready. The 25% checkpoint (Quartermaster) feeds the board: building actions recharge
+///   Sets          all three counts, active effects and worn sidegrade perks. The tooltip lists pieces and full effects.
+///   Mastery      the pool percent, the next checkpoint, a bar with four ticks (10 · 25 · 50 · 95) and checkpoint statuses.
+///                Rally (0) spends 10% to make every skill ready. The 25% checkpoint (Quartermaster) feeds the board: building actions recharge
 ///                in 1.5 s instead of 2.5 s. The 50% / 95% checkpoints need a working Barracks / a clean Academy.
 /// `-- --gear` checks all of it against the pure core, in day and night.
 /// </summary>
@@ -28,7 +26,7 @@ public partial class Main
 
     private readonly Button[] _gearButtons = new Button[4];
     private RichTextLabel _setText, _checkpointText;
-    private Label _masteryLabel;
+    private Label _masteryLabel, _masteryHint;
     private Button _rallyButton;
     private ProgressBar _masteryBar;
     private readonly ColorRect[] _masteryTicks = new ColorRect[4];
@@ -55,8 +53,8 @@ public partial class Main
             CompactButton(b);
             _gearButtons[(int)slot] = b;
         }
-        // Fixed two lines (sets, then sidegrades), so wearing more never pushes the dock into the board.
-        _setText = HeroText("HeroSets", 2f * (UiTheme.Small + 4));
+        // Set counts, active effects and sidegrades stay in the same footprint as gear changes.
+        _setText = HeroText("HeroSets", 3f * (UiTheme.Small + 4));
         _setText.FitContent = false;
         _setText.MouseFilter = Control.MouseFilterEnum.Pass;
         _setText.AddThemeFontSizeOverride("normal_font_size", UiTheme.Small);
@@ -78,7 +76,7 @@ public partial class Main
         _masteryLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         _masteryLabel.MouseFilter = Control.MouseFilterEnum.Pass;
         row.AddChild(_masteryLabel);
-        _rallyButton = UiTheme.Button(row, "0 · Rally", RallyHero, "0");
+        _rallyButton = UiTheme.Button(row, $"0 · Rally −{Mastery.RallyCost * 100 / Mastery.Max}%", RallyHero, "0");
         _rallyButton.Name = "HeroRally";
         _rallyButton.Alignment = HorizontalAlignment.Center;
         _rallyButton.CustomMinimumSize = new Vector2(RallyWidth, 0f);
@@ -86,8 +84,6 @@ public partial class Main
         _rallyButton.AddThemeColorOverride("font_color", SkillColor);
         _rallyButton.AddThemeColorOverride("font_disabled_color", UiTheme.Dim);
         CompactButton(_rallyButton);
-        _rallyButton.TooltipText = $"Rally [0] · spend {Mastery.RallyCost * 100 / Mastery.Max}% of the mastery pool to make every " +
-                                   "active skill ready now.\nDropping below a checkpoint turns its bonus off until the pool refills.";
 
         _masteryBar = Bar(UiTheme.Gold, 7f);
         _masteryBar.Name = "HeroMasteryBar";
@@ -120,13 +116,13 @@ public partial class Main
                      $"{Mastery.DownLoss * 100.0 / Mastery.Max:0.#}%. A bonus is on only while the pool is at or above its checkpoint.\n" +
                      string.Join("\n", Mastery.All.Select(d => $"{d.Percent}% {d.Name}: {d.Effect}{(d.Need != null ? $" (needs {d.Need})" : "")}"));
         _masteryLabel.TooltipText = _checkpointText.TooltipText = tip;
-        var how = UiTheme.Caption($"Fills in combat · down −{Mastery.DownLoss * 100.0 / Mastery.Max:0.#}% · Rally −{Mastery.RallyCost * 100 / Mastery.Max}%", UiTheme.Small);
-        how.Name = "HeroMasteryHow";
-        how.ClipText = true;
-        how.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        how.MouseFilter = Control.MouseFilterEnum.Pass;
-        how.TooltipText = tip;
-        skills.AddChild(how);
+        _masteryHint = UiTheme.Caption();
+        _masteryHint.Name = "HeroMasteryHow";
+        _masteryHint.ClipText = true;
+        _masteryHint.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _masteryHint.MouseFilter = Control.MouseFilterEnum.Pass;
+        _masteryHint.TooltipText = tip;
+        skills.AddChild(_masteryHint);
     }
 
     /// <summary>Slimmer buttons for the packed Skills & gear view (same theme, less padding).</summary>
@@ -175,12 +171,13 @@ public partial class Main
         if (_hero == null) return;
         if (!_hero.Rally(OnHeroEvent))
         {
-            string why = _hero.MasteryPool < Mastery.RallyCost ? $"needs {Mastery.RallyCost * 100 / Mastery.Max}% of the pool"
-                : !_hero.Fighting || _hero.Down || _hero.SteppedBack ? "only while fighting" : "every skill is already ready";
-            AddHeroLog($"[color=#{UiTheme.Hex(UiTheme.Dim)}]Rally not possible · {why}[/color]");
+            AddHeroLog($"[color=#{UiTheme.Hex(UiTheme.Dim)}]Rally unavailable · {RallyBlock(_hero)}[/color]");
         }
         RefreshHeroUi();
     }
+
+    private static string RallyBlock(GameCore.Hero h) => h.MasteryPool < Mastery.RallyCost ? $"needs {Mastery.RallyCost * 100 / Mastery.Max}% of the pool"
+        : !h.Fighting || h.Down || h.SteppedBack ? "only while fighting" : "every skill is ready";
 
     /// <summary>Gear, sets and mastery parts of <see cref="OnHeroEvent"/>: toasts for the moments worth a glance.</summary>
     private void OnGearEvent(CombatEvent e)
@@ -188,7 +185,7 @@ public partial class Main
         switch (e.Kind)
         {
             case CombatEventKind.Loot when Items.Find(e.ItemId) is { Special: true } item:
-                _hud.Toast($"Found {item.Name}", "In the stash · Hero ▸ Skills & gear", true);
+                _hud.Toast($"Found {item.Name}", $"{(item.Perk != GearPerk.None ? "Sidegrade" : "Set piece")} added to the stash", true);
                 break;
             case CombatEventKind.CheckpointReached:
                 var def = Mastery.Def(e.Checkpoint);
@@ -216,46 +213,62 @@ public partial class Main
     private void RefreshGearUi(GameCore.Hero h)
     {
         string gold = UiTheme.Hex(UiTheme.Gold), dim = UiTheme.Hex(UiTheme.Dim), green = UiTheme.Hex(SetColor);
+        string blue = UiTheme.Hex(SkillColor);
         foreach (var slot in Equipment.Slots)
         {
             var b = _gearButtons[(int)slot];
             var worn = h.Gear[slot];
             var owned = h.Gear.OwnedFor(slot);
             bool more = owned.Count > 1 || (owned.Count == 1 && worn == null);
-            string text = $"{slot} · {worn?.Name ?? "—"}{(more ? " ▸" : "")}";
+            string text = worn?.Name ?? $"{slot} · empty";
             if (b.Text != text) b.Text = text;
-            b.AddThemeColorOverride("font_color", worn is { Special: true } ? SetColor : UiTheme.Text);
-            var tip = new System.Text.StringBuilder($"{slot} · {owned.Count} in the stash{(more ? " · click for the next" : "")}");
+            Color tint = worn is { Perk: not GearPerk.None } ? SkillColor : worn?.Set != null ? SetColor : UiTheme.Text;
+            b.AddThemeColorOverride("font_color", tint);
+            b.AddThemeColorOverride("font_hover_color", tint);
+            var tip = new System.Text.StringBuilder($"{slot} · {owned.Count} in the stash");
+            if (more)
+            {
+                var next = owned[(owned.IndexOf(worn) + 1) % owned.Count];
+                tip.Append($"\nClick to wear {next.Name}");
+            }
             foreach (var item in owned)
             {
-                tip.Append($"\n{(item == worn ? "▶ " : "   ")}{item.Name} · {item.BonusText}");
+                string kind = item.Perk != GearPerk.None ? "Sidegrade" : item.Set != null ? "Set piece" : h.Gear.IsUpgrade(item) ? "Upgrade" : "Plain gear";
+                tip.Append($"\n{(item == worn ? "Worn · " : "")}{kind}  {item.Name} · {item.BonusText}");
+                if (item.Speed > 0) tip.Append($" · swing every {item.Speed * GameCore.Hero.TickMs / 1000.0:0.#}s");
                 if (item.SpecialText is { } special) tip.Append($"\n      {special}");
             }
             b.TooltipText = tip.ToString();
         }
 
-        var parts = new List<string>();
-        var wornSets = GearSets.All.Where(set => h.Gear.Pieces(set) > 0).ToList();
-        foreach (var set in wornSets)
+        string line = "Sets " + string.Join(" · ", GearSets.All.Select(set =>
         {
-            int n = h.Gear.Pieces(set);
-            string name = wornSets.Count > 1 ? SetShort(set) : set.Name; // two sets on one line: "Warden 2/2 ✓ …"
-            parts.Add(h.Gear.Complete(set)
-                ? $"[color=#{gold}][b]{name} {n}/{set.Pieces.Length} ✓ {set.BonusName}[/b][/color]"
-                : $"[color=#{green}]{name} {n}/{set.Pieces.Length}[/color]");
-        }
-        var perks = Equipment.Slots.Select(s => h.Gear[s]).Where(i => i is { Perk: not GearPerk.None }).ToList();
-        string line = parts.Count > 0 ? $"Sets  {string.Join(" · ", parts)}" : $"[color=#{dim}]Sets  none worn · find pieces on expeditions[/color]";
-        // Two sets fill all four slots (no room for a sidegrade) and may wrap onto the second line themselves.
-        if (perks.Count > 0 || wornSets.Count < 2)
-            line += "\n" + (perks.Count == 0 ? $"[color=#{dim}]Sidegrade  none worn[/color]"
-            : perks.Count == 1 ? $"[color=#{green}]{perks[0]!.Name}[/color]: {GearSets.PerkShort(perks[0]!.Perk)}"
-            : string.Join(" · ", perks.Select(i => $"[color=#{green}]{i!.Name.Split(' ')[^1]}[/color]: {GearSets.PerkShort(i.Perk)}")));
+            int worn = h.Gear.Pieces(set);
+            bool active = h.Gear.Complete(set);
+            return $"[color=#{(active ? gold : worn > 0 ? green : dim)}]{SetShort(set)} {worn}/{set.Pieces.Length}{(active ? "✓" : "")}[/color]";
+        }));
+        string[] effects = GearSets.All.Where(h.Gear.Complete).Select(set => set.Bonus switch
+        {
+            SetBonus.ScriptGuard => $"Auto Guard below {GearSets.ScriptGuardBelowPercent}% HP",
+            SetBonus.SwiftStrike => $"Quick Strike {h.CooldownFor(ActiveSkill.QuickStrike) * GameCore.Hero.TickMs / 1000.0:0.#}s",
+            SetBonus.Pilgrimage => $"Second Wind heals {GearSets.PilgrimHealPercent}% · {h.CooldownFor(ActiveSkill.SecondWind) * GameCore.Hero.TickMs / 1000.0:0.#}s recharge",
+            _ => set.BonusName,
+        }).ToArray();
+        line += effects.Length > 0 ? $"\n[color=#{gold}]{string.Join(" · ", effects)}[/color]"
+            : $"\n[color=#{dim}]Wear both pieces to activate a set[/color]";
+        string[] perks = Equipment.Slots.Select(s => h.Gear[s]).Where(i => i is { Perk: not GearPerk.None })
+            .Select(i => i!.Perk switch
+            {
+                GearPerk.AutoRest => $"Rest below {GearSets.AutoRestBelowPercent}% HP",
+                GearPerk.GuardKeepsSwing => "Guard keeps swing",
+                _ => "Split training XP",
+            }).ToArray();
+        if (perks.Length > 0) line += $"\n[color=#{blue}]Sidegrade · {string.Join(" · ", perks)}[/color]";
         if (_setText.Text != line) _setText.Text = line;
         _setText.TooltipText = string.Join("\n", GearSets.All.Select(set =>
                 $"{set.Name} ({h.Gear.Pieces(set)}/{set.Pieces.Length}{(h.Gear.Complete(set) ? " · active" : "")}): {set.BonusName} — {set.BonusText}\n   " +
                 string.Join(" + ", set.Pieces.Select(id => $"{Items.Find(id)!.Name}{(h.Gear.Owns(id) ? "" : " (not found yet)")}"))))
-            + "\nA full set changes how the hero plays; plain gear may still have bigger numbers.";
+            + "\nPlain gear stays in the stash for its stats. Sidegrades give the perks shown on the slot tooltip.";
     }
 
     private void RefreshMasteryUi(GameCore.Hero h)
@@ -271,13 +284,18 @@ public partial class Main
             var tick = _masteryTicks[(int)def.Id];
             bool on = h.MasteryOn(def.Id), reached = h.MasteryReached(def.Id);
             tick.Color = on ? UiTheme.Gold : reached ? GameHud.SpendColor : new Color(UiTheme.Text, 0.7f);
-            cells.Add(on ? $"[color=#{gold}][b]{def.Percent}% ✓ {def.Short}[/b][/color]"
-                : reached ? $"[color=#{amber}]{def.Percent}% {def.Short} · needs {def.Building}[/color]"
-                : $"[color=#{dim}]{def.Percent}% {def.Short}[/color]");
+            string status = on ? $"[color=#{gold}][b]Active[/b][/color]"
+                : reached ? $"[color=#{amber}]Needs {def.Need}[/color]" : $"[color=#{dim}]Below threshold[/color]";
+            cells.Add($"{def.Percent}% {def.Name}  ·  {status}");
         }
-        string text = $"{cells[0]}  ·  {cells[1]}\n{cells[2]}  ·  {cells[3]}";
+        string text = string.Join("\n", cells);
         if (_checkpointText.Text != text) _checkpointText.Text = text;
         _rallyButton.Disabled = !h.CanRally;
+        _rallyButton.TooltipText = "Refresh every active skill. Spending pool can turn checkpoints off." +
+                                  (_rallyButton.Disabled ? $"\nUnavailable · {RallyBlock(h)}." : "");
+        var next = Mastery.All.FirstOrDefault(def => !h.MasteryReached(def.Id));
+        string loss = $"Knock-down −{Mastery.DownLoss * 100.0 / Mastery.Max:0.#}%";
+        _masteryHint.Text = next != null ? $"Next {next.Percent}% · {next.Short}  |  {loss}" : loss;
     }
 
     /// <summary>"Warden" for "Warden's Watch".</summary>
@@ -360,6 +378,12 @@ public partial class Main
                 && Geometry2D.IntersectPolygons(Corners(r), BoardPolygon(28f)).Count == 0 && !r.Intersects(_hud.Dock.GetGlobalRect());
         }
         bool Fits(Control c) => c.GetCombinedMinimumSize().X <= c.Size.X + 0.5f;
+        bool GearTextFits() => _setText.GetContentHeight() <= _setText.Size.Y + 1f && DockClear();
+        bool CheckpointShows(MasteryCheckpoint id, string status)
+        {
+            var def = Mastery.Def(id);
+            return _checkpointText.GetParsedText().Contains($"{def.Percent}% {def.Name}  ·  {status}");
+        }
         bool SameAsTwin(GameCore.Hero twin) => HeroSave.ToJson(twin, 0) == HeroSave.ToJson(_hero, 0);
         GameCore.Hero WithPool(GameCore.Hero from, long pool)
         {
@@ -387,12 +411,12 @@ public partial class Main
 
         // ---- the view reads the core: starting gear, no sets, an empty pool
         Check(Find<Control>("HeroSkills").Visible, "Skills & gear opens");
-        Check(_gearButtons[(int)EquipSlot.Head].Text == "Head · Wool Hood" && _gearButtons[(int)EquipSlot.Body].Text == "Body · Quilted Tunic"
-              && _gearButtons[(int)EquipSlot.Weapon].Text == "Weapon · —", "gear buttons show the worn gear");
-        Check(_setText.Text.Contains("none worn"), "the sets line says no set is worn");
+        Check(_gearButtons[(int)EquipSlot.Head].Text == "Wool Hood" && _gearButtons[(int)EquipSlot.Body].Text == "Quilted Tunic"
+              && _gearButtons[(int)EquipSlot.Weapon].Text == "Weapon · empty", "gear buttons show the worn gear");
+        Check(_setText.Text.Contains("Warden 0/2") && _setText.Text.Contains("Outrider 0/2") && _setText.Text.Contains("Pilgrim 0/2"),
+            "all three sets show empty progress");
         Check(_masteryLabel.Text == "Mastery 0.0%" && _masteryBar.Value == 0, "an empty pool");
-        Check(_checkpointText.Text.Contains("10% Recovery") && _checkpointText.Text.Contains("95% Veteran")
-              && !_checkpointText.Text.Contains("✓"), "the checkpoint row lists all four, none on");
+        Check(Mastery.All.All(def => CheckpointShows(def.Id, "Below threshold")), "the checkpoint rows list all four as below threshold");
         Click(Find<Button>("HeroMasteryView"));
         await Frames(3);
         Check(Find<Control>("HeroMasteryPage").Visible && !Find<Control>("HeroSkills").Visible && _heroHeader.IsVisibleInTree(), "the Mastery view opens");
@@ -415,8 +439,9 @@ public partial class Main
             twin.Gear.Own(Items.Find(id)!);
         }
         RefreshHeroUi();
-        Check(_gearButtons[(int)EquipSlot.Head].Text.EndsWith("▸") && _gearButtons[(int)EquipSlot.Head].TooltipText.Contains("Warden's Watch piece"),
-            "the Head button shows there is more in the stash and names the set");
+        string headTip = _gearButtons[(int)EquipSlot.Head].TooltipText;
+        Check(headTip.Contains("Click to wear Boiled-leather Cap") && headTip.Contains("Upgrade  Boiled-leather Cap")
+              && headTip.Contains("Set piece  Warden's Kettle Hat"), "the slot preview distinguishes a plain upgrade from a set piece");
         Click(_gearButtons[(int)EquipSlot.Head]);
         await Frames(2);
         Check(_hero.Gear[EquipSlot.Head]?.Id == "cap", "the first click wears the next head item in stash order (cap)");
@@ -424,21 +449,22 @@ public partial class Main
         await Frames(2);
         twin.Wear("warden_hat");
         Check(_hero.Gear[EquipSlot.Head]?.Id == "warden_hat" && SameAsTwin(twin), "the next click wears the Warden's Kettle Hat, as in the core");
-        Check(_setText.Text.Contains("Warden's Watch 1/2") && !_setText.Text.Contains("✓"), "set progress 1/2, no bonus yet");
+        Check(_setText.Text.Contains("Warden 1/2") && !_setText.Text.Contains("✓"), "set progress 1/2, no bonus yet");
         Click(_gearButtons[(int)EquipSlot.Shield]);
         await Frames(2);
         twin.Wear("warden_pavise");
         Check(_hero.Gear.Has(SetBonus.ScriptGuard) && SameAsTwin(twin), "the Pavise completes the set in the core");
-        Check(_setText.Text.Contains("Warden's Watch 2/2 ✓ Script guards") && _setText.Text.Contains("[b]"), "the sets line shows the active bonus in gold");
+        Check(_setText.Text.Contains("Warden 2/2✓") && _setText.Text.Contains("Auto Guard below 50% HP"), "the sets line shows the active effect");
         Check(_heroLog.Any(l => l.Contains("Warden's Pavise")), "the log names the piece put on");
         Click(_gearButtons[(int)EquipSlot.Body]);
         await Frames(2);
         twin.Wear("herb_cloak");
-        Check(_hero.Gear[EquipSlot.Body]?.Id == "herb_cloak" && SameAsTwin(twin) && _setText.Text.Contains("rests itself below 25% HP"),
-            "a sidegrade shows its perk under the sets");
-        Check(DockClear(), "the set and sidegrade lines keep the board clear");
+        Check(_hero.Gear[EquipSlot.Body]?.Id == "herb_cloak" && SameAsTwin(twin) && _setText.Text.Contains("Sidegrade · Rest below 25% HP")
+              && _gearButtons[(int)EquipSlot.Body].TooltipText.Contains("Click to wear Quilted Tunic"),
+            "a sidegrade shows its perk and the earlier armor stays selectable");
+        Check(GearTextFits(), "the set and sidegrade lines keep the board clear");
         await Shot("sets_day");
-        // Worst case for the two-line area: two sets at once plus long names stay inside it.
+        // Two active sets and mixed pieces from three sets keep the same dock footprint.
         var crowded = HeroSave.FromJson(HeroSave.ToJson(_hero, 0), out _);
         foreach (var id in new[] { "outrider_sabre", "outrider_leathers" }) { crowded.Gear.Own(Items.Find(id)!); crowded.Wear(id); }
         crowded.Wear("warden_hat");
@@ -446,9 +472,23 @@ public partial class Main
         _hero = crowded;
         RefreshHeroUi();
         await Frames(3);
-        Check(_setText.Text.Contains("Warden 2/2 ✓") && _setText.Text.Contains("Outrider 2/2 ✓") && _setText.GetContentHeight() <= _setText.Size.Y + 1f && DockClear(),
-            $"two full sets fit the two-line area ({_setText.GetContentHeight():0} of {_setText.Size.Y:0} px)");
+        Check(_setText.Text.Contains("Warden 2/2✓") && _setText.Text.Contains("Outrider 2/2✓") && _setText.GetLineCount() == 2 && GearTextFits(),
+            $"two full sets fit on two lines ({_setText.GetLineCount()} lines)");
+        Check(_skillButtons[ActiveSkills.Slot(ActiveSkill.QuickStrike)].TooltipText.Contains("Cooldown 3s"), "Quick Strike shows Outrider's effective cooldown");
         await Shot("two_sets");
+        foreach (string id in new[] { "pilgrim_cowl", "pilgrim_habit" })
+        {
+            crowded.Gear.Own(Items.Find(id)!);
+            crowded.Wear(id);
+        }
+        RefreshHeroUi();
+        await Frames(3);
+        Check(_setText.Text.Contains("Warden 1/2") && _setText.Text.Contains("Outrider 1/2")
+              && _setText.Text.Contains("Pilgrim 2/2✓") && _setText.GetLineCount() == 2 && GearTextFits(),
+            "pieces from three sets show distinct progress");
+        Check(_skillButtons[ActiveSkills.Slot(ActiveSkill.SecondWind)].TooltipText.Contains("Cooldown 16.2s")
+              && _skillButtons[ActiveSkills.Slot(ActiveSkill.SecondWind)].TooltipText.Contains($"Recover up to {_hero.SecondWindHeal} HP"),
+            "Second Wind shows Pilgrim's effective heal and cooldown");
         _hero = keep;
         RefreshHeroUi();
 
@@ -463,7 +503,8 @@ public partial class Main
         // Older gear stays useful: switching back is one click and the bonus ends.
         Click(_gearButtons[(int)EquipSlot.Head]);
         await Frames(2);
-        Check(_hero.Gear[EquipSlot.Head]?.Id == "hood" && !_hero.Gear.Has(SetBonus.ScriptGuard) && _setText.Text.Contains("Warden's Watch 1/2"),
+        Check(_hero.Gear[EquipSlot.Head]?.Id == "hood" && !_hero.Gear.Has(SetBonus.ScriptGuard) && _setText.Text.Contains("Warden 1/2")
+              && !_setText.Text.Contains("Auto Guard"),
             "the old hood goes back on and the set bonus turns off");
         twin.Wear("hood");
         Check(SameAsTwin(twin), "still in step with the core");
@@ -476,13 +517,15 @@ public partial class Main
         UseHero(WithPool(_hero, 6_000));
         await Frames(2);
         Check(_masteryLabel.Text == "Mastery 60.0%" && _masteryBar.Value == 600, "the pool reads 60%");
-        Check(_checkpointText.Text.Contains("10% ✓ Recovery") && _checkpointText.Text.Contains("25% ✓ Quartermaster")
-              && _checkpointText.Text.Contains("50% ✓ Drilled"), "10, 25 and 50% are on with the default board's Barracks");
+        Check(CheckpointShows(MasteryCheckpoint.QuickRecovery, "Active") && CheckpointShows(MasteryCheckpoint.Quartermaster, "Active")
+              && CheckpointShows(MasteryCheckpoint.Drilled, "Active"), "10, 25 and 50% are active with the default board's Barracks");
         Check(_masteryTicks[2].Color == UiTheme.Gold && _masteryTicks[3].Color != UiTheme.Gold, "ticks: 50 gold, 95 not reached");
         Check(_hero.CooldownFor(ActiveSkill.Guard) == 15, "Drilled shortens Guard's cooldown in the core");
         Check(_kingdomSources.Text.Contains("Mastery 50% Drilled · needs a working Barracks · ") && _kingdomSources.Text.Contains("open"),
             "the Kingdom view shows the Barracks gate open");
-        Check(DockClear(), "mastery at 60% keeps the board clear");
+        Check(CheckpointShows(MasteryCheckpoint.Veteran, "Below threshold") && _masteryHint.Text.Contains("Next 95%")
+              && DockClear(), "mastery at 60% shows the next threshold and keeps the board clear");
+        await Shot("mastery_day");
 
         // Quartermaster (25%) feeds the board: the Farm's action recharges in 1.5 s.
         _selected = _placed.FindIndex(p => p.Node.Name == "Farm");
@@ -503,7 +546,7 @@ public partial class Main
         _hud.ShowTab(_heroPage);
         await Frames(2);
         Check(_hero.MasteryReached(MasteryCheckpoint.Drilled) && !_hero.MasteryOn(MasteryCheckpoint.Drilled)
-              && _checkpointText.Text.Contains("50% Drilled · needs Barracks") && _masteryTicks[2].Color == GameHud.SpendColor,
+              && CheckpointShows(MasteryCheckpoint.Drilled, "Needs a working Barracks") && _masteryTicks[2].Color == GameHud.SpendColor,
             "a damaged Barracks: 50% reached but off, shown in amber");
         Check(_hero.CooldownFor(ActiveSkill.Guard) == 20 && _kingdomSources.Text.Contains("closed"), "Drilled is off in the core and the Kingdom view");
         Wear.Apply(barracks, WearStage.Clean);
@@ -533,20 +576,20 @@ public partial class Main
         rallyTwin.Rally();
         Check(_keysRouted == routed + 1 && _hero.MasteryPool == before - Mastery.RallyCost && _hero.Cooldown(ActiveSkill.Guard) == 0 && SameAsTwin(rallyTwin),
             "0 rallies: every skill ready, 10% spent, as in the core");
-        Check(!_hero.MasteryOn(MasteryCheckpoint.Drilled) && _heroLog.Any(l => l.Contains("fell below 50%")) && !_checkpointText.Text.Contains("50% ✓"),
-            "dropping below 50% turns Drilled off and says so");
+        Check(!_hero.MasteryOn(MasteryCheckpoint.Drilled) && _heroLog.Any(l => l.Contains("fell below 50%"))
+              && CheckpointShows(MasteryCheckpoint.Drilled, "Below threshold")
+              && _skillButtons[ActiveSkills.Slot(ActiveSkill.Guard)].TooltipText.Contains("Cooldown 12s"), "dropping below 50% clears the Drilled cooldown");
         Check(_rallyButton.Disabled, "Rally waits again");
 
         // Veteran (95%) needs a clean Academy; a worn one leaves it reached but off.
         UseHero(WithPool(_hero, 9_700));
         await Frames(2);
-        Check(_checkpointText.Text.Contains("95% ✓ Veteran") && _masteryLabel.Text == "Mastery 97.0%", "95% with a clean Academy: Veteran on");
+        Check(CheckpointShows(MasteryCheckpoint.Veteran, "Active") && _masteryLabel.Text == "Mastery 97.0%", "95% with a clean Academy: Veteran on");
         var academy = _placed.First(p => p.Node.Name == "Academy").Node;
         Wear.Apply(academy, WearStage.Worn);
         PublishKingdom();
         await Frames(2);
-        Check(!_hero.MasteryOn(MasteryCheckpoint.Veteran) && _checkpointText.Text.Contains("95% Veteran · needs Academy"), "a worn Academy: Veteran off");
-        await Shot("mastery_day");
+        Check(!_hero.MasteryOn(MasteryCheckpoint.Veteran) && CheckpointShows(MasteryCheckpoint.Veteran, "Needs a clean Academy"), "a worn Academy: Veteran off");
         _sky.JumpTo(DayPhase.Night);
         _sky.SetWeather(Weather.Snow);
         await Frames(4);
@@ -554,7 +597,7 @@ public partial class Main
         await Shot("mastery_night");
         Click(Find<Button>("HeroSkillsView"));
         await Frames(3);
-        Check(DockClear(), "Skills & gear clears the board at night");
+        Check(GearTextFits(), "Skills & gear clears the board at night");
         await Shot("sets_night");
         Wear.Apply(academy, WearStage.Clean);
         PublishKingdom();
