@@ -16,6 +16,7 @@ public sealed class OfflineSummary
     public long Kills { get; init; }
     public long Deaths { get; init; }
     public long Gold { get; init; }
+    public long Expeditions { get; init; }
     public long DamageDealt { get; init; }
     public long DamageTaken { get; init; }
     public IReadOnlyDictionary<SkillId, long> XpGained { get; init; } = new Dictionary<SkillId, long>();
@@ -63,6 +64,7 @@ public sealed class OfflineSummary
         }
         lines.Add($"Foes slain: {Kills}   ·   Knocked down: {Deaths}");
         lines.Add($"Gold: +{Gold}   ·   Damage dealt {DamageDealt} / taken {DamageTaken}");
+        if (Expeditions > 0) lines.Add($"Expeditions returned: {Expeditions}");
         foreach (var s in SkillSet.All)
             if (XpGained.TryGetValue(s, out long xp) && xp > 0) lines.Add($"{s}: +{xp:N0} xp");
         foreach (var (skill, from, to) in Levels) lines.Add($"Level up: {skill} {from} → {to}");
@@ -75,17 +77,18 @@ public sealed class OfflineSummary
 /// <summary>Offline catch-up: the same <see cref="Hero.Tick"/> as online play, run many times in a row.</summary>
 public static class Offline
 {
-    /// <summary>Prototype cap: at most one hour of progress is counted.</summary>
+    /// <summary>Prototype cap: at most one hour of progress is counted (plus the kingdom's bonus, see <see cref="Hero.OfflineCapMs"/>).</summary>
     public const long DefaultCapMs = 60L * 60 * 1000;
 
     /// <summary>
-    /// Advances <paramref name="hero"/> by the time away (cut to <paramref name="capMs"/>; whole ticks only; a negative
-    /// time — a clock set back — counts as zero) and reports what happened. <paramref name="onEvent"/> sees every event.
+    /// Advances <paramref name="hero"/> by the time away (cut to <paramref name="capMs"/>, by default the hero's
+    /// <see cref="Hero.OfflineCapMs"/>; whole ticks only; a negative time — a clock set back — counts as zero) and
+    /// reports what happened. <paramref name="onEvent"/> sees every event.
     /// </summary>
-    public static OfflineSummary Run(Hero hero, long awayMs, long capMs = DefaultCapMs, Action<CombatEvent>? onEvent = null)
+    public static OfflineSummary Run(Hero hero, long awayMs, long? capMs = null, Action<CombatEvent>? onEvent = null)
     {
         long away = Math.Max(0, awayMs);
-        long cap = Math.Max(0, capMs);
+        long cap = Math.Max(0, capMs ?? hero.OfflineCapMs);
         long ticks = Math.Min(away, cap) / Hero.TickMs;
 
         var xpBefore = new Dictionary<SkillId, long>();
@@ -95,7 +98,7 @@ public static class Offline
             xpBefore[s] = hero.Skills.Xp(s);
             levelBefore[s] = hero.Skills.Level(s);
         }
-        long kills = hero.Kills, deaths = hero.Deaths, gold = hero.Gold;
+        long kills = hero.Kills, deaths = hero.Deaths, gold = hero.Gold, expeditions = hero.Expeditions;
         long dealt = 0, taken = 0;
         var found = new List<string>();
         var equipped = new List<string>();
@@ -130,6 +133,7 @@ public static class Offline
             Kills = hero.Kills - kills,
             Deaths = hero.Deaths - deaths,
             Gold = hero.Gold - gold,
+            Expeditions = hero.Expeditions - expeditions,
             DamageDealt = dealt,
             DamageTaken = taken,
             XpGained = xpGained,

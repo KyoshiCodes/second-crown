@@ -13,6 +13,8 @@ namespace SecondCrownBuildings;
 ///                  trades ...). 5 / 6 press them. An action adds to the store strip, makes the building bustle for 3 s,
 ///                  gives the model a small lift, marks the tile and floats "+40 Food" above it,
 ///                  then cools down for 2.5 s. Damaged buildings and sites still under construction have no actions.
+///                  Barracks and Gate "Expedition" is different: it pays nothing to the strip itself, it asks the hero
+///                  core to send an expedition (MainKingdom); the reward arrives through the core when it comes back.
 ///   Bridge export  F7 / Tools ▸ Bridge export writes the selected finished building (or the Keep) to
 ///                  exports/bridge/&lt;Kind&gt;.glb plus a small &lt;Kind&gt;.json sidecar for the live Pixi board test.
 ///                  `-- --bridge` (or `-- --bridge=Farm`) does the same from the command line and quits.
@@ -24,16 +26,23 @@ public partial class Main
     private const float ActionCooldown = 2.5f;
     private const float ActionBustle = 3f;
 
-    /// <summary>One building action: what it pays and what it costs (both may hold several stores).</summary>
-    private sealed record BuildingAction(string Label, (string Store, int Amount)[] Gain, (string Store, int Amount)[] Cost)
+    /// <summary>
+    /// One building action: what it pays and what it costs (both may hold several stores). <see cref="Expedition"/>
+    /// actions pay nothing here; they send the hero's expedition through the core instead.
+    /// </summary>
+    private sealed record BuildingAction(string Label, (string Store, int Amount)[] Gain, (string Store, int Amount)[] Cost, bool Expedition = false)
     {
-        public string Transfer => string.Join(" · ", Gain.Select(g => $"+{g.Amount} {g.Store}").Concat(Cost.Select(c => $"−{c.Amount} {c.Store}")));
+        public string Transfer => Expedition
+            ? "Hero expedition: xp + gold on return"
+            : string.Join(" · ", Gain.Select(g => $"+{g.Amount} {g.Store}").Concat(Cost.Select(c => $"−{c.Amount} {c.Store}")));
     }
 
     private readonly record struct ActionUse(BuildingAction Action, double ReadyAt);
 
     private static (string, int)[] G(string store, int amount) => new[] { (store, amount) };
     private static readonly (string, int)[] NoCost = System.Array.Empty<(string, int)>();
+    // After NoCost: static fields initialise in the order they are written.
+    private static readonly BuildingAction ExpeditionAction = new("Expedition", NoCost, NoCost, Expedition: true);
 
     /// <summary>Prototype actions per building kind (kinds that are not listed have none).</summary>
     private static readonly Dictionary<string, BuildingAction[]> BuildingActions = new()
@@ -54,6 +63,8 @@ public partial class Main
         },
         ["Keep"] = new[] { new BuildingAction("Collect taxes", G("Gold", 20), NoCost) },
         ["Chapel"] = new[] { new BuildingAction("Tithe", G("Gold", 10), NoCost) },
+        ["Barracks"] = new[] { ExpeditionAction },
+        ["Gate"] = new[] { ExpeditionAction },
     };
 
     private readonly Dictionary<Node3D, ActionUse> _lastAction = new();
@@ -157,6 +168,7 @@ public partial class Main
         if (b == null) return "No building selected.";
         if (_sites.ContainsKey(b)) return "Still under construction.";
         if (Wear.Get(b) == WearStage.Damaged) return "Damaged · G cycles condition";
+        if (BuildingActions.GetValueOrDefault(b.Name) is { } list && list.Any(a => a.Expedition)) return ExpeditionBlock();
         return null;
     }
 
@@ -217,6 +229,12 @@ public partial class Main
             RefreshUi();
             return;
         }
+        if (a.Expedition && !SendExpedition())
+        {
+            _storesNote.Text = ExpeditionBlock() ?? "The expedition could not set out.";
+            RefreshUi();
+            return;
+        }
         foreach (var c in a.Cost) _hud.Change(c.Store, -c.Amount);
         foreach (var g in a.Gain) _hud.Change(g.Store, g.Amount);
         _lastAction[b] = new ActionUse(a, Now + ActionCooldown);
@@ -230,8 +248,8 @@ public partial class Main
     private void PlayActionFx(Node3D b, BuildingAction a)
     {
         _ambient.Boost(b, ActionBustle);
-        var main = a.Gain.Length > 0 ? a.Gain[0] : a.Cost[0];
-        var color = GameHud.StoreColor(main.Store);
+        var color = a.Gain.Length > 0 ? GameHud.StoreColor(a.Gain[0].Store)
+            : a.Cost.Length > 0 ? GameHud.StoreColor(a.Cost[0].Store) : UiTheme.Gold;
 
         var rest = b.Scale;
         var spring = b.CreateTween();
@@ -261,6 +279,8 @@ public partial class Main
                 StoreText(b.GlobalPosition + new Vector3(0f, height + 0.1f + lineH * line++, 0f), $"−{c.Amount} {c.Store}", GameHud.SpendColor, px, lineH);
             foreach (var g in a.Gain)
                 StoreText(b.GlobalPosition + new Vector3(0f, height + 0.1f + lineH * line++, 0f), $"+{g.Amount} {g.Store}", GameHud.StoreColor(g.Store).Lightened(0.25f), px, lineH);
+            if (a.Expedition)
+                StoreText(b.GlobalPosition + new Vector3(0f, height + 0.1f, 0f), "Expedition out", UiTheme.Gold.Lightened(0.25f), px, lineH);
         }
     }
 
@@ -536,8 +556,10 @@ public partial class Main
         KeyPress(Key.Key6);
         Check(_hud.Get("Food") >= food + 30 && _hud.Get("Gold") <= gold - 15, "6 buys food with gold");
 
+        Select("Watchtower");
+        Check(!_panelActions[0].Visible && !_selectionPanel.Actions.Visible, "the Watchtower has no actions");
         Select("Barracks");
-        Check(!_panelActions[0].Visible && !_selectionPanel.Actions.Visible, "the Barracks has no actions");
+        Check(_panelActions[0].Visible && _panelActions[0].Text.StartsWith("Expedition"), "the Barracks offers an Expedition");
         Select("Quarry");
         KeyPress(Key.G);
         KeyPress(Key.G);

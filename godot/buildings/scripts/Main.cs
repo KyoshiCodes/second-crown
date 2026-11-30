@@ -1511,6 +1511,7 @@ public partial class Main : Node3D
         _selectionPanel.Place(vp);
         _encounterPanel.Place(vp, _hud.TopInset);
         UpdatePresence(dt);
+        UpdateKingdom(delta);
         UpdateHero(delta);
     }
 

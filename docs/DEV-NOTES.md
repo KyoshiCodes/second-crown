@@ -1,3 +1,14 @@
+## 2026-11-30 — Godot kingdom modifier snapshot and expeditions
+
+- **Direction of data:** board → `KingdomModifierSnapshot` → `Hero.SetKingdom` → `Hero.Tick`. The board never writes skills, gear, HP or gold. `SetKingdom` changes only the input (and trims HP if the maximum fell). The snapshot type and its rules table live in `Game.Core/Kingdom.cs`, so `Game.Core.Check` tests them without Godot. The board supplies only `KingdomBuilding(kind, state)` pairs from `_placed` (`_sites` → `Building`, `Wear.Get` → `Ready` / `Worn` / `Damaged`).
+- **Whole numbers:** worn = bonus · 1 / 2 (rounded down). XP scaling is `xp · (100 + pct) / 100`. Caps: xp +100%, each stat +30, HP +40, offline +3 h, expedition −60 ticks (minimum 20). `SameEffect` compares effect fields only. `Sources` is display-only and not saved.
+- **Publishing:** `UpdateKingdom` runs every 0.25 s in every run (not only live), so the Selected card and the Hero tab agree in batch checks. It publishes when the effect or the source list changes. The log line `Kingdom: …` appears only after the first publish for a hero (no line on start or load).
+- **Offline:** `Offline.Run(hero, away, capMs: null)` uses `hero.OfflineCapMs`. `LoadHero` runs catch-up with the kingdom **saved in the file**, then `ResetKingdomFor` publishes the current board. An F5 board save is not loaded automatically, so on start the hero gets the default board's snapshot.
+- **Expedition:** `ExpeditionWait` counts down at the top of `Tick`, before the knocked-down and resting early returns, so it always travels. The reward uses `Hero.Rng`, which keeps it deterministic and shifts the combat sequence afterwards (online and offline still match; see the core check). `StartExpedition` is refused when one is out or `ExpeditionsOpen` is false.
+- **Save v2:** new fields `expeditionWait`, `expeditionLength`, `expeditions`, `kingdom{…}`. v1 loads with `KingdomModifierSnapshot.None`. The core check builds a real v1 file by dropping those keys.
+- **Economy hook:** `BuildingAction` gains `Expedition`. `RunBuildingAction` calls `SendExpedition()` instead of moving stores. `ActionBlock` returns `ExpeditionBlock()` (out / closed) for Barracks and Gate. Gotcha fixed during the run: `ExpeditionAction` must be declared **after** `NoCost`, because static fields initialise in source order. Declared earlier, `Cost` was null and `RefreshStoresUi` threw.
+- **Check helper:** `BatchHero.Click` now sends a mouse motion before the press, and the wheel test sends its release. Without those, the third view button missed the synthetic click.
+
 ## 2026-11-30 — Godot Hero layout and offline recap polish
 
 - `MainHero.cs` keeps both views in the same player tab. **Combat** shows style, foe, Rest / Fight, HP and six recent events in a fixed-height scroll area. **Skills & gear** holds the XP bars and a slot grid with full gear names in tooltips. The scroll area consumes wheel input over the log.

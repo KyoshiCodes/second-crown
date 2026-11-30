@@ -152,9 +152,115 @@ void Check(bool ok, string what)
         catch (FormatException) { return true; }
     }
     Check(Refused("{ not json"), "damaged text is refused");
-    Check(Refused(json.Replace("\"version\": 1", "\"version\": 2")), "a newer version is refused");
+    Check(Refused(json.Replace($"\"version\": {HeroSave.Version}", $"\"version\": {HeroSave.Version + 1}")), "a newer version is refused");
     Check(Refused(json.Replace("\"grey_wolf\"", "\"dragon\"")), "an unknown foe is refused");
     Check(Refused(json.Replace("\"Strength\",", "\"Magic\",")), "an unknown style is refused");
+}
+
+// ---- kingdom modifier snapshot: the board's layout → numbers
+{
+    KingdomBuilding B(string kind, BuildingState state = BuildingState.Ready) => new(kind, state);
+    var none = KingdomModifierSnapshot.FromBuildings(Array.Empty<KingdomBuilding>());
+    Check(none.IsEmpty && none.SameEffect(KingdomModifierSnapshot.None) && !none.ExpeditionsOpen, "no buildings: no modifiers");
+    var k = KingdomModifierSnapshot.FromBuildings(new[]
+    {
+        B("Academy"), B("Chapel", BuildingState.Worn), B("Barracks"), B("ArcheryRange", BuildingState.Damaged),
+        B("Watchtower"), B("Granary"), B("Infirmary", BuildingState.Building), B("Farm"), B("Stables"),
+    });
+    Check(k.XpBonusPercent == 12, $"Academy +10% and a worn Chapel +2% (got {k.XpBonusPercent})");
+    Check(k.AttackBonus == 0 && k.StrengthBonus == 4 && k.DefenceBonus == 3, "a damaged Archery Range gives nothing; Barracks Str +4; Watchtower Def +3");
+    Check(k.MaxHpBonus == 0 && k.OfflineCapBonusMs == 30L * 60 * 1000, "an Infirmary still being built gives nothing; Granary +30 min");
+    Check(k.ExpeditionsOpen && k.ExpeditionTicksSaved == 30 && Expedition.Ticks(k) == 70, "Barracks opens expeditions; Stables makes them 70 ticks");
+    Check(k.Sources.Count == 8 && k.Sources.All(src => src.Kind != "Farm"), "sources list every bonus building and skip the rest");
+    var many = KingdomModifierSnapshot.FromBuildings(Enumerable.Repeat(B("Academy"), 30));
+    Check(many.XpBonusPercent == KingdomModifierSnapshot.MaxXpBonusPercent, "bonuses are capped");
+    var reordered = KingdomModifierSnapshot.FromBuildings(new[] { B("Stables"), B("Granary"), B("Watchtower"), B("Barracks"), B("Academy"), B("Chapel", BuildingState.Worn) });
+    Check(reordered.SameEffect(k) && !reordered.SameEffect(none), "order does not change the effect");
+
+    // The hero applies it: combat bonuses, max hp, xp, offline cap.
+    var bare = new Hero(11);
+    var ruled = new Hero(11);
+    var strong = KingdomModifierSnapshot.FromBuildings(new[] { B("Academy"), B("ArcheryRange"), B("Barracks"), B("Watchtower"), B("Infirmary"), B("Granary") });
+    ruled.SetKingdom(strong);
+    Check(ruled.AttackBonus == bare.AttackBonus + 4 && ruled.DefenceBonus == bare.DefenceBonus + 3 && ruled.MaxHit >= bare.MaxHit,
+        "kingdom stats add to the gear bonuses");
+    Check(ruled.HitChance > bare.HitChance && ruled.FoeHitChance < bare.FoeHitChance, "better odds both ways");
+    Check(ruled.MaxHp == bare.MaxHp + 6 && ruled.OfflineCapMs == Offline.DefaultCapMs + 30L * 60 * 1000, "max hp and offline cap");
+    Check(ruled.Gear.Attack == bare.Gear.Attack && ruled.Skills.Xp(SkillId.Attack) == 0, "the snapshot never changes gear or xp by itself");
+    var ev = new List<CombatEvent>();
+    ruled.Run(3000, ev.Add);
+    long expectXp = ev.Where(e => e.Kind == CombatEventKind.HeroHit).Sum(e => (long)e.Amount * CombatRules.StyleXpPerDamage * 110 / 100);
+    Check(expectXp > 0 && ruled.Skills.Xp(SkillId.Attack) == expectXp, $"Academy: +10% on every xp gain ({ruled.Skills.Xp(SkillId.Attack)} xp)");
+    ruled.SetKingdom(KingdomModifierSnapshot.None);
+    Check(ruled.Hp <= ruled.MaxHp && ruled.MaxHp == Hero.BaseHp + Hero.HpPerVitality * ruled.Skills.Level(SkillId.Vitality),
+        "dropping the kingdom trims hp to the new maximum");
+
+    var longAway = new Hero(12);
+    longAway.SetKingdom(strong);
+    var capped = Offline.Run(longAway, 5L * 60 * 60 * 1000);
+    Check(capped.Capped && capped.SimulatedMs == 90L * 60 * 1000, "a Granary lets offline catch-up count 1h 30m");
+
+    // Expedition: needs a Gate or Barracks; runs inside the tick; online and offline agree.
+    var lone = new Hero(13);
+    Check(!lone.StartExpedition() && !lone.ExpeditionOut, "no Gate or Barracks: no expedition");
+    var gate = KingdomModifierSnapshot.FromBuildings(new[] { B("Gate"), B("Academy") });
+    var a = new Hero(13);
+    a.SetKingdom(gate);
+    var evs = new List<CombatEvent>();
+    Check(a.StartExpedition(evs.Add) && a.ExpeditionWait == Expedition.BaseTicks && !a.StartExpedition(), "an expedition sets out; only one at a time");
+    long goldBefore = a.Gold, vitBefore = a.Skills.Xp(SkillId.Vitality);
+    a.Fighting = false;
+    a.Run(Expedition.BaseTicks - 1, evs.Add);
+    Check(a.ExpeditionOut && a.Expeditions == 0, "still out one tick before it is due");
+    a.Run(1, evs.Add);
+    var back = evs.LastOrDefault(e => e.Kind == CombatEventKind.ExpeditionBack);
+    long tripXp = Expedition.XpBase + Expedition.XpPerTotalLevel * 4;
+    Check(!a.ExpeditionOut && a.Expeditions == 1 && back.Amount > 0 && a.Gold == goldBefore + back.Amount,
+        $"it comes back on time with gold (+{back.Amount}) while the hero rests");
+    Check(a.Skills.Xp(SkillId.Attack) == tripXp * 110 / 100 && a.Skills.Xp(SkillId.Vitality) - vitBefore == tripXp / 2 * 110 / 100,
+        "the reward is style xp + half to Vitality, both with the Academy bonus");
+    var stables = KingdomModifierSnapshot.FromBuildings(new[] { B("Barracks"), B("Stables") });
+    var fast = new Hero(14);
+    fast.SetKingdom(stables);
+    fast.StartExpedition();
+    Check(fast.ExpeditionWait == 70, "Stables shorten the trip");
+
+    var on = new Hero(15);
+    var off = new Hero(15);
+    on.SetKingdom(gate);
+    off.SetKingdom(gate);
+    on.StartExpedition();
+    off.StartExpedition();
+    var onLog = new List<CombatEvent>();
+    var offLog = new List<CombatEvent>();
+    for (int i = 0; i < 2500; i++) on.Tick(onLog.Add);
+    var offSum = Offline.Run(off, 2500L * Hero.TickMs, onEvent: offLog.Add);
+    Check(HeroSave.ToJson(on, 0) == HeroSave.ToJson(off, 0) && onLog.SequenceEqual(offLog), "expedition + kingdom: online and offline end identical");
+    Check(offSum.Expeditions == 1 && offSum.Lines().Any(l => l.Contains("Expeditions returned: 1")), "the offline summary counts the expedition");
+
+    // Save v2 carries the kingdom and the trip; v1 files still load.
+    var mid = new Hero(16);
+    mid.SetKingdom(strong);
+    mid.StartExpedition();
+    mid.Run(40, null);
+    string json = HeroSave.ToJson(mid, 5);
+    var loaded = HeroSave.FromJson(json, out _);
+    Check(loaded.Kingdom.SameEffect(strong) && loaded.ExpeditionWait == mid.ExpeditionWait && HeroSave.ToJson(loaded, 5) == json,
+        "the kingdom and the expedition survive a save");
+    mid.Run(300, null);
+    loaded.Run(300, null);
+    Check(HeroSave.ToJson(mid, 0) == HeroSave.ToJson(loaded, 0), "a loaded hero with a kingdom continues exactly like the original");
+    var v1 = new Hero(17);
+    v1.Run(500, null);
+    var v1Node = System.Text.Json.Nodes.JsonNode.Parse(HeroSave.ToJson(v1, 0))!.AsObject();
+    v1Node["version"] = 1;
+    foreach (var key in new[] { "expeditionWait", "expeditionLength", "expeditions", "kingdom" }) v1Node.Remove(key);
+    string v1Json = v1Node.ToJsonString();
+    var fromV1 = HeroSave.FromJson(v1Json, out _);
+    Check(!v1Json.Contains("kingdom") && fromV1.Kingdom.IsEmpty && !fromV1.ExpeditionOut && fromV1.TickCount == 500, "a version 1 save loads with no kingdom");
+    string greedy = json.Replace("\"xpBonusPercent\": 10", "\"xpBonusPercent\": 9999");
+    Check(greedy != json && HeroSave.FromJson(greedy, out _).Kingdom.XpBonusPercent == KingdomModifierSnapshot.MaxXpBonusPercent,
+        "a hand-edited kingdom is trimmed to the caps");
 }
 
 Console.WriteLine(failures == 0 ? "Game.Core check passed" : $"Game.Core check FAILED ({failures})");

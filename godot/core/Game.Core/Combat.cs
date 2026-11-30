@@ -5,6 +5,8 @@ namespace GameCore;
 public enum CombatEventKind
 {
     HeroHit, HeroMiss, FoeHit, FoeMiss, FoeSlain, FoeAppears, HeroDown, HeroUp, LevelUp, Gold, Loot, Equipped,
+    /// <summary>An expedition sets out (<see cref="CombatEvent.Amount"/> = ticks) / comes back (Amount = gold).</summary>
+    ExpeditionOut, ExpeditionBack,
 }
 
 /// <summary>
@@ -33,13 +35,15 @@ public readonly record struct CombatEvent(long Tick, CombatEventKind Kind, int A
             CombatEventKind.Gold => $"You pick up {Amount} gold.",
             CombatEventKind.Loot => $"Loot: {item}.",
             CombatEventKind.Equipped => $"You equip the {item}.",
+            CombatEventKind.ExpeditionOut => $"An expedition sets out ({Amount * Hero.TickMs / 1000}s).",
+            CombatEventKind.ExpeditionBack => $"The expedition returns with {Amount} gold.",
             _ => Kind.ToString(),
         };
     }
 
     /// <summary>Events worth keeping in a summary (not every swing).</summary>
     public bool Notable => Kind is CombatEventKind.LevelUp or CombatEventKind.Loot or CombatEventKind.Equipped
-        or CombatEventKind.HeroDown;
+        or CombatEventKind.HeroDown or CombatEventKind.ExpeditionBack;
 }
 
 /// <summary>

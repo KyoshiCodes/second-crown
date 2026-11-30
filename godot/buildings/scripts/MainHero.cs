@@ -17,8 +17,10 @@ namespace SecondCrownBuildings;
 ///                 to the Gold store on the strip; level-ups and new gear show a toast.
 ///   Saving        user://hero.json (own file, separate from the F5 board save), written every 15 s, on Menu and on
 ///                 quit, with the wall-clock time. The core never reads the clock: this file passes the time in.
-///   Offline       on open, the time since the last save (capped at 1 hour) runs through <see cref="Offline.Run"/> —
-///                 the same Tick as live play — and the "While you were away" card lists what happened.
+///   Offline       on open, the time since the last save (capped at 1 hour plus the kingdom's bonus) runs through
+///                 <see cref="Offline.Run"/> — the same Tick as live play, with the kingdom saved in the file — and the
+///                 "While you were away" card lists what happened.
+///   Kingdom       the third view (MainKingdom): bonuses the board publishes to the core, and the expedition.
 /// Batch runs (other than `-- --hero`) leave the hero still and never touch hero.json. `-- --hero` checks all of it.
 /// </summary>
 public partial class Main
@@ -77,23 +79,25 @@ public partial class Main
         var views = GameHud.Row(page);
         var combat = new VBoxContainer { Name = "HeroCombat" };
         var skills = new VBoxContainer { Name = "HeroSkills", Visible = false };
+        var kingdom = BuildKingdomView();
+        var all = new[] { combat, skills, kingdom };
         var viewGroup = new ButtonGroup();
-        Button ViewButton(string title, bool showCombat)
+        Button ViewButton(string title, VBoxContainer show)
         {
             var button = UiTheme.Button(views, title, () =>
             {
-                combat.Visible = showCombat;
-                skills.Visible = !showCombat;
+                foreach (var v in all) v.Visible = v == show;
             }, fill: true);
             button.Alignment = HorizontalAlignment.Center;
             button.ToggleMode = true;
             button.ButtonGroup = viewGroup;
-            button.SetPressedNoSignal(showCombat);
+            button.SetPressedNoSignal(show == combat);
             return button;
         }
-        ViewButton("Combat", true).Name = "HeroCombatView";
-        ViewButton("Skills & gear", false).Name = "HeroSkillsView";
-        foreach (var view in new[] { combat, skills })
+        ViewButton("Combat", combat).Name = "HeroCombatView";
+        ViewButton("Skills & gear", skills).Name = "HeroSkillsView";
+        ViewButton("Kingdom", kingdom).Name = "HeroKingdomView";
+        foreach (var view in all)
         {
             view.AddThemeConstantOverride("separation", 3);
             page.AddChild(view);
@@ -178,6 +182,7 @@ public partial class Main
         combat.AddChild(_heroLogText);
 
         BuildHeroSummaryCard();
+        ResetKingdomFor(_hero);
         RefreshHeroUi();
     }
 
@@ -342,13 +347,18 @@ public partial class Main
         {
             CombatEventKind.HeroHit => UiTheme.Hex(GameHud.GainColor),
             CombatEventKind.FoeHit or CombatEventKind.HeroDown => UiTheme.Hex(GameHud.RefuseColor),
-            CombatEventKind.FoeSlain or CombatEventKind.LevelUp or CombatEventKind.Loot or CombatEventKind.Equipped or CombatEventKind.Gold => UiTheme.Hex(UiTheme.Gold),
+            CombatEventKind.FoeSlain or CombatEventKind.LevelUp or CombatEventKind.Loot or CombatEventKind.Equipped or CombatEventKind.Gold
+                or CombatEventKind.ExpeditionOut or CombatEventKind.ExpeditionBack => UiTheme.Hex(UiTheme.Gold),
             _ => UiTheme.Hex(UiTheme.Text),
         };
         AddHeroLog($"[color=#{color}]{e.Describe()}[/color]");
         switch (e.Kind)
         {
             case CombatEventKind.Gold: _hud.Change("Gold", e.Amount); break;
+            case CombatEventKind.ExpeditionBack:
+                _hud.Change("Gold", e.Amount);
+                _hud.Toast("Expedition back", $"+{e.Amount} gold · xp for {_hero.Style} and Vitality", true);
+                break;
             case CombatEventKind.LevelUp: _hud.Toast($"{e.Skill} level {e.Amount}", "Hero", true); break;
             case CombatEventKind.Equipped: _hud.Toast($"Equipped {Items.Find(e.ItemId)?.Name}", Items.Find(e.ItemId)?.BonusText ?? "", true); break;
         }
@@ -382,7 +392,8 @@ public partial class Main
             _gearLabels[i].TooltipText = _gearLabels[i].Text;
         }
         _heroBonuses.Text =
-            $"[color=#{gold}]Atk +{h.Gear.Attack} · Str +{h.Gear.Strength} · Def +{h.Gear.Defence} · Hit {h.HitChance / 10}% · Max {h.MaxHit}[/color]";
+            $"[color=#{gold}]Atk +{h.AttackBonus} · Str +{h.StrengthBonus} · Def +{h.DefenceBonus} · Hit {h.HitChance / 10}% · Max {h.MaxHit}[/color]" +
+            (h.Kingdom.IsEmpty ? "" : $"\n[color=#{dim}]incl. kingdom: {h.Kingdom.EffectText()}[/color]");
         for (int i = 0; i < _styleButtons.Length; i++) _styleButtons[i].SetPressedNoSignal((int)h.Style == i);
         _foeButton.Text = $"{h.Foe.Name} (lv {h.Foe.Level}) ▸";
         _fightButton.Text = h.Fighting ? "Rest" : "Fight";
@@ -393,6 +404,7 @@ public partial class Main
         _foeHpLabel.Text = !h.Fighting ? "Resting" : foeShown ? $"{h.Foe.Name} {h.FoeHp}/{h.Foe.Hp}" : "Waiting for foe";
         _foeHpBar.Value = foeShown ? h.FoeHp * 1000 / h.Foe.Hp : 0;
         if (_heroLog.Count == 0) _heroLogText.Text = $"[color=#{dim}]The log fills as the hero fights.[/color]";
+        RefreshKingdomUi();
     }
 
     // ---------------------------------------------------------------- save / load / offline
@@ -452,6 +464,7 @@ public partial class Main
             AddHeroLog($"[color=#{UiTheme.Hex(UiTheme.Gold)}]Back after {OfflineSummary.Duration(_lastOffline.AwayMs)}: " +
                        $"{_lastOffline.Kills} slain, +{_lastOffline.Gold} gold.[/color]");
         if (_lastOffline.AwayMs >= HeroSummaryMinMs) ShowHeroSummary(_lastOffline);
+        ResetKingdomFor(_hero); // catch-up used the kingdom saved in the file; from now on the board's own layout counts
         RefreshHeroUi();
         return true;
     }
@@ -464,6 +477,7 @@ public partial class Main
         text.AppendLine().AppendLine();
         text.AppendLine($"[b]Foes slain[/b] {s.Kills:N0}   ·   [b]Knocked down[/b] {s.Deaths:N0}");
         text.AppendLine($"[color=#{gold}][b]Gold[/b] +{s.Gold:N0}[/color]");
+        if (s.Expeditions > 0) text.AppendLine($"[b]Expeditions returned[/b] {s.Expeditions:N0}");
         text.AppendLine($"[color=#{dim}]Damage {s.DamageDealt:N0} dealt · {s.DamageTaken:N0} taken[/color]");
         if (s.XpGained.Values.Any(xp => xp > 0))
         {
@@ -542,6 +556,7 @@ public partial class Main
         void Click(Control c)
         {
             var at = c.GetGlobalRect().GetCenter();
+            GetViewport().PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at });
             GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = at, Pressed = true });
             GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = at, Pressed = false });
         }
@@ -567,6 +582,7 @@ public partial class Main
         // Fixed start: a known seed, no real-time ticking during the check (AdvanceHero is driven by hand).
         _heroLive = false;
         _hero = new GameCore.Hero(2026);
+        ResetKingdomFor(_hero);
         _heroLog.Clear();
         _heroAccumMs = 0;
         _sky.JumpTo(DayPhase.Day);
@@ -600,6 +616,7 @@ public partial class Main
 
         // Same seed in the pure core, no Godot: identical after the same ticks.
         var pure = new GameCore.Hero(2026);
+        pure.SetKingdom(ReadKingdom()); // the board only publishes a snapshot: the pure core given the same one agrees
         pure.Run(201, null);
         Check(HeroSave.ToJson(pure, 0) == HeroSave.ToJson(_hero, 0), "the board's hero matches the pure core tick for tick");
 
@@ -646,6 +663,12 @@ public partial class Main
             Position = _heroLogText.GetGlobalRect().GetCenter(),
             Pressed = true,
         });
+        GetViewport().PushInput(new InputEventMouseButton
+        {
+            ButtonIndex = MouseButton.WheelDown,
+            Position = _heroLogText.GetGlobalRect().GetCenter(),
+            Pressed = false,
+        });
         await Frames(2);
         Check(_heroLogText.GetVScrollBar().Value > 0 && _camera.Size == cameraSize, "the combat log scrolls without zooming the camera");
         _heroLogText.ScrollToLine(0);
@@ -653,7 +676,77 @@ public partial class Main
             Check(PlacementTileAt(Screen(TileCenter(row, col)), out int r, out int c) && (row, col) == (r, c),
                 $"free tile {TileName(row, col)} is reachable with Combat open");
 
-        // ---- save, then come back two hours later: one hour is counted, the same way as the pure core
+
+        // ---- kingdom snapshot: the default board's buildings, published to the core
+        var board = ReadKingdom();
+        Check(_hero.Kingdom.SameEffect(board), "the hero holds the board's snapshot");
+        Check(board.XpBonusPercent == 15 && board.AttackBonus == 4 && board.StrengthBonus == 4 && board.DefenceBonus == 5
+              && board.MaxHpBonus == 6 && board.OfflineCapBonusMs == 45L * 60 * 1000 && board.ExpeditionsOpen && board.ExpeditionTicksSaved == 30,
+            $"default board: Academy + Chapel, Archery Range, Barracks, Watchtower + Gate, Infirmary, Granary + Cottage, Stables ({board.EffectText()})");
+        Check(_hero.MaxHp == GameCore.Hero.BaseHp + GameCore.Hero.HpPerVitality * _hero.Skills.Level(SkillId.Vitality) + 6, "the Infirmary raises max hp");
+        Click(Find<Button>("HeroKingdomView"));
+        await Frames(3);
+        Check(_kingdomView.Visible && !Find<Control>("HeroCombat").Visible, "the Kingdom view opens");
+        Check(_kingdomTotal.Text.Contains("+15% skill xp") && _kingdomSources.Text.Contains("Academy") && _kingdomSources.Text.Contains("Stables"),
+            "the Kingdom view lists the total and each building");
+        Check(DockClear(), "the Kingdom view clears the board");
+        await Shot("kingdom_night");
+        _sky.JumpTo(DayPhase.Day);
+        _sky.SetWeather(Weather.Clear);
+        await Frames(4);
+
+        // The board's wear reaches the hero only through a new snapshot; skills and gear stay as they are.
+        string heroBefore = HeroSave.ToJson(_hero, 0);
+        string skillsBefore = string.Join(",", SkillSet.All.Select(k => _hero.Skills.Xp(k))) + _hero.Gear.Attack;
+        _selected = _placed.FindIndex(p => p.Node.Name == "Keep");
+        _unitSelected = false;
+        CycleWearAll();
+        PublishKingdom();
+        Check(_hero.Kingdom.XpBonusPercent == 7 && _hero.Kingdom.DefenceBonus == 2 && _hero.Kingdom.ExpeditionsOpen,
+            $"worn buildings give half ({_hero.Kingdom.EffectText()})");
+        Check(_heroLog[0].Contains("Kingdom:"), "a kingdom change is logged");
+        CycleWearAll();
+        PublishKingdom();
+        Check(_hero.Kingdom.IsEmpty && !_hero.Kingdom.ExpeditionsOpen, "damaged buildings give nothing");
+        await Frames(2);
+        Check(_expeditionButton.Disabled && _kingdomTotal.Text.Contains("No kingdom bonuses") && _kingdomSources.Text.Contains("damaged"),
+            "the Kingdom view shows the loss and closes expeditions");
+        Check(!SendExpedition() && !_hero.ExpeditionOut, "no expedition without a working Barracks or Gate");
+        Check(string.Join(",", SkillSet.All.Select(k => _hero.Skills.Xp(k))) + _hero.Gear.Attack == skillsBefore, "publishing never touched skills or gear");
+        await Shot("kingdom_damaged");
+        CycleWearAll();
+        PublishKingdom();
+        Check(_hero.Kingdom.SameEffect(board) && string.Join(",", SkillSet.All.Select(k => _hero.Skills.Xp(k))) + _hero.Gear.Attack == skillsBefore
+              && _hero.TickCount == HeroSave.FromJson(heroBefore, out _).TickCount, "repaired: the same snapshot back, and no hidden ticks or xp");
+
+        // ---- the active interaction: an expedition from the Barracks card, rewarded through the core
+        _selected = _placed.FindIndex(p => p.Node.Name == "Barracks");
+        RefreshStoresUi();
+        await Frames(2);
+        Check(_panelActions[0].Visible && !_panelActions[0].Disabled && _panelActions[0].Text.StartsWith("Expedition"), "the Barracks card offers an Expedition");
+        var twin = HeroSave.FromJson(HeroSave.ToJson(_hero, 0), out _);
+        int goldBeforeTrip = _hud.Get("Gold");
+        KeyPress(Key.Key5);
+        await Frames(2);
+        Check(_hero.ExpeditionOut && _hero.ExpeditionWait == 70 && _heroLog[0].Contains("sets out"), "5 on the Barracks sends a 42 s expedition (Stables)");
+        RefreshStoresUi();
+        Check(_panelActions[0].Disabled && _panelActions[0].TooltipText.Contains("back in"), "the card waits while the expedition is out");
+        Check(_expeditionButton.Disabled && _expeditionLabel.Text.Contains("back in"), "the Kingdom view shows the trip");
+        await Shot("kingdom_expedition");
+        Check(twin.StartExpedition(), "the pure core accepts the same request");
+        int tripTicks = AdvanceHero(70L * GameCore.Hero.TickMs);
+        twin.Run(tripTicks, null);
+        Check(!_hero.ExpeditionOut && _hero.Expeditions == 1, "the expedition comes back after 70 ticks");
+        Check(HeroSave.ToJson(_hero, 0) == HeroSave.ToJson(twin, 0), "the board's expedition matches the pure core tick for tick");
+        Check(_hud.Get("Gold") > goldBeforeTrip && _hud.ToastText.Length > 0, "the reward pays into the Gold store");
+        Check(SendExpedition() && _hero.ExpeditionOut, "the Kingdom button can send the next one");
+        _hud.ShowTab(_heroPage);
+        Click(Find<Button>("HeroCombatView"));
+        _sky.JumpTo(DayPhase.Night);
+        _sky.SetWeather(Weather.Snow);
+        await Frames(4);
+
+        // ---- save, then come back two hours later: the capped part is counted, the same way as the pure core
         long now = UnixMsNow();
         long twoHours = 2L * 60 * 60 * 1000;
         Check(SaveHero(now - twoHours), "save the hero");
@@ -661,7 +754,10 @@ public partial class Main
         var expected = HeroSave.FromJson(savedJson, out _);
         var expectedSummary = Offline.Run(expected, twoHours);
         Check(LoadHero(now), "load the hero");
-        Check(_lastOffline.Capped && _lastOffline.Ticks == Offline.DefaultCapMs / GameCore.Hero.TickMs, $"two hours away count one hour ({_lastOffline.Ticks} ticks)");
+        Check(_lastOffline.Capped && _lastOffline.Ticks == expected.OfflineCapMs / GameCore.Hero.TickMs
+              && expected.OfflineCapMs == Offline.DefaultCapMs + 45L * 60 * 1000,
+            $"two hours away count 1h 45m with the Granary and Cottage ({_lastOffline.Ticks} ticks)");
+        Check(_lastOffline.Expeditions == 1 && _heroSummaryText.Text.Contains("Expeditions returned"), "the expedition out at save time returns offline");
         Check(HeroSave.ToJson(_hero, 0) == HeroSave.ToJson(expected, 0), "offline catch-up on the board matches the pure core");
         Check(_lastOffline.Lines().SequenceEqual(expectedSummary.Lines()), "the summary numbers and drops match");
         Check(HeroSummaryOpen && _heroSummaryText.Text.Contains("cap") && _heroSummaryText.Text.Contains("Foes slain"), "the away card shows what happened");
@@ -691,7 +787,7 @@ public partial class Main
         System.IO.File.WriteAllText(HeroFileOnDisk, "{ damaged");
         Check(!LoadHero(now) && HeroSave.ToJson(_hero, 0) == before, "a damaged file is refused and the hero stays");
         Check(!SaveHero(now) && System.IO.File.ReadAllText(HeroFileOnDisk) == "{ damaged", "autosave preserves the refused hero file");
-        System.IO.File.WriteAllText(HeroFileOnDisk, savedJson.Replace("\"version\": 1", "\"version\": 9"));
+        System.IO.File.WriteAllText(HeroFileOnDisk, savedJson.Replace($"\"version\": {HeroSave.Version}", "\"version\": 9"));
         Check(!LoadHero(now) && HeroSave.ToJson(_hero, 0) == before, "a newer file is refused");
         System.IO.File.Delete(HeroFileOnDisk);
         Check(!LoadHero(now), "no file: nothing to load");

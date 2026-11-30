@@ -2,6 +2,18 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-30 — Your kingdom helps your hero (Godot test bench, not in the game yet)
+
+- **Nothing changes in the web game.** This is the separate Godot test bench.
+- Buildings on the board now give your hero bonuses. Open **Hero ▸ Kingdom** to see them: the total at the top, then one line per building.
+  - **Academy** +10% and **Chapel** +5% skill XP.
+  - **Archery Range** Attack +4, **Barracks** Strength +4, **Watchtower** Defence +3, **Gate** Defence +2.
+  - **Infirmary** +6 max HP.
+  - **Granary** +30 min and **Cottage** +15 min to how long the hero keeps fighting while you are away (1 hour without them).
+  - **Stables** make expeditions 18 s faster.
+- A **worn** building gives half its bonus. A **damaged** building or one still being built gives nothing. Repair it and the bonus comes back.
+- **Expeditions:** select the **Barracks** or the **Gate** and press **Expedition** (or **5**), or use **Send expedition** in **Hero ▸ Kingdom**. The party is out for 60 s (42 s with Stables). It comes back with XP for your training style, some Vitality, gold, and sometimes gear. One at a time. It also returns while you are away; **While you were away** counts it.
+
 ## 2026-11-30 — A clearer Hero tab
 
 - Open **Hero ▸ Combat** for your foe, training style, health and the recent combat log. Scroll over the log for older entries. **Skills & gear** shows what you have trained and equipped.

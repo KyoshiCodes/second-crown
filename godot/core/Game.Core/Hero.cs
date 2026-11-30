@@ -41,6 +41,19 @@ public sealed class Hero
     public long Deaths { get; internal set; }
     public long Gold { get; internal set; }
 
+    /// <summary>
+    /// What the kingdom gives (an input, like the style): the board publishes a new snapshot with
+    /// <see cref="SetKingdom"/> and the tick reads it. It is saved with the hero so offline catch-up uses the kingdom
+    /// as it was when the player left.
+    /// </summary>
+    public KingdomModifierSnapshot Kingdom { get; private set; } = KingdomModifierSnapshot.None;
+
+    /// <summary>Ticks until the expedition comes back (0 = none out).</summary>
+    public int ExpeditionWait { get; internal set; }
+    /// <summary>Length of the expedition that is out (for a progress bar); 0 when none is out.</summary>
+    public int ExpeditionLength { get; internal set; }
+    public long Expeditions { get; internal set; }
+
     public Hero(ulong seed)
     {
         Rng = new Rng(seed);
@@ -51,7 +64,38 @@ public sealed class Hero
     }
 
     public FoeDef Foe => Foes.Find(FoeId) ?? Foes.All[0];
-    public int MaxHp => BaseHp + HpPerVitality * Skills.Level(SkillId.Vitality);
+    public int MaxHp => BaseHp + HpPerVitality * Skills.Level(SkillId.Vitality) + Kingdom.MaxHpBonus;
+    public bool ExpeditionOut => ExpeditionWait > 0;
+
+    /// <summary>Combat bonuses = gear + kingdom.</summary>
+    public int AttackBonus => Gear.Attack + Kingdom.AttackBonus;
+    public int StrengthBonus => Gear.Strength + Kingdom.StrengthBonus;
+    public int DefenceBonus => Gear.Defence + Kingdom.DefenceBonus;
+
+    /// <summary>How much time away offline catch-up counts: the prototype hour plus the kingdom's bonus.</summary>
+    public long OfflineCapMs => Offline.DefaultCapMs + Kingdom.OfflineCapBonusMs;
+
+    /// <summary>
+    /// Takes a new kingdom snapshot. Only the inputs change; hit points are trimmed if the maximum fell. Null means
+    /// <see cref="KingdomModifierSnapshot.None"/>.
+    /// </summary>
+    public void SetKingdom(KingdomModifierSnapshot? kingdom)
+    {
+        Kingdom = kingdom ?? KingdomModifierSnapshot.None;
+        if (Hp > MaxHp) Hp = MaxHp;
+    }
+
+    /// <summary>
+    /// Sends an expedition out. False (and nothing changes) when one is already out or the kingdom has no working
+    /// Gate or Barracks. It comes back after <see cref="Expedition.Ticks"/> ticks.
+    /// </summary>
+    public bool StartExpedition(Action<CombatEvent>? sink = null)
+    {
+        if (ExpeditionOut || !Kingdom.ExpeditionsOpen) return false;
+        ExpeditionLength = ExpeditionWait = Expedition.Ticks(Kingdom);
+        sink?.Invoke(new CombatEvent(TickCount, CombatEventKind.ExpeditionOut, ExpeditionWait));
+        return true;
+    }
     public bool Down => DownWait > 0;
     public bool FoePresent => RespawnWait == 0;
 
@@ -65,15 +109,15 @@ public sealed class Hero
     public int EffectiveAttack => Skills.Level(SkillId.Attack) + 8 + (Style == Style.Attack ? CombatRules.StyleBoost : 0);
     public int EffectiveStrength => Skills.Level(SkillId.Strength) + 8 + (Style == Style.Strength ? CombatRules.StyleBoost : 0);
     public int EffectiveDefence => Skills.Level(SkillId.Defence) + 8 + (Style == Style.Defence ? CombatRules.StyleBoost : 0);
-    public int MaxHit => CombatRules.MaxHit(EffectiveStrength, Gear.Strength);
+    public int MaxHit => CombatRules.MaxHit(EffectiveStrength, StrengthBonus);
 
     /// <summary>Chance (per-mille) that the hero's swing lands on the current foe.</summary>
     public int HitChance => CombatRules.HitChancePermille(
-        CombatRules.Roll(EffectiveAttack, Gear.Attack), CombatRules.Roll(Foe.Defence + 8, 0));
+        CombatRules.Roll(EffectiveAttack, AttackBonus), CombatRules.Roll(Foe.Defence + 8, 0));
 
     /// <summary>Chance (per-mille) that the current foe's swing lands on the hero.</summary>
     public int FoeHitChance => CombatRules.HitChancePermille(
-        CombatRules.Roll(Foe.Attack + 8, 0), CombatRules.Roll(EffectiveDefence, Gear.Defence));
+        CombatRules.Roll(Foe.Attack + 8, 0), CombatRules.Roll(EffectiveDefence, DefenceBonus));
 
     /// <summary>Picks a different foe; the current fight is dropped and the new foe arrives after a short wait.</summary>
     public void SetFoe(string id)
@@ -96,6 +140,9 @@ public sealed class Hero
     {
         TickCount++;
         long t = TickCount;
+
+        // The expedition travels on its own clock, whatever the hero is doing.
+        if (ExpeditionWait > 0 && --ExpeditionWait == 0) ReturnExpedition(t, sink);
 
         if (DownWait > 0)
         {
@@ -170,9 +217,9 @@ public sealed class Hero
         for (long i = 0; i < ticks; i++) Tick(sink);
     }
 
-    private void GainXp(SkillId skill, int xp, long t, Action<CombatEvent>? sink)
+    private void GainXp(SkillId skill, long xp, long t, Action<CombatEvent>? sink)
     {
-        int newLevel = Skills.Add(skill, xp);
+        int newLevel = Skills.Add(skill, Kingdom.ScaleXp(xp));
         if (newLevel > 0) sink?.Invoke(new CombatEvent(t, CombatEventKind.LevelUp, newLevel, skill));
     }
 
@@ -188,20 +235,43 @@ public sealed class Hero
         }
         foreach (var drop in foe.Drops)
         {
-            if (!Rng.Chance(drop.Permille)) continue;
-            var item = Items.Find(drop.ItemId);
-            if (item == null) continue;
-            sink?.Invoke(new CombatEvent(t, CombatEventKind.Loot, ItemId: item.Id, FoeId: foe.Id));
-            if (Gear.IsUpgrade(item))
-            {
-                Gear.Equip(item);
-                sink?.Invoke(new CombatEvent(t, CombatEventKind.Equipped, ItemId: item.Id));
-            }
+            if (Rng.Chance(drop.Permille)) Loot(drop.ItemId, foe.Id, t, sink);
         }
         RespawnWait = RespawnTicks;
+    }
+
+    private void Loot(string itemId, string? foeId, long t, Action<CombatEvent>? sink)
+    {
+        var item = Items.Find(itemId);
+        if (item == null) return;
+        sink?.Invoke(new CombatEvent(t, CombatEventKind.Loot, ItemId: item.Id, FoeId: foeId));
+        if (Gear.IsUpgrade(item))
+        {
+            Gear.Equip(item);
+            sink?.Invoke(new CombatEvent(t, CombatEventKind.Equipped, ItemId: item.Id));
+        }
+    }
+
+    /// <summary>The expedition is back: xp (with the kingdom's bonus), gold and maybe one drop from the current foe.</summary>
+    private void ReturnExpedition(long t, Action<CombatEvent>? sink)
+    {
+        Expeditions++;
+        ExpeditionLength = 0;
+        int total = Skills.TotalLevel();
+        int gold = Rng.Range(Expedition.GoldMin, Expedition.GoldMax) + total;
+        Gold += gold;
+        sink?.Invoke(new CombatEvent(t, CombatEventKind.ExpeditionBack, gold));
+        long xp = Expedition.XpBase + (long)Expedition.XpPerTotalLevel * total;
+        GainXp(SkillFor(Style), xp, t, sink);
+        GainXp(SkillId.Vitality, xp / 2, t, sink);
+        var drops = Foe.Drops;
+        if (drops.Length > 0 && Rng.Chance(Expedition.DropPermille))
+            Loot(drops[Rng.Next(drops.Length)].ItemId, null, t, sink);
     }
 
     // ---------------------------------------------------------------- restore (used by HeroSave)
 
     internal void Restore(string foeId) => FoeId = Foes.Find(foeId)?.Id ?? Foes.All[0].Id;
+
+    internal void RestoreKingdom(KingdomModifierSnapshot k) => Kingdom = k;
 }

@@ -9,10 +9,12 @@ namespace GameCore;
 /// Hero save as JSON text. The core only turns state into text and back; the caller decides where the text lives and
 /// passes the wall-clock time in (<c>savedAtUnixMs</c>), so the core never reads a clock or a file.
 /// The rng state is written as a decimal string so no JSON reader rounds it.
+/// Version 2 adds the kingdom snapshot (effect only, so offline catch-up uses the kingdom as it was at save time) and
+/// the expedition in flight. Version 1 files still load, with no kingdom and no expedition.
 /// </summary>
 public static class HeroSave
 {
-    public const int Version = 1;
+    public const int Version = 2;
 
     private sealed class Dto
     {
@@ -34,6 +36,22 @@ public static class HeroSave
         [JsonPropertyName("gold")] public long Gold { get; set; }
         [JsonPropertyName("xp")] public Dictionary<string, long> Xp { get; set; } = new();
         [JsonPropertyName("gear")] public Dictionary<string, string> Gear { get; set; } = new();
+        [JsonPropertyName("expeditionWait")] public int ExpeditionWait { get; set; }
+        [JsonPropertyName("expeditionLength")] public int ExpeditionLength { get; set; }
+        [JsonPropertyName("expeditions")] public long Expeditions { get; set; }
+        [JsonPropertyName("kingdom")] public KingdomDto? Kingdom { get; set; }
+    }
+
+    private sealed class KingdomDto
+    {
+        [JsonPropertyName("xpBonusPercent")] public int XpBonusPercent { get; set; }
+        [JsonPropertyName("attack")] public int Attack { get; set; }
+        [JsonPropertyName("strength")] public int Strength { get; set; }
+        [JsonPropertyName("defence")] public int Defence { get; set; }
+        [JsonPropertyName("maxHp")] public int MaxHp { get; set; }
+        [JsonPropertyName("offlineCapBonusMs")] public long OfflineCapBonusMs { get; set; }
+        [JsonPropertyName("expeditionsOpen")] public bool ExpeditionsOpen { get; set; }
+        [JsonPropertyName("expeditionTicksSaved")] public int ExpeditionTicksSaved { get; set; }
     }
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
@@ -58,6 +76,20 @@ public static class HeroSave
             Kills = h.Kills,
             Deaths = h.Deaths,
             Gold = h.Gold,
+            ExpeditionWait = h.ExpeditionWait,
+            ExpeditionLength = h.ExpeditionLength,
+            Expeditions = h.Expeditions,
+            Kingdom = new KingdomDto
+            {
+                XpBonusPercent = h.Kingdom.XpBonusPercent,
+                Attack = h.Kingdom.AttackBonus,
+                Strength = h.Kingdom.StrengthBonus,
+                Defence = h.Kingdom.DefenceBonus,
+                MaxHp = h.Kingdom.MaxHpBonus,
+                OfflineCapBonusMs = h.Kingdom.OfflineCapBonusMs,
+                ExpeditionsOpen = h.Kingdom.ExpeditionsOpen,
+                ExpeditionTicksSaved = h.Kingdom.ExpeditionTicksSaved,
+            },
         };
         foreach (var s in SkillSet.All) dto.Xp[s.ToString()] = h.Skills.Xp(s);
         foreach (var slot in Equipment.Slots)
@@ -80,7 +112,24 @@ public static class HeroSave
             throw new FormatException("hero save rng is not a number");
         if (!Enum.TryParse(dto.Style, out Style style) || !Enum.IsDefined(style)) throw new FormatException($"unknown style '{dto.Style}'");
         if (Foes.Find(dto.Foe) is not { } foe) throw new FormatException($"unknown foe '{dto.Foe}'");
-        if (dto.Tick < 0 || dto.Kills < 0 || dto.Deaths < 0 || dto.Gold < 0) throw new FormatException("negative counter in hero save");
+        if (dto.Tick < 0 || dto.Kills < 0 || dto.Deaths < 0 || dto.Gold < 0 || dto.Expeditions < 0)
+            throw new FormatException("negative counter in hero save");
+        var kingdom = KingdomModifierSnapshot.None;
+        if (dto.Kingdom is { } k)
+        {
+            // Out-of-range values are trimmed to the same caps FromBuildings uses, never trusted as-is.
+            kingdom = new KingdomModifierSnapshot
+            {
+                XpBonusPercent = Math.Clamp(k.XpBonusPercent, 0, KingdomModifierSnapshot.MaxXpBonusPercent),
+                AttackBonus = Math.Clamp(k.Attack, 0, KingdomModifierSnapshot.MaxStatBonus),
+                StrengthBonus = Math.Clamp(k.Strength, 0, KingdomModifierSnapshot.MaxStatBonus),
+                DefenceBonus = Math.Clamp(k.Defence, 0, KingdomModifierSnapshot.MaxStatBonus),
+                MaxHpBonus = Math.Clamp(k.MaxHp, 0, KingdomModifierSnapshot.MaxHpBonusCap),
+                OfflineCapBonusMs = Math.Clamp(k.OfflineCapBonusMs, 0, KingdomModifierSnapshot.MaxOfflineCapBonusMs),
+                ExpeditionsOpen = k.ExpeditionsOpen,
+                ExpeditionTicksSaved = Math.Clamp(k.ExpeditionTicksSaved, 0, KingdomModifierSnapshot.MaxExpeditionTicksSaved),
+            };
+        }
 
         var h = new Hero(0);
         h.Rng.State = rng;
@@ -97,6 +146,7 @@ public static class HeroSave
             h.Skills.Set(skill, xp);
         }
         h.Restore(foe.Id);
+        h.RestoreKingdom(kingdom);
         h.Style = style;
         h.Fighting = dto.Fighting;
         h.TickCount = dto.Tick;
@@ -109,6 +159,9 @@ public static class HeroSave
         h.Kills = dto.Kills;
         h.Deaths = dto.Deaths;
         h.Gold = dto.Gold;
+        h.ExpeditionWait = Math.Clamp(dto.ExpeditionWait, 0, Expedition.BaseTicks);
+        h.ExpeditionLength = h.ExpeditionWait == 0 ? 0 : Math.Clamp(dto.ExpeditionLength, h.ExpeditionWait, Expedition.BaseTicks);
+        h.Expeditions = dto.Expeditions;
         if (h.Hp == 0 && h.DownWait == 0) h.Hp = 1;
         savedAtUnixMs = dto.SavedAtUnixMs;
         return h;
