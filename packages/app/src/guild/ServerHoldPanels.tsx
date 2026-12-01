@@ -74,7 +74,7 @@ function Banner({ state, onClose }: { state: ServerHoldState; onClose: () => voi
 }
 
 function StoreLine({ stores }: { stores: ServerHoldState["stores"] }) {
-  if (!stores) return <p className="sc-srv-muted">No confirmed store copy on the server yet. This page reports your stores every few seconds.</p>;
+  if (!stores) return <p className="sc-srv-muted">Waiting for the first confirmed balance.</p>;
   return (
     <div className="sc-srv-stores" aria-label="Confirmed server stores">
       {STORES.map((s) => (
@@ -83,6 +83,22 @@ function StoreLine({ stores }: { stores: ServerHoldState["stores"] }) {
         </span>
       ))}
     </div>
+  );
+}
+
+function StoreSyncSummary({ state }: { state: ServerHoldState }) {
+  const text = state.banner?.kind === "signin" ? "Sync paused for sign-in."
+    : state.storeSync === "awaiting" ? "Loot confirmed. Refresh to get the updated balance."
+    : state.storeSync === "limited" ? "The server capped reported growth. Your strip will reconcile after a confirmed store action."
+    : state.storeSync === "retry" ? "Store report delayed. The next automatic report will retry."
+    : state.storeSync === "confirmed" ? "Store report confirmed."
+    : "Changed balances report every five seconds while this page is visible.";
+  return (
+    <section className="sc-srv-balances" aria-label="Store sync">
+      <h3>Server stores</h3>
+      <StoreLine stores={state.stores} />
+      <p role="status" className={state.storeSync === "limited" || state.storeSync === "awaiting" ? "sc-srv-sync-note" : "sc-srv-muted"}>{text}</p>
+    </section>
   );
 }
 
@@ -157,8 +173,6 @@ function GuildBody({ hold }: { hold: ReturnType<typeof useServerHold> }) {
           <span key={s} className="sc-srv-store"><b>{s}</b> {(g.treasury[s] ?? 0).toLocaleString()}</span>
         ))}
       </div>
-      <div className="sc-srv-label">Your stores on the server</div>
-      <StoreLine stores={state.stores} />
       <div className="sc-srv-row">
         <select className="sc-srv-input" value={store} onChange={(e) => setStore(e.target.value as StoreName)} aria-label="Store to donate">
           {STORES.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -172,7 +186,7 @@ function GuildBody({ hold }: { hold: ReturnType<typeof useServerHold> }) {
           onChange={(e) => setAmount(Math.max(1, Math.min(10000, Math.trunc(Number(e.target.value) || 1))))}
           aria-label="Amount to donate"
         />
-        <button type="button" className="sc-srv-btn" disabled={state.busy || state.banner?.kind === "signin" || !state.stores} onClick={() => actions.donate(store, amount)}>
+        <button type="button" className="sc-srv-btn" disabled={state.busy || state.banner?.kind === "signin" || state.storeSync === "awaiting" || !state.stores} onClick={() => actions.donate(store, amount)}>
           {state.busy ? "Waiting…" : "Donate"}
         </button>
       </div>
@@ -254,8 +268,6 @@ function ResearchBody({ hold }: { hold: ReturnType<typeof useServerHold> }) {
       ) : (
         <p className="sc-srv-muted">No research under way. Costs are paid from your stores on the server.</p>
       )}
-      <div className="sc-srv-label">Your stores on the server</div>
-      <StoreLine stores={state.stores} />
       <div className="sc-srv-grid">
         {TECHS.map((t) => {
           const isDone = done.has(t.id);
@@ -273,7 +285,7 @@ function ResearchBody({ hold }: { hold: ReturnType<typeof useServerHold> }) {
               ) : missing.length > 0 ? (
                 <span className="sc-srv-muted">Needs {missing.map(techName).join(" and ")}</span>
               ) : (
-                <button type="button" className="sc-srv-btn sc-srv-small" disabled={state.busy || state.banner?.kind === "signin" || Boolean(active) || !state.stores} onClick={() => actions.startResearch(t.id)}>
+                <button type="button" className="sc-srv-btn sc-srv-small" disabled={state.busy || state.banner?.kind === "signin" || state.storeSync === "awaiting" || Boolean(active) || !state.stores} onClick={() => actions.startResearch(t.id)}>
                   Start
                 </button>
               )}
@@ -324,16 +336,13 @@ function ServerHoldContent({ active, baseUrl, token, local, onNoticeCount }: Ser
   const researchSummary = research ? techName(research.id) : state.research ? `${state.research.progress.completed.length}/${TECHS.length} done` : "";
 
   return (
-    <section className="sc-srv" aria-label="Server guild and research">
-      <p className="sc-srv-muted sc-srv-intro">
-        The server keeps your guild, research and a copy of your Food, Wood, Stone and Gold. This page reports your
-        stores every few seconds. After the server confirms a donation, research start or loot claim, your stores strip
-        is set to the server's count.
-      </p>
+    <section className="sc-srv" aria-label="Cloud guild and research">
+      <h2 className="sc-srv-title">Cloud</h2>
       {!signedIn ? (
         <p className="sc-srv-muted">Using this browser’s profile. Sign in from Show tools → Cloud to see your account’s server stores and research.</p>
       ) : null}
       <Banner state={state} onClose={actions.dismissBanner} />
+      <StoreSyncSummary state={state} />
       <Notices state={state} dismiss={actions.dismissNotice} />
       <Fold id="server-guild" title="Guild (server)" summary={guildSummary}>
         <GuildBody hold={hold} />
@@ -364,7 +373,7 @@ function RaidClaims({ hold }: { hold: ReturnType<typeof useServerHold> }) {
       {claimable.map((r) => (
         <div key={r.id} className="sc-srv-row">
           <span>{r.targetName}: {costText(r.result?.loot ?? {})}</span>
-          <button type="button" className="sc-srv-btn sc-srv-small" disabled={state.busy || state.banner?.kind === "signin"} onClick={() => actions.claimRaid(r.id)}>
+          <button type="button" className="sc-srv-btn sc-srv-small" disabled={state.busy || state.banner?.kind === "signin" || state.storeSync === "awaiting"} onClick={() => actions.claimRaid(r.id)}>
             Claim
           </button>
         </div>

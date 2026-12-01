@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-01 — Cloud tab and store sync polish
+
+- Cloud has one server balance panel with confirmed, capped, delayed and awaiting-balance messages. The tab follows Dusk, Night and Parchment, and the defender badge can update on an idle visible page.
+- A donation or research start updates the web strip only from its saved balance receipt for the same hold and account. The match preserves in-flight changes and uses the web economy's decimal precision.
+- A confirmed raid claim uses a post-claim balance. When that balance is unavailable, Cloud pauses store reports and asks for a refresh before another store action.
+
 ## 2026-12-01 — Cloud tab and web store sync
 
 - **Cloud tab.** New **☁ Cloud** tab (`Tab` now includes `"cloud"`, theme class `.theme-cloud`). It holds **Guild (server)**, **Research (server)**, the server banner, the defender inbox and **Refresh from server**. These were removed from the bottom of the Kingdom tab. Kingdom, Army, War, World and Crown are otherwise unchanged. The board is hidden on the Cloud tab, as on Army, War and Crown. A badge on the tab counts unread defender notices. The panels keep the `--chrome-*` palette for Dusk, Night and Parchment.

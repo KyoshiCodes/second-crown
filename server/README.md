@@ -234,10 +234,11 @@ To try it locally: run `node server/index.mjs` in one terminal and `npm run dev`
 2. right before a donation, research start or raid-loot claim, under the same lock as the request. If that report
    fails, the spend is not sent.
 
-The values are whole numbers, clamped to 0..2147483647. The server applies its growth cap as usual. After the server
-confirms the donation, research start or claim, the web strip becomes the server's `stores`, plus anything the local
-economy earned or spent while the request was in flight. A refusal or unavailable reply changes nothing. Identity
-comes from the login token (`Authorization: Bearer`) when present, otherwise from the browser's stable id.
+The values are whole numbers, clamped to 0..2147483647. Cloud shows the confirmed server balances, including any cap.
+The web strip applies a saved post-action balance only to the same account and loaded hold. Gains and spending that
+occurred while the request was pending are preserved. A confirmed loot claim uses a follow-up research fetch for its
+store balances. If that read fails, the web client pauses reports and store actions until a refresh obtains the new
+balance. Identity comes from the bearer token when present and the browser profile ID otherwise.
 
 ## Discord app (you create this once)
 

@@ -113,8 +113,28 @@
 .sc-srv-details summary { cursor: pointer; opacity: 0.85; }
 .sc-srv-list { margin: 4px 0; padding-left: 16px; }
 
-/* Cloud tab: short intro line and the defender-notice count on the tab button. */
-.sc-srv-intro { margin: 0; max-width: 72ch; }
+.sc-srv-title { margin: 0; color: var(--chrome-accent); font-size: 20px; }
+.sc-srv-balances {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--chrome-btn-border);
+  border-radius: 6px;
+  background: var(--chrome-btn-bg);
+}
+.sc-srv-balances h3, .sc-srv-balances p { margin: 0; }
+.sc-srv-balances h3 { font-size: 14px; }
+.sc-srv-sync-note { color: var(--sc-srv-caution); }
+.sc-tab.tab-cloud {
+  background: var(--chrome-btn-bg);
+  border-color: var(--chrome-btn-border);
+  color: var(--chrome-btn-text);
+}
+.sc-tab.tab-cloud:hover, .sc-tab.tab-cloud.active {
+  background: var(--chrome-btn-bg-hover);
+  border-color: var(--chrome-btn-border-hover);
+  color: var(--chrome-accent);
+}
 .sc-cloud-badge {
   min-width: 16px;
   padding: 0 4px;

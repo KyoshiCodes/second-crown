@@ -7,6 +7,7 @@
 //   local = server + (localNow - reported)
 // Pure functions only; no React, no I/O.
 
+import { D, toDecimalString } from "@second-crown/sim";
 import { STORES, type StoreName, type Stores } from "../net/guildApi";
 
 /** Largest store the wire accepts (server/playerstores.mjs). */
@@ -19,25 +20,33 @@ export const STORE_REPORT_BACKOFF_MS = 30_000;
 /** Wire store name → web resource key. */
 export const RESOURCE_KEY: Record<StoreName, string> = { Food: "food", Wood: "wood", Stone: "stone", Gold: "gold" };
 
-/** Bridge from the server panels to the local game. AppShell supplies it; tests can fake it. */
-export interface LocalStores {
-  /** The current local totals as wire stores, or null while the game has not loaded. */
-  read(): Stores | null;
-  /** Moves the local totals onto the server's confirmed stores (see matchServer). */
-  match(server: Stores, reported: Stores): void;
+export interface StoreReport {
+  hold: object;
+  stores: Stores;
 }
 
-function wireValue(raw: string | undefined): number {
-  const n = Number(raw ?? "0");
-  if (Number.isNaN(n) || n <= 0) return 0;
-  return Math.min(WIRE_STORE_MAX, Math.floor(n));
+/** Bridge from the server panels to the local game. AppShell supplies it; tests can fake it. */
+export interface LocalStores {
+  /** The loaded hold and its current wire balances, or null while loading. */
+  read(): StoreReport | null;
+  /** Apply a post-action balance only to the hold that made the report. */
+  match(server: Stores, report: StoreReport): boolean;
+}
+
+function localAmount(raw: string | undefined) {
+  if (raw === undefined) return D(0);
+  const amount = D(raw);
+  return Number.isFinite(amount.mantissa) && Number.isFinite(amount.exponent) ? amount : null;
 }
 
 /** Local resources → the four wire stores: whole numbers, clamped to the wire range. */
 export function toWireStores(resources: Record<string, string> | undefined | null): Stores | null {
   if (!resources) return null;
   const out = {} as Stores;
-  for (const s of STORES) out[s] = wireValue(resources[RESOURCE_KEY[s]]);
+  for (const s of STORES) {
+    const amount = localAmount(resources[RESOURCE_KEY[s]]);
+    out[s] = amount?.gte(WIRE_STORE_MAX) ? WIRE_STORE_MAX : Math.floor(amount?.max(0).toNumber() ?? 0);
+  }
   return out;
 }
 
@@ -46,9 +55,8 @@ export const sameStores = (a: Stores | null, b: Stores | null) =>
 
 /**
  * New local resource strings after a confirmed spend. For each store:
- * server + (localNow - reported), never below 0. A store whose local value cannot be read as a finite number
- * (beyond 1e308) is left unchanged. Values above the wire maximum keep their excess, because the report sent
- * the maximum and the difference is added back.
+ * Apply the difference between the confirmed balance and the report, preserving the local economy's movement.
+ * Use the same decimal precision as the economy and keep any excess above the wire maximum.
  */
 export function matchServer(
   resources: Record<string, string>,
@@ -58,10 +66,10 @@ export function matchServer(
   const next: Record<string, string> = {};
   for (const s of STORES) {
     const key = RESOURCE_KEY[s];
-    const now = Number(resources[key] ?? "0");
-    if (!Number.isFinite(now)) continue;
-    const value = Math.max(0, server[s] + (now - reported[s]));
-    next[key] = String(Number.isInteger(value) ? value : Math.round(value * 1000) / 1000);
+    const now = localAmount(resources[key]);
+    if (now === null) continue;
+    const change = server[s] - reported[s]; // both fit the wire range and are exact integers
+    next[key] = change === 0 && now.gte(0) ? resources[key] ?? "0" : toDecimalString(now.add(change).max(0));
   }
   return next;
 }
@@ -80,7 +88,12 @@ export interface MatchTarget {
 export function applyServerMatch(st: MatchTarget, server: Stores, reported: Stores): string {
   const next = matchServer(st.resources, server, reported);
   const before: Record<string, string> = {};
-  for (const key of Object.keys(next)) before[key] = st.resources[key] ?? "0";
+  for (const key of Object.keys(next)) {
+    const previous = st.resources[key] ?? "0";
+    if (next[key] === previous) delete next[key];
+    else before[key] = previous;
+  }
+  if (Object.keys(next).length === 0) return "Server stores confirmed.";
   Object.assign(st.resources, next);
   st.inputLog.push({
     tick: st.meta.tick,

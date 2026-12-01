@@ -5,10 +5,10 @@ Newest first. Plain language for playtesters.
 ## 2026-12-01 — New Cloud tab; your web stores reach the server
 
 - **Guild (server)** and **Research (server)** now have their own tab: **☁ Cloud**, at the end of the tab bar. The Kingdom tab is back to how it was before.
-- Raid notices about your hold now appear on the Cloud tab. A number on the tab tells you how many are waiting.
+- Raid notices about your hold appear on the Cloud tab. The count can update while you play on another tab.
 - The web game now sends your Food, Wood, Stone and Gold to the server every few seconds. Donations and research are paid from that count, and you no longer need the Godot client to set it.
-- When the server confirms a donation, research start or loot claim, your stores strip changes to the server's count. If the server says no, your stores stay the same.
-- The server limits how fast your stores can grow (about 60 per second). If you had a very large stockpile, the first donation may set the strip to a lower number.
+- **Server stores** shows the last confirmed balance and tells you when a report is capped or delayed. A confirmed store action updates your strip and keeps anything you earned or spent while waiting. A declined action leaves the strip alone.
+- If loot has been claimed and the new balance is still pending, use **Refresh from server** before your next store action. Sign-in is under **Show tools → Cloud**.
 - If you use the Godot client and the web game on the same account, both send stores to the server. The one that reported most recently is used.
 
 ## 2026-12-01 — Guild and Research in the web game

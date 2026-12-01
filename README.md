@@ -31,8 +31,10 @@ Defender notices appear on the Cloud tab, with a count on the tab button. **Refr
 while keeping the last confirmed data visible on errors.
 
 **Store sync.** The web game sends its Food, Wood, Stone and Gold to `POST /api/guild/stores` every 5 seconds, when
-they changed, and again right before a donation, research start or loot claim. After the server confirms one of
-those, the stores strip is set to the server's number. The login token decides whose stores they are.
+they changed, and again right before a donation, research start or loot claim. **Server stores** shows the last
+confirmed balance and report status. The resource strip applies confirmed post-action balances and preserves local
+changes made during the request. If a loot claim is confirmed and the balance is pending, use **Refresh from server**.
+The login token decides whose stores they are.
 See [the server setup](server/README.md#web-client-packagesapp).
 
 ## Tests

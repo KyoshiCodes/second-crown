@@ -84,7 +84,7 @@ export function AppShell() {
     cameraBand,
     toggleCameraBand,
     state,
-    act,
+    act, readState,
     tapHoldTile,
     saveNow, exportSave, importSaveFile, newGame,
   } = engine;
@@ -105,12 +105,17 @@ export function AppShell() {
 
   // Bridge between the Cloud tab and the local stores strip. Reads the live state; writes only through act,
   // and only after the server confirmed a spend (see guild/storeSync.ts).
-  const stateRef = React.useRef(state);
-  stateRef.current = state;
   const localStores = React.useMemo<LocalStores>(() => ({
-    read: () => toWireStores(stateRef.current?.resources),
-    match: (server, reported) => act((st) => applyServerMatch(st, server, reported)),
-  }), [act]);
+    read: () => {
+      const hold = readState();
+      return hold ? { hold, stores: toWireStores(hold.resources)! } : null;
+    },
+    match: (server, report) => {
+      if (readState() !== report.hold) return false;
+      act((st) => applyServerMatch(st, server, report.stores));
+      return true;
+    },
+  }), [act, readState]);
 
   React.useEffect(() => {
     document.title = hold + " - Second Crown";
@@ -179,6 +184,7 @@ export function AppShell() {
                 key={id}
                 type="button"
                 className={`sc-tab tab-${id} ${isActive ? "active" : ""}`}
+                aria-current={isActive ? "page" : undefined}
                 onClick={() => setTab(id)}
               >
                 <span className="sc-tab-icon">{TAB_ICON[id]}</span>
@@ -186,7 +192,7 @@ export function AppShell() {
                 {id === "war" && <SlotPips state={state} compact />}
                 {id === "crown" && <NewsUnreadBadge />}
                 {id === "cloud" && cloudNotices > 0 ? (
-                  <span className="sc-cloud-badge" title={`${cloudNotices} defender notice${cloudNotices === 1 ? "" : "s"}`}>{cloudNotices}</span>
+                  <span className="sc-cloud-badge" aria-label={`${cloudNotices} unread defender notice${cloudNotices === 1 ? "" : "s"}`}>{cloudNotices}</span>
                 ) : null}
                 {isActive && (
                   <span className="sc-tab-lantern" title="Active lantern tick" aria-hidden="true">

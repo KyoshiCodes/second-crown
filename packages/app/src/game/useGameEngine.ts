@@ -321,6 +321,8 @@ export function useGameEngine() {
     persist(st);
   }, [syncUi, persist]);
 
+  const readState = React.useCallback(() => engineRef.current?.getState(), []);
+
   const dismissAway = React.useCallback(() => setAwaySummary(null), []);
 
   const saveNow = React.useCallback(() => {
@@ -441,6 +443,7 @@ export function useGameEngine() {
     setCameraBand: setCameraBandExplicit,
     toggleCameraBand,
     state: engineRef.current?.getState(),
+    readState,
     act,
     tapHoldTile,
     saveNow, exportSave, importSaveFile, newGame,
