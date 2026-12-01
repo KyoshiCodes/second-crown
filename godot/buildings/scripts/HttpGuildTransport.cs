@@ -1,5 +1,6 @@
 using System;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Threading.Tasks;
 using GameCore;
@@ -31,10 +32,20 @@ public sealed class HttpGuildTransport : IGuildTransport, IDisposable
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("SecondCrownPrototype/0.3");
     }
 
+    /// <summary>
+    /// POSTs the body. A request with a <see cref="GuildHttpRequest.Bearer"/> token carries
+    /// <c>Authorization: Bearer &lt;token&gt;</c> (set per request, never on the shared client); without one no
+    /// Authorization header is sent, so the server falls back to the body's "actor".
+    /// </summary>
     public async Task<GuildHttpResponse> Send(GuildHttpRequest request)
     {
-        using var content = new StringContent(request.Body, Encoding.UTF8, "application/json");
-        using var response = await _http.PostAsync(Endpoint + request.Path, content).ConfigureAwait(false);
+        using var message = new HttpRequestMessage(HttpMethod.Post, Endpoint + request.Path)
+        {
+            Content = new StringContent(request.Body, Encoding.UTF8, "application/json"),
+        };
+        if (!string.IsNullOrEmpty(request.Bearer))
+            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", request.Bearer);
+        using var response = await _http.SendAsync(message).ConfigureAwait(false);
         string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
         return new GuildHttpResponse((int)response.StatusCode, body);
     }

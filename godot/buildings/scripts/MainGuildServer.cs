@@ -37,9 +37,8 @@ public partial class Main
         : GuildServiceConfig.Resolve(OS.GetCmdlineUserArgs(), GuildConfigOnDisk);
 
     /// <summary>A text field has the keyboard (board shortcuts and arrow panning stay off).</summary>
-    private bool TextFieldFocused => _nameEdit?.HasFocus() == true || _guildUrlEdit?.HasFocus() == true;
-
-    private static RemoteGuildService HttpGuildService(GuildServiceConfig c) => new(new HttpGuildTransport(c.BaseUrl, c.TimeoutMs));
+    private bool TextFieldFocused => _nameEdit?.HasFocus() == true || _guildUrlEdit?.HasFocus() == true
+        || _serverTokenEdit?.HasFocus() == true;
 
     /// <summary>The stub a session falls back to: guild.json for live runs, memory for batch runs.</summary>
     private LocalGuildService LocalGuildFallback() => _guildLive
@@ -54,6 +53,11 @@ public partial class Main
     {
         if (first?.Status != GuildReplyStatus.Unavailable || service is not RemoteGuildService { Unreachable: true } remote) return false;
         GD.PushWarning($"Guild server: {remote.LastError}");
+        if (remote.SignInRefused) // the server is up but refused the token: never swap to the stub behind the player's back
+        {
+            _hud.Toast("Server sign-in refused", "Guild and raids are paused. You ▸ Guest or paste a new token.", false);
+            return false;
+        }
         if (!GuildConfig.FallbackToLocal)
         {
             _hud.Toast($"Guild HTTP · {remote.FailureCaption}", "Keeping HTTP. Retrying the guild connection.", false);
@@ -70,7 +74,8 @@ public partial class Main
     {
         if (_guildService is RemoteGuildService r)
             return r.Unreachable ? $"HTTP · {r.FailureCaption} · retrying"
-                : r.EverConnected ? $"HTTP connected · {Host(r.Endpoint)}" : $"HTTP connecting · {Host(r.Endpoint)}";
+                : r.EverConnected ? $"HTTP connected · {Host(r.Endpoint)}{(ActiveSession != null ? " · token" : "")}"
+                : $"HTTP connecting · {Host(r.Endpoint)}";
         if (_guildFellBack != null) return $"Local fallback · {_guildFellBack.FailureCaption}";
         return GuildConfig.InvalidUrlSource != null ? "Local stub · invalid HTTP URL" : "Local stub · this device";
     }
@@ -84,6 +89,8 @@ public partial class Main
         string details = $"Configured: {(GuildConfig.Http ? GuildConfig.BaseUrl : "Local stub")} ({GuildConfig.Source})";
         if (GuildConfig.InvalidUrlSource is { } invalid) details += $"\nInvalid HTTP base URL from {invalid}.";
         if (remote?.LastError is { } error) details += $"\n{error}";
+        details += _gameSession == null ? "\nGame token: none (requests carry the profile id as actor)"
+            : $"\nGame token: {_gameSession.AccountId} for {Host(_gameSession.BaseUrl)}{(ActiveSession != null ? " (sent)" : " (not sent)")}";
         return details;
     }
 

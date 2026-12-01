@@ -193,6 +193,7 @@ public partial class Main
         {
             var r = await request(service);
             if (!ReferenceEquals(service, _guildService) || !IsInsideTree() || actor != MyGuildId) return null;
+            NoteGuildAuth(service); // MainAccount
             if (r.Status == GuildReplyStatus.Unavailable)
             {
                 _raidUnavailable = true;

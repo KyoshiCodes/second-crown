@@ -118,6 +118,26 @@ test("guild + raid endpoints on the live server", async (t) => {
   const asAlice = await post("/api/guild/donate", { wire: 1, actor: "me", store: "Wood", amount: 5 }, { Authorization: "Bearer alice" });
   assert.equal(asAlice.json.message, "Not a guild member");
 
+  // the Godot sign-in path: POST /guest hands out a token; guild and raid calls carry it and play as that account
+  const guest = await (await fetch(base + "/guest?name=Wren", { method: "POST" })).json();
+  assert.match(guest.id, /^guest_[0-9a-f]+$/);
+  const guestMe = await (await fetch(base + "/me", { headers: { Authorization: `Bearer ${guest.token}` } })).json();
+  assert.deepEqual([guestMe.id, guestMe.name, guestMe.kind], [guest.id, "Wren", "guest"]);
+  const asGuest = await post("/api/guild/fetch", { wire: 1, actor: "me" }, { Authorization: `Bearer ${guest.token}` });
+  assert.deepEqual([asGuest.status, asGuest.json.status, asGuest.json.view.guild.members.some((m) => m.id === guest.id)], [200, "Ok", false]);
+  const guestRaids = await post("/api/raids/fetch", { wire: 1, actor: "me" }, { Authorization: `Bearer ${guest.token}` });
+  assert.deepEqual([guestRaids.status, guestRaids.json.status, guestRaids.json.raids.length], [200, "Ok", 0]);
+  const woodBefore = (await post("/api/guild/fetch", { wire: 1, actor: "me" })).json.view.guild.treasury.Wood;
+  // refused tokens and malformed headers are 401 on both halves, with the matching wire envelope; nothing is applied
+  for (const [p, auth] of [["/api/raids/fetch", "Bearer nope"], ["/api/raids/claim", "Bearer "], ["/api/guild/donate", "Basic YTpi"],
+    ["/api/guild/donate", `Bearer ${guest.token} extra`]]) {
+    const res = await post(p, { wire: 1, actor: "me", store: "Wood", amount: 1, raid: "raid-1" }, { Authorization: auth });
+    assert.deepEqual([res.status, res.json.status, res.headers.get("www-authenticate")], [401, "Refused", "Bearer"], `${p} ${auth}`);
+    assert.ok(p.startsWith("/api/raids/") ? Array.isArray(res.json.raids) : Array.isArray(res.json.finished));
+  }
+  const unchanged = await post("/api/guild/fetch", { wire: 1, actor: "me" });
+  assert.equal(unchanged.json.view.guild.treasury.Wood, woodBefore);
+
   const raids = await post("/api/raids/fetch", { wire: 1, actor: "me" });
   assert.equal(raids.json.targets.length, 3);
   const declare = await post("/api/raids/declare", { wire: 1, actor: "me",

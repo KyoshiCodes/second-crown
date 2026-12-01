@@ -1383,6 +1383,7 @@ public partial class Main : Node3D
         // You: player name and colour (also the chip on the top strip), Discord link and Sign out.
         BuildPlayerUi();
         BuildAccountUi();
+        BuildServerAccountUi(); // MainAccount: game server sign-in (the token guild and raid calls carry)
 
         // Staff ▸ Server: Oracle server hooks and shared-time overrides.
         BuildServerTab();

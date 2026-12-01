@@ -93,10 +93,21 @@ public partial class Main
         set.CustomMinimumSize = new Vector2(57f, 0f);
         set.Alignment = HorizontalAlignment.Center;
 
+        // Banner colour and the marker share one line so the tab stays short enough to clear the board.
+        var captionRow = GameHud.Row(_playerTab);
         _playerColorLabel = UiTheme.Caption();
         _playerColorLabel.MouseFilter = Control.MouseFilterEnum.Pass;
         _playerColorLabel.TooltipText = $"Local profile\n{ProjectSettings.GlobalizePath(_player.Path)}";
-        _playerTab.AddChild(_playerColorLabel);
+        captionRow.AddChild(_playerColorLabel);
+        _presenceInfo = UiTheme.Caption();
+        _presenceInfo.Name = "PresenceInfo";
+        _presenceInfo.AddThemeColorOverride("font_color", UiTheme.Text);
+        _presenceInfo.HorizontalAlignment = HorizontalAlignment.Right;
+        _presenceInfo.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _presenceInfo.ClipText = true;
+        _presenceInfo.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _presenceInfo.MouseFilter = Control.MouseFilterEnum.Pass;
+        captionRow.AddChild(_presenceInfo);
         var colorRow = GameHud.Row(_playerTab);
         var group = new ButtonGroup();
         for (int i = 0; i < PlayerIdentity.Colors.Length; i++)
@@ -131,10 +142,6 @@ public partial class Main
             _swatches.Add(swatch);
         }
 
-        _playerTab.AddChild(new HSeparator());
-        _presenceInfo = UiTheme.Caption();
-        _presenceInfo.AddThemeColorOverride("font_color", UiTheme.Text);
-        _playerTab.AddChild(_presenceInfo);
         OnPlayerChanged();
     }
 
@@ -256,7 +263,7 @@ public partial class Main
         bool flash = _presenceMoved || (changed && (now.Kind != _presence.Kind || now.Target != _presence.Target || now.Kind != PresenceKind.Unit));
         _presence = now;
         _presenceMoved = false;
-        if (changed && _presenceInfo != null) _presenceInfo.Text = PresenceText(now);
+        if (changed && _presenceInfo != null) _presenceInfo.Text = _presenceInfo.TooltipText = PresenceText(now);
         if (changed)
         {
             RefreshPlayersList();

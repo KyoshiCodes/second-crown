@@ -72,7 +72,8 @@ public partial class Main
     private string GuildHex => UiTheme.Hex(GuildColor);
 
     /// <summary>Your id on the guild roster (the profile id).</summary>
-    private string MyGuildId => _player?.Id ?? "me";
+    /// <summary>Your id in the guild: the server account while its token is in use (MainAccount), else the profile id.</summary>
+    private string MyGuildId => ActiveSession?.AccountId ?? _player?.Id ?? "me";
     private long GuildNow => _guildService?.Remote == true && _guild is { } view
         ? view.ServerUnixMs + (ClockNow - _guildViewReceivedAt) : ClockNow;
 
@@ -251,6 +252,7 @@ public partial class Main
 
         if (GuildConfig.InvalidUrlSource is { } source)
             _hud.Toast("Invalid guild HTTP URL", $"Check {source}. Using the local stub.", false);
+        InitGameSession(); // MainAccount: the saved game token, before the HTTP adapter is made
         _ = OpenGuild(CreateGuildService()); // the stub answers at once; a server reply would land a few frames later
     }
 
@@ -291,6 +293,8 @@ public partial class Main
         var r = await GuildCall(s => s.Fetch(MyGuildId));
         if (!ReferenceEquals(service, _guildService) || !IsInsideTree()) return false;
         _guildOpening = false;
+        RefreshServerAccountUi(); // MainAccount: the chip follows the service
+        if (service is RemoteGuildService { SignInRefused: false }) ConfirmGameSession();
         if (await FallBackIfUnreachable(service, r)) return _guild != null; // MainGuildServer: HTTP → local stub
         if (r?.Status == GuildReplyStatus.Unavailable && service is LocalGuildService local)
         {
@@ -323,6 +327,7 @@ public partial class Main
             if (!call.IsCompleted && pending.Length == 0) RefreshGuildUi();
             var r = await call;
             if (!ReferenceEquals(service, _guildService) || !IsInsideTree()) return null;
+            NoteGuildAuth(service); // MainAccount: a 401 marks the token refused
             if (r.Status == GuildReplyStatus.Unavailable)
             {
                 _guildSaveBlocked = true;

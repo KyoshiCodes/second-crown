@@ -7,8 +7,12 @@ using System.Threading.Tasks;
 
 namespace GameCore;
 
-/// <summary>One request the remote guild client sends: always a POST of a JSON body to a path under the base URL.</summary>
-public sealed record GuildHttpRequest(string Path, string Body);
+/// <summary>
+/// One request the remote guild client sends: always a POST of a JSON body to a path under the base URL.
+/// <paramref name="Bearer"/> is the game login token; a transport sends it as <c>Authorization: Bearer &lt;token&gt;</c>
+/// and sends no Authorization header at all when it is null or empty.
+/// </summary>
+public sealed record GuildHttpRequest(string Path, string Body, string? Bearer = null);
 
 /// <summary>What came back: the HTTP status and the body text (a <see cref="GuildWire"/> / <see cref="RaidWire"/> reply).</summary>
 public sealed record GuildHttpResponse(int Status, string Body);
@@ -45,8 +49,10 @@ public interface IGuildTransport
 /// </code>
 ///
 /// No request carries a time: build starts, finishes, marches and arrivals come from the server's clock alone.
-/// "actor" is the prototype's stand-in for a signed-in session; a real server takes the player from the session and
-/// ignores it. A malformed body or an unsupported wire answers <c>400</c>, an unknown path <c>404</c> (plain text).
+/// "actor" is the prototype's stand-in for a signed-in session. When the request carries a game token
+/// (<c>Authorization: Bearer &lt;token&gt;</c>, see <see cref="RemoteGuildService.AccessToken"/>) the Node server takes the
+/// player from the token and ignores "actor"; a token it does not know is answered <c>401</c>. With no token the
+/// server (and <see cref="Handle"/>) uses "actor", which keeps the local stub and offline tests working. A malformed body or an unsupported wire answers <c>400</c>, an unknown path <c>404</c> (plain text).
 /// </summary>
 public static class GuildApi
 {
@@ -90,9 +96,10 @@ public static class GuildApi
 
     /// <summary>
     /// Answers one request with <paramref name="service"/>: routes by path, reads the body, calls the service and
-    /// returns its reply on the wire. Pure (no sockets): a host only moves the strings.
+    /// returns its reply on the wire. Pure (no sockets): a host only moves the strings. <paramref name="accountId"/> is
+    /// the player a host took from a verified token; when given, the body's "actor" is ignored (as on the Node server).
     /// </summary>
-    public static async Task<GuildHttpResponse> Handle(IGuildService service, string path, string body)
+    public static async Task<GuildHttpResponse> Handle(IGuildService service, string path, string body, string? accountId = null)
     {
         path = (path ?? "").TrimEnd('/');
         if (!Paths.Contains(path)) return new GuildHttpResponse(404, $"unknown endpoint {path}");
@@ -109,7 +116,7 @@ public static class GuildApi
         }
         try
         {
-            string actor = Str(o, "actor");
+            string actor = accountId ?? Str(o, "actor");
             switch (path)
             {
                 case FetchPath: return Ok(await service.Fetch(actor));
@@ -135,6 +142,15 @@ public static class GuildApi
 
     private static GuildHttpResponse Ok(GuildReply r) => new(200, GuildWire.ToJson(r));
     private static GuildHttpResponse Ok(RaidReply r) => new(200, RaidWire.ToJson(r));
+
+    /// <summary>The 401 a host sends when a request's game token is not known (same envelope as the Node server).</summary>
+    public static GuildHttpResponse Unauthorized(string path)
+    {
+        const string message = "Game sign-in was refused. Check the bearer token.";
+        return new(401, IsRaid(path)
+            ? RaidWire.ToJson(RaidReply.Unavailable(message) with { Status = GuildReplyStatus.Refused })
+            : GuildWire.ToJson(new GuildReply(GuildReplyStatus.Refused, message, null, Array.Empty<string>())));
+    }
 
     private static GuildHttpResponse BadRequest(string path, string why)
     {
@@ -180,6 +196,15 @@ public sealed class RemoteGuildService : IGuildService, IDisposable
     /// <summary>At least one call got a readable reply.</summary>
     public bool EverConnected { get; private set; }
 
+    /// <summary>
+    /// The game login token sent with every guild and raid request (<see cref="GuildHttpRequest.Bearer"/>), or null to
+    /// send none (the server then uses the request's "actor"). Set it before the first call.
+    /// </summary>
+    public string? AccessToken { get; set; }
+
+    /// <summary>The last call was answered 401: the server did not accept <see cref="AccessToken"/>. Cleared by a good reply.</summary>
+    public bool SignInRefused { get; private set; }
+
     public Task<GuildReply> Fetch(string actorId) => Guild(GuildApi.Fetch(actorId));
     public Task<GuildReply> Found(string actorId, string actorName, string guildName) => Guild(GuildApi.Found(actorId, actorName, guildName));
     public Task<GuildReply> Donate(string actorId, string store, int amount) => Guild(GuildApi.Donate(actorId, store, amount));
@@ -206,6 +231,7 @@ public sealed class RemoteGuildService : IGuildService, IDisposable
     private async Task<(T? Reply, string? Error)> Exchange<T>(GuildHttpRequest request, Func<string, T> parse) where T : class
     {
         GuildHttpResponse response;
+        if (!string.IsNullOrEmpty(AccessToken)) request = request with { Bearer = AccessToken };
         try
         {
             response = await _transport.Send(request);
@@ -235,7 +261,7 @@ public sealed class RemoteGuildService : IGuildService, IDisposable
             || reply is RaidReply { Ok: true, ServerUnixMs: <= 0 })
             return Fail<T>("Incompatible reply", $"The guild server at {Endpoint} sent a reply this client cannot read.");
 
-        Unreachable = false;
+        Unreachable = SignInRefused = false;
         LastError = FailureCaption = null;
         EverConnected = true;
         return (reply, null);
@@ -251,7 +277,10 @@ public sealed class RemoteGuildService : IGuildService, IDisposable
             413 => "Request too large (413)",
             _ => $"HTTP {status}",
         };
-        return Fail<T>(caption, $"The guild server at {Endpoint} answered HTTP {status}.");
+        SignInRefused = status == 401;
+        return Fail<T>(caption, status == 401
+            ? $"The guild server at {Endpoint} refused the game sign-in token (HTTP 401). Sign in again."
+            : $"The guild server at {Endpoint} answered HTTP {status}.");
     }
 
     private (T? Reply, string? Error) Fail<T>(string caption, string error) where T : class

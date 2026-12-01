@@ -1341,6 +1341,26 @@ foreach (var sc in scenarios)
         "{\"wire\":1,\"status\":\"Ok\"}"))));
     Check(partial.Donate("me", "Wood", 25).Result.Status == GuildReplyStatus.Unavailable
         && partial.FetchRaids("me").Result.Status == GuildReplyStatus.Unavailable, "partial Ok replies cannot confirm changes without a guild view or raid clock");
+    // Game login token: sent as the request's Bearer on every guild and raid call, none when unset; 401 = sign-in refused.
+    var bearers = new List<string?>();
+    var signedIn = new RemoteGuildService(new FuncTransport("http://token.test", async r =>
+    {
+        bearers.Add(r.Bearer);
+        return r.Bearer == "bad" ? new GuildHttpResponse(401, "{\"wire\":1,\"status\":\"Refused\",\"message\":\"Game sign-in was refused.\"}")
+            : await GuildApi.Handle(server, r.Path, r.Body);
+    }));
+    signedIn.Fetch("me").Wait();
+    signedIn.AccessToken = "tok-1";
+    signedIn.Fetch("me").Wait();
+    signedIn.FetchRaids("me").Wait();
+    signedIn.ClaimRaid("me", "raid-none").Wait();
+    Check(bearers.SequenceEqual(new string?[] { null, "tok-1", "tok-1", "tok-1" }), "the token rides on every guild and raid request once set, and is absent before");
+    signedIn.AccessToken = "bad";
+    var refusedToken = signedIn.Fetch("me").Result;
+    Check(refusedToken.Status == GuildReplyStatus.Unavailable && signedIn.SignInRefused && signedIn.FailureCaption == "Sign-in refused (401)"
+          && signedIn.FetchRaids("me").Result.Status == GuildReplyStatus.Unavailable, "a refused token (401) never confirms a change and says sign-in was refused");
+    signedIn.AccessToken = null;
+    Check(signedIn.Fetch("me").Result.Ok && !signedIn.SignInRefused && bearers.Last() == null, "clearing the token goes back to the actor field");
     var timeout = new RemoteGuildService(new FuncTransport("http://slow.test", _ => throw new TaskCanceledException()));
     Check(timeout.Fetch("me").Result.Status == GuildReplyStatus.Unavailable
         && timeout.FailureCaption == "Connection timed out", "a timeout can be shown separately from a refused connection");

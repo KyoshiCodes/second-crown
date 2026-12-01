@@ -26,6 +26,17 @@ public sealed class GuildHttpHost : IDisposable
     /// <summary>Requests answered so far.</summary>
     public int Served { get; private set; }
 
+    /// <summary>
+    /// Optional game accounts: token → account id (null = unknown token). When set, the host behaves like the Node
+    /// server: a request with <c>Authorization: Bearer &lt;token&gt;</c> plays as that account, an unknown token is answered
+    /// 401, and a request with no Authorization header uses the body's "actor". When null (the default dev server) tokens
+    /// are ignored and "actor" is always used.
+    /// </summary>
+    public Func<string, string?>? Accounts { get; set; }
+
+    /// <summary>The Authorization header of the last POST (null when it had none), for checks.</summary>
+    public string? LastAuthorization { get; private set; }
+
     /// <summary>The base URL clients use ("http://localhost:8790").</summary>
     public string BaseUrl { get; }
 
@@ -71,7 +82,16 @@ public sealed class GuildHttpHost : IDisposable
         {
             string body;
             using (var reader = new StreamReader(req.InputStream, Encoding.UTF8)) body = await reader.ReadToEndAsync();
-            reply = await GuildApi.Handle(_service, path, body);
+            string? authorization = LastAuthorization = req.Headers["Authorization"];
+            string? account = null;
+            if (Accounts != null && authorization != null)
+            {
+                string token = authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? authorization[7..].Trim() : "";
+                account = token.Length > 0 ? Accounts(token) : null;
+            }
+            reply = Accounts != null && authorization != null && account == null
+                ? GuildApi.Unauthorized(path)
+                : await GuildApi.Handle(_service, path, body, account);
         }
         Served++;
         byte[] bytes = Encoding.UTF8.GetBytes(reply.Body);

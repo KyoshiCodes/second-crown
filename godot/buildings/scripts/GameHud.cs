@@ -57,6 +57,9 @@ public sealed class GameHud
     /// <summary>The STAFF tag on the player chip is showing.</summary>
     public bool StaffTagVisible => _staffTag.Visible;
 
+    /// <summary>Game server sign-in tag on the player chip ("Online", "Signed out", "Refused"; "" when hidden).</summary>
+    public string ServerTagText => _serverTag.Text;
+
     /// <summary>Visible text of the key list (for checks).</summary>
     public string HelpText
     {
@@ -94,6 +97,8 @@ public sealed class GameHud
     private readonly Label _playerName;
     private readonly Label _discordTag;
     private readonly Label _staffTag;
+    private readonly Label _serverTag;
+    private bool _serverTagShown;
     private readonly Label _dockTitle;
     private readonly HBoxContainer _staffBar;
     private readonly Button _staffButton;
@@ -189,7 +194,7 @@ public sealed class GameHud
         _conditions.VerticalAlignment = VerticalAlignment.Center;
         clockBox.AddChild(_conditions);
 
-        _playerChip = MakePlayerChip(out _playerDotStyle, out _playerName, out _discordTag, out _staffTag);
+        _playerChip = MakePlayerChip(out _playerDotStyle, out _playerName, out _discordTag, out _staffTag, out _serverTag);
         row.AddChild(_playerChip);
 
         _keysButton = UiTheme.Button(row, "Keys", ToggleHelp, "F1");
@@ -340,8 +345,23 @@ public sealed class GameHud
         _ => UiTheme.Dim,
     };
 
+    /// <summary>
+    /// The game server sign-in tag beside the Discord status. <paramref name="text"/> "" hides it (local stub, nothing to
+    /// sign in to).
+    /// </summary>
+    public void SetServer(string text, Color color, string tooltip)
+    {
+        _serverTagShown = text.Length > 0;
+        _serverTag.Text = text;
+        _serverTag.TooltipText = tooltip;
+        _serverTag.AddThemeColorOverride("font_color", color);
+        _serverTag.Visible = _serverTagShown && _playerName.Visible;
+        UpdateChipTip();
+    }
+
     private void UpdateChipTip() => _playerChip.TooltipText =
-        $"{_playerName.Text}\n{_discordTag.TooltipText}{(_staffTag.Visible ? "\nStaff tools unlocked" : "")}\nOpen your name, banner and Discord controls";
+        $"{_playerName.Text}\n{_discordTag.TooltipText}{(_serverTagShown ? $"\n{_serverTag.TooltipText}" : "")}"
+        + $"{(_staffTag.Visible ? "\nStaff tools unlocked" : "")}\nOpen your name, banner, Discord and server sign-in";
 
     public bool CoversPresence(Rect2 rect) => HelpOpen || rect.Position.Y < TopInset
         || (Dock.Visible && Dock.GetGlobalRect().Grow(4f).Intersects(rect))
@@ -454,6 +474,7 @@ public sealed class GameHud
         _titleName.Visible = viewport.X >= 1040f;
         _playerName.Visible = viewport.X >= 950f;
         _discordTag.Visible = _playerName.Visible;
+        _serverTag.Visible = _serverTagShown && _playerName.Visible;
         foreach (var r in _resources)
         {
             r.Value += r.PerSecond * delta;
@@ -653,7 +674,7 @@ public sealed class GameHud
         return holder;
     }
 
-    private PanelContainer MakePlayerChip(out StyleBoxFlat dotStyle, out Label name, out Label discord, out Label staff)
+    private PanelContainer MakePlayerChip(out StyleBoxFlat dotStyle, out Label name, out Label discord, out Label staff, out Label server)
     {
         var chip = new PanelContainer
         {
@@ -708,6 +729,9 @@ public sealed class GameHud
         staff.AddThemeFontSizeOverride("font_size", 10);
         staff.AddThemeColorOverride("font_color", UiTheme.Gold);
         account.AddChild(staff);
+        server = new Label { Name = "ServerTag", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+        server.AddThemeFontSizeOverride("font_size", 10);
+        account.AddChild(server);
         chip.GuiInput += e =>
         {
             if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })

@@ -163,6 +163,16 @@ public partial class Main
         _loginDiscordNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         col.AddChild(_loginDiscordNote);
 
+        _loginServer = UiTheme.Caption();
+        _loginServer.Name = "LoginServer";
+        _loginServer.ClipText = true;
+        _loginServer.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _loginServer.MouseFilter = Control.MouseFilterEnum.Pass;
+        col.AddChild(_loginServer);
+        var serverHint = UiTheme.Caption("Online guild and raids: You tab ▸ Guest, or paste a game token.");
+        serverHint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        col.AddChild(serverHint);
+
         _loginStaffNote = UiTheme.Caption("Staff testing enabled. Tools unlock after sign-in.");
         _loginStaffNote.AddThemeColorOverride("font_color", UiTheme.Gold);
         _loginStaffNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -262,6 +272,7 @@ public partial class Main
 
     private void RefreshAccountUi()
     {
+        RefreshServerAccountUi(); // MainAccount
         var state = _player.Discord;
         string status = _player.DiscordLabel;
         _hud?.SetAccount(status, state, _staff);

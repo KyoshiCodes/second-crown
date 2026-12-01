@@ -71,13 +71,32 @@ The HTTP 4xx cases carry a wire `Refused` body and the 500 case carries `Unavail
 
 - **Time** comes from the Node process. Client timestamps cannot set build, presence, or raid deadlines. Confirmed timestamps are Unix milliseconds.
 - **Confirmation** follows the write to `DATA_DIR/guild/guild.json` or `raids.json` for persistent player actions. Failed writes roll those actions back. Raid loot is credited only after the ledger write succeeds. A timer-driven update can report `persisted: false` while its write is pending. A damaged file is preserved and the affected service reports `Unavailable`.
-- **Identity** comes from a valid `Authorization: Bearer <game token>` when supplied. With no authorization header the prototype uses the body actor. Godot currently sends its local player ID. Each server has one guild.
+- **Identity.** Each server has one guild. The server works out who you are like this:
+  1. **A valid game token wins.** `Authorization: Bearer <token>` (the token from `POST /guest` or Discord sign-in, the
+     same one the web game keeps) makes the request play as that account id (`guest_…` or `discord_…`). The body's
+     `actor` is ignored.
+  2. **A bad token is refused.** Any `Authorization` header the server cannot match to an account gets **401** with a
+     wire `Refused` body and `WWW-Authenticate: Bearer`. That includes an unknown or expired token, an empty
+     `Bearer `, and a non-Bearer scheme. Nothing is applied.
+  3. **No header means `actor`.** With no `Authorization` header at all the body `actor` is used. That path is for the local
+     stub and offline tests only.
+- **Godot sign-in** uses two existing routes. `POST /guest?name=Aster` returns `{ id, token, name }`, and the route is
+  rate-limited per address. `GET /me` with the bearer token returns `{ id, name, kind }`, or 401. Godot keeps the
+  token in `user://game_session.json` and sends it only to the server that issued it. Check a token by hand:
+
+  ```powershell
+  $t = (Invoke-RestMethod -Method Post -Uri "http://localhost:8787/guest?name=Tester").token
+  Invoke-RestMethod -Uri "http://localhost:8787/me" -Headers @{ Authorization = "Bearer $t" }
+  Invoke-RestMethod -Method Post -Uri "http://localhost:8787/api/guild/fetch" -Headers @{ Authorization = "Bearer $t" } -ContentType "application/json" -Body '{"wire":1}'
+  ```
 - **Code** lives in `guildhttp.mjs` for routing, `guildservice.mjs` for confirmed state, and `guildstore.mjs` for persistence. `guildrules.mjs` and `raidrules.mjs` hold the pure rules ported from the C# prototype.
 
 In Godot, open **Staff ▸ Server ▸ Guild service**, enter the Node base URL and press **Use HTTP**. You can also launch
 with `-- --guild-url=http://localhost:8787`. For a deployed Oracle instance, **Oracle** fills in the hosted address.
 **Fallback on connect** uses the local guild and raid saves if the first fetch cannot reach a compatible API. An
-established HTTP session retries on the same server and keeps the last confirmed view. [Godot setup](../godot/buildings/README.md#guild-service-local-stub-or-http-adapter)
+established HTTP session retries on the same server and keeps the last confirmed view. A refused token (401) never
+falls back: Godot shows **Refused** and waits for a new sign-in. To sign in from Godot, open **You ▸ Guest** or
+**You ▸ Token**. [Godot setup](../godot/buildings/README.md#game-server-sign-in-login-token)
 
 ## Discord app (you create this once)
 

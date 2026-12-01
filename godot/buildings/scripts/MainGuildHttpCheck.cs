@@ -142,6 +142,57 @@ public partial class Main
         Click(Find<Button>("GuildMainView"));
         await Frames(2);
 
+        // ---- game login token: sent on every guild and raid call, the account replaces the actor, a bad token is 401
+        Check(host.LastAuthorization == null && _hud.ServerTagText == "Signed out",
+            $"with no token nothing is sent but the actor, and the chip says Signed out ('{_hud.ServerTagText}')");
+        host.Accounts = token => token == "tok-aster" ? "acct-aster" : null; // behave like the Node server
+        _gameSession = new GameSession(host.BaseUrl, "tok-aster", "acct-aster", "Aster", "guest");
+        ReconnectGuildForAccount(host.BaseUrl);
+        Check(await Until(() => _guildService is RemoteGuildService { EverConnected: true, AccessToken: "tok-aster" } && !_guildBusy && !_guildOpening),
+            "signing in reconnects the HTTP guild with the token");
+        Check(host.LastAuthorization == "Bearer tok-aster" && MyGuildId == "acct-aster" && _guildActor == "acct-aster" && _guild?.Member("acct-aster") == null,
+            "the token rides on the guild fetch and the server account is your guild id");
+        Click(Find<Button>("GuildRaidView"));
+        Check(await Until(() => _raids != null && !_raidBusy) && host.LastAuthorization == "Bearer tok-aster", "raid calls carry the token too");
+        Click(Find<Button>("GuildMainView"));
+        _hud.ShowTab(_playerTab);
+        await Frames(3);
+        Check(_hud.ServerTagText == "Online" && _serverAccountLabel.Text == "Server · Aster (guest)" && Fits(_serverAccountLabel)
+              && Fits(_serverGuestButton) && Fits(_serverPasteButton) && _serverGuestButton.Text == "Forget" && !_serverGuestButton.Disabled,
+            $"the chip and You tab show the signed-in account ('{_hud.ServerTagText}', '{_serverAccountLabel.Text}')");
+        Check(DockClear(), "the You tab with server sign-in clears the board by day");
+        await Shot("http_token_day");
+        Click(Find<Button>("ServerPasteToken"));
+        await Frames(2);
+        Check(_serverTokenRow.Visible && !_serverStatusRow.Visible && _serverTokenEdit.Secret && Fits(_serverTokenEdit) && Fits(_serverUseTokenButton)
+              && DockClear() && TextFieldFocused, "Token swaps the row for a hidden-text paste box that fits and clears the board");
+        Click(Find<Button>("ServerTokenCancel"));
+        await Frames(2);
+        Check(_serverStatusRow.Visible && !_serverTokenRow.Visible && _serverTokenEdit.Text == "", "✕ goes back without sending anything");
+        _sky.JumpTo(DayPhase.Night);
+        await Frames(12);
+        Check(DockClear() && _serverAccountLabel.IsVisibleInTree(), "the You tab with server sign-in clears the board at night");
+        await Shot("http_token_night");
+        _sky.JumpTo(DayPhase.Day);
+
+        _gameSession = _gameSession with { Token = "tok-stale" };
+        ReconnectGuildForAccount(host.BaseUrl);
+        Check(await Until(() => !_guildOpening && !_guildBusy), "a stale token's fetch comes back");
+        Check(_guildService is RemoteGuildService { SignInRefused: true } && _gameSessionRefused && _guildSaveBlocked && _guild == null
+              && host.LastAuthorization == "Bearer tok-stale" && _hud.ServerTagText == "Refused" && _serverAccountLabel.Text.Contains("token refused"),
+            $"a refused token (401) is shown as Refused, applies nothing and does not fall back to the stub ('{_hud.ServerTagText}')");
+
+        Click(_serverGuestButton); // shows Forget while a token is saved
+        Check(await Until(() => _guildService is RemoteGuildService { EverConnected: true, AccessToken: null } && !_guildBusy && !_guildOpening),
+            "signing out of the server reconnects without a token");
+        Check(host.LastAuthorization == null && MyGuildId == _player.Id && _guild?.Master?.Id == _player.Id && _hud.ServerTagText == "Signed out"
+              && _serverGuestButton.Text == "Guest", "with no token the actor field is used again (local stub / offline testing path)");
+        host.Accounts = null;
+        remote = _guildService as RemoteGuildService; // the reconnect made a new client
+        _hud.ShowTab(_guildPage);
+        Click(Find<Button>("GuildMainView"));
+        await Frames(2);
+
         // ---- the server goes away mid-session: the last confirmed guild stays and nothing is applied
         var lastConfirmed = _guild;
         host.Dispose();

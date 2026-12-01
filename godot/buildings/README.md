@@ -450,9 +450,10 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
   - **Stores:** the selected building's two actions (5 / 6) and a note line with the last change. Staff also get
     **+Food +Wood +Stone +Gold** and **−Food −Wood −Stone −Gold** (25 each), **Gather all +25** (=) and
     **Spend all −25** (-, all or nothing).
-  - **You:** **Name** and **Apply**, eight banner swatches with the selected colour named and checked, the
-    marker's current target, then your Discord status with **Link Discord** / **Unlink** and **Sign out**. Hover the
-    colour label for your profile path.
+  - **You:** **Name** and **Apply**, the banner colour and the marker's current target on one line, eight banner
+    swatches, then your Discord status with **Link Discord** / **Unlink** and **Sign out**, then the game server
+    line with **Guest** / **Forget** and **Token** (see *Game server sign-in* below). Hover the colour label for your
+    profile path.
   - **Hero** opens **Combat** with training style, foe, Rest / Fight, hit points and the recent log. Switch to
     **Skills & gear** for skill progress, the four gear slots (click to wear the next item from your stash), gear-set
     progress and combat bonuses, to **Mastery** for the mastery pool, its four checkpoints and **Rally**, or to
@@ -664,6 +665,54 @@ intentional no-op that answers "no answer". `Main` calls it from these places:
 | `SendPresence(wire)` | every marker move | does nothing | sends `Main.PresenceWire()` |
 
 The server must be the authority: a client flag never unlocks anything on the server.
+
+### Game server sign-in (login token)
+
+The **Sign in** card above only names you on this PC. Guild and raid calls to a real server (the Oracle / Node
+`server/index.mjs`) prove who you are with a **game login token**. It is the same token the web game gets from
+Guest or Discord sign-in.
+
+**Sign in (You tab, the line under Discord):**
+
+- **Guest** makes a new guest account on the server (`POST /guest`) and uses its token. If the guild is on HTTP it
+  goes to that server. If the guild is on the local stub it goes to the Oracle playtest server
+  (`http://129.153.17.72:8787`), and guild and raids then switch to HTTP on that server.
+- **Token** swaps the line for a paste box (text hidden). Paste a token you already have and press **Use** or
+  **Enter**. The server checks it with `GET /me` before it is saved. **✕** or **Esc** goes back without sending anything.
+  To copy the web game's token, open the web game in your browser, press **F12** ▸ **Application** ▸ **Local storage**
+  and copy the value of `sc-cloud-token`.
+- **Forget** (shown instead of Guest while signed in) removes the token from this PC. Guild and raids reconnect
+  without it.
+
+**What you see:**
+
+| Where | Signed in | Signed out | Token refused |
+|---|---|---|---|
+| HUD chip (under your name) | green **Online** | gold **Signed out** (only while the guild is on HTTP) | red **Refused** |
+| You tab line | `Server · Aster (guest)` | `Server · signed out · host` | `Server · token refused · host` |
+| Sign in card | the same line, plus a hint to use **You ▸ Guest / Token** | | |
+| Staff ▸ Server ▸ Guild service | `HTTP connected · host · token`; hover shows the account and whether the token is sent | | `HTTP · Sign-in refused (401) · retrying` |
+
+**How it works:**
+
+- The token is saved in `user://game_session.json` (Windows `%APPDATA%\Godot\app_userdata\Second Crown Buildings\game_session.json`),
+  separate from `player.json`, and is never put in a board save or `ToWire()`. It belongs to one server URL. It is sent
+  only when the guild service is HTTP **and** points at that same server. The local stub and other servers never see it.
+- Every guild and raid request then carries `Authorization: Bearer <token>`. While the token is in use, your guild id
+  is the server's account id (`guest_…` / `discord_…`), so your rank and raids follow your account, not this PC.
+- **No token = the old behaviour.** Requests carry your profile id as `actor` and no Authorization header. The local stub
+  and `Game.Core.Server` work exactly as before.
+- **Refused (401)** comes from the server when it does not know the token, for example because its data was reset. It
+  can come back at start (the saved token is checked once with `GET /me`) or on any guild or raid call. The chip turns
+  red, nothing is applied, and the session does **not** fall back to the local stub. Press **Guest** or paste a new
+  token, or **Forget** to continue without one.
+- Times are unchanged: build and raid timers still come from the server's clock, and nothing applies until the server
+  confirms it.
+
+The `-- --guild` check covers this against the in-process test server, which acts like Node when `GuildHttpHost.Accounts`
+is set. It checks that the token is on every guild and raid request, that the account id replaces `actor`, that a
+stale token shows Refused, and that Forget returns to `actor`. It also checks that the You tab clears the board by day and
+night (`guild_http_token_day.png` / `guild_http_token_night.png`).
 
 ### Guild service (server-authoritative)
 

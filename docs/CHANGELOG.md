@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-01 — Godot login token for guild and raid calls
+
+- **Godot client:** **You ▸ Guest** (`POST /guest`) or **You ▸ Token** (paste a web-game token, checked with `GET /me`) signs in to the game server. **Forget** signs out. The token is kept in `user://game_session.json` and is tied to the server that issued it. The HUD chip shows **Online**, **Signed out** or **Refused**, and the Sign in card repeats the line. Staff ▸ Server ▸ Guild service adds `· token` to its status and names the account on hover.
+- **Core (`Game.Core/GuildHttp.cs`):** `GuildHttpRequest` gains an optional `Bearer`. `RemoteGuildService.AccessToken` stamps it on every guild and raid request, and `SignInRefused` marks a 401. `HttpGuildTransport` sends `Authorization: Bearer <token>` on each request, and no header when there is no token. `GuildApi.Handle` takes an optional account id, and `GuildApi.Unauthorized` builds the 401 envelope. `GuildHttpHost.Accounts` makes the C# test server behave like Node.
+- **Identity:** while the token is in use, the guild id is the server account id (`guest_…` / `discord_…`). Without a token, requests carry the profile id as `actor`, as before.
+- **Server (`server/`):** behaviour unchanged. A valid token already won over `actor`, and a bad, empty or non-Bearer `Authorization` header was already a 401. New tests cover the guest token on guild and raid calls, 401 on raid routes with the raid envelope, malformed headers, and that a refused call applies nothing.
+- **UI:** the You tab keeps its height because the banner colour and marker now share a line, so the dock still clears the 6×6 board by day and night. A 401 never silently switches to the local stub.
+
 ## 2026-11-30 — Node guild and raid API polish
 
 - The Node startup log prints the local Godot base URL, and `GET /api` lists all nine POST routes. HTTP request errors use the same guild or raid JSON envelope as service replies. Method refusals include `Allow`, and a body over 32 KiB receives a readable HTTP 413 before the connection closes.
