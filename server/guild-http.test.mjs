@@ -189,6 +189,39 @@ test("guild + raid endpoints on the live server", async (t) => {
   assert.equal((await post("/api/raids/fetch", { wire: 1, actor: "me" })).json.raids[0].id, r.id);
 });
 
+test("a signed-in donation spends the token owner's stores and keeps the shortfall after restart", async (t) => {
+  const { base, dir, restart } = await startServer(t);
+  const guest = await (await fetch(base + "/guest?name=Donor", { method: "POST" })).json();
+  const actor = "other-player";
+  const post = async (route, fields, authenticated = true) => {
+    const response = await fetch(base + "/api/guild/" + route, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(authenticated ? { Authorization: `Bearer ${guest.token}` } : {}) },
+      body: JSON.stringify({ wire: 1, actor, ...fields }),
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+
+  const before = Date.now();
+  const founded = await post("found", { name: "Donor", guild: "Test Hold" });
+  assert.equal(founded.view.guild.members[0].id, guest.id);
+  await post("stores", { stores: { Food: 0, Wood: 900, Stone: 0, Gold: 0 } }, false);
+  await post("stores", { stores: { Food: 0, Wood: 30, Stone: 0, Gold: 0 } });
+  const paid = await post("donate", { store: "Wood", amount: 25 });
+  assert.deepEqual([paid.status, paid.persisted, paid.stores.Wood, paid.view.guild.treasury.Wood], ["Ok", true, 5, 25]);
+  assert.ok(paid.view.serverUnixMs >= before);
+
+  await restart();
+  const short = await post("donate", { store: "Wood", amount: 25 });
+  assert.deepEqual([short.status, short.shortStore, short.stores.Wood, short.view.guild.treasury.Wood],
+    ["Refused", "Wood", 5, 25]);
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, "guild", "stores.json"), "utf8"));
+  assert.equal(saved.players[guest.id].Wood, 5);
+  assert.equal(saved.players[actor].Wood, 900);
+  assert.equal(saved.pendingDonation, undefined);
+});
+
 test("handleGuildApi routes without a socket", () => {
   const calls = [];
   const svc = new Proxy({}, { get: (_, name) => (...args) => { calls.push([name, ...args]); return { wire: 1, status: "Ok" }; } });

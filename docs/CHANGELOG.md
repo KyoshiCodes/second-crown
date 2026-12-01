@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-01 — Server store and donation polish
+
+- The home strip holds its displayed total while a donation is pending and keeps that amount out of other spending. A confirmed reply deducts it once. Save and load wait for the reply.
+- Guild feedback shows the required amount and the server's count for a short store. A typed `shortStore` in the reply distinguishes this case from a rank or membership refusal.
+- The Node server records an in-progress deduction in `stores.json` and a matching commit ID with the treasury update in `guild.json`. Startup keeps a committed deduction or restores the amount if the treasury write never landed. Existing files load without migration.
+
 ## 2026-12-01 — Server-side player stores pay guild donations
 
 - **Node server:** a new `server/playerstores.mjs` keeps each player's Food, Wood, Stone and Gold in `DATA_DIR/guild/stores.json`. It uses the same temp-file-and-rename write as `guild.json`. The new `POST /api/guild/stores` takes the client's four totals as that player's copy and answers like `fetch`, plus `stores`. `POST /api/guild/donate` checks the guild rules first and then the copy. A copy that is short, or was never reported, gets `Refused` ("Not enough Wood on the server: you have 10, the donation needs 25. Nothing changed."), and nothing changes. Otherwise the copy is deducted and written, then the treasury is written, then the reply says `Ok` and includes the copy. If either write fails, both are undone and the reply is `Unavailable`. A damaged `stores.json` is kept as it is, and donations report `Unavailable` until it is fixed. Identity is unchanged: a valid bearer token names the player, and `actor` is used only when no token is sent.

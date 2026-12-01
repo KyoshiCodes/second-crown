@@ -129,6 +129,11 @@ public partial class Main
     private bool SaveBoard()
     {
         if (VisitRefuses()) return false;
+        if (_guildDonating)
+        {
+            _hud.Toast("Donation pending", "Save after the guild replies.", null);
+            return false;
+        }
         var data = BoardSaveData();
 
         // Write next to the save first, then swap it in, so a failed write never leaves half a file behind.
@@ -164,7 +169,7 @@ public partial class Main
         if (VisitRefuses()) return false;
         if (_guildDonating)
         {
-            ReportSave("Donation pending", "Load after the guild replies.", null);
+            _hud.Toast("Donation pending", "Load after the guild replies.", null);
             return false;
         }
         string path = SaveFileOnDisk;

@@ -42,7 +42,7 @@ public sealed record GuildPresence(string MemberId, string Name, long LastActive
 /// </summary>
 public sealed record GuildReply(
     GuildReplyStatus Status, string Message, GuildView? View, IReadOnlyList<string> Finished, bool Persisted = true,
-    IReadOnlyDictionary<string, long>? Stores = null)
+    IReadOnlyDictionary<string, long>? Stores = null, string? ShortStore = null)
 {
     public bool Ok => Status == GuildReplyStatus.Ok;
 
@@ -285,15 +285,20 @@ public sealed partial class LocalGuildService : IGuildService
     /// </summary>
     public Task<GuildReply> Donate(string actorId, string store, int amount)
     {
+        string? shortStore = null;
         var reply = Mutate(actorId, $"donating {store}", (g, _) =>
         {
             var rules = g.Clone().Donate(actorId, store, amount);
             if (!rules.Ok) return rules;
-            if (StoreShortfall(actorId, store, amount) is { } why) return GuildResult.No(why);
+            if (StoreShortfall(actorId, store, amount) is { } why)
+            {
+                if (_stores.ContainsKey(actorId)) shortStore = store;
+                return GuildResult.No(why);
+            }
             _stores[actorId][store] -= amount;
             return g.Donate(actorId, store, amount);
         }).Result;
-        return Task.FromResult(reply with { Stores = StoresOf(actorId) });
+        return Task.FromResult(reply with { Stores = StoresOf(actorId), ShortStore = shortStore });
     }
 
     public Task<GuildReply> ReportStores(string actorId, IReadOnlyDictionary<string, long> stores)

@@ -156,9 +156,12 @@ public partial class Main
         var beforePending = _guild;
         DonateToGuild("Wood");
         ReportGuildPresence("in the guild hold");
-        Check(_guildBusy && _guildDonating && ReferenceEquals(_guild, beforePending) && _hud.Get("Wood") == 50 && _hud.Available("Wood") == 50
+        Check(_guildBusy && _guildDonating && ReferenceEquals(_guild, beforePending) && _hud.Get("Wood") == 50 && _hud.Available("Wood") == 25
               && _guildFeedback.Text == "Waiting · Donating 25 Wood" && _donateButtons.All(b => b.Disabled),
-            "while the donation is out nothing is deducted locally and the buttons wait");
+            "while the donation is out the displayed balance stays steady and the pending amount cannot be spent again");
+        Check(!_hud.Change("Wood", -26) && _hud.Get("Wood") == 50 && !SaveBoard() && !LoadBoard()
+              && _hud.Status.Text != "Donation pending",
+            "local spending and a board save cannot consume or capture a pending donation");
         delayed.Donation.SetResult(visitorTry);
         await Frames(3);
         Check(!_guildBusy && _hud.Get("Wood") >= 50 && !_guildDonating && _guild.Treasury("Wood") == 25
@@ -176,10 +179,10 @@ public partial class Main
         DonateToGuild("Wood");
         var shortStores = new Dictionary<string, long> { ["Food"] = 1000, ["Wood"] = 10, ["Stone"] = 1000, ["Gold"] = 1000 };
         delayed.Donation.SetResult(new GuildReply(GuildReplyStatus.Refused,
-            "Not enough Wood on the server: you have 10, the donation needs 25. Nothing changed.", _guild, System.Array.Empty<string>(), true, shortStores));
+            "Not enough Wood on the server: you have 10, the donation needs 25. Nothing changed.", _guild, System.Array.Empty<string>(), true, shortStores, "Wood"));
         await Frames(3);
         Check(!_guildBusy && _hud.Get("Wood") == 50 && _guild.Treasury("Wood") == 25 && _storesReported["Wood"] == 10
-              && _guildFeedback.Text == "Declined · Server counts 10 Wood · needs 25" && StoresChangedFor(_player.Id),
+              && _guildFeedback.Text == "Declined · Need 25 Wood · server counts 10" && StoresChangedFor(_player.Id),
             $"an insufficient-stores refusal says what the server counts and deducts nothing ('{_guildFeedback.Text}')");
         var feedbackFont = _guildFeedback.GetThemeFont("font");
         float feedbackWidth = feedbackFont.GetStringSize(_guildFeedback.Text, HorizontalAlignment.Left, -1, _guildFeedback.GetThemeFontSize("font_size")).X;
@@ -189,7 +192,7 @@ public partial class Main
         _sky.JumpTo(DayPhase.Day);
         _sky.SetWeather(Weather.Clear);
         await Frames(12);
-        Check(DockClear() && _guildFeedback.Text == "Declined · Server counts 10 Wood · needs 25", "the insufficient-stores line stays readable by day");
+        Check(DockClear() && _guildFeedback.Text == "Declined · Need 25 Wood · server counts 10", "the insufficient-stores line stays readable by day");
         await Shot("short_stores_day");
         _sky.JumpTo(DayPhase.Day);
         _sky.SetWeather(Weather.Clear);

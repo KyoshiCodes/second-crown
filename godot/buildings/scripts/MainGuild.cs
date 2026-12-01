@@ -285,6 +285,8 @@ public partial class Main
         _gameSessionProblem = null;
         _guildService = service;
         _guild = null;               // a new service starts its own revision count
+        _storesReported = null;
+        _storesReportedFor = null;
         _guildSaveBlocked = false;
         _guildBusy = false;
         _guildDueRetryAt = 0;
@@ -501,16 +503,16 @@ public partial class Main
     {
         if (GuildBlockedByVisit() || _guild == null || GuildActionLocked) return;
         int amount = GameCore.Guild.DonateStep;
-        if (_hud.Get(store) < amount)
+        if (!_hud.ReserveDonation(store, amount))
         {
             _hud.Refuse(store);
-            SetGuildFeedback("Declined", $"Your {store} store is short", GameHud.RefuseColor, false);
+            SetGuildFeedback("Declined", $"Need {amount} {store} · you have {_hud.Available(store):N0}", GameHud.RefuseColor, false);
             return;
         }
         string actor = _guildActor;
         var stores = StoresChangedFor(actor) ? HomeStores() : null;
         _guildDonating = true;
-        GuildReply r;
+        GuildReply r = null;
         try
         {
             r = await GuildCall(async s =>
@@ -523,14 +525,16 @@ public partial class Main
                 return await s.Donate(actor, store, amount);
             }, $"Donating {amount} {store}");
         }
-        finally { _guildDonating = false; }
+        finally
+        {
+            _hud.SettleDonation(store, amount, r is { Ok: true } && IsInsideTree());
+            _guildDonating = false;
+        }
         if (r == null || !IsInsideTree()) return;
         NoteServerStores(actor, r);
-        if (r.Ok) _hud.Debit(store, amount);
-        if (r.Status == GuildReplyStatus.Refused && r.Store(store) is { } counted && counted < amount)
+        if (r.Status == GuildReplyStatus.Refused && r.ShortStore == store && r.Store(store) is { } counted && counted < amount)
         {
-            SetGuildFeedback("Declined", $"Server counts {counted:N0} {store} · needs {amount}", GameHud.RefuseColor, null);
-            _hud.Toast("Guild · Not enough stores", r.Message, false);
+            SetGuildFeedback("Declined", $"Need {amount} {store} · server counts {counted:N0}", GameHud.RefuseColor, false);
             RefreshGuildUi();
             return;
         }

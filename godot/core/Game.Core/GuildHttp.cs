@@ -235,6 +235,12 @@ public sealed class RemoteGuildService : IGuildService, IDisposable
     private async Task<GuildReply> Guild(GuildHttpRequest request)
     {
         var (reply, error) = await Exchange(request, GuildWire.FromJson);
+        if (request.Path == GuildApi.DonatePath && reply is { Ok: true }
+            && (!reply.Persisted || LocalGuildService.StoresProblem(reply.Stores) != null))
+        {
+            (reply, error) = Fail<GuildReply>("Donation unconfirmed",
+                "The server did not return a saved donation with the updated store balances.");
+        }
         return reply ?? new GuildReply(GuildReplyStatus.Unavailable, error!, null, Array.Empty<string>());
     }
 

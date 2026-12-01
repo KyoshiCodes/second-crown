@@ -39,6 +39,7 @@ public static class GuildWire
             foreach (var s in Guild.Stores) if (stores.TryGetValue(s, out long amount)) so[s] = amount;
             o["stores"] = so;
         }
+        if (r.ShortStore != null) o["shortStore"] = r.ShortStore;
         if (r.View is { } v)
         {
             o["view"] = new JsonObject
@@ -94,11 +95,12 @@ public static class GuildWire
                 {
                     if (!Guild.Stores.Contains(key)) continue; // a newer server may count more stores
                     long v = value?.GetValue<long>() ?? throw new FormatException($"guild reply store {key} is empty");
-                    if (v < 0) throw new FormatException($"guild reply store {key} is negative");
+                    if (v < 0 || v > int.MaxValue) throw new FormatException($"guild reply store {key} is out of range");
                     stores[key] = v;
                 }
             }
-            return new GuildReply(status, o["message"]?.GetValue<string>() ?? "", view, finished, o["persisted"]?.GetValue<bool>() ?? true, stores);
+            return new GuildReply(status, o["message"]?.GetValue<string>() ?? "", view, finished,
+                o["persisted"]?.GetValue<bool>() ?? true, stores, o["shortStore"]?.GetValue<string>());
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {

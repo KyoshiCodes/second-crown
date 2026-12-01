@@ -4,8 +4,8 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-01 — Guild donations are paid on the server
 
-- **What changed.** When you press **+25 Wood** (or any donation), your stores no longer drop while you wait. The server checks its own count of your stores and takes the 25 there first. Your strip drops by 25 only when the server says yes.
-- **"Server counts 10 Wood · needs 25".** The server's count of that store was too low, so nothing was taken and nothing was added to the treasury. The game sends your current stores again on its next update (every few seconds), so try again in a moment.
+- **What changed.** When you press **+25 Wood**, the strip keeps showing your total while the request is pending. Other actions use the amount left after setting aside the 25. The strip deducts it when the service confirms. Save and load wait for that reply.
+- **Need 25 Wood · server counts 10.** The copy on the server is short, so your balance and the treasury stay as they were. The game reports your stores when they change. Check the server count before trying again.
 - **Playing locally** (no server) works the same way: the built-in guild keeps its own count and makes the same check.
 - **Same rules.** Timers still run on the server's clock, nothing changes until the server confirms it, and your login token still decides who you are.
 

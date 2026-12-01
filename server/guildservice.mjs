@@ -16,6 +16,7 @@
 
 import * as G from "./guildrules.mjs";
 import * as R from "./raidrules.mjs";
+import { randomUUID } from "node:crypto";
 import { createPlayerStores } from "./playerstores.mjs";
 
 export const MAX_RAIDS_KEPT = 40;
@@ -38,6 +39,7 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores 
   const stores = playerStores ?? createPlayerStores({ store: { read: () => null, write() {} } });
   let guild = null;
   let revision = 1;
+  let lastDonationId = null;
   let dirty = false;
   let unavailableReason = null;
   const presence = new Map(); // memberId -> { id, name, lastActiveUnixMs, action }
@@ -60,6 +62,7 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores 
       const dto = JSON.parse(text);
       ({ guild, savedAt } = G.guildFromSave(dto));
       revision = Number.isSafeInteger(dto.revision) && dto.revision > 0 ? dto.revision : 1;
+      lastDonationId = typeof dto.lastDonationId === "string" ? dto.lastDonationId : null;
     } catch (e) {
       unavailableReason = e.message; // the file is left as it is
       guild = null;
@@ -77,6 +80,7 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores 
       dirty = true;
     }
   })();
+  stores.recoverDonation(lastDonationId, unavailableReason === null);
 
   (function loadRaids() {
     targets = R.seedProvinces();
@@ -105,7 +109,8 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores 
   function saveGuild(now) {
     if (!guild) return true;
     try {
-      guildStore.write(JSON.stringify({ ...G.guildToSave(guild, now), revision }, null, 2));
+      guildStore.write(JSON.stringify({ ...G.guildToSave(guild, now), revision,
+        ...(lastDonationId ? { lastDonationId } : {}) }, null, 2));
       dirty = false;
       return true;
     } catch {
@@ -311,9 +316,13 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores 
       const r = G.donate(guild, actorId, store, amount);
       if (!r.ok) return refuse(r.message);
       const short = stores.shortfall(actorId, store, amount);
-      if (short) return refuse(short);
+      if (short) {
+        const reply = refuse(short);
+        return reply.stores ? { ...reply, shortStore: store } : reply;
+      }
 
-      const undoSpend = stores.spend(actorId, store, amount);
+      const donationId = randomUUID();
+      const undoSpend = stores.spend(actorId, store, amount, donationId);
       revision++;
       if (!stores.save()) {
         undoSpend(); // the failed write left stores.json as it was
@@ -323,7 +332,10 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores 
         dirty = true; // finished builds (if any) still need a write
         return saveFailed(finished);
       }
+      const previousDonationId = lastDonationId;
+      lastDonationId = donationId;
       if (!saveGuild(now)) {
+        lastDonationId = previousDonationId;
         undoSpend();
         stores.save(); // put the copy back; if this write fails too the copy stays dirty and is retried
         guild = before;
@@ -331,6 +343,7 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores 
         dirty = true;
         return saveFailed(finished);
       }
+      stores.confirmDonation();
       touch(actorId, `donating ${store}`, now);
       return withStores(guildReply("Ok", r.message, now, finished, true), actorId);
     },
@@ -348,8 +361,7 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores 
           ? { wire: 1, status: "Unavailable", message: r.message, finished: [], persisted: false }
           : { wire: 1, status: "Refused", message: r.message, finished: [], persisted: true };
       }
-      const reply = api.fetch(actorId);
-      return withStores(r.persisted ? reply : { ...reply, persisted: false }, actorId);
+      return withStores(api.fetch(actorId), actorId);
     },
 
     startBuild(actorId, hallId) {

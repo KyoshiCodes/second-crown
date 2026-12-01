@@ -125,17 +125,40 @@ test("a donation is deducted from the server's copy of the donor's stores", () =
 
   const short = svc.donate("me", "Wood", 25);
   assert.equal(short.status, "Refused");
+  assert.equal(short.shortStore, "Wood");
   assert.equal(short.message, "Not enough Wood on the server: you have 10, the donation needs 25. Nothing changed.");
   assert.deepEqual([short.stores.Wood, short.view.guild.treasury.Wood, short.view.guild.members[0].donated], [10, 50, 50]);
   // rules still come first: a non-member hears that, not about stores
   svc.reportStores("stranger", RICH);
-  assert.equal(svc.donate("stranger", "Wood", 25).message, "Not a guild member");
+  const outsider = svc.donate("stranger", "Wood", 25);
+  assert.equal(outsider.message, "Not a guild member");
+  assert.equal(outsider.shortStore, undefined);
   assert.equal(svc.reportStores("stranger", RICH).stores.Wood, 10000);
 
   // the copy survives a restart
   const again = make();
   assert.equal(again.donate("me", "Wood", 25).message, short.message);
   assert.equal(JSON.parse(storesStore.text).players.me.Wood, 10);
+});
+
+test("startup reconciles a persisted deduction on either side of the treasury write", () => {
+  const { svc, guildStore, storesStore } = setup();
+  svc.found("me", "Aster", "G");
+  svc.reportStores("me", { Food: 0, Wood: 30, Stone: 0, Gold: 0 });
+  const guildBefore = guildStore.text;
+  assert.equal(svc.donate("me", "Wood", 25).stores.Wood, 5);
+  const storesAfter = storesStore.text;
+  const saved = JSON.parse(storesAfter);
+  assert.equal(saved.pendingDonation.id, JSON.parse(guildStore.text).lastDonationId);
+  const beforeCommit = setup({ guildText: guildBefore, storesText: storesAfter });
+  assert.equal(beforeCommit.svc.fetch("me").view.guild.treasury.Wood, 0);
+  assert.equal(JSON.parse(beforeCommit.storesStore.text).players.me.Wood, 30);
+  assert.equal(beforeCommit.svc.donate("me", "Wood", 25).stores.Wood, 5);
+  const afterCommit = setup({ guildText: guildStore.text, storesText: storesAfter });
+  assert.equal(afterCommit.svc.fetch("me").view.guild.treasury.Wood, 25);
+  assert.equal(afterCommit.svc.donate("me", "Wood", 25).shortStore, "Wood");
+  assert.equal(JSON.parse(afterCommit.storesStore.text).players.me.Wood, 5);
+  assert.equal(JSON.parse(afterCommit.storesStore.text).pendingDonation, undefined);
 });
 
 test("a failed stores write undoes the donation; a failed guild write refunds the copy", () => {

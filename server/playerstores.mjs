@@ -6,10 +6,8 @@
 // from it before the reply says "Ok", and the client only debits its strip after that reply.
 //
 // Kept in DATA_DIR/guild/stores.json, written whole through the same temp-file-and-rename store as guild.json.
-// A change that cannot be written is undone, so the reply never confirms what a restart would forget. When a later
-// write fails after memory moved on (a donation whose guild write failed), the copy stays "dirty" and is written again
-// on the next request. No game rule lives here beyond "you cannot spend what the
-// copy does not hold".
+// A donation also writes a pending marker with the pre-spend balance. On startup, the guild file's lastDonationId
+// tells us whether to keep the deducted balance or restore it.
 //
 // stores.json: { "wire": 1, "players": { "<player id>": { "Food": 120, "Wood": 75, "Stone": 0, "Gold": 10,
 //                                                          "reportedAtUnixMs": 1764500000000 } } }
@@ -46,6 +44,7 @@ export function createPlayerStores({ store }) {
   let players = Object.create(null); // id -> { Food, Wood, Stone, Gold, reportedAtUnixMs }
   let dirty = false;
   let unavailableReason = null;
+  let pendingDonation = null;
 
   (function load() {
     let text;
@@ -53,14 +52,26 @@ export function createPlayerStores({ store }) {
     if (text === null || text === undefined) return;
     try {
       const dto = JSON.parse(text);
-      if (dto === null || typeof dto !== "object" || typeof dto.players !== "object" || dto.players === null)
-        throw new Error("stores.json has no players object");
+      if (dto?.wire !== 1 || typeof dto.players !== "object" || dto.players === null || Array.isArray(dto.players))
+        throw new Error("Expected a version 1 stores file with a players object");
       for (const [id, row] of Object.entries(dto.players)) {
-        if (id.length === 0 || id.length > MAX_PLAYER_ID) continue;
+        if (id.length === 0 || id.length > MAX_PLAYER_ID) throw new Error("Invalid player id in stores file");
         const clean = {};
-        for (const s of STORES) clean[s] = Number.isInteger(row?.[s]) ? Math.min(MAX_STORE_AMOUNT, Math.max(0, row[s])) : 0;
+        for (const s of STORES) {
+          const value = row?.[s];
+          if (!Number.isInteger(value) || value < 0 || value > MAX_STORE_AMOUNT) throw new Error(`Invalid ${s} balance in stores file`);
+          clean[s] = value;
+        }
         clean.reportedAtUnixMs = Number.isSafeInteger(row?.reportedAtUnixMs) ? row.reportedAtUnixMs : 0;
         players[id] = clean;
+      }
+      if (dto.pendingDonation != null) {
+        const { id, actor, store, before } = dto.pendingDonation;
+        if (typeof id !== "string" || !id || typeof actor !== "string" || !players[actor]
+            || !STORES.includes(store) || !Number.isInteger(before)
+            || before > MAX_STORE_AMOUNT || before <= players[actor][store])
+          throw new Error("Invalid pending donation in stores file");
+        pendingDonation = { id, actor, store, before };
       }
     } catch (e) {
       unavailableReason = e.message; // the file is left as it is
@@ -70,7 +81,7 @@ export function createPlayerStores({ store }) {
 
   function save() {
     try {
-      store.write(JSON.stringify({ wire: 1, players }, null, 2));
+      store.write(JSON.stringify({ wire: 1, players, ...(pendingDonation ? { pendingDonation } : {}) }, null, 2));
       dirty = false;
       return true;
     } catch {
@@ -81,7 +92,18 @@ export function createPlayerStores({ store }) {
 
   return {
     get unavailableReason() { return unavailableReason; },
-    get dirty() { return dirty; },
+
+    recoverDonation(lastDonationId, guildReadable) {
+      if (!pendingDonation) return;
+      if (!guildReadable) {
+        unavailableReason = "The guild file is needed to recover a pending donation";
+        return;
+      }
+      const { id, actor, store, before } = pendingDonation;
+      if (lastDonationId !== id) players[actor][store] = before;
+      pendingDonation = null;
+      save();
+    },
 
     /** The player's copy ({ Food, Wood, Stone, Gold }) or null when they never reported. */
     get(id) {
@@ -97,10 +119,12 @@ export function createPlayerStores({ store }) {
       if (String(id ?? "").trim() === "" || id.length > MAX_PLAYER_ID) return { ok: false, message: "Sign in first" };
       const old = players[id];
       if (!old && Object.keys(players).length >= MAX_STORE_PLAYERS) return { ok: false, message: "The store ledger is full" };
-      if (old && STORES.every((s) => old[s] === stores[s])) return { ok: true, persisted: !dirty || save() };
+      if (old && STORES.every((s) => old[s] === stores[s])) {
+        return !dirty || save() ? { ok: true } : { ok: false, unavailable: true, message: SAVE_FAILED_STORES };
+      }
       const wasDirty = dirty;
       players[id] = { ...only(stores), reportedAtUnixMs: now };
-      if (save()) return { ok: true, persisted: true };
+      if (save()) return { ok: true };
       if (old) players[id] = old; else delete players[id];
       dirty = wasDirty; // the failed write left the file as it was, so memory matches it again
       return { ok: false, unavailable: true, message: SAVE_FAILED_STORES };
@@ -116,13 +140,20 @@ export function createPlayerStores({ store }) {
       return null;
     },
 
-    /** Deducts in memory only (check shortfall first). Returns an undo function. The caller writes with save(). */
-    spend(id, store, amount) {
-      const row = players[id];
+    /** Deducts in memory and stages the recovery marker. The caller writes with save(). */
+    spend(actor, store, amount, id) {
+      const row = players[actor];
       const before = row[store];
       row[store] = before - amount;
-      return () => { row[store] = before; };
+      pendingDonation = { id, actor, store, before };
+      return () => {
+        row[store] = before;
+        pendingDonation = null;
+      };
     },
+
+    // The guild file now records this donation. The next stores write can omit the marker.
+    confirmDonation() { pendingDonation = null; },
 
     save,
 

@@ -1372,6 +1372,10 @@ static IReadOnlyDictionary<string, long> Funds(long each) => Guild.Stores.ToDict
         "{\"wire\":1,\"status\":\"Ok\"}"))));
     Check(partial.Donate("me", "Wood", 25).Result.Status == GuildReplyStatus.Unavailable
         && partial.FetchRaids("me").Result.Status == GuildReplyStatus.Unavailable, "partial Ok replies cannot confirm changes without a guild view or raid clock");
+    var noBalance = new RemoteGuildService(new FuncTransport("http://no-balance.test", _ => Task.FromResult(
+        new GuildHttpResponse(200, GuildWire.ToJson(founded)))));
+    Check(noBalance.Donate("me", "Wood", 25).Result is { Status: GuildReplyStatus.Unavailable, View: null },
+        "HTTP donation success requires the saved post-deduction store copy");
     // Game login token: sent as the request's Bearer on every guild and raid call, none when unset; 401 = sign-in refused.
     var bearers = new List<string?>();
     var signedIn = new RemoteGuildService(new FuncTransport("http://token.test", async r =>

@@ -324,10 +324,10 @@ guild service, which today runs inside the game (see *Guild service* below), so 
 
 - **Found guild** creates the guild with you as **Guild Master**. Click the current rank and name to cycle through
   yourself and the local stand-ins **Bryn (Officer)** and **Odo (Member)**. Hover for permissions and the roster.
-- **+25 Food / Wood / Stone / Gold** asks the guild service to pay 25 from **its** count of your home stores. Nothing
-  leaves your strip while you wait; the strip drops by 25 only when the reply is **Confirmed**. If the service counts
-  too little, the line reads **Declined · Server counts 10 Wood · needs 25** and a toast gives the full reason. Every
-  rank can donate. Hover a donation button for your home stock.
+- **+25 Food / Wood / Stone / Gold** asks the guild service to pay 25 from its count of your home stores. While it waits,
+  the strip still shows your total and other actions can spend the remaining stock. A **Confirmed** reply deducts 25.
+  A shortfall shows **Declined · Need 25 Wood · server counts 10** in the dock and toast. Every rank can donate.
+  Hover a donation button for your available home stock.
 - **Guild feedback** stays at the foot of Treasury and Halls. **Confirmed** and **Declined** give the result. **Save pending**
   means the service kept the action and will retry its local write. Hover the result to read the full message and recent activity.
 - In **Halls**, use **◂ / ▸** to pick a hall. The selected hall appears first in the list. Officers and the Guild Master can
@@ -739,11 +739,10 @@ request was handled, whether the change was saved, and a `GuildView`.
 
 **How a change is confirmed.**
 
-1. The client sends one request at a time. A donation takes nothing from the strip while it waits. The service pays it
-   from its own copy of your home stores (`IGuildService.ReportStores` sets that copy; the Node server keeps it in
-   `stores.json`, the local stub in memory). When the strip changed since the service last counted it, the same request
-   reports the strip first. The strip is debited once, only on an `Ok` reply. A refusal, including **Server counts N
-   Wood**, changes nothing.
+1. The client sets aside the donation amount while the request is pending. Its displayed balance stays steady. The
+   same busy period covers any required report and the donation itself. Node stores the counted balance in
+   `stores.json`, and the local stub keeps it in memory. The HUD debits only on confirmation and releases the amount
+   on refusal. Saving and loading wait for the reply.
 2. The service checks the rules from the core (`Guild.Can`: rank, treasury, tier, one build at a time, on the roster),
    applies the change, saves, and raises the guild's **revision** number.
 3. The reply carries a read-only `GuildView`. The client checks the service instance, revision and service timestamp before
@@ -875,7 +874,8 @@ client reports (the Node server already debits donations from its copy), and ans
 was lost without applying it twice.
 
 A successful guild action includes a `GuildWire` view with its revision and a positive `serverUnixMs`. Raid success uses
-`RaidWire` with the ledger revision and a positive `serverUnixMs`. For example, a donation reply looks like this.
+`RaidWire` with the ledger revision and a positive `serverUnixMs`. An HTTP donation confirms only with
+`persisted: true` and all four updated store balances.
 
 ```json
 { "wire": 1, "status": "Ok", "message": "+25 Wood to the treasury", "finished": [], "persisted": true,
