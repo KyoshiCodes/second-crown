@@ -209,23 +209,55 @@ public partial class Main
         signOut.TooltipText = "Sign out · the Sign in panel opens again";
     }
 
-    /// <summary>Staff ▸ Server: the server hooks and shared-time overrides.</summary>
+    /// <summary>
+    /// Staff ▸ Server, two views so the dock stays clear of the board: Hooks (server hooks and shared-time overrides)
+    /// and Guild service (local stub or HTTP adapter, MainGuildServer).
+    /// </summary>
     private void BuildServerTab()
     {
         var page = _hud.AddTab("Server", staff: true);
-        var note = UiTheme.Caption(_oracle.Connected ? "Oracle server connected" : "Oracle server offline");
-        page.AddChild(note);
-        var timeRow = GameHud.Row(page);
+        var views = GameHud.Row(page);
+        views.AddThemeConstantOverride("separation", 2);
+        var hooks = new VBoxContainer { Name = "ServerHooks" };
+        var guild = _serverGuildView = new VBoxContainer { Name = "ServerGuild", Visible = false };
+        var group = new ButtonGroup();
+        void View(string title, string name, VBoxContainer show)
+        {
+            var b = UiTheme.Button(views, title, () =>
+            {
+                hooks.Visible = show == hooks;
+                guild.Visible = show == guild;
+                RefreshGuildServiceUi();
+            }, fill: true);
+            b.Name = name;
+            b.Alignment = HorizontalAlignment.Center;
+            b.ToggleMode = true;
+            b.ButtonGroup = group;
+            b.SetPressedNoSignal(show == hooks);
+            b.AddThemeFontSizeOverride("font_size", UiTheme.Small);
+            CompactButton(b);
+        }
+        View(_oracle.Connected ? "Hooks · online" : "Hooks · offline", "ServerHooksView", hooks);
+        views.GetChild<Button>(0).TooltipText = _oracle.Connected ? "Oracle server connected" : "Oracle server offline";
+        View("Guild service", "ServerGuildView", guild);
+        foreach (var v in new[] { hooks, guild })
+        {
+            v.AddThemeConstantOverride("separation", page.GetThemeConstant("separation"));
+            page.AddChild(v);
+        }
+
+        var timeRow = GameHud.Row(hooks);
         Btn(timeRow, RequestServerTime, "button only · asks the Oracle server for the hold clock", "Ask server time");
         Btn(timeRow, ApplyTestSnapshot, "button only · applies a made-up server snapshot (next day, noon)", "Test snapshot");
-        var localRow = GameHud.Row(page);
+        var localRow = GameHud.Row(hooks);
         Btn(localRow, () => { UseLocalTime(); _hud.Toast("Local time", "The clock follows this board again.", true); },
             "button only · back to the local day cycle", "Use local time");
         Btn(localRow, VerifyDiscordWithServer, "button only · asks the Oracle server to verify the Discord link", "Verify Discord");
-        var staffRow = GameHud.Row(page);
+        var staffRow = GameHud.Row(hooks);
         Btn(staffRow, RecheckStaff, "button only · asks the Oracle server, else the local staff flag", "Check staff");
         Btn(staffRow, ViewAsPlayer, "button only · hides the staff tools until you sign out and in again", "View as player");
-        BuildServerTimeUi(page); // MainTime: the real-time clock line and the skip buttons
+        BuildServerTimeUi(hooks); // MainTime: the real-time clock line and the skip buttons
+        BuildGuildServiceRows(guild); // MainGuildServer: local stub or HTTP adapter
     }
 
     private void RefreshAccountUi()

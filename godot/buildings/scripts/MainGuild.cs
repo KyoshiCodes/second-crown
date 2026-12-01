@@ -13,9 +13,9 @@ namespace SecondCrownBuildings;
 ///              confirmed (read-only: no method on it changes anything). Found, donate, build and unlock are requests;
 ///              the tab redraws from the view in the reply, never from a local guess. <see cref="GuildView.Can"/> only
 ///              greys buttons out. Replies with an older revision than ours are ignored.
-///   Service    <see cref="CreateGuildService"/> is the swap point. Today: <see cref="LocalGuildService"/> in-process,
-///              on user://guild.json (live) or in memory (batch runs). Later: an Oracle client speaking
-///              <see cref="GuildWire"/> JSON.
+///   Service    <see cref="CreateGuildService"/> is the swap point: <see cref="LocalGuildService"/> in-process, on
+///              user://guild.json (live) or in memory (batch runs), or the HTTP adapter <see cref="RemoteGuildService"/>
+///              speaking <see cref="GuildApi"/> / <see cref="GuildWire"/> JSON (MainGuildServer, Staff ▸ Server).
 ///   Time       the service stamps builds with its own clock (absolute Unix ms). When a build's finish time passes on
 ///              the shared clock, this asks the service, which finishes it; otherwise it fetches every 5 s.
 ///   Presence   the service keeps each member's last active time and current action; this reports yours (on your
@@ -255,13 +255,14 @@ public partial class Main
     // ---------------------------------------------------------------- the service (swap point), syncing and saving
 
     /// <summary>
-    /// SWAP POINT: the only line that picks the guild service. Today the in-process stub, stored in guild.json for live
-    /// runs and in memory for batch runs. Later: a client for the Oracle server that implements <see cref="IGuildService"/>
-    /// over HTTP or a socket and parses replies with <see cref="GuildWire.FromJson"/>. Nothing else in the shell changes.
+    /// SWAP POINT: the only line that picks the guild service at start. <see cref="GuildServiceConfig"/> decides: the
+    /// in-process stub (guild.json for live runs; memory for batch runs, which ignore the config) or the HTTP adapter,
+    /// <see cref="RemoteGuildService"/>, which speaks <see cref="GuildApi"/> / <see cref="GuildWire"/> JSON to a server.
+    /// Nothing else in the shell changes. Staff ▸ Server switches at run time (MainGuildServer).
     /// </summary>
-    private IGuildService CreateGuildService() => _guildLive
-        ? FileGuildService()
-        : new LocalGuildService(new MemoryGuildStore(), () => ClockNow);
+    private IGuildService CreateGuildService() => _guildLive && GuildConfig.Http
+        ? HttpGuildService(GuildConfig)   // MainGuildServer: the HTTP adapter (launch flag, SC_GUILD_URL or guild_service.json)
+        : LocalGuildFallback();           // the stub: guild.json for live runs, memory for batch runs
 
     /// <summary>The stub on guild.json (or the check's file). <paramref name="clock"/> defaults to the shared clock.</summary>
     private LocalGuildService FileGuildService(System.Func<long> clock = null) =>
@@ -282,6 +283,7 @@ public partial class Main
         _guildPersisted = true;
         var r = await GuildCall(s => s.Fetch(MyGuildId));
         if (!ReferenceEquals(service, _guildService) || !IsInsideTree()) return false;
+        if (await FallBackIfUnreachable(service, r)) return _guild != null; // MainGuildServer: HTTP → local stub
         if (r?.Status == GuildReplyStatus.Unavailable && service is LocalGuildService local)
         {
             string why = local.UnavailableReason ?? r.Message;
@@ -317,7 +319,8 @@ public partial class Main
             if (r.Status == GuildReplyStatus.Unavailable)
             {
                 _guildSaveBlocked = true;
-                SetGuildFeedback("Unavailable", r.Message, GameHud.RefuseColor);
+                SetGuildFeedback("Unavailable", service is RemoteGuildService { Unreachable: true }
+                    ? "Server unreachable · retrying" : r.Message, GameHud.RefuseColor);
                 return r;
             }
             if (r.View is { } incoming && _guild is { } shown && (incoming.Revision < shown.Revision
@@ -489,7 +492,8 @@ public partial class Main
     {
         if (reply == null || !IsInsideTree()) return;
         if (reply.Ok) SetGuildFeedback("Confirmed", reply.Message, GameHud.GainColor, toast && reply.Persisted ? true : null);
-        else if (reply.Status == GuildReplyStatus.Unavailable) SetGuildFeedback("Unavailable", reply.Message, GameHud.RefuseColor, false);
+        else if (reply.Status == GuildReplyStatus.Unavailable) SetGuildFeedback("Unavailable", _guildService is RemoteGuildService { Unreachable: true }
+            ? "Server unreachable · retrying" : reply.Message, GameHud.RefuseColor, false);
         else SetGuildFeedback("Declined", reply.Message, GameHud.RefuseColor, false);
         RefreshGuildUi();
     }
@@ -521,7 +525,7 @@ public partial class Main
         else
         {
             _guildFeedback.Text = _guildStatus.Length > 0 ? $"{_guildStatus} · {_guildNote}"
-                : _guildService?.Remote == true ? "Guild service · Connected" : "Guild service · Local";
+                : GuildServiceLine();
             _guildFeedback.AddThemeColorOverride("font_color", _guildStatus.Length > 0 ? _guildStatusColor : UiTheme.Dim);
         }
         string details = _guildPending.Length == 0 && _guildStatus.Length > 0
@@ -542,6 +546,7 @@ public partial class Main
     {
         if (_guildFeedback == null) return;
         RefreshGuildFeedback();
+        RefreshGuildServiceUi(); // MainGuildServer: Staff ▸ Server line
         bool has = _guild != null;
         _guildFoundButton.Visible = !has;
         _guildFoundButton.Disabled = GuildActionLocked;

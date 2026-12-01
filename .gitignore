@@ -7,3 +7,6 @@ dist/
 .env.*
 coverage/
 *.tsbuildinfo
+
+# Godot guild test server data (dotnet run --project godot/core/Game.Core.Server)
+guild-server-data/

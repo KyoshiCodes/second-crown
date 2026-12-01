@@ -2,6 +2,14 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-30 — The guild can talk to a real server (Godot test bench)
+
+- **Nothing changes by default.** The guild and raids still run on this PC unless you switch.
+- **Switch to a server.** Staff: open **Staff tools ▸ Server ▸ Guild service**, type the server address (or press **Oracle**) and press **Use HTTP**. **Use local stub** switches back. The game remembers your choice.
+- **Try it on one PC.** Run `dotnet run --project godot/core/Game.Core.Server`, then press **Use HTTP** with `http://localhost:8790`.
+- **If the server is down when you start,** a notice says **Guild server unreachable** and you play on your local guild for that session. If it drops while you play, the Guild tab keeps showing the last confirmed guild with **Server unreachable · retrying** and nothing is spent.
+- The live Oracle server does not answer guild requests yet, so pointing at it falls back to the local guild for now.
+
 ## 2026-11-30 — Raid other holds (Godot test bench)
 
 - **Guild ▸ Raid.** Pick a target with **◂ / ▸**: Greywater Ford (easy), Thornfield March or High Cairn (hard). Press **Declare raid**. Your raiders march for 30 seconds while your hero keeps fighting at home.

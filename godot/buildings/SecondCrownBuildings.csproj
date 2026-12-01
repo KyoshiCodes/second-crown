@@ -9,4 +9,8 @@
     <!-- Pure character core (no Godot): skills, gear, combat tick, offline catch-up. See godot/core/. -->
     <ProjectReference Include="../core/Game.Core/Game.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The local guild test server's HTTP host, for the guild batch check's end-to-end HTTP test. See godot/core/Game.Core.Server/. -->
+    <Compile Include="../core/Game.Core.Server/GuildHttpHost.cs" Link="scripts/GuildHttpHost.cs" />
+  </ItemGroup>
 </Project>

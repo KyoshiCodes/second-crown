@@ -441,10 +441,12 @@ Arrow keys move between the buttons. On the board, the **Menu** button (top righ
   - **Build:** a **Buildings** / **Train units** switch at the top. Buildings: ◂ *building* ▸ ([ / ]), **Start placing** /
     **Stop placing** (A), **Undo last** (Backspace). Train units: ◂ *unit* ▸ (, / .), **Start training** /
     **Stop placing** (I), **Dismiss last** (Backspace in Train mode). Both show a tile readout that names the blocker.
-  - **Server** *(staff)*: the Oracle server hooks and shared-time overrides: **Ask server time**, **Test snapshot**
-    (next day, noon, tag turns **SERVER**), **Use local time**, **Verify Discord**, **Check staff**, **View as player**.
-    Below them, the **real-time clock** line (`Real time 14:32:05 · LOCAL`) and **Skip +1 min** / **Skip +10 min**,
-    which move the shared real-time clock forward to test timers (see *Real-world timers* below).
+  - **Server** *(staff)*: two views. **Hooks · offline**: the Oracle server hooks and shared-time overrides:
+    **Ask server time**, **Test snapshot** (next day, noon, tag turns **SERVER**), **Use local time**, **Verify Discord**,
+    **Check staff**, **View as player**. Below them, the **real-time clock** line (`Real time 14:32:05 · LOCAL`) and
+    **Skip +1 min** / **Skip +10 min**, which move the shared real-time clock forward to test timers (see *Real-world
+    timers* below). **Guild service**: the current guild service, the server URL box with **Oracle**, **Use HTTP** /
+    **Use local stub** and the fallback switch (see *Guild service: local stub or HTTP adapter* below).
   - **Stores:** the selected building's two actions (5 / 6) and a note line with the last change. Staff also get
     **+Food +Wood +Stone +Gold** and **−Food −Wood −Stone −Gold** (25 each), **Gather all +25** (=) and
     **Spend all −25** (-, all or nothing).
@@ -701,25 +703,99 @@ last service timestamp plus locally elapsed time to display the countdown.
 `guild.json` through `GuildFileStore` (batch runs use `MemoryGuildStore`, so they never touch your file). Every answer
 comes back instantly. Presence lives in memory and starts empty each run.
 
-**Swapping the stub for the Oracle server later.**
+### Guild service: local stub or HTTP adapter
 
-1. Add an `IGuildService` implementation in `scripts/` using HTTP or a socket. Return `Remote = true` and parse response
-   bodies with `GuildWire.FromJson(body)`.
-2. Return that implementation from `CreateGuildService()` in `scripts/MainGuild.cs`. Preserve revision ordering and absolute
-   service timestamps. Use the signed-in session to determine the actor. The client disables local role switching in remote mode.
-3. Preserve confirmed replies across retries and reconcile an unknown mutation outcome before retrying it. The prototype's
-   home stores live on the board, so a live donation needs a server-side debit and a trustworthy way to resolve a lost reply.
+The guild and raids can run on two services. Both implement the same `IGuildService`, so the rest of the game cannot
+tell them apart:
 
-Suggested endpoints (nothing exists on the server yet):
+| Service | Class | Where the guild lives | Clock |
+|---|---|---|---|
+| **Local stub** (default) | `LocalGuildService` | `user://guild.json` and `user://raids.json` on this PC | this PC |
+| **HTTP adapter** | `RemoteGuildService` + `HttpGuildTransport` | on the server | the server's |
 
-| Request | Endpoint |
-|---|---|
-| Fetch | `GET /api/guild` |
-| Found | `POST /api/guild` `{ "name": "..." }` |
-| Donate | `POST /api/guild/donate` `{ "store": "Wood", "amount": 25 }` |
-| StartBuild | `POST /api/guild/halls/{hallId}/build` |
-| UnlockTier | `POST /api/guild/tier` |
-| ReportPresence | `POST /api/guild/presence` `{ "action": "in the guild hold" }` |
+The HTTP adapter keeps nothing of its own. It sends each request to the server and hands back exactly what the server
+answered. It never sends this PC's time. Build starts, finishes, raid marches and arrivals all come from the server's clock.
+
+**Switching (pick one; the first that applies wins).**
+
+1. **Launch flag** (one run only), after the `--` in the Godot command:
+   ```powershell
+   & "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe" --path godot/buildings -- --guild-url=http://localhost:8790
+   & "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe" --path godot/buildings -- --guild-local
+   ```
+   Add `--guild-no-fallback` to stay on HTTP and keep retrying when the server is down.
+2. **Environment variable** (every run started from that PowerShell window):
+   ```powershell
+   $env:SC_GUILD_URL = "http://localhost:8790"
+   ```
+   Remove it with `Remove-Item Env:SC_GUILD_URL`.
+3. **Staff ▸ Server ▸ Guild service** (saved for next time). Type the base URL in the box (**Oracle** fills in
+   `http://129.153.17.72:8787`) and press **Use HTTP** or Enter. **Use local stub** goes back. **Fall back to local if
+   unreachable: on / off** decides what happens when the server is down at start. The top line shows the current service
+   (`Guild server · localhost:8790`, `Guild server unreachable · …`, `Guild service · Local`). Hover it to see why that
+   service was picked and the last error.
+4. **The settings file** `user://guild_service.json` (Windows:
+   `%APPDATA%\Godot\app_userdata\Second Crown Buildings\guild_service.json`). The Server tab writes it. You can edit it too:
+   ```json
+   { "mode": "http", "baseUrl": "http://localhost:8790", "fallbackToLocal": true, "timeoutMs": 5000 }
+   ```
+   `"mode": "local"` uses the stub. No file means the stub.
+
+Batch checks (`-- --guild` and the others) ignore all of this and use an in-memory stub.
+
+**When the server cannot be reached.**
+
+- **At start, fallback on (default).** A notice says **Guild server unreachable** with the address, and the session uses
+  the local stub (your `guild.json`). The Guild tab footer reads `Guild service · Local (server unreachable)`. To try the
+  server again, press **Use HTTP** or restart.
+- **At start, fallback off.** The notice says it retries every 5 s. The Guild tab shows **Guild unavailable** and offers
+  nothing to press. The first good reply connects.
+- **During a session.** The game never switches guilds mid-session. It keeps showing the last confirmed guild with
+  `Unavailable · Server unreachable · retrying`. Guild buttons stay off, nothing is reserved or spent, and fetches keep
+  retrying every 5 s.
+
+Each request times out after 5 s (`timeoutMs`). Errors go to the Godot output as warnings (`Guild server: Cannot reach …`).
+
+**Trying it on one PC (local test server).** `godot/core/Game.Core.Server` is a small test server. It runs the same stub
+behind the real endpoints, on this PC's clock, with its own files. It is not the game's `server/`.
+
+```powershell
+dotnet run --project godot/core/Game.Core.Server
+# Guild test server on http://localhost:8790  (data: ...\guild-server-data)
+```
+
+Open `http://localhost:8790/` in a browser to check it is up (it lists the endpoints). Then start the game with
+`-- --guild-url=http://localhost:8790`, or use **Staff ▸ Server ▸ Guild service ▸ Use HTTP**. Ctrl+C stops the server.
+Use `-- --port 8791 --dir C:\temp\guild` for another port or data folder. The guild and raid ledger stay in the data
+folder between runs (`guild-server-data\` is created in the folder you ran the command from).
+
+**The Oracle server (`http://129.153.17.72:8787`) does not serve these endpoints yet.** Pointing the game at it today
+gives `answered HTTP 404`, then the fallback above. When the server implements the table below, nothing in the game changes.
+
+**Expected endpoints.** Every request is `POST {baseUrl}{path}` with `Content-Type: application/json`. Every reply is
+`200` with a `GuildWire` body (guild endpoints) or a `RaidWire` body (raid endpoints), refusals included
+(`"status": "Refused"`). A malformed body or an unsupported `wire` gets `400` with a Refused reply. An unknown path gets `404`.
+
+| Method | Path | Body |
+|---|---|---|
+| `Fetch` | `/api/guild/fetch` | `{ "wire": 1, "actor": "p-1" }` |
+| `Found` | `/api/guild/found` | `{ "wire": 1, "actor": "p-1", "name": "Aster", "guild": "Aster's Guild" }` |
+| `Donate` | `/api/guild/donate` | `{ "wire": 1, "actor": "p-1", "store": "Wood", "amount": 25 }` |
+| `StartBuild` | `/api/guild/build` | `{ "wire": 1, "actor": "p-1", "hall": "war_hall" }` |
+| `UnlockTier` | `/api/guild/tier` | `{ "wire": 1, "actor": "p-1" }` |
+| `ReportPresence` | `/api/guild/presence` | `{ "wire": 1, "actor": "p-1", "name": "Aster", "action": "in the guild hold" }` |
+| `FetchRaids` | `/api/raids/fetch` | `{ "wire": 1, "actor": "p-1" }` |
+| `DeclareRaid` | `/api/raids/declare` | `{ "wire": 1, "actor": "p-1", "attacker": { RaidWire fighter }, "target": { RaidWire target } }` |
+| `ClaimRaid` | `/api/raids/claim` | `{ "wire": 1, "actor": "p-1", "raid": "raid-3" }` |
+
+No body carries a time. `"actor"` is the prototype's stand-in for a signed-in player. A real server must take the player
+from the session (Discord sign-in) and ignore `actor`. The paths and bodies are built in one place: `GuildApi` in
+`godot/core/Game.Core/GuildHttp.cs`. `GuildApi.Handle(service, path, body)` answers a request with any `IGuildService`,
+so a C# server can reuse it as is. A Node server must produce the same JSON.
+
+**What a real server still has to do** (the test server does not): take the actor from the session, read the attacker's
+numbers from its own copy of the hero instead of trusting `attacker`, debit home stores on the server for a donation, and
+answer a retried request whose first reply was lost without applying it twice.
 
 Every response body is `GuildWire` JSON:
 
@@ -730,7 +806,8 @@ Every response body is `GuildWire` JSON:
             "presence": [ { "id": "me", "name": "Aster", "lastActiveUnixMs": 1764500000000, "action": "donating Wood" } ] } }
 ```
 
-If the service cannot be reached, **Unavailable** shows that the client is still drawing the last confirmed view.
+If the service cannot be reached, **Unavailable** shows that the client is still drawing the last confirmed view (see
+*When the server cannot be reached* above).
 
 ### Raids (asynchronous PvP)
 
@@ -1177,6 +1254,12 @@ removes snow caps and puddles.
   It checks rank permissions, short donations, the core's combined bonuses, and guild save/load with an in-progress
   hall, a completed hall and a refused file. It checks a hall at the halfway point and on both sides of the finish boundary.
   It opens the guild hold, Ashford Hold, a shared visit card and a board save.
+  It also starts a real guild test server on `localhost` (port 18790–18799) inside the check and switches to it with
+  **Staff ▸ Server ▸ Guild service ▸ Use HTTP**. Over HTTP it founds, donates (reserved while the request is out, debited
+  once on the reply), builds on the server's clock (90 s ahead of the game's), reports presence and fetches raid targets.
+  Then it stops the server mid-session (last confirmed guild kept, nothing applied), opens an unreachable URL with
+  fallback on (local stub) and off (stays on HTTP, Unavailable), refuses a bad URL and checks the Server tab clears the
+  board by day and night (`guild_http_*.png`).
   It also checks day and snowy-night clearance, tile inspection, keyboard and staff button guards, same-name sharing,
   home restoration, and the earlier hero and board controls. Look for `guild_*.png` in `exports/`.
 - The Godot exe does not rebuild the C# code from the command line: after changing a script, run
@@ -1235,7 +1318,8 @@ scripts/MainGear.cs          Gear slots (wear from the stash), sets / sidegrade 
                              Guild (rules), GuildService (IGuildService, GuildView, LocalGuildService stub, presence),
                              GuildWire (server reply JSON), GuildSave, Visit, Clock, Raid (RaidFighter, RaidTarget,
                              RaidRules.Resolve / Apply), RaidService (IRaidService, the stub's raid half, provinces),
-                             RaidWire (raid reply / declaration / raids.json JSON).
+                             RaidWire (raid reply / declaration / raids.json JSON), GuildHttp (GuildApi endpoints and
+                             request bodies, GuildApi.Handle for servers, RemoteGuildService: the HTTP guild client).
                              Referenced by SecondCrownBuildings.csproj
 ../core/Game.Core.Check/     Console self-check for the core, `offline <seconds> [seed]` summary runner and `balance`
 scripts/MainGuild.cs         Guild tab client (partial Main): holds the last confirmed GuildView, sends requests,
@@ -1244,6 +1328,12 @@ scripts/MainVisit.cs         Kingdom visits and the guild hold view (read-only s
 scripts/MainRaid.cs          Guild ▸ Raid client (partial Main): targets, declare, poll on arrival, replay, loot claim,
                              scouting. MainRaidCheck.cs is the --raid check
 scripts/GuildFileStore.cs    guild.json for the local guild service (atomic write)
+scripts/MainGuildServer.cs   Which guild service runs (local stub or HTTP), fallback when unreachable, Staff ▸ Server ▸
+                             Guild service rows. MainGuildHttpCheck.cs is the HTTP part of the --guild check
+scripts/GuildServiceConfig.cs  guild_service.json, --guild-url / --guild-local / --guild-no-fallback, SC_GUILD_URL
+scripts/HttpGuildTransport.cs  System.Net.Http POST for RemoteGuildService (5 s timeout)
+../core/Game.Core.Server/    Local guild test server (HttpListener + LocalGuildService on JSON files). GuildHttpHost.cs is
+                             also compiled into this project for the --guild check
 scripts/OracleHooks.cs       IOracleServer (shared time, Discord link / verify, staff check, presence) and the
                              no-op OfflineOracle used by the prototype
 scripts/TrainingSite.cs      Training state for a placed unit: ground-level arrival, ready pose, drill stakes, finish ring

@@ -455,7 +455,7 @@ public partial class Main : Node3D
     {
         if (e is InputEventKey { Pressed: true, Echo: false } key)
         {
-            if (_nameEdit?.HasFocus() == true || LoginOpen) return;
+            if (TextFieldFocused || LoginOpen) return;
             if (!_staff && IsStaffKey(key.Keycode))
             {
                 _staffKeysBlocked++; // testing shortcut: staff only (MainLogin)
@@ -1453,7 +1453,7 @@ public partial class Main : Node3D
         UpdateServerTime(); // MainTime: one shared real-time sample for everything this frame
         if (_selectionPanel == null) return;
         // Arrow keys pan the camera across the board (speed scales with zoom).
-        if (!LoginOpen && !_hud.HelpOpen && _nameEdit?.HasFocus() != true)
+        if (!LoginOpen && !_hud.HelpOpen && !TextFieldFocused)
         {
             var pan = new Vector2(
                 (Input.IsKeyPressed(Key.Right) ? 1f : 0f) - (Input.IsKeyPressed(Key.Left) ? 1f : 0f),

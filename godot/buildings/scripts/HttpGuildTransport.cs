@@ -1,0 +1,40 @@
+using System;
+using System.Net.Http;
+using System.Text;
+using System.Threading.Tasks;
+using GameCore;
+
+namespace SecondCrownBuildings;
+
+/// <summary>
+/// The network half of the HTTP guild adapter: POSTs a <see cref="GuildHttpRequest"/> body to <c>{BaseUrl}{Path}</c>
+/// with System.Net.Http and hands back the status and body. Parsing, failures and authority live in the core's
+/// <see cref="RemoteGuildService"/>. The request runs off the main thread (ConfigureAwait(false)); the caller's
+/// <c>await</c> in <see cref="Main"/> resumes on Godot's main thread, so nodes are only touched there.
+/// Throws when nothing came back (no route, refused, timeout after <see cref="Timeout"/>).
+/// </summary>
+public sealed class HttpGuildTransport : IGuildTransport, IDisposable
+{
+    private readonly HttpClient _http;
+
+    public string Endpoint { get; }
+    public TimeSpan Timeout => _http.Timeout;
+
+    /// <param name="baseUrl">"http://localhost:8790" or "http://129.153.17.72:8787" (no trailing slash needed).</param>
+    public HttpGuildTransport(string baseUrl, int timeoutMs = GuildServiceConfig.DefaultTimeoutMs)
+    {
+        Endpoint = baseUrl.TrimEnd('/');
+        _http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(Math.Clamp(timeoutMs, 500, 60_000)) };
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("SecondCrownPrototype/0.3");
+    }
+
+    public async Task<GuildHttpResponse> Send(GuildHttpRequest request)
+    {
+        using var content = new StringContent(request.Body, Encoding.UTF8, "application/json");
+        using var response = await _http.PostAsync(Endpoint + request.Path, content).ConfigureAwait(false);
+        string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+        return new GuildHttpResponse((int)response.StatusCode, body);
+    }
+
+    public void Dispose() => _http.Dispose();
+}

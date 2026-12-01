@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot prototype: HTTP adapter for the guild and raid service (asset work only)
+
+- **Core (`godot/core/Game.Core/GuildHttp.cs`):** `IGuildTransport`, `GuildHttpRequest` / `GuildHttpResponse`, `GuildApi` (endpoint paths, request bodies, `Handle` for servers) and `RemoteGuildService`, the HTTP `IGuildService` (guild and raid methods, `Remote = true`, no state, no clock). Nothing usable back (no connection, timeout, HTTP error without a wire body, unreadable body) → `Unavailable` with the reason in `LastError`; the next good reply clears it.
+- **Godot:** `HttpGuildTransport` (System.Net.Http POST, 5 s timeout), `GuildServiceConfig` (`--guild-url=`, `--guild-local`, `--guild-no-fallback`, `SC_GUILD_URL`, `user://guild_service.json`), `MainGuildServer.cs` (service choice, fallback to the local stub when unreachable at start, **Staff ▸ Server ▸ Guild service** rows). Staff ▸ Server is now two views (**Hooks · offline** / **Guild service**) so the dock still clears the 6×6 board. Unreachable lines read `Unavailable · Server unreachable · retrying`. A server lost mid-session never switches guilds.
+- **Local test server (`godot/core/Game.Core.Server`):** HttpListener + `LocalGuildService` on JSON files, `dotnet run --project godot/core/Game.Core.Server [-- --port 8790 --dir guild-server-data]`. Not the game's `server/`.
+- **Checks:** 22 new core checks, 376 ok (loopback through `GuildApi.Handle`, server-clock build and march, no client time in any body, 400 / 404, unreachable / HTTP 404 / unreadable → Unavailable, recovery). `-- --guild` runs a real localhost server: found, donate, build, presence and raids over HTTP, mid-session loss, fallback on / off, bad URL, Server tab clearance day and night (`guild_http_*.png`). `-- --raid`, `-- --login`, `-- --hero`, `-- --gear` and the other batch checks pass. `packages/*` and `server/` untouched.
+
 ## 2026-11-30 — Godot raid result and replay polish
 
 - Pinned the confirmed outcome, showed the loot and building wear in the result, and added a separate scrollable **Replay** button with elapsed event timestamps.

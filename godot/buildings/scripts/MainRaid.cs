@@ -196,7 +196,8 @@ public partial class Main
             if (r.Status == GuildReplyStatus.Unavailable)
             {
                 _raidUnavailable = true;
-                SetRaidStatus("Unavailable", r.Message, GameHud.RefuseColor);
+                SetRaidStatus("Unavailable", service is RemoteGuildService { Unreachable: true }
+                    ? "Server unreachable · retrying" : r.Message, GameHud.RefuseColor);
                 return r;
             }
             // A matching claim can carry a payout even if its ledger view is older than the view on screen.

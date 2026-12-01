@@ -1,0 +1,235 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+
+namespace GameCore;
+
+/// <summary>One request the remote guild client sends: always a POST of a JSON body to a path under the base URL.</summary>
+public sealed record GuildHttpRequest(string Path, string Body);
+
+/// <summary>What came back: the HTTP status and the body text (a <see cref="GuildWire"/> / <see cref="RaidWire"/> reply).</summary>
+public sealed record GuildHttpResponse(int Status, string Body);
+
+/// <summary>
+/// Moves a <see cref="GuildHttpRequest"/> to a guild server and back. The core never opens sockets itself: the Godot
+/// prototype passes an HttpClient transport, the checks pass an in-memory one. Throws when nothing came back (no route,
+/// refused, timed out); <see cref="RemoteGuildService"/> turns that into <see cref="GuildReplyStatus.Unavailable"/>.
+/// </summary>
+public interface IGuildTransport
+{
+    /// <summary>Where requests go ("http://127.0.0.1:8790"), for messages.</summary>
+    string Endpoint { get; }
+
+    Task<GuildHttpResponse> Send(GuildHttpRequest request);
+}
+
+/// <summary>
+/// The guild / raid HTTP protocol: endpoint paths, request bodies, and <see cref="Handle"/>, which answers a request with
+/// any <see cref="IGuildService"/> (a test server wraps <see cref="LocalGuildService"/>; a real server implements the
+/// same paths and fields). Every endpoint is <c>POST {base}{path}</c> with <c>Content-Type: application/json</c>; every
+/// reply is <c>200</c> with a <see cref="GuildWire"/> (guild) or <see cref="RaidWire"/> (raid) body, including refusals.
+///
+/// <code>
+/// POST /api/guild/fetch     { "wire": 1, "actor": "p-1" }
+/// POST /api/guild/found     { "wire": 1, "actor": "p-1", "name": "Aster", "guild": "The Second Crown" }
+/// POST /api/guild/donate    { "wire": 1, "actor": "p-1", "store": "Wood", "amount": 25 }
+/// POST /api/guild/build     { "wire": 1, "actor": "p-1", "hall": "war_hall" }
+/// POST /api/guild/tier      { "wire": 1, "actor": "p-1" }
+/// POST /api/guild/presence  { "wire": 1, "actor": "p-1", "name": "Aster", "action": "in the guild hold" }
+/// POST /api/raids/fetch     { "wire": 1, "actor": "p-1" }
+/// POST /api/raids/declare   { "wire": 1, "actor": "p-1", "attacker": { ...RaidWire fighter... }, "target": { ...RaidWire target... } }
+/// POST /api/raids/claim     { "wire": 1, "actor": "p-1", "raid": "raid-3" }
+/// </code>
+///
+/// No request carries a time: build starts, finishes, marches and arrivals come from the server's clock alone.
+/// "actor" is the prototype's stand-in for a signed-in session; a real server takes the player from the session and
+/// ignores it. A malformed body or an unsupported wire answers <c>400</c>, an unknown path <c>404</c> (plain text).
+/// </summary>
+public static class GuildApi
+{
+    public const int Version = 1;
+
+    public const string FetchPath = "/api/guild/fetch", FoundPath = "/api/guild/found", DonatePath = "/api/guild/donate",
+        BuildPath = "/api/guild/build", TierPath = "/api/guild/tier", PresencePath = "/api/guild/presence",
+        RaidsPath = "/api/raids/fetch", DeclarePath = "/api/raids/declare", ClaimPath = "/api/raids/claim";
+
+    /// <summary>Every path, for documentation and the test server's index page.</summary>
+    public static readonly IReadOnlyList<string> Paths = new[]
+        { FetchPath, FoundPath, DonatePath, BuildPath, TierPath, PresencePath, RaidsPath, DeclarePath, ClaimPath };
+
+    // ---------------------------------------------------------------- request bodies (client side)
+
+    public static GuildHttpRequest Fetch(string actor) => new(FetchPath, Body(actor));
+    public static GuildHttpRequest Found(string actor, string name, string guild) => new(FoundPath, Body(actor, ("name", name), ("guild", guild)));
+    public static GuildHttpRequest Donate(string actor, string store, int amount) => new(DonatePath, Body(actor, ("store", store), ("amount", amount)));
+    public static GuildHttpRequest StartBuild(string actor, string hall) => new(BuildPath, Body(actor, ("hall", hall)));
+    public static GuildHttpRequest UnlockTier(string actor) => new(TierPath, Body(actor));
+    public static GuildHttpRequest Presence(string actor, string name, string action) => new(PresencePath, Body(actor, ("name", name), ("action", action)));
+    public static GuildHttpRequest FetchRaids(string actor) => new(RaidsPath, Body(actor));
+    public static GuildHttpRequest Claim(string actor, string raid) => new(ClaimPath, Body(actor, ("raid", raid)));
+
+    public static GuildHttpRequest Declare(string actor, RaidFighter attacker, RaidTarget target)
+    {
+        var o = JsonNode.Parse(RaidWire.DeclarationToJson(attacker, target))!.AsObject();
+        o["actor"] = actor ?? "";
+        return new(DeclarePath, o.ToJsonString());
+    }
+
+    private static string Body(string actor, params (string Key, object? Value)[] fields)
+    {
+        var o = new JsonObject { ["wire"] = Version, ["actor"] = actor ?? "" };
+        foreach (var (k, v) in fields)
+            o[k] = v switch { int i => JsonValue.Create(i), string s => JsonValue.Create(s), _ => null };
+        return o.ToJsonString();
+    }
+
+    // ---------------------------------------------------------------- the server side
+
+    /// <summary>
+    /// Answers one request with <paramref name="service"/>: routes by path, reads the body, calls the service and
+    /// returns its reply on the wire. Pure (no sockets): a host only moves the strings.
+    /// </summary>
+    public static async Task<GuildHttpResponse> Handle(IGuildService service, string path, string body)
+    {
+        path = (path ?? "").TrimEnd('/');
+        if (!Paths.Contains(path)) return new GuildHttpResponse(404, $"unknown endpoint {path}");
+        JsonObject o;
+        try
+        {
+            o = JsonNode.Parse(body ?? "")?.AsObject() ?? throw new FormatException("empty body");
+            int wire = o["wire"]?.GetValue<int>() ?? 0;
+            if (wire < 1 || wire > Version) throw new FormatException($"wire {wire} is not supported");
+        }
+        catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException)
+        {
+            return BadRequest(path, e.Message);
+        }
+        try
+        {
+            string actor = Str(o, "actor");
+            switch (path)
+            {
+                case FetchPath: return Ok(await service.Fetch(actor));
+                case FoundPath: return Ok(await service.Found(actor, Str(o, "name"), Str(o, "guild")));
+                case DonatePath: return Ok(await service.Donate(actor, Str(o, "store"), o["amount"]?.GetValue<int>() ?? 0));
+                case BuildPath: return Ok(await service.StartBuild(actor, Str(o, "hall")));
+                case TierPath: return Ok(await service.UnlockTier(actor));
+                case PresencePath: return Ok(await service.ReportPresence(actor, Str(o, "name"), Str(o, "action")));
+                case RaidsPath: return Ok(await service.FetchRaids(actor));
+                case ClaimPath: return Ok(await service.ClaimRaid(actor, Str(o, "raid")));
+                default: // DeclarePath
+                    var (attacker, target) = RaidWire.DeclarationFromJson(o.ToJsonString());
+                    return Ok(await service.DeclareRaid(actor, attacker, target));
+            }
+        }
+        catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException)
+        {
+            return BadRequest(path, e.Message);
+        }
+    }
+
+    private static bool IsRaid(string path) => path.StartsWith("/api/raids/", StringComparison.Ordinal);
+
+    private static GuildHttpResponse Ok(GuildReply r) => new(200, GuildWire.ToJson(r));
+    private static GuildHttpResponse Ok(RaidReply r) => new(200, RaidWire.ToJson(r));
+
+    private static GuildHttpResponse BadRequest(string path, string why)
+    {
+        string message = $"Bad request: {why}";
+        return new(400, IsRaid(path)
+            ? RaidWire.ToJson(RaidReply.Unavailable(message) with { Status = GuildReplyStatus.Refused })
+            : GuildWire.ToJson(new GuildReply(GuildReplyStatus.Refused, message, null, Array.Empty<string>())));
+    }
+
+    private static string Str(JsonObject o, string key) => o[key]?.GetValue<string>() ?? "";
+}
+
+/// <summary>
+/// The HTTP guild client: an <see cref="IGuildService"/> that sends every request to a server through an
+/// <see cref="IGuildTransport"/> and parses the reply with <see cref="GuildWire"/> / <see cref="RaidWire"/>. It holds
+/// no guild state and no clock: what it returns is exactly what the server confirmed. When nothing usable came back
+/// (no connection, a timeout, an HTTP error without a wire body, a body it cannot read) the reply is
+/// <see cref="GuildReplyStatus.Unavailable"/>, <see cref="Unreachable"/> is set and <see cref="LastError"/> says why;
+/// the client then keeps its last confirmed view. The next good reply clears both.
+/// </summary>
+public sealed class RemoteGuildService : IGuildService
+{
+    private readonly IGuildTransport _transport;
+
+    public RemoteGuildService(IGuildTransport transport) => _transport = transport;
+
+    public bool Remote => true;
+
+    /// <summary>The server's base URL.</summary>
+    public string Endpoint => _transport.Endpoint;
+
+    /// <summary>The last call got nothing usable from the server.</summary>
+    public bool Unreachable { get; private set; }
+
+    /// <summary>Why the last call failed (null after a good reply).</summary>
+    public string? LastError { get; private set; }
+
+    /// <summary>At least one call got a readable reply.</summary>
+    public bool EverConnected { get; private set; }
+
+    public Task<GuildReply> Fetch(string actorId) => Guild(GuildApi.Fetch(actorId));
+    public Task<GuildReply> Found(string actorId, string actorName, string guildName) => Guild(GuildApi.Found(actorId, actorName, guildName));
+    public Task<GuildReply> Donate(string actorId, string store, int amount) => Guild(GuildApi.Donate(actorId, store, amount));
+    public Task<GuildReply> StartBuild(string actorId, string hallId) => Guild(GuildApi.StartBuild(actorId, hallId));
+    public Task<GuildReply> UnlockTier(string actorId) => Guild(GuildApi.UnlockTier(actorId));
+    public Task<GuildReply> ReportPresence(string actorId, string displayName, string action) => Guild(GuildApi.Presence(actorId, displayName, action));
+    public Task<RaidReply> FetchRaids(string actorId) => Raid(GuildApi.FetchRaids(actorId));
+    public Task<RaidReply> DeclareRaid(string actorId, RaidFighter attacker, RaidTarget target) => Raid(GuildApi.Declare(actorId, attacker, target));
+    public Task<RaidReply> ClaimRaid(string actorId, string raidId) => Raid(GuildApi.Claim(actorId, raidId));
+
+    private async Task<GuildReply> Guild(GuildHttpRequest request)
+    {
+        var (reply, error) = await Exchange(request, GuildWire.FromJson);
+        return reply ?? new GuildReply(GuildReplyStatus.Unavailable, error!, null, Array.Empty<string>());
+    }
+
+    private async Task<RaidReply> Raid(GuildHttpRequest request)
+    {
+        var (reply, error) = await Exchange(request, RaidWire.FromJson);
+        return reply ?? RaidReply.Unavailable(error!);
+    }
+
+    /// <summary>Sends and parses. Returns the parsed reply, or null and the reason nothing usable came back.</summary>
+    private async Task<(T? Reply, string? Error)> Exchange<T>(GuildHttpRequest request, Func<string, T> parse) where T : class
+    {
+        GuildHttpResponse response;
+        try
+        {
+            response = await _transport.Send(request);
+        }
+        catch (Exception e)
+        {
+            return Fail<T>($"Cannot reach the guild server at {Endpoint} ({Short(e.Message)})");
+        }
+        T? reply = null;
+        try { reply = parse(response.Body ?? ""); }
+        catch (FormatException) { }
+        if (reply == null)
+        {
+            return Fail<T>(response.Status is >= 200 and < 300
+                ? $"The guild server at {Endpoint} sent a reply this client cannot read"
+                : $"The guild server at {Endpoint} answered HTTP {response.Status}");
+        }
+        Unreachable = false;
+        LastError = null;
+        EverConnected = true;
+        return (reply, null);
+    }
+
+    private (T? Reply, string? Error) Fail<T>(string error) where T : class
+    {
+        Unreachable = true;
+        LastError = error;
+        return (null, error);
+    }
+
+    private static string Short(string s) => s.Length <= 80 ? s : s[..80] + "…";
+}

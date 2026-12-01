@@ -1251,5 +1251,87 @@ foreach (var sc in scenarios)
     Check(svc.Fetch("me").Result.Status == GuildReplyStatus.NoGuild && guildStore.Text == null, "raids never create or write a guild");
 }
 
+// ---- HTTP adapter: RemoteGuildService over GuildApi, the same replies as the stub, no client clock, clear failures
+{
+    long now = 1_900_000_000_000;
+    var server = new LocalGuildService(new MemoryGuildStore(), () => now, new MemoryGuildStore());
+    var sent = new List<GuildHttpRequest>();
+    var loop = new FuncTransport("http://loopback.test", async r => { sent.Add(r); return await GuildApi.Handle(server, r.Path, r.Body); });
+    var remote = new RemoteGuildService(loop);
+    IGuildService asService = remote;
+    Check(asService.Remote && remote.Endpoint == "http://loopback.test" && !remote.EverConnected, "the HTTP client is a remote IGuildService");
+    Check(remote.Fetch("me").Result.Status == GuildReplyStatus.NoGuild && sent.Single().Path == GuildApi.FetchPath, "Fetch posts to /api/guild/fetch and parses NoGuild");
+    var founded = remote.Found("me", "Aster", "Crownwardens").Result;
+    Check(founded.Ok && founded.View!.Master!.Id == "me" && founded.View.Revision == 1 && remote.EverConnected && !remote.Unreachable,
+        "Found over HTTP returns the server's view");
+    foreach (var s in Guild.Stores) remote.Donate("me", s, 400).Wait();
+    var refused = remote.Donate("visitor", "Wood", 25).Result;
+    Check(refused.Status == GuildReplyStatus.Refused && refused.Message == "Not a guild member" && refused.View!.Treasury("Wood") == 400,
+        "a refusal comes back as the server's Refused with its current view");
+    now += 777;
+    var build = remote.StartBuild("me", "war_hall").Result;
+    Check(build.Ok && build.View!.HallState("war_hall").Build == WallTimer.Start(now, Guild.BuildMsPerTier) && build.View.ServerUnixMs == now,
+        "a build started over HTTP is timed on the server clock");
+    Check(sent.All(r => !r.Body.Contains("UnixMs") && !r.Body.Contains("\"now\"") && !r.Body.Contains("\"time\"")),
+        "no request body carries a client time");
+    now += Guild.BuildMsPerTier;
+    var done = remote.Fetch("me").Result;
+    Check(done.Finished.SequenceEqual(new[] { "War Hall I" }) && done.View!.HallState("war_hall").Tier == 1, "a due build finishes on the server's next request");
+    var pres = remote.ReportPresence("me", "Aster the Bold", "in the guild hold").Result;
+    Check(pres.Ok && pres.View!.PresenceOf("me")!.Action == "in the guild hold" && pres.View.Master!.Name == "Aster the Bold", "presence over HTTP");
+    var local = server.Fetch("me").Result;
+    Check(remote.Fetch("me").Result.View!.StateJson() == local.View!.StateJson(), "the client's view is exactly the server's guild");
+    Check(remote.UnlockTier("local-member").Result.Status == GuildReplyStatus.Refused, "rank rules are the server's (a member cannot unlock)");
+
+    // Raids over the same transport.
+    var hero = new Hero(3, now);
+    foreach (var sk in SkillSet.All) hero.Skills.Set(sk, XpTable.XpForLevel(30));
+    foreach (var id in new[] { "longsword", "round_shield", "mail" }) hero.Gear.Equip(Items.Find(id)!);
+    var vet = RaidFighter.FromHero("Aster", hero);
+    var targets = remote.FetchRaids("me").Result;
+    var ford = targets.Target("province:greywater")!;
+    Check(targets.Ok && targets.Targets.Count == 3, "raid targets come from the server");
+    var declared = remote.DeclareRaid("me", vet, ford).Result;
+    var marching = declared.Raids.Single();
+    Check(declared.Ok && marching.DeclaredAtUnixMs == now && marching.ArrivesAtUnixMs == now + RaidRules.MarchMs && sent.Last().Path == GuildApi.DeclarePath,
+        "a raid declared over HTTP marches on the server clock");
+    now += RaidRules.MarchMs;
+    var resolved = remote.FetchRaids("me").Result;
+    Check(resolved.Resolved.SequenceEqual(new[] { marching.Id }) && resolved.Raid(marching.Id)!.Result != null, "the server resolves the raid after arrival");
+    var claim = remote.ClaimRaid("me", marching.Id).Result;
+    Check(claim.Ok == resolved.Raid(marching.Id)!.Unclaimed && !remote.ClaimRaid("me", marching.Id).Result.Ok, "loot is handed over once");
+
+    // The protocol's own refusals.
+    Check(GuildApi.Handle(server, "/api/guild/nope", "{}").Result.Status == 404, "an unknown path is 404");
+    var badWire = GuildApi.Handle(server, GuildApi.FetchPath, "{\"wire\":9,\"actor\":\"me\"}").Result;
+    Check(badWire.Status == 400 && GuildWire.FromJson(badWire.Body).Status == GuildReplyStatus.Refused, "an unsupported wire is 400 with a Refused reply");
+    Check(GuildApi.Handle(server, GuildApi.ClaimPath, "{ not json").Result.Status == 400, "a malformed body is 400");
+
+    // Failures: nothing usable → Unavailable with a reason, then recovery.
+    bool down = true;
+    var flaky = new RemoteGuildService(new FuncTransport("http://down.test", r => down
+        ? throw new System.Net.Http.HttpRequestException("No connection could be made")
+        : GuildApi.Handle(server, r.Path, r.Body)));
+    var off = flaky.Fetch("me").Result;
+    Check(off.Status == GuildReplyStatus.Unavailable && off.View == null && flaky.Unreachable && flaky.LastError!.Contains("http://down.test"),
+        "an unreachable server gives Unavailable, no view, and names the endpoint");
+    Check(flaky.FetchRaids("me").Result.Status == GuildReplyStatus.Unavailable, "raids are Unavailable too");
+    down = false;
+    Check(flaky.Fetch("me").Result.Ok && !flaky.Unreachable && flaky.LastError == null, "the next good reply clears the failure");
+    var html = new RemoteGuildService(new FuncTransport("http://oracle.test", _ => System.Threading.Tasks.Task.FromResult(new GuildHttpResponse(404, "<html>Not found</html>"))));
+    var notThere = html.Donate("me", "Wood", 25).Result;
+    Check(notThere.Status == GuildReplyStatus.Unavailable && notThere.Message.Contains("HTTP 404") && html.Unreachable,
+        "a server without these endpoints (HTTP 404, no wire body) is Unavailable");
+    var garbled = new RemoteGuildService(new FuncTransport("http://garbled.test", _ => System.Threading.Tasks.Task.FromResult(new GuildHttpResponse(200, "{\"wire\":1}"))));
+    Check(garbled.Fetch("me").Result.Status == GuildReplyStatus.Unavailable && garbled.LastError!.Contains("cannot read"), "an unreadable 200 is Unavailable");
+}
+
 Console.WriteLine(failures == 0 ? "Game.Core check passed" : $"Game.Core check FAILED ({failures})");
 return failures == 0 ? 0 : 1;
+
+/// <summary>An <see cref="IGuildTransport"/> from a function (loopback to a stub, or a failing network).</summary>
+sealed class FuncTransport(string endpoint, Func<GuildHttpRequest, System.Threading.Tasks.Task<GuildHttpResponse>> send) : IGuildTransport
+{
+    public string Endpoint => endpoint;
+    public System.Threading.Tasks.Task<GuildHttpResponse> Send(GuildHttpRequest request) => send(request);
+}

@@ -446,6 +446,9 @@ public partial class Main
         Check(!Visiting && _visitText.Text.Contains("Cannot visit"), "a damaged file is refused and you stay home");
         Wear.Apply(_placed.First(p => p.Node.Name == "Mint").Node, WearStage.Clean);
 
+        // ---- the HTTP adapter against a real local test server (MainGuildHttpCheck)
+        await GuildHttpChecks(Check, Frames, Click, Shot, DockClear, Fits);
+
         // ---- everything else still works
         Check(HomeShown() && _placed.Count == boardBuildings, "home board back, unchanged");
         foreach (var (row, col) in new[] { (3, 3), (3, 4), (5, 0), (5, 2), (5, 3), (5, 4) })
