@@ -13,6 +13,9 @@
 //   POST /api/raids/declare   { "wire": 1, "actor": "p-1", "attacker": { ...fighter }, "target": { ...target } }
 //   POST /api/raids/claim     { "wire": 1, "actor": "p-1", "raid": "raid-3" }
 //
+// /api/guild/fetch, /api/guild/stores and /api/raids/fetch replies may carry "notifications": unread raid-defender
+// notices for the caller (notices.mjs), marked read once sent. Presence is kept in presence.json (presence.mjs).
+//
 // /api/guild/stores reports the player's home stores (the server keeps a copy; see playerstores.mjs). Donations are
 // paid from that copy, and the donate and stores replies carry it as "stores".
 //
@@ -90,7 +93,7 @@ export function handleGuildApi(service, method, rawPath, bodyText, accountId = n
       case "/api/guild/donate": reply = service.donate(actor, str(o, "store"), int(o, "amount")); break;
       case "/api/guild/build": reply = service.startBuild(actor, str(o, "hall")); break;
       case "/api/guild/tier": reply = service.unlockTier(actor); break;
-      case "/api/guild/presence": reply = service.reportPresence(actor, str(o, "name"), str(o, "action")); break;
+      case "/api/guild/presence": reply = service.reportPresence(actor, str(o, "name"), str(o, "action"), accountId !== null); break;
       case "/api/guild/stores": {
         if (o.stores == null) throw new WireError("missing stores");
         reply = service.reportStores(actor, storesFrom(o.stores));

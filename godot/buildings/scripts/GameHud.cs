@@ -82,6 +82,15 @@ public sealed class GameHud
     /// <summary>Text of the toast under the top strip ("" once it has faded).</summary>
     public string ToastText => _toastLeft > 0f ? _toastLabel.Text : "";
 
+    /// <summary>The raid-defender notice card (under the toast, top-left). Hidden when no notice is showing.</summary>
+    public PanelContainer NoticePanel => _notice;
+
+    /// <summary>Title, body and footer of the notice on screen ("" when none).</summary>
+    public string NoticeText => _notice.Visible ? string.Join("\n", _noticeTitle.Text, _noticeBody.Text, _noticeFoot.Text) : "";
+
+    /// <summary>The notice was clicked (or timed out): show the next one.</summary>
+    public event System.Action NoticeDismissed;
+
     private readonly PanelContainer _strip;
     private readonly ColorRect _helpOverlay;
     private readonly PanelContainer _help;
@@ -116,6 +125,13 @@ public sealed class GameHud
     private readonly Label _toastDetail;
     private float _toastLeft;
     private const float ToastSeconds = 3.4f;
+    private readonly PanelContainer _notice;
+    private readonly Label _noticeTitle, _noticeBody, _noticeFoot;
+    private float _noticeLeft;
+    /// <summary>A notice stays this long unless clicked. Long enough to read three lines.</summary>
+    public const float NoticeSeconds = 12f;
+    /// <summary>Notice text width: two or three wrapped lines stay inside the top-left corner, clear of the board.</summary>
+    public const float NoticeWidth = 248f;
 
     private sealed class Stock
     {
@@ -288,6 +304,65 @@ public sealed class GameHud
         notice.AddChild(_toastDetail);
         _toast.AddChild(notice);
         Root.AddChild(_toast);
+
+        // ---------------------------------------------------------------- raid-defender notice (click to dismiss)
+        _notice = new PanelContainer { Name = "RaidNotice", MouseFilter = Control.MouseFilterEnum.Stop, Visible = false, ZIndex = 5,
+            TooltipText = "Click to dismiss", MouseDefaultCursorShape = Control.CursorShape.PointingHand };
+        _notice.AddThemeStyleboxOverride("panel", UiTheme.Card);
+        var noticeBox = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        noticeBox.AddThemeConstantOverride("separation", 2);
+        _noticeTitle = UiTheme.Heading("", 14);
+        _noticeBody = UiTheme.Caption("", 13);
+        _noticeBody.AddThemeColorOverride("font_color", UiTheme.Text);
+        _noticeFoot = UiTheme.Caption();
+        foreach (var label in new[] { _noticeTitle, _noticeBody, _noticeFoot })
+        {
+            label.MouseFilter = Control.MouseFilterEnum.Ignore;
+            label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            label.CustomMinimumSize = new Vector2(NoticeWidth, 0f);
+            noticeBox.AddChild(label);
+        }
+        _notice.AddChild(noticeBox);
+        _notice.GuiInput += e =>
+        {
+            if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) DismissNotice();
+        };
+        Root.AddChild(_notice);
+    }
+
+    /// <summary>
+    /// Shows a raid-defender notice in the top-left corner, under the toast (both clear of the default board). It stays
+    /// <see cref="NoticeSeconds"/> or until clicked. <paramref name="titleColor"/> is drawn on the shared card, which
+    /// is walnut by day and slate by night.
+    /// </summary>
+    /// <param name="restart">false only updates the text of the card on screen (its time left is kept).</param>
+    public void ShowNotice(string title, Color titleColor, string body, string foot, bool restart = true)
+    {
+        _noticeTitle.Text = title;
+        _noticeTitle.AddThemeColorOverride("font_color", titleColor);
+        _noticeBody.Text = body;
+        _noticeFoot.Text = foot;
+        _noticeFoot.Visible = foot.Length > 0;
+        if (restart || !_notice.Visible) _noticeLeft = NoticeSeconds;
+        _notice.Visible = true;
+        _notice.Modulate = Colors.White;
+        _notice.ResetSize();
+        PlaceNotice();
+    }
+
+    /// <summary>Hides the notice now and asks for the next one.</summary>
+    public void DismissNotice()
+    {
+        if (!_notice.Visible) return;
+        _noticeLeft = 0f;
+        _notice.Visible = false;
+        NoticeDismissed?.Invoke();
+    }
+
+    private void PlaceNotice()
+    {
+        float y = TopInset + UiTheme.Margin + (_toast.Visible ? _toast.Size.Y + UiTheme.Gap : 0f);
+        _notice.Position = new Vector2(UiTheme.Margin, y);
     }
 
     /// <summary>
@@ -365,7 +440,8 @@ public sealed class GameHud
     public bool CoversPresence(Rect2 rect) => HelpOpen || rect.Position.Y < TopInset
         || (Dock.Visible && Dock.GetGlobalRect().Grow(4f).Intersects(rect))
         || (Players.Root.Visible && Players.Root.GetGlobalRect().Grow(4f).Intersects(rect))
-        || (_toast.Visible && _toast.GetGlobalRect().Grow(4f).Intersects(rect));
+        || (_toast.Visible && _toast.GetGlobalRect().Grow(4f).Intersects(rect))
+        || (_notice.Visible && _notice.GetGlobalRect().Grow(4f).Intersects(rect));
 
     // ---------------------------------------------------------------- tabs
 
@@ -527,6 +603,13 @@ public sealed class GameHud
             _toast.Modulate = new Color(1f, 1f, 1f, Mathf.Min(1f, _toastLeft / 0.4f));
             _toast.Visible = _toastLeft > 0f;
             _toast.Position = new Vector2(UiTheme.Margin, TopInset + UiTheme.Margin);
+        }
+        if (_notice.Visible)
+        {
+            _noticeLeft = Mathf.Max(0f, _noticeLeft - (float)delta);
+            _notice.Modulate = new Color(1f, 1f, 1f, Mathf.Min(1f, _noticeLeft / 0.4f));
+            PlaceNotice();
+            if (_noticeLeft <= 0f) DismissNotice();
         }
 
         Dock.ResetSize();

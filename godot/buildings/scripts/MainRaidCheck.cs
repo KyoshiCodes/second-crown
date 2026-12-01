@@ -34,7 +34,8 @@ public partial class Main
     /// defender and your stores stay as they were until the service confirms, the result matches an offline
     /// <see cref="RaidRules.Resolve"/> of the same declaration, the replay shows, loot lands once, a province can be
     /// scouted read-only and redraws with the confirmed damage, a visited snapshot can be raided while the visit stays
-    /// read-only, the dock and card clear the 6×6 board by day and by snowy night, and the guild, hero, gear, mastery,
+    /// read-only, the defender notice appears (local stub and a server reply), reads by day and night and clears the
+    /// board, the dock and card clear the 6×6 board by day and by snowy night, and the guild, hero, gear, mastery,
     /// skills, offline switch, expeditions, board actions and staff tools still work. Saves raid_*.png. Uses its own
     /// in-memory and temporary stores; never touches guild.json, raids.json, hero.json or board_save.json.
     /// </summary>
@@ -175,6 +176,7 @@ public partial class Main
         Check(done?.Result != null && Fingerprint(done.Result) == Fingerprint(offline), "the service's result is exactly an offline Resolve of the same declaration");
         Check(offline.Victory && _raids.Target(ford.Id).Stores["Food"] == ford.Stores["Food"] - offline.Loot["Food"] && _raids.Target(ford.Id).Revision == 2,
             $"the defender changes with the confirmed result ({offline.Summary})");
+        Check(NoticesShown.Count == 0 && !_hud.NoticePanel.Visible, "a province raid makes no defender notice (its holder is not a player)");
         for (int i = 0; i < 4 && _raidLootApplied == 0; i++)
         {
             UpdateRaids(0);
@@ -271,6 +273,57 @@ public partial class Main
             "the raid resolves; the snapshot on screen is exactly as it was read");
         string card = _selectionPanel.Body.GetParsedText();
         Check(card.Contains("Service raid · Victory") && card.Contains("Saved stores") && CardClear(), "the visit card separates the service result from the frozen stores");
+
+        // ---- the defender notice: the stub shows what the hold's owner would get from a server
+        await Frames(2);
+        var stubNotice = NoticesShown.LastOrDefault();
+        var snapResult = snapDone.Result!;
+        Check(NoticesShown.Count == 1 && stubNotice is { Local: true, Holder: "Rowan of Ashford" } && stubNotice.RaidId == snapDone.Id
+              && stubNotice.Outcome == snapResult.Outcome && stubNotice.LootTaken == (snapResult.Victory && snapResult.LootTotal > 0),
+            $"a resolved snapshot raid makes one stubNotice defender notice ({NoticesShown.Count})");
+        string expectText = $"{snapDone.AttackerName} raided {snapDone.TargetName}. Your defenders {(snapResult.Victory ? "fell" : "held")}.";
+        Check(_hud.NoticePanel.Visible && _hud.NoticeText.Contains(expectText) && _hud.NoticeText.Contains("local stub · what Rowan of Ashford would get") && (snapResult.Damaged == null || _hud.NoticeText.Contains(RaidRules.Label(snapResult.Damaged.Value))),
+            $"the notice says who raided, the result, loot and damage ({_hud.NoticeText.Replace('\n', '|')})");
+        bool NoticeClear() => Clear(_hud.NoticePanel) && !_hud.NoticePanel.GetGlobalRect().Intersects(_hud.Dock.GetGlobalRect())
+            && _hud.NoticePanel.GetGlobalRect().Position.Y >= _hud.TopInset && _hud.NoticePanel.Size.X <= GameHud.NoticeWidth + 40f;
+        Check(NoticeClear(), $"the notice clears the 6×6 board, the strip and the dock by day ({_hud.NoticePanel.GetGlobalRect()})");
+        await Shot("notice_day");
+        _sky.JumpTo(DayPhase.Night);
+        _sky.SetWeather(Weather.Snow);
+        await Frames(16);
+        Check(_hud.NoticePanel.Visible && NoticeClear() && UiTheme.Card.BgColor.Luminance < 0.3f, "the notice stays readable and clear of the board at snowy night");
+        await Shot("notice_night");
+        _sky.JumpTo(DayPhase.Day);
+        _sky.SetWeather(Weather.Clear);
+        await Frames(4);
+        Check(!QueueNotice(DefenderNotice.FromRaid(snapDone)) && NoticesShown.Count == 1, "the same raid never shows a second notice");
+
+        // A server reply: "notifications" are read from the body; a repeated id is dropped; click shows the next.
+        string reply = "{\"wire\":1,\"status\":\"Ok\",\"message\":\"\",\"finished\":[],\"persisted\":true,\"notifications\":[" +
+            "{\"id\":\"notice-7\",\"raidId\":\"raid-9\",\"atUnixMs\":" + ClockNow + ",\"raider\":\"Cole\",\"target\":\"Your hold\",\"outcome\":\"Victory\"," +
+            "\"lootTaken\":true,\"loot\":{\"Food\":32,\"Wood\":20},\"damaged\":{\"label\":\"Farm\",\"state\":\"worn\"},\"title\":\"Your hold was raided\"," +
+            "\"text\":\"Cole raided Your hold. Your defenders fell. Taken: 32 Food, 20 Wood. Farm was left worn.\"}," +
+            "{\"id\":\"notice-8\",\"raidId\":\"raid-10\",\"atUnixMs\":" + ClockNow + ",\"raider\":\"Dara\",\"target\":\"Your hold\",\"outcome\":\"Repelled\"," +
+            "\"lootTaken\":false,\"loot\":{},\"damaged\":null,\"title\":\"Raid repelled\",\"text\":\"Dara raided Your hold. Your defenders held. No loot was taken.\"}]}";
+        var parsed = DefenderNotice.FromReply(reply);
+        Check(parsed.Count == 2 && parsed[0] is { Id: "notice-7", Raider: "Cole", Victory: true, LootTaken: true, DamagedLabel: "Farm", Local: false }
+              && parsed[0].Loot["Food"] == 32 && parsed[1] is { Outcome: RaidOutcome.Repelled, LootTaken: false, DamagedLabel: null },
+            "a server reply's notifications are read");
+        Check(DefenderNotice.FromReply("{\"wire\":1,\"status\":\"Ok\"}").Count == 0 && DefenderNotice.FromReply("{\"notifications\":").Count == 0,
+            "a reply without notices (or unreadable) gives none");
+        _hud.DismissNotice();
+        foreach (var n in parsed) QueueNotice(n);
+        Check(!QueueNotice(parsed[0]), "a notice id the server sends twice is shown once");
+        await Frames(2);
+        Check(_hud.NoticeText.StartsWith("Your hold was raided\nCole raided Your hold.") && _hud.NoticeText.Contains("from the server · 1 more") && NoticeClear(),
+            $"the server's notice shows with the count of the next ({_hud.NoticeText.Replace('\n', '|')})");
+        await Shot("notice_server_day");
+        Click(_hud.NoticePanel);
+        await Frames(2);
+        Check(_hud.NoticeText.StartsWith("Raid repelled\nDara raided Your hold. Your defenders held. No loot was taken."), "clicking shows the next notice");
+        Click(_hud.NoticePanel);
+        await Frames(2);
+        Check(!_hud.NoticePanel.Visible && NoticesShown.Count == 3, "clicking the last one hides the card");
         await Shot("visit_raided_day");
         KeyPress(Key.Escape);
         await Frames(3);

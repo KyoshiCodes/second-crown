@@ -1534,6 +1534,7 @@ public partial class Main : Node3D
         UpdateHero(delta);
         UpdateGuild(delta);
         UpdateRaids(delta);
+        UpdateNotices();
         UpdateKingdom(delta);
         _hudTimer -= (float)delta;
         if (_hudTimer <= 0f)

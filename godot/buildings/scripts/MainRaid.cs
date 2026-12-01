@@ -208,6 +208,7 @@ public partial class Main
             if (r.Status == GuildReplyStatus.Refused && r.ServerUnixMs == 0) return r;
             // A matching claim can carry a payout even if its ledger view is older than the view on screen.
             CreditRaidLoot(r, claimId, actor);
+            QueueLocalNotices(service, r); // MainNotices: the stub's stand-in for a server's defender notice
             if (_raids != null && (r.Revision < _raids.Revision
                 || (r.Revision == _raids.Revision && r.ServerUnixMs < _raids.ServerUnixMs))) return null;
             if (_raidUnavailable) _raidStatus = "";

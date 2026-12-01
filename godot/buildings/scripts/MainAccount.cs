@@ -51,8 +51,10 @@ public partial class Main
     /// <summary>The HTTP adapter for <paramref name="c"/>, carrying the game token when it belongs to that server.</summary>
     private RemoteGuildService HttpGuildService(GuildServiceConfig c)
     {
-        var remote = new RemoteGuildService(new HttpGuildTransport(c.BaseUrl, c.TimeoutMs));
+        var transport = new HttpGuildTransport(c.BaseUrl, c.TimeoutMs);
+        var remote = new RemoteGuildService(transport);
         if (_gameSession?.For(c.BaseUrl) == true) remote.AccessToken = _gameSession.Token;
+        NoteNoticeSource(remote, transport); // MainNotices: defender notices ride on this transport's replies
         return remote;
     }
 

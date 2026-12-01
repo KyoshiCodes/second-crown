@@ -102,7 +102,7 @@ The HTTP 4xx cases carry a wire `Refused` body and the 500 case carries `Unavail
     clamped like anything else.
   - Godot applies the accepted balances and keeps local changes made while the report was in flight. The
     **Growth limit** toast and Stores note summarize the adjustment. Hover the note for the server's accepted counts.
-- **Confirmation** follows the write to `DATA_DIR/guild/guild.json` or `raids.json` for persistent player actions. Failed writes roll those actions back. Raid loot is credited only after the ledger write succeeds. A timer-driven update can report `persisted: false` while its write is pending. A damaged file is preserved and the affected service reports `Unavailable`.
+- **Confirmation** follows the write to `DATA_DIR/guild/guild.json` or `raids.json` for persistent player actions (`presence.json` and `notices.json` are kept alongside; see below). Failed writes roll those actions back. Raid loot is credited only after the ledger write succeeds. A timer-driven update can report `persisted: false` while its write is pending. A damaged file is preserved and the affected service reports `Unavailable`.
 - **Identity.** Each server has one guild. The server works out who you are like this:
   1. **A valid game token wins.** `Authorization: Bearer <token>` (the token from `POST /guest` or Discord sign-in, the
      same one the web game keeps) makes the request play as that account id (`guest_…` or `discord_…`). The body's
@@ -122,7 +122,18 @@ The HTTP 4xx cases carry a wire `Refused` body and the 500 case carries `Unavail
   Invoke-RestMethod -Uri "http://localhost:8787/me" -Headers @{ Authorization = "Bearer $t" }
   Invoke-RestMethod -Method Post -Uri "http://localhost:8787/api/guild/fetch" -Headers @{ Authorization = "Bearer $t" } -ContentType "application/json" -Body '{"wire":1}'
   ```
-- **Code** lives in `guildhttp.mjs` for routing, `guildservice.mjs` for confirmed state, `playerstores.mjs` for the store copy, and `guildstore.mjs` for persistence. `guildrules.mjs` and `raidrules.mjs` hold the pure rules ported from the C# prototype.
+- **Presence (persistent).** `POST /api/guild/presence` and every confirmed guild action record who was last seen, when (server wall-clock ms), doing what, and whether the request carried a valid token. It is kept in `DATA_DIR/guild/presence.json` (temp file + rename, like `guild.json`) and restored on start, so the roster's "last seen" survives a restart. A repeat of the same activity is written at most every 15 s; the server writes what is left every 15 s and on SIGINT / SIGTERM. A damaged `presence.json` is left as it is (the log says so) and presence runs in memory until it is fixed.
+- **Raid-defender notices.** When a raid on a player's **snapshot** hold resolves, the server records a short notice in `DATA_DIR/guild/notices.json`: who raided, the result, the loot taken (or none) and the building left worn or damaged. The defender's next `POST /api/guild/fetch`, `/api/guild/stores` or `/api/raids/fetch` reply carries up to 8 unread notices, oldest first, and they are then marked read:
+
+  ```json
+  "notifications": [ { "id": "notice-3", "raidId": "raid-7", "atUnixMs": 1764500031800, "raider": "Aster",
+    "target": "Bea's hold", "outcome": "Victory", "lootTaken": true, "loot": { "Food": 50, "Wood": 36 },
+    "damaged": { "label": "Farm", "state": "worn" }, "title": "Your hold was raided",
+    "text": "Aster raided Bea's hold. Your defenders fell. Taken: 50 Food, 36 Wood. Farm was left worn." } ]
+  ```
+
+  The field is absent when there is nothing new. Province raids make no notice. The defender is found **by name**: the hold's holder name (from the visit card) is compared, ignoring case, with the caller's token account name, guild member name and last presence name. The body `actor` alone is never a name, so sign in with a token. Notices are written before delivery and survive a restart. If marking one read cannot be written, it is still sent (Godot drops an id it has already shown). A damaged `notices.json` is left as it is and notices are off until it is fixed.
+- **Code** lives in `guildhttp.mjs` for routing, `guildservice.mjs` for confirmed state, `playerstores.mjs` for the store copy, `presence.mjs` for presence, `notices.mjs` for defender notices, and `guildstore.mjs` for persistence. `guildrules.mjs` and `raidrules.mjs` hold the pure rules ported from the C# prototype.
 
 In Godot, open **Staff ▸ Server ▸ Guild service**, enter the Node base URL and press **Use HTTP**. You can also launch
 with `-- --guild-url=http://localhost:8787`. For a deployed Oracle instance, **Oracle** fills in the hosted address.
