@@ -22,6 +22,13 @@ Open the URL Vite prints (usually http://localhost:5173).
 - **Prestige** — soft reset at 50K resources for permanent bonuses
 - **Saves** — IndexedDB autosave, export/import JSON files
 
+## Server guild and research (online)
+
+The **Kingdom** tab shows **Guild (server)** and **Research (server)**. They call the Node server's
+`/api/guild/*`, `/api/raids/*` and `/api/research/*` endpoints (the same ones the Godot prototype uses) through
+`packages/app/src/net/guildApi.ts`. Sign in on **Crown → Cloud** so the server knows who you are.
+See [server/README.md](server/README.md#web-client-packagesapp).
+
 ## Tests
 
 ```bash

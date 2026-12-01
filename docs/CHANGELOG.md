@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-01 — Web client on the guild / raid / research API
+
+- **HTTP client.** New `packages/app/src/net/guildApi.ts`: typed wire shapes (`GuildWire`, `RaidWire`, `ResearchWire`, `DefenderNotice`) and `guildApi`, `raidApi`, `researchApi` for all thirteen endpoints. Bearer token when present, else a stable browser id. 10 s timeout. Results are `Ok` / `Refused` / `SignIn` / `Unavailable`; calls never throw. Helpers `remainingMs`, `formatRemaining`, `mergeNotices`, `noticeLine`.
+- **State.** New `packages/app/src/guild/useServerHold.ts`: one hook for the last confirmed views; failures keep them and show a banner. Polls every 30 s while the page is visible.
+- **Panels.** New `packages/app/src/guild/ServerHoldPanels.tsx` + `server-hold.css`, mounted at the end of the Kingdom tab: **Guild (server)** and **Research (server)** folds, defender notices, status banner, Refresh. Themed with the `--chrome-*` variables.
+- **Build.** `packages/app/tsconfig.json` enables `resolveJsonModule` so the panel reads the shared research tree.
+- **Tests.** New `packages/app/src/net/guildApi.test.ts` (token/identity, refusal / 401 / 5xx / network classification, wall-clock remaining, notice de-duplication, last-view retention). `npm test` and `npm run build -w @second-crown/app` pass. Local smoke run against `server/index.mjs` with a guest token: fetch, found, stores, donate, research start, early claim refused, bad token 401, `/health`, `/board`.
+- No changes to `packages/sim`, `packages/render`, `server/` code or Godot.
+
 ## 2026-12-01 — Research UI and confirmation polish
 
 - The Research tab separates cost, reward and real-time duration. The countdown keeps the remaining time prominent and shows the service deadline on hover. An early claim explains why it was declined.

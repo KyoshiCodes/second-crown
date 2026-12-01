@@ -206,6 +206,26 @@ with `-- --guild-url=http://localhost:8787`. For a deployed Oracle instance, **O
 sessions keep retrying transport failures with their last confirmed views. On a 401, open **You ▸ Token** to check
 another token or **Forget** to sign out. **Guest** is available while signed out. [Godot setup](../godot/buildings/README.md#game-server-sign-in-login-token)
 
+## Web client (packages/app)
+
+The React web client calls the same guild, raid and research endpoints. Code: `packages/app/src/net/guildApi.ts`
+(client), `packages/app/src/guild/useServerHold.ts` (last confirmed views), `packages/app/src/guild/ServerHoldPanels.tsx`
+(the **Guild (server)** and **Research (server)** folds on the Kingdom tab).
+
+```ts
+import { guildApi, researchApi } from "./net/guildApi";
+
+const r = await researchApi.start("field_drills");
+if (r.ok) console.log(r.body?.research);        // confirmed by the server
+else if (r.status === "SignIn") { /* 401: sign in again on Crown → Cloud */ }
+else console.log(r.status, r.message);           // "Refused" or "Unavailable": keep the last view
+```
+
+The base URL is the cloud URL (`cloudUrl()` in `net/cloud.ts`); the token is the one from **Crown → Cloud** sign-in.
+To try it locally: run `node server/index.mjs` in one terminal and `npm run dev` in another, set the Cloud URL to
+`http://localhost:8787` on **Crown → Cloud**, press **Guest**, then open **Kingdom** and scroll below the board.
+The web client does not send `/api/guild/stores`; the store copy comes from Godot on the same account.
+
 ## Discord app (you create this once)
 
 1. https://discord.com/developers/applications → New Application → Second Crown Playtest
