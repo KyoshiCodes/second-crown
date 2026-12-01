@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-11-30 — Oracle server: guild and raid endpoints for the Godot prototype
+
+- **Server (`server/`):** nine POST endpoints (`/api/guild/fetch|found|donate|build|tier|presence`, `/api/raids/fetch|declare|claim`) answering `GuildWire` / `RaidWire` JSON, plus `GET /api` (plain-text index). Malformed body or unsupported `wire` → 400 with a `Refused` wire body; unknown path under `/api/guild` or `/api/raids` → 404; other methods → 405; body limit 32 KB.
+- **Rules:** `guildrules.mjs` and `raidrules.mjs` port `Guild.cs`, `GuildSave.cs`, `Raid.cs`, `Rng.cs` and the combat formulas. `guildservice.mjs` ports `LocalGuildService` (guild + raid halves). `guildhttp.mjs` ports `GuildApi.Handle`. `guildstore.mjs` writes files atomically and supplies a monotonic clock.
+- **Authority:** build starts / finishes and raid declarations / arrivals use the server clock only; request bodies carry no time and any time field sent is ignored. Client changes are written before they are confirmed; a failed write rolls back and answers `Unavailable` (a loot claim answers `Refused · Loot save pending`, as before). A damaged `guild.json` / `raids.json` makes that half `Unavailable` and is never overwritten. The guild revision is stored, so a restart does not make clients drop newer views.
+- **Hardening beyond the stub:** a valid bearer token overrides `actor` (a bad token → 401); snapshot targets capped at 200 with short ids and names; at most 36 tiles per target.
+- **Tests:** `server/raid.test.mjs` (C# parity fixtures `raid-parity.fixtures.json`, RNG reference values, clamping, ledger round trip), `server/guildservice.test.mjs` (fake clock, failed writes, restart, unreadable files, raids), `server/guild-http.test.mjs` (live process, existing routes, 400/404/405, token override, restart). Manually: the C# `RemoteGuildService` drove the Node server through every endpoint (28/28 checks, including "server result == C# core result").
+
 ## 2026-11-30 — Godot guild and raid HTTP adapter polish
 
 - The Guild and Server dock report the active adapter, with distinct connection, timeout, missing API, and incompatible reply messages. The configured address and its source are available on hover. Startup fallback stays visible while guild and raids use the local stub.

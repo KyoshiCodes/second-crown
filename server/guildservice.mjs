@@ -1,0 +1,389 @@
+// The guild + raid authority for the Godot prototype (a port of LocalGuildService in
+// godot/core/Game.Core/GuildService.cs and RaidService.cs, run on the server).
+//
+// It owns the only guild and raid ledger. Every time comes from the injected server clock: build starts and
+// finishes, raid declarations and arrivals. No request carries a time. A client-initiated change is applied,
+// written to disk, and only then answered "Ok"; when the write fails the change is undone and the reply is
+// "Unavailable", so a client never sees a success the server could forget on restart.
+// Builds that come due and raids that arrive are finished from the clock alone, so if their write fails they are
+// kept in memory (persisted: false) and retried: a restart recomputes the same result from the same inputs.
+//
+// Replies are already in the GuildWire / RaidWire JSON shape. Presence is memory only, as in the stub.
+// One guild per server, as in the stub: the protocol carries no guild id yet.
+
+import * as G from "./guildrules.mjs";
+import * as R from "./raidrules.mjs";
+
+export const MAX_RAIDS_KEPT = 40;
+export const RAIDS_PER_REPLY = 8;
+/** Snapshot holds the ledger remembers (provinces are not counted). A full ledger refuses new snapshots. */
+export const MAX_SNAPSHOT_TARGETS = 200;
+const MAX_TARGET_ID = 64, MAX_TARGET_TEXT = 48;
+
+export const SAVE_FAILED_GUILD = "The guild server could not save that change, so nothing changed. Try again.";
+export const SAVE_FAILED_RAID = "The raid server could not save that raid, so it was not declared. Try again.";
+
+/**
+ * @param {{ guildStore: { read(): string|null, write(text: string): void },
+ *           raidStore: { read(): string|null, write(text: string): void },
+ *           clock: () => number }} deps
+ */
+export function createGuildService({ guildStore, raidStore, clock }) {
+  let guild = null;
+  let revision = 1;
+  let dirty = false;
+  let unavailableReason = null;
+  const presence = new Map(); // memberId -> { id, name, lastActiveUnixMs, action }
+
+  let targets = [];
+  let raids = []; // newest first
+  let raidRevision = 1;
+  let nextRaidId = 1;
+  let raidDirty = false;
+  let raidUnavailableReason = null;
+
+  // ---------------------------------------------------------------- load
+
+  (function loadGuild() {
+    let text;
+    try { text = guildStore.read(); } catch (e) { unavailableReason = e.message; return; }
+    if (text === null || text === undefined) return;
+    let savedAt;
+    try {
+      const dto = JSON.parse(text);
+      ({ guild, savedAt } = G.guildFromSave(dto));
+      revision = Number.isSafeInteger(dto.revision) && dto.revision > 0 ? dto.revision : 1;
+    } catch (e) {
+      unavailableReason = e.message; // the file is left as it is
+      guild = null;
+      return;
+    }
+    const now = clock();
+    // Builds keep running while the server is down: finish times are absolute. A clock set back since the save
+    // moves running builds back with it, so they keep their time left.
+    if (savedAt > 0 && now < savedAt) {
+      G.rebase(guild, now - savedAt);
+      dirty = true;
+    }
+    if (G.update(guild, now).length > 0) {
+      revision++;
+      dirty = true;
+    }
+  })();
+
+  (function loadRaids() {
+    targets = R.seedProvinces();
+    let text;
+    try { text = raidStore.read(); } catch (e) { raidUnavailableReason = e.message; return; }
+    if (text === null || text === undefined) return;
+    try {
+      const ledger = R.ledgerFromJson(text);
+      for (const t of ledger.targets) {
+        const i = targets.findIndex((x) => x.id === t.id);
+        if (i >= 0) targets[i] = t;
+        else if (t.kind === "Snapshot") targets.push(t); // a province no longer seeded is dropped
+      }
+      raids = ledger.raids.slice(0, MAX_RAIDS_KEPT);
+      raidRevision = Math.max(1, ledger.revision);
+      nextRaidId = Math.max(ledger.nextId, raids.length + 1);
+    } catch (e) {
+      raidUnavailableReason = e.message;
+      targets = [];
+      raids = [];
+    }
+  })();
+
+  // ---------------------------------------------------------------- guild internals
+
+  function saveGuild(now) {
+    if (!guild) return true;
+    try {
+      guildStore.write(JSON.stringify({ ...G.guildToSave(guild, now), revision }, null, 2));
+      dirty = false;
+      return true;
+    } catch {
+      dirty = true;
+      return false;
+    }
+  }
+
+  function advance(now) {
+    if (!guild) return [];
+    const finished = G.update(guild, now);
+    if (finished.length > 0) {
+      revision++;
+      dirty = true;
+    }
+    return finished;
+  }
+
+  function touch(actorId, action, now) {
+    const m = guild && G.member(guild, actorId);
+    if (!m) return;
+    action = String(action ?? "").trim();
+    if (action.length === 0) action = "active";
+    if (action.length > G.MAX_ACTION_LENGTH) action = action.slice(0, G.MAX_ACTION_LENGTH);
+    presence.set(m.id, { id: m.id, name: m.name, lastActiveUnixMs: now, action });
+  }
+
+  function guildReply(status, message, now, finished, persisted = true) {
+    let view;
+    if (guild) {
+      view = {
+        revision,
+        serverUnixMs: now,
+        guild: G.guildToSave(guild, now),
+        presence: guild.members.map((m) => {
+          const p = presence.get(m.id);
+          return p ? { ...p, name: m.name } : { id: m.id, name: m.name, lastActiveUnixMs: 0, action: "" };
+        }),
+      };
+    }
+    return { wire: 1, status, message, finished: [...finished], persisted, ...(view ? { view } : {}) };
+  }
+
+  const blocked = () => (unavailableReason === null ? null
+    : { wire: 1, status: "Unavailable", message: "Guild file not loaded on the server", finished: [], persisted: true });
+  const saveFailed = (finished) => ({ wire: 1, status: "Unavailable", message: SAVE_FAILED_GUILD, finished: [...finished], persisted: false });
+  const keepOrRetry = (now, finished) => (finished.length > 0 || dirty ? saveGuild(now) : true);
+
+  /** Runs a client-initiated change: applied, written, and only then confirmed. Undone when the write fails. */
+  function mutate(actorId, presenceText, op) {
+    const no = blocked();
+    if (no) return no;
+    const now = clock();
+    const finished = advance(now);
+    if (!guild) return guildReply("NoGuild", "No guild yet", now, finished, keepOrRetry(now, finished));
+    const before = structuredClone(guild);
+    const r = op(guild, now);
+    if (!r.ok) return guildReply("Refused", r.message, now, finished, keepOrRetry(now, finished));
+    revision++;
+    if (!saveGuild(now)) {
+      guild = before;
+      revision--;
+      dirty = true; // finished builds (if any) still need a write
+      return saveFailed(finished);
+    }
+    touch(actorId, presenceText, now);
+    return guildReply("Ok", r.message, now, finished, true);
+  }
+
+  // ---------------------------------------------------------------- raid internals
+
+  function saveRaids(now) {
+    try {
+      raidStore.write(R.ledgerToJson({ revision: raidRevision, nextId: nextRaidId, targets, raids }, now));
+      raidDirty = false;
+      return true;
+    } catch {
+      raidDirty = true;
+      return false;
+    }
+  }
+
+  /** Fights out every raid that has arrived, oldest arrival first, and applies the confirmed results. */
+  function advanceRaids(now) {
+    const resolved = [];
+    const due = raids.filter((r) => r.status === "Marching" && now >= r.arrivesAtUnixMs)
+      .sort((a, b) => a.arrivesAtUnixMs - b.arrivesAtUnixMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    for (const raid of due) {
+      const ti = targets.findIndex((t) => t.id === raid.targetId);
+      const ri = raids.indexOf(raid);
+      let result;
+      if (ti < 0) {
+        result = {
+          outcome: "Repelled", seed: "0", exchanges: 0, attackerHits: 0, defenderHits: 0, attackerHp: 0, defenderHp: 0,
+          loot: {}, damaged: null, endedAtUnixMs: raid.arrivesAtUnixMs,
+          replay: [{ at: raid.arrivesAtUnixMs, text: `${raid.targetName} is gone; the raiders turn home.` }],
+        };
+      } else {
+        // The target cannot change while a raid on it marches, so its revision is still the declared one.
+        const target = { ...targets[ti], revision: raid.targetRevision };
+        result = R.resolveRaid(raid.attackerId, raid.attacker, target, raid.declaredAtUnixMs, raid.arrivesAtUnixMs);
+        targets[ti] = R.applyRaid(targets[ti], result);
+      }
+      raids[ri] = { ...raid, status: "Resolved", result };
+      raidRevision++;
+      raidDirty = true;
+      resolved.push(raid.id);
+    }
+    return resolved;
+  }
+
+  const unclaimed = (r) => r.result?.outcome === "Victory" && R.lootTotal(r.result) > 0 && !r.claimed;
+
+  function trimRaids() {
+    const lastIndex = (pred) => { for (let i = raids.length - 1; i >= 0; i--) if (pred(raids[i])) return i; return -1; };
+    while (raids.length > MAX_RAIDS_KEPT) {
+      let drop = lastIndex((r) => r.status !== "Marching" && !unclaimed(r));
+      if (drop < 0) drop = lastIndex((r) => r.status !== "Marching");
+      if (drop < 0) break;
+      raids.splice(drop, 1);
+    }
+  }
+
+  function raidReply(actorId, status, message, now, resolved, claimed, persisted) {
+    const mine = raids.filter((r) => r.attackerId === actorId)
+      .sort((a, b) => b.declaredAtUnixMs - a.declaredAtUnixMs).slice(0, RAIDS_PER_REPLY);
+    return {
+      wire: 1, status, message, revision: raidRevision, serverUnixMs: now, persisted,
+      targets: structuredClone(targets), raids: structuredClone(mine),
+      claimed: { ...(claimed || {}) }, resolved: [...resolved],
+    };
+  }
+
+  const raidUnavailable = (message) => ({
+    wire: 1, status: "Unavailable", message, revision: 0, serverUnixMs: 0, persisted: true,
+    targets: [], raids: [], claimed: {}, resolved: [],
+  });
+  const raidBlocked = () => (raidUnavailableReason === null ? null : raidUnavailable("Raid ledger not loaded on the server"));
+
+  // ---------------------------------------------------------------- the contract (IGuildService)
+
+  return {
+    get unavailableReason() { return unavailableReason; },
+    get raidUnavailableReason() { return raidUnavailableReason; },
+
+    fetch(actorId) {
+      const no = blocked();
+      if (no) return no;
+      const now = clock();
+      const finished = advance(now);
+      if (!guild) return guildReply("NoGuild", "No guild yet", now, finished);
+      return guildReply("Ok", "", now, finished, keepOrRetry(now, finished));
+    },
+
+    found(actorId, actorName, guildName) {
+      const no = blocked();
+      if (no) return no;
+      const now = clock();
+      if (guild) {
+        const finished = advance(now);
+        return guildReply("Refused", "Already in a guild", now, finished, keepOrRetry(now, finished));
+      }
+      if (String(actorId ?? "").trim() === "") return guildReply("Refused", "Sign in first", now, []);
+      guild = G.foundGuild(guildName, actorId, actorName);
+      revision++;
+      if (!saveGuild(now)) {
+        guild = null;
+        revision--;
+        dirty = false;
+        return saveFailed([]);
+      }
+      presence.clear();
+      touch(actorId, "founding the guild", now);
+      return guildReply("Ok", "Guild founded", now, [], true);
+    },
+
+    donate(actorId, store, amount) {
+      return mutate(actorId, `donating ${store}`, (g) => G.donate(g, actorId, store, amount));
+    },
+
+    startBuild(actorId, hallId) {
+      return mutate(actorId, `building the ${G.hall(hallId)?.name ?? "hall"}`, (g, now) => G.startBuild(g, actorId, hallId, now));
+    },
+
+    unlockTier(actorId) {
+      return mutate(actorId, "raising the guild tier", (g) => G.unlockTier(g, actorId));
+    },
+
+    reportPresence(actorId, displayName, action) {
+      const no = blocked();
+      if (no) return no;
+      const now = clock();
+      const finished = advance(now);
+      if (!guild) return guildReply("NoGuild", "No guild yet", now, finished);
+      const m = G.member(guild, actorId);
+      if (!m) return guildReply("Refused", "Not a guild member", now, finished, keepOrRetry(now, finished));
+      const wanted = String(displayName ?? "").trim();
+      if (wanted !== "" && G.trimName(wanted, m.name) !== m.name) {
+        const before = structuredClone(guild);
+        G.renameMember(guild, actorId, wanted);
+        revision++;
+        if (!saveGuild(now)) {
+          guild = before;
+          revision--;
+          dirty = true;
+          return saveFailed(finished);
+        }
+      }
+      touch(actorId, action, now);
+      return guildReply("Ok", "", now, finished, keepOrRetry(now, finished));
+    },
+
+    fetchRaids(actorId) {
+      const no = raidBlocked();
+      if (no) return no;
+      const now = clock();
+      const resolved = advanceRaids(now);
+      const persisted = !raidDirty || saveRaids(now);
+      return raidReply(actorId, "Ok", "", now, resolved, null, persisted);
+    },
+
+    declareRaid(actorId, attackerIn, target) {
+      const blockedReply = raidBlocked();
+      if (blockedReply) return blockedReply;
+      const now = clock();
+      const resolved = advanceRaids(now);
+      const no = (why) => raidReply(actorId, "Refused", why, now, resolved, null, !raidDirty || saveRaids(now));
+      if (String(actorId ?? "").trim() === "") return no("Sign in first");
+      if (!attackerIn || !target || !target.id) return no("No target");
+      const attacker = R.saneFighter(attackerIn);
+      let known = targets.find((t) => t.id === target.id);
+      if (!known) {
+        if (target.kind !== "Snapshot" || !target.id.startsWith("snap:")) return no("No such province");
+        if (target.id.length > MAX_TARGET_ID) return no("That hold's key is too long");
+        if (targets.filter((t) => t.kind === "Snapshot").length >= MAX_SNAPSHOT_TARGETS) return no("The raid ledger is full; try a province");
+        // Prototype trust, as in the stub: the first sight of a snapshot registers it as sent.
+        known = R.createTarget("Snapshot", target.id, String(target.name).slice(0, MAX_TARGET_TEXT),
+          String(target.holder).slice(0, MAX_TARGET_TEXT), target.defender, target.stores, target.tiles);
+      }
+      if (known.kind === "Snapshot" && known.holder.toLowerCase() === attacker.name.toLowerCase()) return no("You cannot raid your own hold");
+      if (raids.some((r) => r.status === "Marching" && r.attackerId === actorId)) return no("Your raiders are already marching");
+      if (raids.some((r) => r.status === "Marching" && r.targetId === known.id)) return no(`${known.name} is already under attack`);
+      const last = raids.filter((r) => r.attackerId === actorId && r.targetId === known.id)
+        .reduce((best, r) => (!best || r.declaredAtUnixMs > best.declaredAtUnixMs ? r : best), null);
+      if (last && now - last.declaredAtUnixMs < R.COOLDOWN_MS) {
+        return no(`Raid ${known.name} again in ${G.countdown(R.COOLDOWN_MS - (now - last.declaredAtUnixMs))}`);
+      }
+
+      const before = structuredClone({ targets, raids, raidRevision, nextRaidId });
+      if (!targets.some((t) => t.id === known.id)) targets.push(known);
+      raids.unshift({
+        id: `raid-${nextRaidId++}`, attackerId: actorId, attackerName: attacker.name, attacker,
+        targetId: known.id, targetName: known.name, holder: known.holder, kind: known.kind,
+        targetRevision: known.revision, declaredAtUnixMs: now, arrivesAtUnixMs: now + R.MARCH_MS,
+        status: "Marching", result: null, claimed: false,
+      });
+      trimRaids();
+      raidRevision++;
+      if (!saveRaids(now)) {
+        ({ targets, raids, raidRevision, nextRaidId } = before);
+        raidDirty = true; // resolved raids (if any) still need a write
+        return raidUnavailable(SAVE_FAILED_RAID);
+      }
+      if (guild && G.member(guild, actorId)) touch(actorId, `raiding ${known.name}`, now);
+      return raidReply(actorId, "Ok", `Raid on ${known.name} declared`, now, resolved, null, true);
+    },
+
+    claimRaid(actorId, raidId) {
+      const no = raidBlocked();
+      if (no) return no;
+      const now = clock();
+      const resolved = advanceRaids(now);
+      const i = raids.findIndex((r) => r.id === raidId && r.attackerId === actorId);
+      const why = i < 0 ? "No such raid" : raids[i].status === "Marching" ? "The raid has not returned yet"
+        : raids[i].claimed ? "Loot already collected" : !unclaimed(raids[i]) ? "Nothing to collect" : null;
+      if (why) return raidReply(actorId, "Refused", why, now, resolved, null, !raidDirty || saveRaids(now));
+      const raid = raids[i];
+      raids[i] = { ...raid, claimed: true };
+      raidRevision++;
+      if (saveRaids(now)) return raidReply(actorId, "Ok", "Loot collected", now, resolved, raid.result.loot, true);
+      // A payout must survive a restart before the client credits home stores.
+      raids[i] = raid;
+      raidRevision--;
+      raidDirty = true;
+      return raidReply(actorId, "Refused", "Loot save pending", now, resolved, null, false);
+    },
+  };
+}

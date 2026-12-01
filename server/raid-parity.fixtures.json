@@ -1,0 +1,2545 @@
+{
+ "source": "godot/core/Game.Core RaidRules.Resolve + Apply (C#), exported 2026-11-30",
+ "cases": [
+  {
+   "attackerId": "p-1",
+   "declared": 1764500000000,
+   "attacker": {
+    "name": "Aster",
+    "att": 12,
+    "str": 10,
+    "def": 9,
+    "hp": 34,
+    "attB": 6,
+    "strB": 4,
+    "defB": 3,
+    "speed": 4,
+    "style": "Attack"
+   },
+   "target": {
+    "kind": "Province",
+    "id": "province:greywater",
+    "name": "Greywater Ford",
+    "holder": "the Ashen Banner",
+    "defender": {
+     "name": "Greywater Ford garrison",
+     "att": 4,
+     "str": 4,
+     "def": 4,
+     "hp": 28,
+     "attB": 0,
+     "strB": 0,
+     "defB": 1,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 420,
+     "Wood": 300,
+     "Stone": 140,
+     "Gold": 90
+    },
+    "tiles": [
+     {
+      "kind": "Keep",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Farm",
+      "row": 4,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Granary",
+      "row": 4,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Cottage",
+      "row": 1,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "LumberCamp",
+      "row": 1,
+      "col": 5,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     }
+    ],
+    "revision": 1,
+    "fallen": 0,
+    "held": 0
+   },
+   "result": {
+    "outcome": "Victory",
+    "seed": "6005999106226321471",
+    "exchanges": 35,
+    "attackerHits": 15,
+    "defenderHits": 5,
+    "attackerHp": 25,
+    "defenderHp": 0,
+    "loot": {
+     "Food": 50,
+     "Wood": 36,
+     "Stone": 16,
+     "Gold": 10
+    },
+    "damaged": {
+     "kind": "Keep",
+     "row": 2,
+     "col": 2,
+     "state": "Worn",
+     "tier": 0,
+     "label": ""
+    },
+    "replay": [
+     {
+      "at": 1764500000000,
+      "text": "Aster declares a raid on Greywater Ford (the Ashen Banner)."
+     },
+     {
+      "at": 1764500030000,
+      "text": "The raiders reach the walls: Atk 12 · Str 10 · Def 9 · 34 HP against Greywater Ford garrison, Atk 4 · Str 4 · Def 4 · 28 HP."
+     },
+     {
+      "at": 1764500030600,
+      "text": "Aster draws first blood: 1 damage."
+     },
+     {
+      "at": 1764500031200,
+      "text": "Greywater Ford garrison strikes back: 2 damage."
+     },
+     {
+      "at": 1764500052200,
+      "text": "Greywater Ford garrison is down to 14/28 HP."
+     },
+     {
+      "at": 1764500076200,
+      "text": "Aster breaks Greywater Ford garrison with a 1-point blow."
+     },
+     {
+      "at": 1764500076200,
+      "text": "Victory after 35 exchanges. Carried off: 50 Food, 36 Wood, 16 Stone, 10 Gold. Keep is left worn."
+     }
+    ],
+    "endedAtUnixMs": 1764500076200
+   },
+   "after": {
+    "kind": "Province",
+    "id": "province:greywater",
+    "name": "Greywater Ford",
+    "holder": "the Ashen Banner",
+    "defender": {
+     "name": "Greywater Ford garrison",
+     "att": 4,
+     "str": 4,
+     "def": 4,
+     "hp": 28,
+     "attB": 0,
+     "strB": 0,
+     "defB": 1,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 370,
+     "Wood": 264,
+     "Stone": 124,
+     "Gold": 80
+    },
+    "tiles": [
+     {
+      "kind": "Keep",
+      "row": 2,
+      "col": 2,
+      "state": "Worn",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Farm",
+      "row": 4,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Granary",
+      "row": 4,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Cottage",
+      "row": 1,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "LumberCamp",
+      "row": 1,
+      "col": 5,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     }
+    ],
+    "revision": 2,
+    "fallen": 1,
+    "held": 0
+   }
+  },
+  {
+   "attackerId": "p-1",
+   "declared": 1764500031676,
+   "attacker": {
+    "name": "Æsir Ødegård the very long named raider",
+    "att": 99,
+    "str": 99,
+    "def": 99,
+    "hp": 999,
+    "attB": 300,
+    "strB": 300,
+    "defB": 300,
+    "speed": 8,
+    "style": "Strength"
+   },
+   "target": {
+    "kind": "Province",
+    "id": "province:greywater",
+    "name": "Greywater Ford",
+    "holder": "the Ashen Banner",
+    "defender": {
+     "name": "Greywater Ford garrison",
+     "att": 4,
+     "str": 4,
+     "def": 4,
+     "hp": 28,
+     "attB": 0,
+     "strB": 0,
+     "defB": 1,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 420,
+     "Wood": 300,
+     "Stone": 140,
+     "Gold": 90
+    },
+    "tiles": [
+     {
+      "kind": "Keep",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Farm",
+      "row": 4,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Granary",
+      "row": 4,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Cottage",
+      "row": 1,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "LumberCamp",
+      "row": 1,
+      "col": 5,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     }
+    ],
+    "revision": 2,
+    "fallen": 0,
+    "held": 0
+   },
+   "result": {
+    "outcome": "Victory",
+    "seed": "13807317346618914089",
+    "exchanges": 1,
+    "attackerHits": 1,
+    "defenderHits": 0,
+    "attackerHp": 999,
+    "defenderHp": 0,
+    "loot": {
+     "Food": 50,
+     "Wood": 36,
+     "Stone": 16,
+     "Gold": 10
+    },
+    "damaged": {
+     "kind": "Keep",
+     "row": 2,
+     "col": 2,
+     "state": "Worn",
+     "tier": 0,
+     "label": ""
+    },
+    "replay": [
+     {
+      "at": 1764500031676,
+      "text": "Æsir Ødegård the very long named declares a raid on Greywater Ford (the Ashen Banner)."
+     },
+     {
+      "at": 1764500061676,
+      "text": "The raiders reach the walls: Atk 99 · Str 99 · Def 99 · 999 HP against Greywater Ford garrison, Atk 4 · Str 4 · Def 4 · 28 HP."
+     },
+     {
+      "at": 1764500062276,
+      "text": "Æsir Ødegård the very long named draws first blood: 28 damage."
+     },
+     {
+      "at": 1764500062276,
+      "text": "Æsir Ødegård the very long named breaks Greywater Ford garrison with a 28-point blow."
+     },
+     {
+      "at": 1764500062276,
+      "text": "Victory after 1 exchanges. Carried off: 50 Food, 36 Wood, 16 Stone, 10 Gold. Keep is left worn."
+     }
+    ],
+    "endedAtUnixMs": 1764500062276
+   },
+   "after": {
+    "kind": "Province",
+    "id": "province:greywater",
+    "name": "Greywater Ford",
+    "holder": "the Ashen Banner",
+    "defender": {
+     "name": "Greywater Ford garrison",
+     "att": 4,
+     "str": 4,
+     "def": 4,
+     "hp": 28,
+     "attB": 0,
+     "strB": 0,
+     "defB": 1,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 370,
+     "Wood": 264,
+     "Stone": 124,
+     "Gold": 80
+    },
+    "tiles": [
+     {
+      "kind": "Keep",
+      "row": 2,
+      "col": 2,
+      "state": "Worn",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Farm",
+      "row": 4,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Granary",
+      "row": 4,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Cottage",
+      "row": 1,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "LumberCamp",
+      "row": 1,
+      "col": 5,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     }
+    ],
+    "revision": 3,
+    "fallen": 1,
+    "held": 0
+   }
+  },
+  {
+   "attackerId": "guest_abc",
+   "declared": 1764500055433,
+   "attacker": {
+    "name": "Veteran",
+    "att": 40,
+    "str": 45,
+    "def": 38,
+    "hp": 110,
+    "attB": 40,
+    "strB": 35,
+    "defB": 30,
+    "speed": 4,
+    "style": "Strength"
+   },
+   "target": {
+    "kind": "Province",
+    "id": "province:thornfield",
+    "name": "Thornfield March",
+    "holder": "House Varr",
+    "defender": {
+     "name": "Thornfield March garrison",
+     "att": 14,
+     "str": 14,
+     "def": 14,
+     "hp": 48,
+     "attB": 0,
+     "strB": 4,
+     "defB": 5,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 900,
+     "Wood": 700,
+     "Stone": 560,
+     "Gold": 380
+    },
+    "tiles": [
+     {
+      "kind": "Keep",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Gate",
+      "row": 1,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Barracks",
+      "row": 2,
+      "col": 3,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Market",
+      "row": 2,
+      "col": 4,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Stables",
+      "row": 4,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Farm",
+      "row": 4,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     }
+    ],
+    "revision": 2,
+    "fallen": 0,
+    "held": 0
+   },
+   "result": {
+    "outcome": "Victory",
+    "seed": "546739537423961092",
+    "exchanges": 16,
+    "attackerHits": 5,
+    "defenderHits": 2,
+    "attackerHp": 106,
+    "defenderHp": 0,
+    "loot": {
+     "Food": 108,
+     "Wood": 84,
+     "Stone": 67,
+     "Gold": 45
+    },
+    "damaged": {
+     "kind": "Walls",
+     "row": 0,
+     "col": 2,
+     "state": "Worn",
+     "tier": 0,
+     "label": ""
+    },
+    "replay": [
+     {
+      "at": 1764500055433,
+      "text": "Veteran declares a raid on Thornfield March (House Varr)."
+     },
+     {
+      "at": 1764500085433,
+      "text": "The raiders reach the walls: Atk 40 · Str 45 · Def 38 · 110 HP against Thornfield March garrison, Atk 14 · Str 14 · Def 14 · 48 HP."
+     },
+     {
+      "at": 1764500086633,
+      "text": "Thornfield March garrison strikes back: 2 damage."
+     },
+     {
+      "at": 1764500090833,
+      "text": "Veteran draws first blood: 11 damage."
+     },
+     {
+      "at": 1764500102833,
+      "text": "Thornfield March garrison is down to 11/48 HP."
+     },
+     {
+      "at": 1764500105233,
+      "text": "Veteran breaks Thornfield March garrison with a 11-point blow."
+     },
+     {
+      "at": 1764500105233,
+      "text": "Victory after 16 exchanges. Carried off: 108 Food, 84 Wood, 67 Stone, 45 Gold. Walls is left worn."
+     }
+    ],
+    "endedAtUnixMs": 1764500105233
+   },
+   "after": {
+    "kind": "Province",
+    "id": "province:thornfield",
+    "name": "Thornfield March",
+    "holder": "House Varr",
+    "defender": {
+     "name": "Thornfield March garrison",
+     "att": 14,
+     "str": 14,
+     "def": 14,
+     "hp": 48,
+     "attB": 0,
+     "strB": 4,
+     "defB": 5,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 792,
+     "Wood": 616,
+     "Stone": 493,
+     "Gold": 335
+    },
+    "tiles": [
+     {
+      "kind": "Keep",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Gate",
+      "row": 1,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 2,
+      "state": "Worn",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Barracks",
+      "row": 2,
+      "col": 3,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Market",
+      "row": 2,
+      "col": 4,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Stables",
+      "row": 4,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Farm",
+      "row": 4,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     }
+    ],
+    "revision": 3,
+    "fallen": 1,
+    "held": 0
+   }
+  },
+  {
+   "attackerId": "discord_123456789",
+   "declared": 1764500102947,
+   "attacker": {
+    "name": "Veteran",
+    "att": 40,
+    "str": 45,
+    "def": 38,
+    "hp": 110,
+    "attB": 40,
+    "strB": 35,
+    "defB": 30,
+    "speed": 4,
+    "style": "Strength"
+   },
+   "target": {
+    "kind": "Province",
+    "id": "province:high_cairn",
+    "name": "High Cairn",
+    "holder": "the Iron Pact",
+    "defender": {
+     "name": "High Cairn garrison",
+     "att": 30,
+     "str": 30,
+     "def": 30,
+     "hp": 86,
+     "attB": 4,
+     "strB": 4,
+     "defB": 11,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 1500,
+     "Wood": 1200,
+     "Stone": 1500,
+     "Gold": 1100
+    },
+    "tiles": [
+     {
+      "kind": "Keep",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "WallsCorner",
+      "row": 0,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Gate",
+      "row": 1,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Watchtower",
+      "row": 0,
+      "col": 5,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Barracks",
+      "row": 2,
+      "col": 3,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "ArcheryRange",
+      "row": 4,
+      "col": 3,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Mint",
+      "row": 1,
+      "col": 4,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Infirmary",
+      "row": 3,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     }
+    ],
+    "revision": 2,
+    "fallen": 0,
+    "held": 0
+   },
+   "result": {
+    "outcome": "Victory",
+    "seed": "8094577133807835805",
+    "exchanges": 43,
+    "attackerHits": 11,
+    "defenderHits": 12,
+    "attackerHp": 76,
+    "defenderHp": 0,
+    "loot": {
+     "Food": 180,
+     "Wood": 144,
+     "Stone": 180,
+     "Gold": 132
+    },
+    "damaged": {
+     "kind": "WallsCorner",
+     "row": 0,
+     "col": 0,
+     "state": "Worn",
+     "tier": 0,
+     "label": ""
+    },
+    "replay": [
+     {
+      "at": 1764500102947,
+      "text": "Veteran declares a raid on High Cairn (the Iron Pact)."
+     },
+     {
+      "at": 1764500132947,
+      "text": "The raiders reach the walls: Atk 40 · Str 45 · Def 38 · 110 HP against High Cairn garrison, Atk 30 · Str 30 · Def 30 · 86 HP."
+     },
+     {
+      "at": 1764500133547,
+      "text": "Veteran draws first blood: 8 damage."
+     },
+     {
+      "at": 1764500137147,
+      "text": "High Cairn garrison strikes back: 1 damage."
+     },
+     {
+      "at": 1764500155147,
+      "text": "High Cairn garrison is down to 41/86 HP."
+     },
+     {
+      "at": 1764500188747,
+      "text": "Veteran breaks High Cairn garrison with a 8-point blow."
+     },
+     {
+      "at": 1764500188747,
+      "text": "Victory after 43 exchanges. Carried off: 180 Food, 144 Wood, 180 Stone, 132 Gold. Walls is left worn."
+     }
+    ],
+    "endedAtUnixMs": 1764500188747
+   },
+   "after": {
+    "kind": "Province",
+    "id": "province:high_cairn",
+    "name": "High Cairn",
+    "holder": "the Iron Pact",
+    "defender": {
+     "name": "High Cairn garrison",
+     "att": 30,
+     "str": 30,
+     "def": 30,
+     "hp": 86,
+     "attB": 4,
+     "strB": 4,
+     "defB": 11,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 1320,
+     "Wood": 1056,
+     "Stone": 1320,
+     "Gold": 968
+    },
+    "tiles": [
+     {
+      "kind": "Keep",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "WallsCorner",
+      "row": 0,
+      "col": 0,
+      "state": "Worn",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Gate",
+      "row": 1,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Watchtower",
+      "row": 0,
+      "col": 5,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Barracks",
+      "row": 2,
+      "col": 3,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "ArcheryRange",
+      "row": 4,
+      "col": 3,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Mint",
+      "row": 1,
+      "col": 4,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Infirmary",
+      "row": 3,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     }
+    ],
+    "revision": 3,
+    "fallen": 1,
+    "held": 0
+   }
+  },
+  {
+   "attackerId": "p-1",
+   "declared": 1764500126704,
+   "attacker": {
+    "name": "Æsir Ødegård the very long named raider",
+    "att": 99,
+    "str": 99,
+    "def": 99,
+    "hp": 999,
+    "attB": 300,
+    "strB": 300,
+    "defB": 300,
+    "speed": 8,
+    "style": "Strength"
+   },
+   "target": {
+    "kind": "Province",
+    "id": "province:high_cairn",
+    "name": "High Cairn",
+    "holder": "the Iron Pact",
+    "defender": {
+     "name": "High Cairn garrison",
+     "att": 30,
+     "str": 30,
+     "def": 30,
+     "hp": 86,
+     "attB": 4,
+     "strB": 4,
+     "defB": 11,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 1500,
+     "Wood": 1200,
+     "Stone": 1500,
+     "Gold": 1100
+    },
+    "tiles": [
+     {
+      "kind": "Keep",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "WallsCorner",
+      "row": 0,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Gate",
+      "row": 1,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Watchtower",
+      "row": 0,
+      "col": 5,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Barracks",
+      "row": 2,
+      "col": 3,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "ArcheryRange",
+      "row": 4,
+      "col": 3,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Mint",
+      "row": 1,
+      "col": 4,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Infirmary",
+      "row": 3,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     }
+    ],
+    "revision": 2,
+    "fallen": 0,
+    "held": 0
+   },
+   "result": {
+    "outcome": "Victory",
+    "seed": "6096307856429776722",
+    "exchanges": 1,
+    "attackerHits": 1,
+    "defenderHits": 0,
+    "attackerHp": 999,
+    "defenderHp": 0,
+    "loot": {
+     "Food": 180,
+     "Wood": 144,
+     "Stone": 180,
+     "Gold": 132
+    },
+    "damaged": {
+     "kind": "Barracks",
+     "row": 2,
+     "col": 3,
+     "state": "Worn",
+     "tier": 0,
+     "label": ""
+    },
+    "replay": [
+     {
+      "at": 1764500126704,
+      "text": "Æsir Ødegård the very long named declares a raid on High Cairn (the Iron Pact)."
+     },
+     {
+      "at": 1764500156704,
+      "text": "The raiders reach the walls: Atk 99 · Str 99 · Def 99 · 999 HP against High Cairn garrison, Atk 30 · Str 30 · Def 30 · 86 HP."
+     },
+     {
+      "at": 1764500157304,
+      "text": "Æsir Ødegård the very long named draws first blood: 86 damage."
+     },
+     {
+      "at": 1764500157304,
+      "text": "Æsir Ødegård the very long named breaks High Cairn garrison with a 86-point blow."
+     },
+     {
+      "at": 1764500157304,
+      "text": "Victory after 1 exchanges. Carried off: 180 Food, 144 Wood, 180 Stone, 132 Gold. Barracks is left worn."
+     }
+    ],
+    "endedAtUnixMs": 1764500157304
+   },
+   "after": {
+    "kind": "Province",
+    "id": "province:high_cairn",
+    "name": "High Cairn",
+    "holder": "the Iron Pact",
+    "defender": {
+     "name": "High Cairn garrison",
+     "att": 30,
+     "str": 30,
+     "def": 30,
+     "hp": 86,
+     "attB": 4,
+     "strB": 4,
+     "defB": 11,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 1320,
+     "Wood": 1056,
+     "Stone": 1320,
+     "Gold": 968
+    },
+    "tiles": [
+     {
+      "kind": "Keep",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "WallsCorner",
+      "row": 0,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Gate",
+      "row": 1,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Watchtower",
+      "row": 0,
+      "col": 5,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Barracks",
+      "row": 2,
+      "col": 3,
+      "state": "Worn",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "ArcheryRange",
+      "row": 4,
+      "col": 3,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Mint",
+      "row": 1,
+      "col": 4,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Infirmary",
+      "row": 3,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     }
+    ],
+    "revision": 3,
+    "fallen": 1,
+    "held": 0
+   }
+  },
+  {
+   "attackerId": "guest_abc",
+   "declared": 1764500150461,
+   "attacker": {
+    "name": "Veteran",
+    "att": 40,
+    "str": 45,
+    "def": 38,
+    "hp": 110,
+    "attB": 40,
+    "strB": 35,
+    "defB": 30,
+    "speed": 4,
+    "style": "Strength"
+   },
+   "target": {
+    "kind": "Snapshot",
+    "id": "snap:00ff00ff00ff00ff",
+    "name": "Bea's hold",
+    "holder": "Bea",
+    "defender": {
+     "name": "Bea's garrison",
+     "att": 8,
+     "str": 8,
+     "def": 8,
+     "hp": 36,
+     "attB": 0,
+     "strB": 0,
+     "defB": 2,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 77,
+     "Wood": 0,
+     "Stone": 0,
+     "Gold": 3000
+    },
+    "tiles": [
+     {
+      "kind": "Grove",
+      "row": 0,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "LumberCamp",
+      "row": 1,
+      "col": 1,
+      "state": "Worn",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "ArcheryRange",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 2,
+      "label": ""
+     },
+     {
+      "kind": "Keep",
+      "row": 3,
+      "col": 3,
+      "state": "Damaged",
+      "tier": 0,
+      "label": "Old Keep"
+     }
+    ],
+    "revision": 2,
+    "fallen": 1,
+    "held": 2
+   },
+   "result": {
+    "outcome": "Victory",
+    "seed": "11543419393526881636",
+    "exchanges": 7,
+    "attackerHits": 4,
+    "defenderHits": 1,
+    "attackerHp": 109,
+    "defenderHp": 0,
+    "loot": {
+     "Food": 9,
+     "Gold": 250
+    },
+    "damaged": {
+     "kind": "LumberCamp",
+     "row": 1,
+     "col": 1,
+     "state": "Damaged",
+     "tier": 0,
+     "label": ""
+    },
+    "replay": [
+     {
+      "at": 1764500150461,
+      "text": "Veteran declares a raid on Bea's hold (Bea)."
+     },
+     {
+      "at": 1764500180461,
+      "text": "The raiders reach the walls: Atk 40 · Str 45 · Def 38 · 110 HP against Bea's garrison, Atk 8 · Str 8 · Def 8 · 36 HP."
+     },
+     {
+      "at": 1764500181061,
+      "text": "Veteran draws first blood: 13 damage."
+     },
+     {
+      "at": 1764500183461,
+      "text": "Bea's garrison is down to 13/36 HP."
+     },
+     {
+      "at": 1764500184661,
+      "text": "Bea's garrison strikes back: 1 damage."
+     },
+     {
+      "at": 1764500188261,
+      "text": "Veteran breaks Bea's garrison with a 4-point blow."
+     },
+     {
+      "at": 1764500188261,
+      "text": "Victory after 7 exchanges. Carried off: 9 Food, 250 Gold. Lumber Camp is left damaged."
+     }
+    ],
+    "endedAtUnixMs": 1764500188261
+   },
+   "after": {
+    "kind": "Snapshot",
+    "id": "snap:00ff00ff00ff00ff",
+    "name": "Bea's hold",
+    "holder": "Bea",
+    "defender": {
+     "name": "Bea's garrison",
+     "att": 8,
+     "str": 8,
+     "def": 8,
+     "hp": 36,
+     "attB": 0,
+     "strB": 0,
+     "defB": 2,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 68,
+     "Wood": 0,
+     "Stone": 0,
+     "Gold": 2750
+    },
+    "tiles": [
+     {
+      "kind": "Grove",
+      "row": 0,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "LumberCamp",
+      "row": 1,
+      "col": 1,
+      "state": "Damaged",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "ArcheryRange",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 2,
+      "label": ""
+     },
+     {
+      "kind": "Keep",
+      "row": 3,
+      "col": 3,
+      "state": "Damaged",
+      "tier": 0,
+      "label": "Old Keep"
+     }
+    ],
+    "revision": 3,
+    "fallen": 2,
+    "held": 2
+   }
+  },
+  {
+   "attackerId": "p-1",
+   "declared": 1764500158380,
+   "attacker": {
+    "name": "  Bruiser  ",
+    "att": 60,
+    "str": 70,
+    "def": 50,
+    "hp": 180,
+    "attB": 80,
+    "strB": 90,
+    "defB": 60,
+    "speed": 6,
+    "style": "Defence"
+   },
+   "target": {
+    "kind": "Snapshot",
+    "id": "snap:00ff00ff00ff00ff",
+    "name": "Bea's hold",
+    "holder": "Bea",
+    "defender": {
+     "name": "Bea's garrison",
+     "att": 8,
+     "str": 8,
+     "def": 8,
+     "hp": 36,
+     "attB": 0,
+     "strB": 0,
+     "defB": 2,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 77,
+     "Wood": 0,
+     "Stone": 0,
+     "Gold": 3000
+    },
+    "tiles": [
+     {
+      "kind": "Grove",
+      "row": 0,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "LumberCamp",
+      "row": 1,
+      "col": 1,
+      "state": "Worn",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "ArcheryRange",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 2,
+      "label": ""
+     },
+     {
+      "kind": "Keep",
+      "row": 3,
+      "col": 3,
+      "state": "Damaged",
+      "tier": 0,
+      "label": "Old Keep"
+     }
+    ],
+    "revision": 3,
+    "fallen": 1,
+    "held": 2
+   },
+   "result": {
+    "outcome": "Victory",
+    "seed": "17948365293733114478",
+    "exchanges": 3,
+    "attackerHits": 2,
+    "defenderHits": 0,
+    "attackerHp": 180,
+    "defenderHp": 0,
+    "loot": {
+     "Food": 9,
+     "Gold": 250
+    },
+    "damaged": {
+     "kind": "ArcheryRange",
+     "row": 2,
+     "col": 2,
+     "state": "Worn",
+     "tier": 2,
+     "label": ""
+    },
+    "replay": [
+     {
+      "at": 1764500158380,
+      "text": "Bruiser declares a raid on Bea's hold (Bea)."
+     },
+     {
+      "at": 1764500188380,
+      "text": "The raiders reach the walls: Atk 60 · Str 70 · Def 50 · 180 HP against Bea's garrison, Atk 8 · Str 8 · Def 8 · 36 HP."
+     },
+     {
+      "at": 1764500188980,
+      "text": "Bruiser draws first blood: 32 damage."
+     },
+     {
+      "at": 1764500188980,
+      "text": "Bea's garrison is down to 4/36 HP."
+     },
+     {
+      "at": 1764500192580,
+      "text": "Bruiser breaks Bea's garrison with a 4-point blow."
+     },
+     {
+      "at": 1764500192580,
+      "text": "Victory after 3 exchanges. Carried off: 9 Food, 250 Gold. Archery Range is left worn."
+     }
+    ],
+    "endedAtUnixMs": 1764500192580
+   },
+   "after": {
+    "kind": "Snapshot",
+    "id": "snap:00ff00ff00ff00ff",
+    "name": "Bea's hold",
+    "holder": "Bea",
+    "defender": {
+     "name": "Bea's garrison",
+     "att": 8,
+     "str": 8,
+     "def": 8,
+     "hp": 36,
+     "attB": 0,
+     "strB": 0,
+     "defB": 2,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 68,
+     "Wood": 0,
+     "Stone": 0,
+     "Gold": 2750
+    },
+    "tiles": [
+     {
+      "kind": "Grove",
+      "row": 0,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "LumberCamp",
+      "row": 1,
+      "col": 1,
+      "state": "Worn",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "ArcheryRange",
+      "row": 2,
+      "col": 2,
+      "state": "Worn",
+      "tier": 2,
+      "label": ""
+     },
+     {
+      "kind": "Keep",
+      "row": 3,
+      "col": 3,
+      "state": "Damaged",
+      "tier": 0,
+      "label": "Old Keep"
+     }
+    ],
+    "revision": 4,
+    "fallen": 2,
+    "held": 2
+   }
+  },
+  {
+   "attackerId": "guest_abc",
+   "declared": 1764500023757,
+   "attacker": {
+    "name": "Weakling",
+    "att": 1,
+    "str": 1,
+    "def": 1,
+    "hp": 10,
+    "attB": -50,
+    "strB": -300,
+    "defB": 0,
+    "speed": 2,
+    "style": "Attack"
+   },
+   "target": {
+    "kind": "Province",
+    "id": "province:greywater",
+    "name": "Greywater Ford",
+    "holder": "the Ashen Banner",
+    "defender": {
+     "name": "Greywater Ford garrison",
+     "att": 4,
+     "str": 4,
+     "def": 4,
+     "hp": 28,
+     "attB": 0,
+     "strB": 0,
+     "defB": 1,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 420,
+     "Wood": 300,
+     "Stone": 140,
+     "Gold": 90
+    },
+    "tiles": [
+     {
+      "kind": "Keep",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Farm",
+      "row": 4,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Granary",
+      "row": 4,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Cottage",
+      "row": 1,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "LumberCamp",
+      "row": 1,
+      "col": 5,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     }
+    ],
+    "revision": 1,
+    "fallen": 0,
+    "held": 0
+   },
+   "result": {
+    "outcome": "Repelled",
+    "seed": "10672801360610301232",
+    "exchanges": 41,
+    "attackerHits": 5,
+    "defenderHits": 6,
+    "attackerHp": 0,
+    "defenderHp": 23,
+    "loot": {},
+    "damaged": null,
+    "replay": [
+     {
+      "at": 1764500023757,
+      "text": "Weakling declares a raid on Greywater Ford (the Ashen Banner)."
+     },
+     {
+      "at": 1764500053757,
+      "text": "The raiders reach the walls: Atk 1 · Str 1 · Def 1 · 10 HP against Greywater Ford garrison, Atk 4 · Str 4 · Def 4 · 28 HP."
+     },
+     {
+      "at": 1764500055557,
+      "text": "Weakling draws first blood: 1 damage."
+     },
+     {
+      "at": 1764500060957,
+      "text": "Greywater Ford garrison strikes back: 2 damage."
+     },
+     {
+      "at": 1764500069957,
+      "text": "Weakling is down to 4/10 HP."
+     },
+     {
+      "at": 1764500087957,
+      "text": "Greywater Ford garrison drives the raiders off; Weakling falls back."
+     },
+     {
+      "at": 1764500087957,
+      "text": "Repelled after 41 exchanges. Nothing is taken."
+     }
+    ],
+    "endedAtUnixMs": 1764500087957
+   },
+   "after": {
+    "kind": "Province",
+    "id": "province:greywater",
+    "name": "Greywater Ford",
+    "holder": "the Ashen Banner",
+    "defender": {
+     "name": "Greywater Ford garrison",
+     "att": 4,
+     "str": 4,
+     "def": 4,
+     "hp": 28,
+     "attB": 0,
+     "strB": 0,
+     "defB": 1,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 420,
+     "Wood": 300,
+     "Stone": 140,
+     "Gold": 90
+    },
+    "tiles": [
+     {
+      "kind": "Keep",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Farm",
+      "row": 4,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Granary",
+      "row": 4,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Cottage",
+      "row": 1,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "LumberCamp",
+      "row": 1,
+      "col": 5,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     }
+    ],
+    "revision": 2,
+    "fallen": 0,
+    "held": 1
+   }
+  },
+  {
+   "attackerId": "Æsir-ø",
+   "declared": 1764500047514,
+   "attacker": {
+    "name": "Aster",
+    "att": 12,
+    "str": 10,
+    "def": 9,
+    "hp": 34,
+    "attB": 6,
+    "strB": 4,
+    "defB": 3,
+    "speed": 4,
+    "style": "Attack"
+   },
+   "target": {
+    "kind": "Province",
+    "id": "province:thornfield",
+    "name": "Thornfield March",
+    "holder": "House Varr",
+    "defender": {
+     "name": "Thornfield March garrison",
+     "att": 14,
+     "str": 14,
+     "def": 14,
+     "hp": 48,
+     "attB": 0,
+     "strB": 4,
+     "defB": 5,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 900,
+     "Wood": 700,
+     "Stone": 560,
+     "Gold": 380
+    },
+    "tiles": [
+     {
+      "kind": "Keep",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Gate",
+      "row": 1,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Barracks",
+      "row": 2,
+      "col": 3,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Market",
+      "row": 2,
+      "col": 4,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Stables",
+      "row": 4,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Farm",
+      "row": 4,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     }
+    ],
+    "revision": 1,
+    "fallen": 0,
+    "held": 0
+   },
+   "result": {
+    "outcome": "Repelled",
+    "seed": "6673570197629587474",
+    "exchanges": 58,
+    "attackerHits": 13,
+    "defenderHits": 13,
+    "attackerHp": 0,
+    "defenderHp": 27,
+    "loot": {},
+    "damaged": null,
+    "replay": [
+     {
+      "at": 1764500047514,
+      "text": "Aster declares a raid on Thornfield March (House Varr)."
+     },
+     {
+      "at": 1764500077514,
+      "text": "The raiders reach the walls: Atk 12 · Str 10 · Def 9 · 34 HP against Thornfield March garrison, Atk 14 · Str 14 · Def 14 · 48 HP."
+     },
+     {
+      "at": 1764500084714,
+      "text": "Thornfield March garrison strikes back: 3 damage."
+     },
+     {
+      "at": 1764500090114,
+      "text": "Aster draws first blood: 2 damage."
+     },
+     {
+      "at": 1764500114714,
+      "text": "Aster is down to 16/34 HP."
+     },
+     {
+      "at": 1764500153714,
+      "text": "Thornfield March garrison drives the raiders off; Aster falls back."
+     },
+     {
+      "at": 1764500153714,
+      "text": "Repelled after 58 exchanges. Nothing is taken."
+     }
+    ],
+    "endedAtUnixMs": 1764500153714
+   },
+   "after": {
+    "kind": "Province",
+    "id": "province:thornfield",
+    "name": "Thornfield March",
+    "holder": "House Varr",
+    "defender": {
+     "name": "Thornfield March garrison",
+     "att": 14,
+     "str": 14,
+     "def": 14,
+     "hp": 48,
+     "attB": 0,
+     "strB": 4,
+     "defB": 5,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 900,
+     "Wood": 700,
+     "Stone": 560,
+     "Gold": 380
+    },
+    "tiles": [
+     {
+      "kind": "Keep",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Gate",
+      "row": 1,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Barracks",
+      "row": 2,
+      "col": 3,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Market",
+      "row": 2,
+      "col": 4,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Stables",
+      "row": 4,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Farm",
+      "row": 4,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     }
+    ],
+    "revision": 2,
+    "fallen": 0,
+    "held": 1
+   }
+  },
+  {
+   "attackerId": "discord_123456789",
+   "declared": 1764500071271,
+   "attacker": {
+    "name": "Weakling",
+    "att": 1,
+    "str": 1,
+    "def": 1,
+    "hp": 10,
+    "attB": -50,
+    "strB": -300,
+    "defB": 0,
+    "speed": 2,
+    "style": "Attack"
+   },
+   "target": {
+    "kind": "Province",
+    "id": "province:thornfield",
+    "name": "Thornfield March",
+    "holder": "House Varr",
+    "defender": {
+     "name": "Thornfield March garrison",
+     "att": 14,
+     "str": 14,
+     "def": 14,
+     "hp": 48,
+     "attB": 0,
+     "strB": 4,
+     "defB": 5,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 900,
+     "Wood": 700,
+     "Stone": 560,
+     "Gold": 380
+    },
+    "tiles": [
+     {
+      "kind": "Keep",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Gate",
+      "row": 1,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Barracks",
+      "row": 2,
+      "col": 3,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Market",
+      "row": 2,
+      "col": 4,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Stables",
+      "row": 4,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Farm",
+      "row": 4,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     }
+    ],
+    "revision": 1,
+    "fallen": 0,
+    "held": 0
+   },
+   "result": {
+    "outcome": "Repelled",
+    "seed": "6125523904363516092",
+    "exchanges": 20,
+    "attackerHits": 1,
+    "defenderHits": 4,
+    "attackerHp": 0,
+    "defenderHp": 47,
+    "loot": {},
+    "damaged": null,
+    "replay": [
+     {
+      "at": 1764500071271,
+      "text": "Weakling declares a raid on Thornfield March (House Varr)."
+     },
+     {
+      "at": 1764500101271,
+      "text": "The raiders reach the walls: Atk 1 · Str 1 · Def 1 · 10 HP against Thornfield March garrison, Atk 14 · Str 14 · Def 14 · 48 HP."
+     },
+     {
+      "at": 1764500103071,
+      "text": "Weakling draws first blood: 1 damage."
+     },
+     {
+      "at": 1764500105471,
+      "text": "Thornfield March garrison strikes back: 2 damage."
+     },
+     {
+      "at": 1764500111471,
+      "text": "Weakling is down to 4/10 HP."
+     },
+     {
+      "at": 1764500117471,
+      "text": "Thornfield March garrison drives the raiders off; Weakling falls back."
+     },
+     {
+      "at": 1764500117471,
+      "text": "Repelled after 20 exchanges. Nothing is taken."
+     }
+    ],
+    "endedAtUnixMs": 1764500117471
+   },
+   "after": {
+    "kind": "Province",
+    "id": "province:thornfield",
+    "name": "Thornfield March",
+    "holder": "House Varr",
+    "defender": {
+     "name": "Thornfield March garrison",
+     "att": 14,
+     "str": 14,
+     "def": 14,
+     "hp": 48,
+     "attB": 0,
+     "strB": 4,
+     "defB": 5,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 900,
+     "Wood": 700,
+     "Stone": 560,
+     "Gold": 380
+    },
+    "tiles": [
+     {
+      "kind": "Keep",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Gate",
+      "row": 1,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Barracks",
+      "row": 2,
+      "col": 3,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Market",
+      "row": 2,
+      "col": 4,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Stables",
+      "row": 4,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Farm",
+      "row": 4,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     }
+    ],
+    "revision": 2,
+    "fallen": 0,
+    "held": 1
+   }
+  },
+  {
+   "attackerId": "guest_abc",
+   "declared": 1764500087109,
+   "attacker": {
+    "name": "Mid",
+    "att": 25,
+    "str": 25,
+    "def": 25,
+    "hp": 70,
+    "attB": 10,
+    "strB": 10,
+    "defB": 10,
+    "speed": 5,
+    "style": "Defence"
+   },
+   "target": {
+    "kind": "Province",
+    "id": "province:thornfield",
+    "name": "Thornfield March",
+    "holder": "House Varr",
+    "defender": {
+     "name": "Thornfield March garrison",
+     "att": 14,
+     "str": 14,
+     "def": 14,
+     "hp": 48,
+     "attB": 0,
+     "strB": 4,
+     "defB": 5,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 900,
+     "Wood": 700,
+     "Stone": 560,
+     "Gold": 380
+    },
+    "tiles": [
+     {
+      "kind": "Keep",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Gate",
+      "row": 1,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Barracks",
+      "row": 2,
+      "col": 3,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Market",
+      "row": 2,
+      "col": 4,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Stables",
+      "row": 4,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Farm",
+      "row": 4,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     }
+    ],
+    "revision": 3,
+    "fallen": 0,
+    "held": 0
+   },
+   "result": {
+    "outcome": "Repelled",
+    "seed": "9961352905030841172",
+    "exchanges": 60,
+    "attackerHits": 10,
+    "defenderHits": 16,
+    "attackerHp": 28,
+    "defenderHp": 15,
+    "loot": {},
+    "damaged": null,
+    "replay": [
+     {
+      "at": 1764500087109,
+      "text": "Mid declares a raid on Thornfield March (House Varr)."
+     },
+     {
+      "at": 1764500117109,
+      "text": "The raiders reach the walls: Atk 25 · Str 25 · Def 25 · 70 HP against Thornfield March garrison, Atk 14 · Str 14 · Def 14 · 48 HP."
+     },
+     {
+      "at": 1764500117709,
+      "text": "Mid draws first blood: 2 damage."
+     },
+     {
+      "at": 1764500118309,
+      "text": "Thornfield March garrison strikes back: 3 damage."
+     },
+     {
+      "at": 1764500190309,
+      "text": "Mid is down to 35/70 HP."
+     },
+     {
+      "at": 1764500192709,
+      "text": "Thornfield March garrison is down to 20/48 HP."
+     },
+     {
+      "at": 1764500207109,
+      "text": "Night falls with both sides standing; Thornfield March garrison holds."
+     },
+     {
+      "at": 1764500207109,
+      "text": "Repelled after 60 exchanges. Nothing is taken."
+     }
+    ],
+    "endedAtUnixMs": 1764500207109
+   },
+   "after": {
+    "kind": "Province",
+    "id": "province:thornfield",
+    "name": "Thornfield March",
+    "holder": "House Varr",
+    "defender": {
+     "name": "Thornfield March garrison",
+     "att": 14,
+     "str": 14,
+     "def": 14,
+     "hp": 48,
+     "attB": 0,
+     "strB": 4,
+     "defB": 5,
+     "speed": 5,
+     "style": "Defence"
+    },
+    "stores": {
+     "Food": 900,
+     "Wood": 700,
+     "Stone": 560,
+     "Gold": 380
+    },
+    "tiles": [
+     {
+      "kind": "Keep",
+      "row": 2,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Gate",
+      "row": 1,
+      "col": 0,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Walls",
+      "row": 0,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Barracks",
+      "row": 2,
+      "col": 3,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Market",
+      "row": 2,
+      "col": 4,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Stables",
+      "row": 4,
+      "col": 2,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     },
+     {
+      "kind": "Farm",
+      "row": 4,
+      "col": 1,
+      "state": "Ready",
+      "tier": 0,
+      "label": ""
+     }
+    ],
+    "revision": 4,
+    "fallen": 0,
+    "held": 1
+   }
+  }
+ ]
+}

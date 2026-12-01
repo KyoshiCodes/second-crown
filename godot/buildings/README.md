@@ -770,8 +770,25 @@ Open `http://localhost:8790/` in a browser to check it is up (it lists the endpo
 Use `-- --port 8791 --dir C:\temp\guild` for another port or data folder. The guild and raid ledger stay in the data
 folder between runs (`guild-server-data\` is created in the folder you ran the command from).
 
-Use the localhost test server until the nine endpoints below are available on Oracle. A route that returns HTTP 404
-appears as **API missing (404)**.
+**Playing on the Oracle server (Node).** The live server (`server/index.mjs` in this repo) serves the nine endpoints below.
+Point the game at it in one of these ways:
+
+```powershell
+# one run
+& "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe" --path godot/buildings -- --guild-url=http://129.153.17.72:8787
+# every run from this window
+$env:SC_GUILD_URL = "http://129.153.17.72:8787"
+```
+
+Or in the game: **Staff ▸ Server ▸ Guild service ▸ Oracle**, then **Use HTTP** (this also saves `guild_service.json`).
+Check the server is up by opening `http://129.153.17.72:8787/api` in a browser: it lists the endpoints. To run the same
+Node server on your PC instead: `node server/index.mjs` from the repo root, then use `http://localhost:8787`.
+
+How the Node server behaves: one guild for the whole server (the first player to found it is Guild Master); build and
+march times come from the server clock only; a change is saved to `DATA_DIR/guild/guild.json` or `raids.json` before it
+is confirmed, and a failed save answers **Unavailable** with nothing changed. The raid fight gives exactly the same
+result as `RaidRules.Resolve` in C#. Code: `server/guildrules.mjs`, `server/raidrules.mjs`, `server/guildservice.mjs`,
+`server/guildhttp.mjs`. A route that returns HTTP 404 appears as **API missing (404)** (an older server).
 
 **Expected endpoints.** Every request is `POST {baseUrl}{path}` with `Content-Type: application/json`. Every reply is
 `200` with a `GuildWire` body (guild endpoints) or a `RaidWire` body (raid endpoints), refusals included
@@ -796,7 +813,8 @@ from the session (Discord sign-in) and ignore `actor`. The paths and bodies are 
 `godot/core/Game.Core/GuildHttp.cs`. `GuildApi.Handle(service, path, body)` answers a request with any `IGuildService`,
 so a C# server can reuse it as is. A Node server must produce the same JSON.
 
-**What a real server still has to do** (the test server does not): take the actor from the session, read the attacker's
+**What a real server still has to do** (neither test server does; the Node server already honours a bearer token when one
+is sent and otherwise trusts `actor`): take the actor from the session, read the attacker's
 numbers from its own copy of the hero instead of trusting `attacker`, debit home stores on the server for a donation, and
 answer a retried request whose first reply was lost without applying it twice.
 
@@ -854,16 +872,17 @@ them, the actor's raids newest first, a ledger **revision**, the loot handed ove
 on Menu and on quit. A damaged or unreadable ledger makes raids **Unavailable** for the session and is never overwritten.
 The guild half keeps working.
 
-**Swapping to the Oracle server.** The same steps as the guild above. Implement `FetchRaids` / `DeclareRaid` / `ClaimRaid` in
-the remote client and parse bodies with `RaidWire.FromJson`. Post declarations as `RaidWire.DeclarationToJson`. A real server
-should take the attacker from its own copy of the hero instead of trusting the client's numbers. It should also take the actor
-from the session. Suggested endpoints:
+**On the Oracle server.** Raids use the same switch as the guild above (`RemoteGuildService` covers all three raid
+methods). The Node server answers them at:
 
 | Request | Endpoint |
 |---|---|
-| FetchRaids | `GET /api/raids` |
-| DeclareRaid | `POST /api/raids` (body: `RaidWire.DeclarationToJson`) |
-| ClaimRaid | `POST /api/raids/{raidId}/claim` |
+| FetchRaids | `POST /api/raids/fetch` |
+| DeclareRaid | `POST /api/raids/declare` (body: `RaidWire.DeclarationToJson` plus `actor`) |
+| ClaimRaid | `POST /api/raids/claim` (body: `{ "wire": 1, "actor": …, "raid": "raid-3" }`) |
+
+It still trusts the client's attacker numbers (clamped) and first-sight snapshots; a later server should read its own
+copy of the hero.
 
 ```json
 { "wire": 1, "status": "Ok", "message": "Raid on Greywater Ford declared", "revision": 4, "serverUnixMs": 1764500000000,
@@ -883,9 +902,10 @@ the arrival boundary, and claim recovery after a failed write.
 **Not done yet.** Provinces never repair or refill. There is no defender notification or defence log for the raided player.
 There is no troop loss: the raid is a war band copied from the hero. Numbers are placeholders.
 
-**Open decision.** The Oracle server (`server/index.mjs`) is Node, and ADR-011 says shared holds run `packages/sim` on the
-server. The guild and raid rules here are C#. Before going live, choose between a small .NET service running `Game.Core` beside the
-Node server, or moving the guild rules into `packages/sim`. Do not copy the rules into `server/`.
+**Decided (2026-11-30).** The owner chose Node: the guild and raid rules are ported into standalone files in `server/`
+(`guildrules.mjs`, `raidrules.mjs`) that import nothing from the server or `packages/sim`, so they can move into a shared
+package later. The C# core stays the reference; `server/raid-parity.fixtures.json` pins C# results, so if you change
+`Raid.cs`, re-export those fixtures.
 
 ## Shared time and the players list
 

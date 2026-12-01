@@ -14,6 +14,9 @@ import { isNonce, nonceCookie, clearNonceCookie, stateMatches, callbackHash, BAD
 import { safeDecode, guardRoute, BAD_ADDRESS } from "./guard.mjs";
 import { claimGuestId, GUEST_ID_TAKEN } from "./guestid.mjs";
 import { createStaticServer } from "./static.mjs";
+import { createGuildService } from "./guildservice.mjs";
+import { handleGuildApi, isGuildApiPath, MAX_GUILD_BODY } from "./guildhttp.mjs";
+import { createTextFileStore, monotonicClock } from "./guildstore.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -174,6 +177,16 @@ const handleLedger = createLedgerHandler(DATA, {
     return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
   },
 });
+// Godot prototype guild + raids (POST /api/guild/*, /api/raids/*). One guild per server; state in DATA/guild/.
+// Times come from this clock only. Never runs packages/sim.
+const GUILD_DIR = path.join(DATA, "guild");
+const guilds = createGuildService({
+  guildStore: createTextFileStore(path.join(GUILD_DIR, "guild.json")),
+  raidStore: createTextFileStore(path.join(GUILD_DIR, "raids.json")),
+  clock: monotonicClock(),
+});
+if (guilds.unavailableReason) console.error(`guild.json not loaded: ${guilds.unavailableReason} (the file is left as it is)`);
+if (guilds.raidUnavailableReason) console.error(`raids.json not loaded: ${guilds.raidUnavailableReason} (the file is left as it is)`);
 const realmClocks = createRealmClocks();
 // REALTIME.md Phase 2: account ids whose save is a shared realm. The browser cannot replace
 // a shared save; GET /save still serves it. Empty: no realm is shared. Owner decision to add one.
@@ -202,6 +215,23 @@ const server = http.createServer(guardRoute(async (req, res) => {
 
   if (req.method === "GET" && url.pathname === "/health") {
     return json(res, 200, { ok: true, discord: Boolean(DISCORD_CLIENT_ID) });
+  }
+
+  if (isGuildApiPath(url.pathname)) {
+    // A valid game token names the player; without one the body's "actor" does (prototype stand-in).
+    const token = bearer(req);
+    const account = token ? userFromToken(token) : null;
+    if (token && !account) return json(res, 401, { error: "unauthorized" });
+    let body = "";
+    if (req.method === "POST") {
+      try { body = await readBody(req, MAX_GUILD_BODY); } catch (e) {
+        if (e instanceof SaveGateError) return json(res, e.status, { error: e.message });
+        throw e;
+      }
+    }
+    const reply = handleGuildApi(guilds, req.method, url.pathname, body, account ? account.id : null);
+    if (typeof reply.body === "string") return text(res, reply.status, reply.body, "text/plain; charset=utf-8");
+    return json(res, reply.status, reply.body);
   }
 
   if (req.method === "GET" && url.pathname === "/board") {

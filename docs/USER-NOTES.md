@@ -2,6 +2,14 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-30 — The live server now runs the guild and raids (Godot test bench)
+
+- **Play the guild on the Oracle server.** In the Godot test bench open **Staff tools ▸ Server ▸ Guild service**, press **Oracle** (it fills `http://129.153.17.72:8787`), then **Use HTTP**. Or start Godot with `-- --guild-url=http://129.153.17.72:8787`.
+- **Everyone on that server shares one guild.** The first player to found it is the Guild Master. Others can see it; joining is not built yet.
+- **The server keeps the time.** Hall builds take 20 s per tier and raids march 30 s on the server's clock, whatever your PC clock says. Nothing counts until the server confirms it.
+- **If the server has a problem saving,** the dock says **Unavailable** and nothing changes. Try again.
+- The web game is unchanged.
+
 ## 2026-11-30 — The guild can talk to a real server (Godot test bench)
 
 - **Nothing changes by default.** The guild and raids still run on this PC unless you switch.
