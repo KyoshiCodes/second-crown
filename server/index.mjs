@@ -18,6 +18,7 @@ import { createGuildService } from "./guildservice.mjs";
 import { guildApiError, handleGuildApi, isGuildApiPath, MAX_GUILD_BODY } from "./guildhttp.mjs";
 import { createTextFileStore, monotonicClock } from "./guildstore.mjs";
 import { createPlayerStores } from "./playerstores.mjs";
+import { createResearchService } from "./research.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -180,22 +181,32 @@ const handleLedger = createLedgerHandler(DATA, {
     return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
   },
 });
-// Godot prototype guild + raids (POST /api/guild/*, /api/raids/*). One guild per server; state in DATA/guild/
-// (guild.json, raids.json, stores.json, presence.json, notices.json).
+// Godot prototype guild + raids + research (POST /api/guild/*, /api/raids/*, /api/research/*). One guild per server;
+// state in DATA/guild/ (guild.json, raids.json, stores.json, presence.json, notices.json, research.json).
 // Times come from this clock only. Never runs packages/sim.
 const GUILD_DIR = path.join(DATA, "guild");
-// Each player's home stores (Food, Wood, Stone, Gold): donations are deducted from this copy before "Ok".
+// Each player's home stores (Food, Wood, Stone, Gold): donations and research costs are deducted from this copy before "Ok".
+const clock = monotonicClock(); // one server clock for guild builds, raids and research
+const playerStores = createPlayerStores({ store: createTextFileStore(path.join(GUILD_DIR, "stores.json")) });
 const guilds = createGuildService({
   guildStore: createTextFileStore(path.join(GUILD_DIR, "guild.json")),
   raidStore: createTextFileStore(path.join(GUILD_DIR, "raids.json")),
-  playerStores: createPlayerStores({ store: createTextFileStore(path.join(GUILD_DIR, "stores.json")) }),
+  playerStores,
   // Who was last seen doing what (restored on start) and raid-defender notices (sent once, then marked read).
   presenceStore: createTextFileStore(path.join(GUILD_DIR, "presence.json")),
   noticeStore: createTextFileStore(path.join(GUILD_DIR, "notices.json")),
   // Registered account names identify token accounts and match notices from legacy name-only visit cards.
   nameOf: (id) => readUsers()[id]?.name,
-  clock: monotonicClock(),
+  clock,
 });
+// Personal research trees (research.json): paid from the same store copy, timed on the same clock.
+const research = createResearchService({
+  store: createTextFileStore(path.join(GUILD_DIR, "research.json")),
+  playerStores,
+  clock,
+  onActivity: (actorId, action) => guilds.noteActivity(actorId, action),
+});
+if (research.unavailableReason) console.error(`research.json not loaded: ${research.unavailableReason} (research is paused; the file is left as it is)`);
 if (guilds.unavailableReason) console.error(`guild.json not loaded: ${guilds.unavailableReason} (the file is left as it is)`);
 if (guilds.raidUnavailableReason) console.error(`raids.json not loaded: ${guilds.raidUnavailableReason} (the file is left as it is)`);
 if (guilds.storesUnavailableReason) console.error(`stores.json not loaded: ${guilds.storesUnavailableReason} (the file is left as it is)`);
@@ -241,7 +252,7 @@ async function serveGuildApi(req, res, pathname) {
         { ...headers, "WWW-Authenticate": "Bearer" });
     }
     const body = req.method === "POST" ? await readBody(req, MAX_GUILD_BODY, false) : "";
-    reply = handleGuildApi(guilds, req.method, pathname, body, account?.id ?? null);
+    reply = handleGuildApi(guilds, req.method, pathname, body, account?.id ?? null, research);
   } catch (e) {
     if (res.destroyed) return;
     if (e instanceof SaveGateError && e.status === 413) {

@@ -74,9 +74,11 @@ public partial class Main
     private bool PublishKingdom(bool force = false)
     {
         if (_hero == null) return false;
-        // The board's own snapshot plus the guild kingdom's (MainGuild); the hero only ever sees the combined one.
-        var snap = KingdomModifierSnapshot.Combine(ReadKingdom(), GuildSnapshot());
-        string key = SourcesKey(snap) + (snap.Guild == null ? "" : "#" + SourcesKey(snap.Guild));
+        // The board's own snapshot plus claimed research (MainResearch) plus the guild kingdom's (MainGuild); the hero
+        // only ever sees the combined one.
+        var snap = KingdomModifierSnapshot.Combine(KingdomModifierSnapshot.WithResearch(ReadKingdom(), ResearchSnapshot()), GuildSnapshot());
+        string key = SourcesKey(snap) + (snap.Guild == null ? "" : "#" + SourcesKey(snap.Guild))
+            + (_research == null ? "" : "@" + string.Join(",", _research.Completed));
         bool effectChanged = !snap.SameEffect(_hero.Kingdom);
         if (!force && !effectChanged && key == _kingdomKey) return false;
         _hero.SetKingdom(snap);
@@ -181,8 +183,9 @@ public partial class Main
             : $"{Bonus("Skill XP", $"+{k.XpBonusPercent}%")}  ·  {Bonus("Max HP", $"+{k.MaxHpBonus}")}\n" +
               $"{Bonus("Attack", $"+{k.AttackBonus}")}  ·  {Bonus("Strength", $"+{k.StrengthBonus}")}  ·  {Bonus("Defence", $"+{k.DefenceBonus}")}\n{offline}";
         if (_kingdomTotal.Text != modifierText) _kingdomTotal.Text = modifierText;
-        _kingdomTotal.TooltipText = k.Guild is { IsEmpty: false } gp
-            ? $"Totals include your guild: {gp.EffectText()}" : "Totals come from your board" + (k.Guild != null ? " (no guild bonus yet)" : "");
+        _kingdomTotal.TooltipText = (k.Guild is { IsEmpty: false } gp
+            ? $"Totals include your guild: {gp.EffectText()}" : "Totals come from your board" + (k.Guild != null ? " (no guild bonus yet)" : ""))
+            + (k.Research is { IsEmpty: false } rp ? $"\nResearch adds: {ResearchEffectText(rp)}" : "");
         var lines = new List<string>();
         foreach (var s in k.Sources.OrderBy(s => s.State).ThenBy(s => s.Kind, System.StringComparer.Ordinal))
         {
@@ -212,6 +215,8 @@ public partial class Main
                     : $"{s.Kind} · [color=#{teal}]{s.Effect}[/color]");
             text = string.Join("\n", g) + "\n[b]Personal hold[/b]\n" + text;
         }
+        if (k.Research is { IsEmpty: false } research)
+            text = $"[color=#{ResearchHex}][b]Research[/b] · {ResearchEffectText(research)}[/color]\n" + text; // MainResearch
         text += "\n" + KingdomMasteryLines(k); // MainGear: the Barracks / Academy gates on the mastery pool
         if (_kingdomSources.Text != text) _kingdomSources.Text = text;
         RefreshExpeditionTimer();

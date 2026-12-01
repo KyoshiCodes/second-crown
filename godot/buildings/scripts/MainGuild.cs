@@ -275,7 +275,10 @@ public partial class Main
 
     /// <summary>The stub on guild.json (or the check's file). <paramref name="clock"/> defaults to the shared clock.</summary>
     private LocalGuildService FileGuildService(System.Func<long> clock = null) =>
-        new(new GuildFileStore(GuildFileOnDisk), clock ?? (() => ClockNow), new GuildFileStore(RaidFileOnDisk));
+        new(new GuildFileStore(GuildFileOnDisk), clock ?? (() => ClockNow), new GuildFileStore(RaidFileOnDisk))
+        {
+            ResearchStore = new GuildFileStore(ResearchFileOnDisk), // MainResearch: research progress (user://research.json)
+        };
 
     /// <summary>Uses <paramref name="service"/> from now on and fetches the guild from it. True when there is a guild.</summary>
     private async Task<bool> OpenGuild(IGuildService service)
@@ -297,6 +300,7 @@ public partial class Main
         _guildStatus = _guildNote = _guildPending = "";
         _guildPersisted = true;
         ResetRaidServiceView();
+        ResetResearchView(); // MainResearch
         if (hadGuild) PublishKingdom(force: true);
         if (_visitRaidId != null || _visitIsGuild) LeaveVisit();
         var r = await GuildCall(s => s.Fetch(MyGuildId));
@@ -318,6 +322,7 @@ public partial class Main
         RefreshGuildUi();
         if (_guild != null) ReportGuildPresence(Visiting ? null : "on their board");
         SyncRaids(); // MainRaid: raids ride on the same service
+        SyncResearch(); // MainResearch: so does research
         return _guild != null;
     }
 
@@ -412,7 +417,8 @@ public partial class Main
     {
         if (_guildBusy) return;
         string me = MyGuildId;
-        var stores = !_raidClaimingLoot && StoresChangedFor(me) ? HomeStores() : null;
+        // While a research payment is out the strip still holds its cost, so only the research call reports it.
+        var stores = !_raidClaimingLoot && !_researchSpending && StoresChangedFor(me) ? HomeStores() : null;
         GuildReply r;
         _guildReportingStores = stores != null;
         try
@@ -457,11 +463,14 @@ public partial class Main
         || GameCore.Guild.Stores.Any(s => !_storesReported.TryGetValue(s, out long v) || v != _hud.Get(s));
 
     /// <summary>Remembers the service's count from a reply that carries one.</summary>
-    private void NoteServerStores(string actor, GuildReply r)
+    private void NoteServerStores(string actor, GuildReply r) => NoteServerStores(actor, r?.Stores);
+
+    /// <summary>Remembers the service's store count from any reply that carries one (guild, research).</summary>
+    private void NoteServerStores(string actor, IReadOnlyDictionary<string, long> stores)
     {
-        if (r?.Stores == null) return;
+        if (stores == null) return;
         _storesReportedFor = actor;
-        _storesReported = new Dictionary<string, long>(r.Stores);
+        _storesReported = new Dictionary<string, long>(stores);
     }
 
     /// <summary>Stores the guild now (stub only; a server stores its own). False when it could not.</summary>
@@ -535,7 +544,7 @@ public partial class Main
     /// </summary>
     private async void DonateToGuild(string store)
     {
-        if (GuildBlockedByVisit() || _guild == null || GuildActionLocked || _raidClaimingLoot) return;
+        if (GuildBlockedByVisit() || _guild == null || GuildActionLocked || _raidClaimingLoot || _researchSpending) return;
         int amount = GameCore.Guild.DonateStep;
         if (!_hud.ReserveDonation(store, amount))
         {

@@ -189,7 +189,7 @@ public partial class Main
     {
         if (_raidBusy || _guildService == null || _guildOpening || GameTokenRefused
             || (pending.Length > 0 && _gameSigningIn)
-            || (claimId != null && (_guildReportingStores || _guildDonating))) return null;
+            || (claimId != null && (_guildReportingStores || _guildDonating || _researchSpending))) return null;
         var service = _guildService;
         string actor = MyGuildId;
         _raidBusy = true;

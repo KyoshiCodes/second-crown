@@ -1483,6 +1483,87 @@ static IReadOnlyDictionary<string, long> Funds(long each) => Guild.Stores.ToDict
         && timeout.FailureCaption == "Connection timed out", "a timeout can be shown separately from a refused connection");
 }
 
+// ---- research trees: shared definitions, service clock, store-copy payment, confirm-before-apply (same text as Node)
+{
+    Check(ResearchTree.Techs.Count is >= 4 and <= 6 && ResearchTree.Techs.All(t => t.Cost.Count > 0 && t.DurationMs > 0 && t.Summary.Length > 0),
+        $"research tree: {ResearchTree.Techs.Count} techs, each with a cost, a duration and an effect");
+    string repoFile = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "../../../../Game.Core/research.json"));
+    Check(System.IO.File.Exists(repoFile) && System.IO.File.ReadAllText(repoFile).ReplaceLineEndings() == ResearchTree.Json.ReplaceLineEndings(),
+        "the embedded tree is the research.json the Node server reads");
+
+    var p = new ResearchProgress();
+    const long t0 = 1000;
+    Check(p.CanStart("nope", t0) == "No such research" && p.CanStart("tempered_steel", t0) == "Needs Field Drills"
+        && p.CanStart("royal_library", t0) == "Needs Scribes' Ledger and Tempered Steel", "locked techs name what they need (Node text)");
+    Check(p.Start("field_drills", t0) == "Field Drills started · ready in 30s" && p.Active == new ResearchActive("field_drills", t0, t0 + 30_000),
+        "a start stamps the service clock and the tech's duration");
+    Check(p.CanStart("herb_lore", t0) == "Field Drills is still under way" && p.CanStart("herb_lore", t0 + 30_000) == "Claim Field Drills first"
+        && p.CanClaim("field_drills", t0 + 29_001) == "Field Drills finishes in 1s" && p.CanClaim("herb_lore", t0) == "Herb Lore is not under way",
+        "one research at a time; the claim waits for the finish time");
+    Check(p.CanClaim("field_drills", t0 + 30_000) == null && p.Claim("field_drills") == "Field Drills researched · +2 Attack"
+        && p.CanClaim("field_drills", t0 + 30_000) == "Field Drills is already researched" && p.Status("tempered_steel", t0) == ResearchStatus.Available,
+        "a claim completes the tech once and opens the next");
+    var poor = new Dictionary<string, long> { ["Food"] = 80, ["Wood"] = 0, ["Stone"] = 0, ["Gold"] = 19 };
+    Check(ResearchProgress.Shortfall(poor, ResearchTree.Find("herb_lore")!, out string? shortStore)
+        == "Not enough Gold on the server: you have 19, Herb Lore needs 20. Nothing changed." && shortStore == "Gold", "short stores: Node text");
+    Check(p.Snapshot().AttackBonus == 2 && !p.Snapshot().Library, "the claimed tech's effect is in the snapshot");
+
+    var board = new KingdomModifierSnapshot { AttackBonus = 4, Sources = new[] { new KingdomSource("ArcheryRange", BuildingState.Ready, "Atk +4") } };
+    var guildPart = new KingdomModifierSnapshot { AttackBonus = 1 };
+    var all = KingdomModifierSnapshot.Combine(KingdomModifierSnapshot.WithResearch(board, p.Snapshot()), guildPart);
+    Check(all.AttackBonus == 7 && all.Research?.AttackBonus == 2 && all.Guild?.AttackBonus == 1 && all.Sources.Count == 1,
+        "board + research + guild add up; the research part is kept for display");
+    var lib = new ResearchProgress();
+    foreach (var id in new[] { "field_drills", "herb_lore", "tempered_steel", "scribes_ledger", "royal_library" }) { lib.Start(id, 1); lib.Claim(id); }
+    Check(KingdomModifierSnapshot.WithResearch(KingdomModifierSnapshot.None, lib.Snapshot()).Opens("Academy"),
+        "Royal Library unlocks the mastery 95% checkpoint without an Academy");
+
+    // The stub: same rules, the stub clock, the in-memory store copy, research.json written before Ok.
+    long now = 1_764_500_000_000;
+    var file = new MemoryGuildStore();
+    var stub = new LocalGuildService(new MemoryGuildStore(), () => now) { ResearchStore = file };
+    var unreported = stub.StartResearch("me", "field_drills").Result;
+    Check(unreported.Status == GuildReplyStatus.Refused && unreported.Message.Contains("no record of your stores") && file.Writes == 0,
+        "the stub refuses a start before the stores were reported");
+    stub.ReportStores("me", new Dictionary<string, long> { ["Food"] = 1000, ["Wood"] = 1000, ["Stone"] = 1000, ["Gold"] = 1000 }).Wait();
+    var started = stub.StartResearch("me", "field_drills").Result;
+    Check(started.Ok && started.Stores?["Food"] == 940 && started.Stores["Wood"] == 960 && started.View?.Active?.FinishesAtUnixMs == now + 30_000
+        && file.Writes == 1, "a stub start pays from the store copy and is stored before Ok");
+    var early = stub.ClaimResearch("me", "field_drills").Result;
+    Check(early.Status == GuildReplyStatus.Refused && early.Claimed == null && early.Message == "Field Drills finishes in 30s", "an early claim is refused");
+    now += 30_000;
+    file.FailWrites = true;
+    var unsaved = stub.ClaimResearch("me", "field_drills").Result;
+    file.FailWrites = false;
+    Check(unsaved.Status == GuildReplyStatus.Unavailable && stub.FetchResearch("me").Result.View?.IsDone("field_drills") == false,
+        "a claim that cannot be stored is not applied");
+    var claimed = stub.ClaimResearch("me", "field_drills").Result;
+    Check(claimed.Ok && claimed.Claimed == "field_drills" && claimed.View!.IsDone("field_drills"), "a due claim is confirmed with the tech named");
+    var reloaded = new LocalGuildService(new MemoryGuildStore(), () => now) { ResearchStore = new MemoryGuildStore(file.Text) };
+    Check(reloaded.FetchResearch("me").Result.View?.IsDone("field_drills") == true, "research.json round trip");
+    Check(new LocalGuildService(new MemoryGuildStore(), () => now) { ResearchStore = new MemoryGuildStore("{ nope") }
+        .FetchResearch("me").Result.Status == GuildReplyStatus.Unavailable, "a damaged research file pauses research");
+    file.FailWrites = true;
+    var noSave = stub.StartResearch("me", "herb_lore").Result;
+    file.FailWrites = false;
+    Check(noSave.Status == GuildReplyStatus.Unavailable && stub.FetchResearch("me").Result.Stores?["Food"] == 940
+        && stub.FetchResearch("me").Result.View?.Active == null, "a start that cannot be stored refunds and starts nothing");
+
+    // Over HTTP: wire round trip, token identity, and the remote client's confirmation rule.
+    var wire = ResearchWire.FromJson(ResearchWire.ToJson(claimed));
+    Check(wire.Ok && wire.Claimed == "field_drills" && wire.View!.StateJson() == claimed.View.StateJson() && wire.Stores!["Food"] == 940, "research wire round trip");
+    var remote = new RemoteGuildService(new FuncTransport("http://local.test", r => GuildApi.Handle(stub, r.Path, r.Body, r.Bearer == "tok" ? "me" : null)))
+        { AccessToken = "tok" };
+    var viaHttp = remote.StartResearch("someone", "herb_lore").Result;
+    Check(viaHttp.Ok && viaHttp.View?.Active?.TechId == "herb_lore" && viaHttp.Stores?["Gold"] == 980, "the token's account starts research over HTTP");
+    var forged = new RemoteGuildService(new FuncTransport("http://bad.test", _ => System.Threading.Tasks.Task.FromResult(new GuildHttpResponse(200,
+        "{\"wire\":1,\"status\":\"Ok\",\"message\":\"\",\"persisted\":true,\"serverUnixMs\":5,\"research\":{\"completed\":[],\"active\":null}}"))));
+    Check(forged.ClaimResearch("me", "herb_lore").Result.Status == GuildReplyStatus.Unavailable && forged.FailureCaption == "Research unconfirmed",
+        "an Ok claim that does not name a completed tech is not applied");
+    var bad = GuildApi.Handle(stub, GuildApi.ResearchStartPath, "[]").Result;
+    Check(bad.Status == 400 && ResearchWire.FromJson(bad.Body).Status == GuildReplyStatus.Refused, "a malformed research request is a 400 research envelope");
+}
+
 Console.WriteLine(failures == 0 ? "Game.Core check passed" : $"Game.Core check FAILED ({failures})");
 return failures == 0 ? 0 : 1;
 

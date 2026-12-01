@@ -198,6 +198,9 @@ public partial class Main : Node3D
         // `-- --raid` checks asynchronous PvP raids (declare, march, service resolution, replay, loot once); quits.
         else if (args.Contains("--raid"))
             CallDeferred(MethodName.BatchRaid);
+        // `-- --research` checks research trees (start paid on confirmation, service clock, claim then bonus); quits.
+        else if (args.Contains("--research"))
+            CallDeferred(MethodName.BatchResearch);
         // `-- --bridge` (or `-- --bridge=Farm`) writes one building to exports/bridge/<Kind>.glb + .json, then quits.
         else if (args.Any(a => a.StartsWith("--bridge")))
             CallDeferred(MethodName.BatchBridge);
@@ -1393,6 +1396,8 @@ public partial class Main : Node3D
         BuildHeroUi();
         // Guild: the local guild kingdom and kingdom visiting (MainGuild / MainVisit). Last player tab, so indices stay.
         BuildGuildUi();
+        // Research: personal research trees on the same service (MainResearch). After Guild, so earlier tab indices stay.
+        BuildResearchUi();
         BuildLoginUi();
     }
 
@@ -1534,6 +1539,7 @@ public partial class Main : Node3D
         UpdateHero(delta);
         UpdateGuild(delta);
         UpdateRaids(delta);
+        UpdateResearch(delta);
         UpdateNotices();
         UpdateKingdom(delta);
         _hudTimer -= (float)delta;

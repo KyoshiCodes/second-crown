@@ -1,0 +1,60 @@
+{
+  "wire": 1,
+  "_about": "Research tree for the Godot prototype. One file, two readers: Game.Core embeds it (Research.cs) and the Node server reads it (server/researchrules.mjs). Costs are paid from the server's copy of the player's home stores when a research starts; durations are wall-clock milliseconds on the service clock. Effect keys: attackBonus, strengthBonus, defenceBonus, maxHpBonus, xpBonusPercent, offlineCapBonusMs, library.",
+  "techs": [
+    {
+      "id": "field_drills",
+      "name": "Field Drills",
+      "needs": [],
+      "cost": { "Food": 60, "Wood": 40 },
+      "durationMs": 30000,
+      "effect": { "attackBonus": 2 },
+      "summary": "+2 Attack"
+    },
+    {
+      "id": "herb_lore",
+      "name": "Herb Lore",
+      "needs": [],
+      "cost": { "Food": 80, "Gold": 20 },
+      "durationMs": 30000,
+      "effect": { "maxHpBonus": 4 },
+      "summary": "+4 max HP"
+    },
+    {
+      "id": "tempered_steel",
+      "name": "Tempered Steel",
+      "needs": ["field_drills"],
+      "cost": { "Stone": 80, "Gold": 60 },
+      "durationMs": 120000,
+      "effect": { "strengthBonus": 3 },
+      "summary": "+3 Strength"
+    },
+    {
+      "id": "scribes_ledger",
+      "name": "Scribes' Ledger",
+      "needs": ["herb_lore"],
+      "cost": { "Wood": 60, "Gold": 50 },
+      "durationMs": 120000,
+      "effect": { "xpBonusPercent": 5 },
+      "summary": "+5% skill xp"
+    },
+    {
+      "id": "watch_rota",
+      "name": "Watch Rota",
+      "needs": ["tempered_steel"],
+      "cost": { "Wood": 80, "Stone": 100 },
+      "durationMs": 180000,
+      "effect": { "defenceBonus": 3, "offlineCapBonusMs": 900000 },
+      "summary": "+3 Defence · +15m offline cap"
+    },
+    {
+      "id": "royal_library",
+      "name": "Royal Library",
+      "needs": ["scribes_ledger", "tempered_steel"],
+      "cost": { "Stone": 120, "Gold": 150 },
+      "durationMs": 300000,
+      "effect": { "library": true },
+      "summary": "Unlocks the mastery 95% checkpoint"
+    }
+  ]
+}

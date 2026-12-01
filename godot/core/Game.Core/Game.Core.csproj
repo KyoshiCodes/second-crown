@@ -9,4 +9,8 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The research tree. The Node server reads the same file (server/researchrules.mjs). -->
+    <EmbeddedResource Include="research.json" LogicalName="GameCore.research.json" />
+  </ItemGroup>
 </Project>

@@ -47,7 +47,13 @@ public interface IGuildTransport
 /// POST /api/raids/fetch     { "wire": 1, "actor": "p-1" }
 /// POST /api/raids/declare   { "wire": 1, "actor": "p-1", "attacker": { ...RaidWire fighter... }, "target": { ...RaidWire target... } }
 /// POST /api/raids/claim     { "wire": 1, "actor": "p-1", "raid": "raid-3" }
+/// POST /api/research/fetch  { "wire": 1, "actor": "p-1" }
+/// POST /api/research/start  { "wire": 1, "actor": "p-1", "tech": "field_drills" }
+/// POST /api/research/claim  { "wire": 1, "actor": "p-1", "tech": "field_drills" }
 /// </code>
+///
+/// Research replies use <see cref="ResearchWire"/>. A start is paid from the server's store copy and timed on the server
+/// clock; a claim succeeds only after that finish time.
 ///
 /// No request carries a time: build starts, finishes, marches and arrivals come from the server's clock alone.
 /// "actor" is the prototype's stand-in for a signed-in session. When the request carries a game token
@@ -64,11 +70,13 @@ public static class GuildApi
 
     public const string FetchPath = "/api/guild/fetch", FoundPath = "/api/guild/found", DonatePath = "/api/guild/donate",
         BuildPath = "/api/guild/build", TierPath = "/api/guild/tier", PresencePath = "/api/guild/presence",
-        StoresPath = "/api/guild/stores", RaidsPath = "/api/raids/fetch", DeclarePath = "/api/raids/declare", ClaimPath = "/api/raids/claim";
+        StoresPath = "/api/guild/stores", RaidsPath = "/api/raids/fetch", DeclarePath = "/api/raids/declare", ClaimPath = "/api/raids/claim",
+        ResearchFetchPath = "/api/research/fetch", ResearchStartPath = "/api/research/start", ResearchClaimPath = "/api/research/claim";
 
     /// <summary>Every path, for documentation and the test server's index page.</summary>
     public static readonly IReadOnlyList<string> Paths = new[]
-        { FetchPath, FoundPath, DonatePath, BuildPath, TierPath, PresencePath, StoresPath, RaidsPath, DeclarePath, ClaimPath };
+        { FetchPath, FoundPath, DonatePath, BuildPath, TierPath, PresencePath, StoresPath, RaidsPath, DeclarePath, ClaimPath,
+          ResearchFetchPath, ResearchStartPath, ResearchClaimPath };
 
     // ---------------------------------------------------------------- request bodies (client side)
 
@@ -89,6 +97,9 @@ public static class GuildApi
     }
     public static GuildHttpRequest FetchRaids(string actor) => new(RaidsPath, Body(actor));
     public static GuildHttpRequest Claim(string actor, string raid) => new(ClaimPath, Body(actor, ("raid", raid)));
+    public static GuildHttpRequest FetchResearch(string actor) => new(ResearchFetchPath, Body(actor));
+    public static GuildHttpRequest StartResearch(string actor, string tech) => new(ResearchStartPath, Body(actor, ("tech", tech)));
+    public static GuildHttpRequest ClaimResearch(string actor, string tech) => new(ResearchClaimPath, Body(actor, ("tech", tech)));
 
     public static GuildHttpRequest Declare(string actor, RaidFighter attacker, RaidTarget target)
     {
@@ -150,6 +161,15 @@ public static class GuildApi
                 }
                 case RaidsPath: return Ok(await service.FetchRaids(actor));
                 case ClaimPath: return Ok(await service.ClaimRaid(actor, Str(o, "raid")));
+                case ResearchFetchPath or ResearchStartPath or ResearchClaimPath:
+                {
+                    if (service is not IResearchService research)
+                        return new GuildHttpResponse(200, ResearchWire.ToJson(ResearchReply.Unavailable("Research is not offered by this service")));
+                    var reply = path == ResearchFetchPath ? await research.FetchResearch(actor)
+                        : path == ResearchStartPath ? await research.StartResearch(actor, Str(o, "tech"))
+                        : await research.ClaimResearch(actor, Str(o, "tech"));
+                    return new GuildHttpResponse(200, ResearchWire.ToJson(reply));
+                }
                 default: // DeclarePath
                     var (attacker, target) = RaidWire.DeclarationFromJson(o.ToJsonString());
                     return Ok(await service.DeclareRaid(actor, attacker, target));
@@ -162,6 +182,7 @@ public static class GuildApi
     }
 
     private static bool IsRaid(string path) => path.StartsWith("/api/raids/", StringComparison.Ordinal);
+    private static bool IsResearch(string path) => path.StartsWith("/api/research/", StringComparison.Ordinal);
 
     private static GuildHttpResponse Ok(GuildReply r) => new(200, GuildWire.ToJson(r));
     private static GuildHttpResponse Ok(RaidReply r) => new(200, RaidWire.ToJson(r));
@@ -170,6 +191,7 @@ public static class GuildApi
     public static GuildHttpResponse Unauthorized(string path)
     {
         const string message = "Game sign-in was refused. Check the bearer token.";
+        if (IsResearch(path)) return new(401, ResearchWire.ToJson(ResearchReply.Unavailable(message) with { Status = GuildReplyStatus.Refused }));
         return new(401, IsRaid(path)
             ? RaidWire.ToJson(RaidReply.Unavailable(message) with { Status = GuildReplyStatus.Refused })
             : GuildWire.ToJson(new GuildReply(GuildReplyStatus.Refused, message, null, Array.Empty<string>())));
@@ -178,6 +200,7 @@ public static class GuildApi
     private static GuildHttpResponse BadRequest(string path, string why)
     {
         string message = $"Bad request: {why}";
+        if (IsResearch(path)) return new(400, ResearchWire.ToJson(ResearchReply.Unavailable(message) with { Status = GuildReplyStatus.Refused }));
         return new(400, IsRaid(path)
             ? RaidWire.ToJson(RaidReply.Unavailable(message) with { Status = GuildReplyStatus.Refused })
             : GuildWire.ToJson(new GuildReply(GuildReplyStatus.Refused, message, null, Array.Empty<string>())));
@@ -194,7 +217,7 @@ public static class GuildApi
 /// <see cref="GuildReplyStatus.Unavailable"/>, <see cref="Unreachable"/> is set and <see cref="LastError"/> says why;
 /// the client then keeps its last confirmed view. The next good reply clears both.
 /// </summary>
-public sealed class RemoteGuildService : IGuildService, IDisposable
+public sealed class RemoteGuildService : IGuildService, IResearchService, IDisposable
 {
     private readonly IGuildTransport _transport;
 
@@ -245,6 +268,9 @@ public sealed class RemoteGuildService : IGuildService, IDisposable
     public Task<RaidReply> FetchRaids(string actorId) => Raid(GuildApi.FetchRaids(actorId));
     public Task<RaidReply> DeclareRaid(string actorId, RaidFighter attacker, RaidTarget target) => Raid(GuildApi.Declare(actorId, attacker, target));
     public Task<RaidReply> ClaimRaid(string actorId, string raidId) => Raid(GuildApi.Claim(actorId, raidId));
+    public Task<ResearchReply> FetchResearch(string actorId) => Research(GuildApi.FetchResearch(actorId));
+    public Task<ResearchReply> StartResearch(string actorId, string techId) => Research(GuildApi.StartResearch(actorId, techId));
+    public Task<ResearchReply> ClaimResearch(string actorId, string techId) => Research(GuildApi.ClaimResearch(actorId, techId));
 
     private async Task<GuildReply> Guild(GuildHttpRequest request)
     {
@@ -262,6 +288,22 @@ public sealed class RemoteGuildService : IGuildService, IDisposable
     {
         var (reply, error) = await Exchange(request, RaidWire.FromJson);
         return reply ?? RaidReply.Unavailable(error!);
+    }
+
+    /// <summary>
+    /// A research request. An Ok start must come back saved, with the research under way and the store balances after
+    /// the cost; an Ok claim must name the claimed tech. Anything less is treated as unconfirmed (nothing applied).
+    /// </summary>
+    private async Task<ResearchReply> Research(GuildHttpRequest request)
+    {
+        var (reply, error) = await Exchange(request, ResearchWire.FromJson);
+        if (reply is { Ok: true } && (!reply.Persisted || reply.View == null
+            || (request.Path == GuildApi.ResearchStartPath && (reply.View.Active == null || LocalGuildService.StoresProblem(reply.Stores) != null))
+            || (request.Path == GuildApi.ResearchClaimPath && (reply.Claimed == null || !reply.View.IsDone(reply.Claimed)))))
+        {
+            (reply, error) = Fail<ResearchReply>("Research unconfirmed", "The server did not return a saved research change.");
+        }
+        return reply ?? ResearchReply.Unavailable(error!);
     }
 
     /// <summary>Sends and parses. Returns the parsed reply, or null and the reason nothing usable came back.</summary>
@@ -296,11 +338,13 @@ public sealed class RemoteGuildService : IGuildService, IDisposable
         catch (FormatException) { }
         catch (OverflowException) { }
         if (!success && reply is not GuildReply { Status: GuildReplyStatus.Refused }
-                     && reply is not RaidReply { Status: GuildReplyStatus.Refused })
+                     && reply is not RaidReply { Status: GuildReplyStatus.Refused }
+                     && reply is not ResearchReply { Status: GuildReplyStatus.Refused })
             return HttpError<T>(response.Status);
         if (reply == null || reply is GuildReply { Ok: true, View: null }
             || reply is GuildReply { View.ServerUnixMs: <= 0 }
-            || reply is RaidReply { Ok: true, ServerUnixMs: <= 0 })
+            || reply is RaidReply { Ok: true, ServerUnixMs: <= 0 }
+            || reply is ResearchReply { Ok: true, ServerUnixMs: <= 0 })
             return Fail<T>("Incompatible reply", $"The guild server at {Endpoint} sent a reply this client cannot read.");
 
         Unreachable = SignInRefused = false;

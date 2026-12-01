@@ -2,6 +2,15 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-01 — Research
+
+- A new **Research** tab sits next to Guild. It has six technologies. Each costs stores, takes real time (30 seconds to 5 minutes) and gives your hero a bonus: Attack, max HP, Strength, skill XP, Defence with a longer offline limit, or the Library (opens the mastery 95% checkpoint without an Academy).
+- Some techs need others first. The list shows what each one needs. Only one research runs at a time.
+- Press **Start**. The server takes the cost from its count of your stores, and your strip goes down once it says yes. If the server counts too little, nothing is taken and the tab says how much it counts.
+- The timer runs on the server's clock, even while you are offline. When it ends you get a **Research ready** message. Press **Claim** to get the bonus. Nothing is added before the server confirms the claim.
+- **Hero ▸ Kingdom** shows your research bonus in violet. The tab's bottom line shows the total.
+- The Staff tools tab button is now called **Staff** so the tabs fit.
+
 ## 2026-12-01 — Raid notices go to the right player
 
 - A visit card you share now records your account. If someone raids that hold, the notice goes to your account, even when another player uses the same display name.

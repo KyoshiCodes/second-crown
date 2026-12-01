@@ -26,9 +26,13 @@ Directory.CreateDirectory(dir);
 var service = new LocalGuildService(
     new FileGuildStore(Path.Combine(dir, "guild.json")),
     () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-    new FileGuildStore(Path.Combine(dir, "raids.json")));
+    new FileGuildStore(Path.Combine(dir, "raids.json")))
+{
+    ResearchStore = new FileGuildStore(Path.Combine(dir, "research.json")), // research progress (POST /api/research/*)
+};
 if (service.UnavailableReason != null) Console.Error.WriteLine($"guild.json not loaded: {service.UnavailableReason} (the file is left as it is)");
 if (service.RaidUnavailableReason != null) Console.Error.WriteLine($"raids.json not loaded: {service.RaidUnavailableReason} (the file is left as it is)");
+if (service.ResearchUnavailableReason != null) Console.Error.WriteLine($"research.json not loaded: {service.ResearchUnavailableReason} (the file is left as it is)");
 
 using var host = new GuildHttpHost(service, $"http://localhost:{port}/");
 try { host.Start(); }

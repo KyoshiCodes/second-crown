@@ -69,6 +69,39 @@ public sealed record KingdomModifierSnapshot
     public KingdomModifierSnapshot? Guild { get; init; }
 
     /// <summary>
+    /// The claimed research's share of this snapshot, when it was added with <see cref="WithResearch"/> (display only,
+    /// like <see cref="Guild"/>). Null when no research was added. Not part of <see cref="SameEffect"/> or the hero save.
+    /// </summary>
+    public KingdomModifierSnapshot? Research { get; init; }
+
+    /// <summary>
+    /// The personal board plus claimed research (<see cref="ResearchProgress.Snapshot"/>): numbers add up under the same
+    /// caps, "open" flags are or-ed, <see cref="Sources"/> stays the board's list and <see cref="Research"/> keeps the
+    /// research part for the UI. Call it before <see cref="Combine"/> (which keeps <see cref="Research"/>).
+    /// </summary>
+    public static KingdomModifierSnapshot WithResearch(KingdomModifierSnapshot personal, KingdomModifierSnapshot? research)
+    {
+        personal ??= None;
+        if (research == null || research.IsEmpty) return research == null ? personal : personal with { Research = research };
+        return Sum(personal, research) with { Sources = personal.Sources, Guild = personal.Guild, Research = research };
+    }
+
+    /// <summary>Every number added and capped; flags or-ed. Sources, Guild and Research are left empty.</summary>
+    private static KingdomModifierSnapshot Sum(KingdomModifierSnapshot a, KingdomModifierSnapshot b) => new()
+    {
+        XpBonusPercent = Math.Min(a.XpBonusPercent + b.XpBonusPercent, MaxXpBonusPercent),
+        AttackBonus = Math.Min(a.AttackBonus + b.AttackBonus, MaxStatBonus),
+        StrengthBonus = Math.Min(a.StrengthBonus + b.StrengthBonus, MaxStatBonus),
+        DefenceBonus = Math.Min(a.DefenceBonus + b.DefenceBonus, MaxStatBonus),
+        MaxHpBonus = Math.Min(a.MaxHpBonus + b.MaxHpBonus, MaxHpBonusCap),
+        OfflineCapBonusMs = Math.Min(a.OfflineCapBonusMs + b.OfflineCapBonusMs, MaxOfflineCapBonusMs),
+        ExpeditionsOpen = a.ExpeditionsOpen || b.ExpeditionsOpen,
+        ExpeditionTicksSaved = Math.Min(a.ExpeditionTicksSaved + b.ExpeditionTicksSaved, MaxExpeditionTicksSaved),
+        DrillYard = a.DrillYard || b.DrillYard,
+        Library = a.Library || b.Library,
+    };
+
+    /// <summary>
     /// The personal board plus the guild kingdom: every number adds up and is capped with the same caps as
     /// <see cref="FromBuildings"/>; "open" flags are or-ed. <see cref="Sources"/> stays the personal board's list and
     /// <see cref="Guild"/> keeps the guild part for the UI. A null or empty guild returns <paramref name="personal"/>.
@@ -77,21 +110,7 @@ public sealed record KingdomModifierSnapshot
     {
         personal ??= None;
         if (guild == null || guild.IsEmpty) return guild == null ? personal : personal with { Guild = guild };
-        return new KingdomModifierSnapshot
-        {
-            XpBonusPercent = Math.Min(personal.XpBonusPercent + guild.XpBonusPercent, MaxXpBonusPercent),
-            AttackBonus = Math.Min(personal.AttackBonus + guild.AttackBonus, MaxStatBonus),
-            StrengthBonus = Math.Min(personal.StrengthBonus + guild.StrengthBonus, MaxStatBonus),
-            DefenceBonus = Math.Min(personal.DefenceBonus + guild.DefenceBonus, MaxStatBonus),
-            MaxHpBonus = Math.Min(personal.MaxHpBonus + guild.MaxHpBonus, MaxHpBonusCap),
-            OfflineCapBonusMs = Math.Min(personal.OfflineCapBonusMs + guild.OfflineCapBonusMs, MaxOfflineCapBonusMs),
-            ExpeditionsOpen = personal.ExpeditionsOpen || guild.ExpeditionsOpen,
-            ExpeditionTicksSaved = Math.Min(personal.ExpeditionTicksSaved + guild.ExpeditionTicksSaved, MaxExpeditionTicksSaved),
-            DrillYard = personal.DrillYard || guild.DrillYard,
-            Library = personal.Library || guild.Library,
-            Sources = personal.Sources,
-            Guild = guild,
-        };
+        return Sum(personal, guild) with { Sources = personal.Sources, Guild = guild, Research = personal.Research };
     }
 
     // ---------------------------------------------------------------- the rules table

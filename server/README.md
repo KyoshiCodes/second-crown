@@ -57,6 +57,9 @@ Send `POST` with `Content-Type: application/json`. Guild endpoints return `Guild
 | `/api/raids/fetch` | `{ "wire": 1, "actor": "p-1" }` |
 | `/api/raids/declare` | `{ "wire": 1, "actor": "p-1", "attacker": { fighter }, "target": { target } }` |
 | `/api/raids/claim` | `{ "wire": 1, "actor": "p-1", "raid": "raid-3" }` |
+| `/api/research/fetch` | `{ "wire": 1, "actor": "p-1" }` |
+| `/api/research/start` | `{ "wire": 1, "actor": "p-1", "tech": "field_drills" }` |
+| `/api/research/claim` | `{ "wire": 1, "actor": "p-1", "tech": "field_drills" }` |
 
 | HTTP | Meaning |
 |---|---|
@@ -148,7 +151,51 @@ The HTTP 4xx cases carry a wire `Refused` body and the 500 case carries `Unavail
   redelivery after a restart. A damaged `notices.json` is preserved and notices pause until the file is repaired.
   From the repository root, run `node --test server/defenderid.test.mjs server/notices.test.mjs server/guild-http.test.mjs`
   to check account routing, legacy name matching and a real server restart.
-- **Code** lives in `guildhttp.mjs` for routing, `guildservice.mjs` for confirmed state, `playerstores.mjs` for the store copy, `presence.mjs` for presence, `notices.mjs` for defender notices, and `guildstore.mjs` for persistence. `guildrules.mjs` and `raidrules.mjs` hold the pure rules ported from the C# prototype.
+- **Research trees.** Research endpoints return a research envelope:
+
+  ```json
+  { "wire": 1, "status": "Ok", "message": "Field Drills started · ready in 30s", "persisted": true,
+    "serverUnixMs": 1764500000000,
+    "research": { "completed": ["herb_lore"],
+                  "active": { "id": "field_drills", "startedAtUnixMs": 1764500000000, "finishesAtUnixMs": 1764500030000 } },
+    "stores": { "Food": 940, "Wood": 960, "Stone": 1000, "Gold": 1000 } }
+  ```
+
+  A refusal for short stores adds `"shortStore": "Gold"`, and a confirmed claim adds `"claimed": "field_drills"`. A
+  request-level refusal or `Unavailable` reply has `serverUnixMs: 0` and no `research`.
+
+  - **Definitions.** `researchrules.mjs` reads `godot/core/Game.Core/research.json`, the same file Game.Core embeds.
+    Six techs, each with a cost, a wall-clock duration and an effect. Prerequisites must be claimed first, and only one
+    research runs per player at a time.
+  - **Time.** The server clock stamps `startedAtUnixMs` and `finishesAtUnixMs` (now + duration). Guild builds, raids
+    and research share one monotonic clock. No request carries a time. Any time field in a body is ignored. A claim
+    before `finishesAtUnixMs` returns `Refused` with the time left.
+  - **Cost.** A start checks the tree rules, then the caller's copy in `stores.json` (the copy donations use). If the
+    player has never reported stores, the start is refused, and a short store returns `shortStore`. The server deducts
+    the cost and writes `stores.json` with a `pendingResearch` marker (the four balances before payment). It then writes
+    `research.json` with `lastSpendId` and answers `Ok` with the new `stores`. If either write fails, both are undone and
+    the reply is `Unavailable`. On startup, a marker whose id is not `lastSpendId` restores the balances. A damaged
+    `research.json` pauses research and keeps the marker until the file can be read.
+  - **Storage.** `DATA_DIR/guild/research.json` (temp file + rename, like the other files):
+    `{ "wire": 1, "lastSpendId": "…", "players": { "<id>": { "completed": [...], "active": {...} | null } } }`.
+    A restart keeps every finish time, and a research finishes even while the server is down.
+  - **Identity.** Same rule as guild and raids: token → `accountId` → `actor`. A confirmed start also records presence
+    (`researching Field Drills`) for guild members.
+  - From the repository root, run `node --test server/research.test.mjs` to check the rules, store payment, failed
+    writes, crash recovery, routes and a real server restart.
+
+  Try it locally (one PowerShell window running `node server/index.mjs`):
+
+  ```powershell
+  $t = (Invoke-RestMethod -Method Post -Uri "http://localhost:8787/guest?name=Tester").token
+  $h = @{ Authorization = "Bearer $t" }
+  Invoke-RestMethod -Method Post -Uri "http://localhost:8787/api/guild/stores" -Headers $h -ContentType "application/json" -Body '{"wire":1,"stores":{"Food":500,"Wood":500,"Stone":500,"Gold":500}}'
+  Invoke-RestMethod -Method Post -Uri "http://localhost:8787/api/research/start" -Headers $h -ContentType "application/json" -Body '{"wire":1,"tech":"field_drills"}'
+  Invoke-RestMethod -Method Post -Uri "http://localhost:8787/api/research/claim" -Headers $h -ContentType "application/json" -Body '{"wire":1,"tech":"field_drills"}'
+  ```
+
+  The claim is refused until 30 seconds have passed. Then it returns `Ok` with `"claimed": "field_drills"`.
+- **Code** lives in `guildhttp.mjs` for routing, `guildservice.mjs` for confirmed state, `playerstores.mjs` for the store copy, `presence.mjs` for presence, `notices.mjs` for defender notices, `research.mjs` for research, and `guildstore.mjs` for persistence. `guildrules.mjs` and `raidrules.mjs` hold the pure rules ported from the C# prototype. `researchrules.mjs` holds the research rules and reads the shared tree file.
 
 In Godot, open **Staff ▸ Server ▸ Guild service**, enter the Node base URL and press **Use HTTP**. You can also launch
 with `-- --guild-url=http://localhost:8787`. For a deployed Oracle instance, **Oracle** fills in the hosted address.

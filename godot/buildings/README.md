@@ -1006,6 +1006,55 @@ There is no troop loss: the raid is a war band copied from the hero. Numbers are
 package later. The C# core stays the reference; `server/raid-parity.fixtures.json` pins C# results, so if you change
 `Raid.cs`, re-export those fixtures.
 
+### Research trees (server-confirmed, wall-clock)
+
+The **Research** dock tab (after Guild) is a small personal tech tree. One research runs at a time. Its cost is paid
+when it starts and its bonus applies once you claim it after the timer ends.
+
+| Tech | Needs | Cost | Time | Gives |
+|---|---|---|---|---|
+| Field Drills | — | 60 Food · 40 Wood | 30s | +2 Attack |
+| Herb Lore | — | 80 Food · 20 Gold | 30s | +4 max HP |
+| Tempered Steel | Field Drills | 80 Stone · 60 Gold | 2m | +3 Strength |
+| Scribes' Ledger | Herb Lore | 60 Wood · 50 Gold | 2m | +5% skill xp |
+| Watch Rota | Tempered Steel | 80 Wood · 100 Stone | 3m | +3 Defence · +15m offline cap |
+| Royal Library | Scribes' Ledger, Tempered Steel | 120 Stone · 150 Gold | 5m | Unlocks the mastery 95% checkpoint (no clean Academy needed) |
+
+**Using it.** **◂** and the tech button cycle through the six techs. The list shows each one as researched (✓), ready to
+claim (★), under way (◷ with time left), available (•, with cost and time) or locked (○, with what it needs). The big
+button reads **Start**, **Claim**, **Under way**, **Researched** or **Locked**. Hover it to see why it is off. The status
+line shows the countdown and the finish time on the service clock. A **Research ready** toast appears when the timer ends.
+The footer line shows the total research bonus. **Hero ▸ Kingdom** lists it in violet above your board's sources.
+
+**Rules.**
+- **One definitions file.** `godot/core/Game.Core/research.json` holds the tree. Game.Core embeds it (`ResearchTree`) and
+  the Node server reads the same file (`server/researchrules.mjs`). Change a cost or a time there and both sides follow.
+- **Server time only.** The service stamps `startedAtUnixMs` and `finishesAtUnixMs` (its clock + the duration). No
+  request carries a time. A claim before the finish time is refused (`Field Drills finishes in 12s`).
+- **Paid from the service's store copy.** Start first reports your strip when it changed (the same report as the guild
+  sync), then asks. The service checks the tree rules, then its copy of your stores, deducts the cost and saves before
+  it answers **Ok**. The strip holds the cost while the request is out and takes it off only after that reply. A
+  refusal takes nothing (`Declined · Need 80 Stone · server counts 10`).
+- **Confirmation before apply.** A bonus comes only from a confirmed view in which the tech is claimed. The HTTP client
+  treats an Ok start without the new balances, or an Ok claim that does not name the tech, as unconfirmed.
+- **Identity.** The same as guild and raids: the login token's account when signed in (the body is ignored), else the
+  profile id.
+- **Local stub.** The in-process service runs the same rules on the shared clock and stores progress in
+  `user://research.json` (temp file + rename, like `guild.json`). Its store copy is in memory, as for donations, so it
+  needs one store report (automatic) before the first start. Batch runs keep research in memory.
+- Switching guild services (Staff ▸ Server) clears the view and drops the old service's research bonus until the new
+  service answers.
+
+**Check.** `--path godot/buildings --resolution 1280x720 -- --research` covers the tree listing, a held start (the cost
+is reserved, not taken), the confirmed start and the matching store copy, the service-clock countdown, an early claim
+refused, a restarted stub keeping the finish time, a held claim (no bonus until confirmed), +2 Attack reaching the hero,
+a short strip, Hero ▸ Kingdom, the HTTP client with a token, and day / snowy-night clearance. It also re-checks
+the guild, donations, raids, building actions, offline switch, skills, expeditions, gear sets, mastery and staff
+tools. It writes `research_tree_day.png`, `research_ready_day.png`, `research_night.png` and `research_researching_day.png`.
+
+**Not done yet.** No cancel or refund. No research queue. Bonuses are hero modifiers only (no economy techs yet).
+Numbers are placeholders.
+
 ## Shared time and the players list
 
 This is groundwork for playing together. Nothing is sent to or received from a server yet.
@@ -1443,7 +1492,9 @@ scripts/MainGear.cs          Gear slots (wear from the stash), sets / sidegrade 
                              GuildWire (server reply JSON), GuildSave, Visit, Clock, Raid (RaidFighter, RaidTarget,
                              RaidRules.Resolve / Apply), RaidService (IRaidService, the stub's raid half, provinces),
                              RaidWire (raid reply / declaration / raids.json JSON), GuildHttp (GuildApi endpoints and
-                             request bodies, GuildApi.Handle for servers, RemoteGuildService: the HTTP guild client).
+                             request bodies, GuildApi.Handle for servers, RemoteGuildService: the HTTP guild client),
+                             Research + research.json (the shared tech tree, ResearchProgress rules), ResearchService
+                             (IResearchService, ResearchView, ResearchWire, the stub's research half).
                              Referenced by SecondCrownBuildings.csproj
 ../core/Game.Core.Check/     Console self-check for the core, `offline <seconds> [seed]` summary runner and `balance`
 scripts/MainGuild.cs         Guild tab client (partial Main): holds the last confirmed GuildView, sends requests,
@@ -1451,6 +1502,8 @@ scripts/MainGuild.cs         Guild tab client (partial Main): holds the last con
 scripts/MainVisit.cs         Kingdom visits and the guild hold view (read-only snapshots, visit guard)
 scripts/MainRaid.cs          Guild ▸ Raid client (partial Main): targets, declare, poll on arrival, replay, loot claim,
                              scouting. MainRaidCheck.cs is the --raid check
+scripts/MainResearch.cs      Research tab client (partial Main): last confirmed ResearchView, start (paid after Ok),
+                             claim (bonus after Ok). MainResearchCheck.cs is the --research check
 scripts/GuildFileStore.cs    guild.json for the local guild service (atomic write)
 scripts/MainGuildServer.cs   Which guild service runs (local stub or HTTP), fallback when unreachable, Staff ▸ Server ▸
                              Guild service rows. MainGuildHttpCheck.cs is the HTTP part of the --guild check

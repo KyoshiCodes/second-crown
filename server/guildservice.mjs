@@ -351,6 +351,8 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
     flushPresence() { return presence.flush(clock()); },
     /** Every recorded defender notice (tests and diagnostics). */
     notices: () => notices.all(),
+    /** Records activity from another service (research.mjs: "researching Field Drills") for a guild member. */
+    noteActivity(actorId, action) { touch(actorId, action, clock()); },
 
     fetch(actorId, signedIn = false, localId = "") {
       const no = blocked();

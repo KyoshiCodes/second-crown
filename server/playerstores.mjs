@@ -11,7 +11,8 @@
 //
 // Kept in DATA_DIR/guild/stores.json, written whole through the same temp-file-and-rename store as guild.json.
 // A donation also writes a pending marker with the pre-spend balance. On startup, the guild file's lastDonationId
-// tells us whether to keep the deducted balance or restore it.
+// tells us whether to keep the deducted balance or restore it. A research start does the same with its own marker
+// (pendingResearch: the four balances before the cost) and research.json's lastSpendId (research.mjs).
 //
 // stores.json: { "wire": 1, "players": { "<player id>": { "Food": 120, "Wood": 75, "Stone": 0, "Gold": 10,
 //                                                          "reportedAtUnixMs": 1764500000000 } } }
@@ -83,6 +84,7 @@ export function createPlayerStores({ store }) {
   let dirty = false;
   let unavailableReason = null;
   let pendingDonation = null;
+  let pendingResearch = null; // { id, actor, before: { Food, Wood, Stone, Gold } }
 
   (function load() {
     let text;
@@ -111,6 +113,13 @@ export function createPlayerStores({ store }) {
           throw new Error("Invalid pending donation in stores file");
         pendingDonation = { id, actor, store, before };
       }
+      if (dto.pendingResearch != null) {
+        const { id, actor, before } = dto.pendingResearch;
+        if (typeof id !== "string" || !id || typeof actor !== "string" || !players[actor] || typeof before !== "object" || before === null
+            || !STORES.every((st) => Number.isInteger(before[st]) && before[st] >= players[actor][st] && before[st] <= MAX_STORE_AMOUNT))
+          throw new Error("Invalid pending research in stores file");
+        pendingResearch = { id, actor, before: only(before) };
+      }
     } catch (e) {
       unavailableReason = e.message; // the file is left as it is
       players = Object.create(null);
@@ -119,7 +128,8 @@ export function createPlayerStores({ store }) {
 
   function save() {
     try {
-      store.write(JSON.stringify({ wire: 1, players, ...(pendingDonation ? { pendingDonation } : {}) }, null, 2));
+      store.write(JSON.stringify({ wire: 1, players, ...(pendingDonation ? { pendingDonation } : {}),
+        ...(pendingResearch ? { pendingResearch } : {}) }, null, 2));
       dirty = false;
       return true;
     } catch {
@@ -140,6 +150,23 @@ export function createPlayerStores({ store }) {
       const { id, actor, store, before } = pendingDonation;
       if (lastDonationId !== id) players[actor][store] = before;
       pendingDonation = null;
+      save();
+    },
+
+    /**
+     * Startup: research.json's lastSpendId says whether a research start that wrote stores.json also reached
+     * research.json. If not, the pre-spend balances come back. researchReadable false: research.json could not be read,
+     * so the copy is left alone and paused until it can be.
+     */
+    recoverResearch(lastSpendId, researchReadable) {
+      if (!pendingResearch) return;
+      if (!researchReadable) {
+        unavailableReason = "The research file is needed to recover a pending research payment";
+        return;
+      }
+      const { id, actor, before } = pendingResearch;
+      if (lastSpendId !== id) Object.assign(players[actor], before);
+      pendingResearch = null;
       save();
     },
 
@@ -207,6 +234,24 @@ export function createPlayerStores({ store }) {
       }
       if (changed) save();
     },
+
+    /**
+     * Deducts a research cost ({ Wood: 40, ... }) in memory and stages the recovery marker. The caller checked the
+     * balance and writes with save(). Returns the undo.
+     */
+    spendCost(actor, cost, id) {
+      const row = players[actor];
+      const before = only(row);
+      for (const s of STORES) if (Number.isInteger(cost[s]) && cost[s] > 0) row[s] -= cost[s];
+      pendingResearch = { id, actor, before };
+      return () => {
+        Object.assign(row, before);
+        pendingResearch = null;
+      };
+    },
+
+    // research.json now records this payment. The next stores write can omit the marker.
+    confirmResearch() { pendingResearch = null; },
 
     // The guild file now records this donation. The next stores write can omit the marker.
     confirmDonation() { pendingDonation = null; },

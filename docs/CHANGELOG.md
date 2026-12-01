@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-01 — Research trees (server-confirmed, wall-clock)
+
+- **Shared tree.** New `godot/core/Game.Core/research.json` (six techs: Field Drills, Herb Lore, Tempered Steel, Scribes' Ledger, Watch Rota, Royal Library), embedded in Game.Core (`ResearchTree`) and read by Node (`server/researchrules.mjs`). `ResearchProgress` (C#) and `researchrules.mjs` apply the same rules and return the same messages.
+- **Node endpoints.** `POST /api/research/fetch`, `/start` and `/claim` (`server/research.mjs`, routed in `guildhttp.mjs`). Start and finish times come from the server clock, which guild builds and raids also use. The cost is deducted from the server's store copy (`playerStores.spendCost`) with a `pendingResearch` recovery marker, then `research.json` is written with `lastSpendId`. The reply is `Ok` only after both writes. Startup restores the balances when the research write never happened. A claim is refused before the finish time and is `Ok` only after its write. Token identity wins.
+- **Core service.** `IResearchService`, `ResearchView`, `ResearchReply` and `ResearchWire` (C#). `LocalGuildService` implements research with the same rules (`ResearchStore` = `user://research.json` in Godot). `RemoteGuildService` and `GuildApi` add the three paths. The client rejects an Ok start without the new balances or an Ok claim that does not name the tech. `KingdomModifierSnapshot.WithResearch` adds claimed research to the board's snapshot, and `Combine` keeps the research part for display.
+- **Godot.** New **Research** dock tab (`MainResearch.cs`) with picker, Start / Claim, service-clock countdown and bar, tree list, and bonus line. Start reports the strip first when it changed, reserves the cost and debits it after `Ok`. The bonus applies only from a confirmed claim. Hero ▸ Kingdom lists the research part. Store reports, donations and raid loot claims wait while a research payment is out. The Staff tab button now reads **Staff**.
+- **Tests.** New `server/research.test.mjs` (8 tests including a real server restart). New `Game.Core.Check` research checks. New Godot `-- --research` batch (day and snowy night, board clearance, held start and claim, HTTP client with a token, existing features). Server suite, Game.Core.Check, and Godot `--research`, `--guild`, `--raid`, `--gear`, `--hero`, `--login`, `--player`, `--shared`, `--stores`, `--ui`, `--save`, `--build` and `--train` pass.
+
 ## 2026-12-01 — Defender matching polish
 
 - Node and the local stub refuse a raid when an opened card and the saved snapshot share a key but have different holder IDs. Existing history, cooldowns and the saved defender stay with the original key.

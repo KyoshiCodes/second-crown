@@ -245,7 +245,8 @@ public sealed class GameHud
         _staffBar = new HBoxContainer { Name = "StaffTabs", Visible = false };
         _staffBar.AddThemeConstantOverride("separation", 0); // ◂ plus six staff tabs share the 292 px dock
         col.AddChild(_staffBar);
-        _staffButton = StyleTab(UiTheme.Button(_tabBar, "Staff tools", () => ShowTab(_lastStaff), fill: true), null);
+        // "Staff" (not "Staff tools") so six player tabs and Staff share the 292 px bar; the dock title still says Staff tools.
+        _staffButton = StyleTab(UiTheme.Button(_tabBar, "Staff", () => ShowTab(_lastStaff), fill: true), null);
         _staffButton.Name = "StaffTab";
         _staffButton.ToggleMode = false;
         UiTheme.AccentButton(_staffButton);
