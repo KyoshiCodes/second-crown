@@ -1,0 +1,70 @@
+using System.Text.Json.Nodes;
+using Godot;
+
+namespace SecondCrownShell;
+
+/// <summary>
+/// What the shell remembers between runs, in <c>user://shell_session.json</c>: the server address, the login token
+/// and the account the server named for it, plus the Day / Night choice. Nothing here is game state: stores and
+/// research always come from the server.
+/// </summary>
+public sealed class ShellSession
+{
+    public const string DefaultUrl = "http://129.153.17.72:8787";
+    public const string DefaultPath = "user://shell_session.json";
+
+    public string FilePath { get; init; } = DefaultPath;
+    public string BaseUrl { get; set; } = DefaultUrl;
+    public string Token { get; set; } = "";
+    public string AccountId { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public bool Night { get; set; }
+
+    public bool HasToken => Token.Length > 0;
+
+    public static ShellSession Load(string path = DefaultPath)
+    {
+        var s = new ShellSession { FilePath = path };
+        if (!FileAccess.FileExists(path)) return s;
+        try
+        {
+            using var f = FileAccess.Open(path, FileAccess.ModeFlags.Read);
+            if (JsonNode.Parse(f.GetAsText()) is not JsonObject o) return s;
+            s.BaseUrl = ShellApi.Str(o, "baseUrl") ?? DefaultUrl;
+            s.Token = ShellApi.Str(o, "token") ?? "";
+            s.AccountId = ShellApi.Str(o, "accountId") ?? "";
+            s.Name = ShellApi.Str(o, "name") ?? "";
+            s.Kind = ShellApi.Str(o, "kind") ?? "";
+            s.Night = o["night"] is JsonValue v && v.TryGetValue<bool>(out var n) && n;
+        }
+        catch
+        {
+            GD.PushWarning($"{path} could not be read; starting signed out.");
+        }
+        return s;
+    }
+
+    public void Save()
+    {
+        var o = new JsonObject
+        {
+            ["baseUrl"] = BaseUrl,
+            ["token"] = Token,
+            ["accountId"] = AccountId,
+            ["name"] = Name,
+            ["kind"] = Kind,
+            ["night"] = Night,
+        };
+        using var f = FileAccess.Open(FilePath, FileAccess.ModeFlags.Write);
+        f?.StoreString(o.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    public void ForgetAccount()
+    {
+        Token = "";
+        AccountId = "";
+        Name = "";
+        Kind = "";
+    }
+}

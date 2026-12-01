@@ -1,0 +1,307 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+using Godot;
+
+namespace SecondCrownShell;
+
+/// <summary>
+/// scenes/shell.tscn: the main menu after sign-in, laid out like an idle-game client.
+///
+///   ┌ top bar: crown + name · character · Food Wood Stone Gold · Day/Night · Log out ┐
+///   │ sidebar │ content (one ShellPanel)                         │ detail (optional)  │
+///   └ bottom bar: status line ·························· primary action · Refresh   ┘
+///
+/// The shell owns the one <see cref="ServerView"/> (last confirmed stores and research) and runs every server call,
+/// one at a time. A reply that carries a confirmed view replaces it; a failure keeps it and shows why in the status
+/// line. A 401 sends the player back to the login screen with the reason.
+/// </summary>
+public partial class AppShell : Control
+{
+    public ShellApp App { get; set; }
+    public ServerView View { get; } = new();
+    public bool Busy { get; private set; }
+    public ShellPanel Current { get; private set; }
+
+    private readonly Dictionary<string, ShellPanel> _panels = new();
+    private readonly Dictionary<string, Button> _nav = new();
+    private readonly Dictionary<string, Label> _storeLabels = new();
+    private Label _who, _status;
+    private PanelContainer _storeChipRow;
+    private Button _mode, _refresh, _primary;
+    private Action _primaryAction;
+    private PanelContainer _content, _detail;
+
+    public override void _Ready()
+    {
+        SetAnchorsPreset(LayoutPreset.FullRect);
+        MouseFilter = MouseFilterEnum.Ignore;
+
+        var root = ShellTheme.Column(0);
+        root.SetAnchorsPreset(LayoutPreset.FullRect);
+        root.MouseFilter = MouseFilterEnum.Ignore;
+        AddChild(root);
+
+        root.AddChild(BuildTopBar());
+
+        var middleMargin = new MarginContainer { SizeFlagsVertical = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore };
+        foreach (var side in new[] { "left", "right", "top", "bottom" }) middleMargin.AddThemeConstantOverride("margin_" + side, 10);
+        root.AddChild(middleMargin);
+        var middle = ShellTheme.RowBox(10);
+        middle.MouseFilter = MouseFilterEnum.Ignore;
+        middleMargin.AddChild(middle);
+
+        middle.AddChild(BuildSidebar());
+        _content = new PanelContainer { Name = "Content", ThemeTypeVariation = "Content", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        middle.AddChild(_content);
+        _detail = new PanelContainer { Name = "Detail", ThemeTypeVariation = "Detail", CustomMinimumSize = new Vector2(280f, 0f), Visible = false };
+        middle.AddChild(_detail);
+
+        root.AddChild(BuildBottomBar());
+
+        AddPanel("home", new HomePanel());
+        AddPanel("skills", new PlaceholderPanel("Skills", "Gathering and craft skills will live here.",
+            new[] { ("Woodcutting", "Fell trees for Wood"), ("Mining", "Quarry Stone and ore"), ("Farming", "Grow Food for the hold"), ("Smithing", "Turn ore into gear") }));
+        AddPanel("guild", new PlaceholderPanel("Guild", "The server guild (treasury, halls, roster) will move here.",
+            new[] { ("Treasury", "Donations paid from your server stores"), ("Halls", "War Hall, Sanctum, Hospice, Bastion"), ("Roster", "Members, ranks and last seen") }));
+        AddPanel("research", new ResearchPanel());
+        AddPanel("combat", new PlaceholderPanel("Combat", "Hero fights, expeditions and raids will live here.",
+            new[] { ("Hero", "Attack, Strength, Defence, Hitpoints"), ("Expeditions", "Timed trips on the server clock"), ("Raids", "Asynchronous raids on other holds") }));
+        AddPanel("settings", new SettingsPanel());
+
+        OnModeChanged();
+        Open("home");
+        _ = Refresh();
+    }
+
+    // ------------------------------------------------------------------ layout
+
+    private Control BuildTopBar()
+    {
+        var bar = new PanelContainer { Name = "TopBar", ThemeTypeVariation = "TopBar", CustomMinimumSize = new Vector2(0f, 54f) };
+        var row = ShellTheme.RowBox(12);
+        bar.AddChild(row);
+        row.AddChild(new Crest());
+        var logo = ShellTheme.Text("Second Crown", "Heading");
+        logo.VerticalAlignment = VerticalAlignment.Center;
+        row.AddChild(logo);
+        row.AddChild(new VSeparator());
+
+        var who = ShellTheme.Column(0);
+        who.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        _who = ShellTheme.Text(App.Session.Name, "Subheading");
+        _who.Name = "CharacterName";
+        who.AddChild(_who);
+        var kind = App.Session.Kind.Length > 0 ? App.Session.Kind : "account";
+        var idLine = ShellTheme.Text($"{kind} account", "Dim");
+        idLine.MouseFilter = MouseFilterEnum.Pass;
+        idLine.TooltipText = $"Account id: {App.Session.AccountId}";
+        who.AddChild(idLine);
+        row.AddChild(who);
+
+        row.AddChild(ShellTheme.Spacer());
+
+        _storeChipRow = new PanelContainer { ThemeTypeVariation = "Chip", SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        var chips = ShellTheme.RowBox(14);
+        _storeChipRow.AddChild(chips);
+        foreach (var store in ServerView.StoreNames)
+        {
+            var chip = ShellTheme.RowBox(5);
+            chip.AddChild(ShellTheme.Swatch(ShellTheme.StoreColor(store), 10f));
+            var l = ShellTheme.Text($"{store} —");
+            l.Name = "Store" + store;
+            _storeLabels[store] = l;
+            chip.AddChild(l);
+            chips.AddChild(chip);
+        }
+        row.AddChild(_storeChipRow);
+
+        _mode = ShellTheme.Btn("", () => App.ToggleMode(), tooltip: "Switch between the Day and Snowy night styles");
+        _mode.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        row.AddChild(_mode);
+        var logout = ShellTheme.Btn("Log out", () => App.SignOut(), "Danger", "Forget the token on this PC and return to sign-in");
+        logout.Name = "Logout";
+        logout.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        row.AddChild(logout);
+        return bar;
+    }
+
+    private Control BuildSidebar()
+    {
+        var side = new PanelContainer { Name = "Sidebar", ThemeTypeVariation = "SideBar", CustomMinimumSize = new Vector2(196f, 0f) };
+        var col = ShellTheme.Column(2);
+        side.AddChild(col);
+        var group = new ButtonGroup();
+        void Section(string caption)
+        {
+            var c = ShellTheme.Text(caption, "Caption");
+            c.CustomMinimumSize = new Vector2(0f, 26f);
+            c.VerticalAlignment = VerticalAlignment.Bottom;
+            col.AddChild(c);
+        }
+        void Nav(string id, string label, bool soon = false)
+        {
+            var b = ShellTheme.Btn(label + (soon ? "  ·  soon" : ""), () => Open(id), "Sidebar");
+            b.Name = "Nav" + id;
+            b.ToggleMode = true;
+            b.ButtonGroup = group;
+            b.Alignment = HorizontalAlignment.Left;
+            b.CustomMinimumSize = new Vector2(0f, 34f);
+            _nav[id] = b;
+            col.AddChild(b);
+        }
+        Section("GENERAL");
+        Nav("home", "Home");
+        Section("PROGRESS");
+        Nav("skills", "Skills", soon: true);
+        Nav("research", "Research");
+        Section("REALM");
+        Nav("guild", "Guild", soon: true);
+        Nav("combat", "Combat", soon: true);
+        Section("OTHER");
+        Nav("settings", "Settings");
+        return side;
+    }
+
+    private Control BuildBottomBar()
+    {
+        var bar = new PanelContainer { Name = "BottomBar", ThemeTypeVariation = "BottomBar", CustomMinimumSize = new Vector2(0f, 50f) };
+        var row = ShellTheme.RowBox(10);
+        bar.AddChild(row);
+        _status = ShellTheme.Text("", "Dim");
+        _status.Name = "Status";
+        _status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _status.VerticalAlignment = VerticalAlignment.Center;
+        _status.ClipText = true;
+        _status.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        row.AddChild(_status);
+        _primary = ShellTheme.Btn("", () => _primaryAction?.Invoke(), "Primary");
+        _primary.Name = "PrimaryAction";
+        _primary.CustomMinimumSize = new Vector2(150f, 34f);
+        _primary.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        _primary.Visible = false;
+        row.AddChild(_primary);
+        _refresh = ShellTheme.Btn("Refresh", () => _ = Refresh(), tooltip: "Fetch the confirmed stores and research from the server");
+        _refresh.Name = "Refresh";
+        _refresh.CustomMinimumSize = new Vector2(110f, 34f);
+        _refresh.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        row.AddChild(_refresh);
+        return bar;
+    }
+
+    private void AddPanel(string id, ShellPanel panel)
+    {
+        panel.Name = "Panel" + id;
+        panel.Shell = this;
+        panel.Visible = false;
+        _panels[id] = panel;
+        _content.AddChild(panel);
+    }
+
+    // ------------------------------------------------------------------ panel API
+
+    public ShellPanel Panel(string id) => _panels[id];
+
+    public void Open(string id)
+    {
+        if (!_panels.TryGetValue(id, out var panel)) return;
+        foreach (var p in _panels.Values) p.Visible = p == panel;
+        // SetPressedNoSignal bypasses the ButtonGroup, so set every entry explicitly.
+        foreach (var (key, button) in _nav) button.SetPressedNoSignal(key == id);
+        Current = panel;
+        SetDetail(null);
+        panel.OnShown();
+    }
+
+    /// <summary>Puts a control in the right detail panel, or hides the panel when null.</summary>
+    public void SetDetail(Control content)
+    {
+        foreach (var child in _detail.GetChildren()) { _detail.RemoveChild(child); child.QueueFree(); }
+        _detail.Visible = content != null;
+        if (content != null) _detail.AddChild(content);
+    }
+
+    /// <summary>Sets the bottom bar's green action; null text hides it.</summary>
+    public void SetPrimary(string text, Action action, bool enabled = true, string tooltip = null)
+    {
+        _primaryAction = action;
+        _primary.Visible = text != null;
+        _primary.Text = text ?? "";
+        _primary.Disabled = !enabled || Busy;
+        _primary.TooltipText = tooltip ?? "";
+    }
+
+    public enum Tone { Neutral, Good, Bad }
+
+    public void SetStatus(string text, Tone tone = Tone.Neutral)
+    {
+        _status.Text = text;
+        _status.ThemeTypeVariation = tone switch { Tone.Good => "Good", Tone.Bad => "Bad", _ => "Dim" };
+    }
+
+    public void OnModeChanged()
+    {
+        if (_mode != null) _mode.Text = App.Mode == ShellMode.Day ? "Style: Day" : "Style: Snowy night";
+    }
+
+    // ------------------------------------------------------------------ server calls
+
+    /// <summary>POST /api/research/fetch: read-only; returns the confirmed stores and research.</summary>
+    public Task<ApiResult> Refresh() => Run("/api/research/fetch", null, "Asking the server for your stores and research…");
+
+    public Task<ApiResult> StartResearch(string techId) =>
+        Run("/api/research/start", new JsonObject { ["tech"] = techId }, $"Starting {ResearchTree.Find(techId)?.Name ?? techId}…");
+
+    public Task<ApiResult> ClaimResearch(string techId) =>
+        Run("/api/research/claim", new JsonObject { ["tech"] = techId }, $"Claiming {ResearchTree.Find(techId)?.Name ?? techId}…");
+
+    private async Task<ApiResult> Run(string path, JsonObject extra, string pending)
+    {
+        if (Busy) return null;
+        SetBusy(true);
+        SetStatus(pending);
+        var r = await App.Api.Call(path, extra);
+        if (!IsInstanceValid(this)) return r;
+        SetBusy(false);
+        if (r.Outcome == ApiOutcome.SignIn)
+        {
+            App.SignOut(r.Message);
+            return r;
+        }
+        bool changed = r.Outcome != ApiOutcome.Unavailable && View.Apply(r.Body);
+        string time = View.HasView ? $" · server {ShellTheme.Clock(View.ConfirmedAtMs)}" : "";
+        switch (r.Outcome)
+        {
+            case ApiOutcome.Ok:
+                SetStatus((r.Message.Length > 0 ? r.Message : "Up to date") + time, r.Message.Length > 0 ? Tone.Good : Tone.Neutral);
+                break;
+            case ApiOutcome.Refused:
+                SetStatus("Refused: " + r.Message + time, Tone.Bad);
+                break;
+            default:
+                SetStatus("Server unavailable: " + r.Message + (View.HasView ? " Showing the last confirmed view." : ""), Tone.Bad);
+                break;
+        }
+        if (changed) UpdateStores();
+        foreach (var p in _panels.Values) p.OnViewChanged();
+        return r;
+    }
+
+    private void SetBusy(bool busy)
+    {
+        Busy = busy;
+        _refresh.Disabled = busy;
+        if (busy) _primary.Disabled = true;
+        else Current?.OnViewChanged();
+    }
+
+    private void UpdateStores()
+    {
+        foreach (var store in ServerView.StoreNames)
+            _storeLabels[store].Text = View.Stores == null ? $"{store} —" : $"{store} {View.Have(store):N0}";
+        _storeChipRow.TooltipText = View.Stores == null
+            ? "The server has no store copy for this account yet."
+            : $"Last confirmed by the server at {ShellTheme.Clock(View.ConfirmedAtMs)}";
+    }
+}

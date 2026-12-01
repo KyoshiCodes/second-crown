@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-01 — New Godot app shell (`godot/shell/`)
+
+- **New project.** `godot/shell/` contains a separate Godot 4.7.2 .NET project (`SecondCrownShell.csproj`, assembly `SecondCrownShell`). Its scenes are `scenes/app.tscn` (main, `ShellApp.cs`), `scenes/login.tscn` (`LoginScreen.cs`) and `scenes/shell.tscn` (`AppShell.cs`). The panels are `HomePanel`, `ResearchPanel`, `SettingsPanel` and `PlaceholderPanel`.
+- **Look.** `ShellTheme.cs` builds one `Theme` for each style from type variations: `Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `RowSelected`, `Modal`, `ErrorBox` and others. Day uses dusk-brown panels, and Snowy night uses night-slate panels with `SnowLayer` snowfall. Both use deep-gold rims and a green primary button.
+- **Sign-in.** `ShellApi.cs` checks a token with `GET /me` and creates a guest with `POST /guest?name=`. Results are `Ok`, `Refused`, `SignIn` (401) or `Unavailable` (no reply, 8 s timeout, 5xx or missing route). The login screen labels them **Wrong token**, **Server unavailable** or **Not signed in**. `user://shell_session.json` stores the server address, token, account and style. A saved token is checked again at start-up.
+- **Test panels.** **Home** shows the confirmed server stores and server time, refreshed with read-only `POST /api/research/fetch`. **Research** reads the six techs from `godot/core/Game.Core/research.json`, embedded as a resource rather than copied. Its controls call `POST /api/research/start` and `/claim` with the Bearer token. A detail panel shows requirements, cost against server stores, time and a server-clock countdown. One request runs at a time. A failure keeps the last confirmed view, and a 401 returns to sign-in.
+- **Check.** Windowed `-- --shell-check[=URL]` uses a separate session file. It passes 12/12 against a local `node server/index.mjs`. Screenshots are written to `godot/shell/exports/shell_*.png`.
+- No changes to `packages/*`, `server/`, `godot/buildings/` or `godot/core/`.
+
 ## 2026-12-01 — Cloud tab and store sync polish
 
 - Cloud has one server balance panel with confirmed, capped, delayed and awaiting-balance messages. The tab follows Dusk, Night and Parchment, and the defender badge can update on an idle visible page.

@@ -2,6 +2,17 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-01 — A new look for the game client (Godot, early test)
+
+- The new client has its own sign-in screen. Paste your game token and press **Sign in**, or type a name and press **Play as guest**.
+- If sign-in fails, the screen tells you why. **Wrong token** means the server did not accept your token. **Server unavailable** means the server could not be reached.
+- After sign-in you see a menu: your name and stores along the top, categories on the left, and actions along the bottom.
+- **Home** shows your stores as the server last confirmed them. Press **Refresh** to ask again.
+- **Research** lists all six techs. Click one to see what it needs and costs. Press **Start** to begin it, then **Claim** when the timer runs out. The server does the timing.
+- Skills, Guild and Combat are marked *soon*.
+- **Style** switches between **Day** (warm brown) and **Snowy night** (slate blue with falling snow).
+- This is an early test build that you open in Godot. The web game has not changed.
+
 ## 2026-12-01 — New Cloud tab; your web stores reach the server
 
 - **Guild (server)** and **Research (server)** now have their own tab: **☁ Cloud**, at the end of the tab bar. The Kingdom tab is back to how it was before.

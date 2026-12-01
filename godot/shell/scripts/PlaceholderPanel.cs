@@ -1,0 +1,44 @@
+using Godot;
+
+namespace SecondCrownShell;
+
+/// <summary>A sidebar category that is not built yet: a short line and greyed rows of what will live there.</summary>
+public partial class PlaceholderPanel : ShellPanel
+{
+    private readonly string _title, _subtitle;
+    private readonly (string name, string note)[] _rows;
+
+    public PlaceholderPanel() : this("Coming soon", "", System.Array.Empty<(string, string)>()) { }
+
+    public PlaceholderPanel(string title, string subtitle, (string name, string note)[] rows)
+    {
+        _title = title;
+        _subtitle = subtitle;
+        _rows = rows;
+    }
+
+    public override string Title => _title;
+    public override string Subtitle => _subtitle;
+
+    protected override void Build()
+    {
+        var (card, body) = Card("Planned");
+        card.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        AddChild(card);
+        foreach (var (name, note) in _rows)
+        {
+            var row = new PanelContainer { ThemeTypeVariation = "Row", Modulate = new Color(1f, 1f, 1f, 0.7f) };
+            var line = ShellTheme.RowBox(10);
+            var n = ShellTheme.Text(name, "Subheading");
+            n.CustomMinimumSize = new Vector2(150f, 0f);
+            line.AddChild(n);
+            var d = ShellTheme.Text(note, "Dim");
+            d.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            line.AddChild(d);
+            line.AddChild(ShellTheme.Text("Soon", "Caption"));
+            row.AddChild(line);
+            body.AddChild(row);
+        }
+        body.AddChild(ShellTheme.Text("Placeholder only: nothing here talks to the server yet.", "Dim"));
+    }
+}

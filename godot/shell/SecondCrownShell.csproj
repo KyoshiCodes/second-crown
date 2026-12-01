@@ -1,0 +1,13 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>SecondCrownShell</RootNamespace>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The one research tree (also read by Game.Core and server/researchrules.mjs). Embedded, never copied. -->
+    <EmbeddedResource Include="../core/Game.Core/research.json" LogicalName="research.json" Link="data/research.json" />
+  </ItemGroup>
+</Project>
