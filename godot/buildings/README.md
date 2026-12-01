@@ -713,8 +713,9 @@ tell them apart:
 | **Local stub** (default) | `LocalGuildService` | `user://guild.json` and `user://raids.json` on this PC | this PC |
 | **HTTP adapter** | `RemoteGuildService` + `HttpGuildTransport` | on the server | the server's |
 
-The HTTP adapter keeps nothing of its own. It sends each request to the server and hands back exactly what the server
-answered. It never sends this PC's time. Build starts, finishes, raid marches and arrivals all come from the server's clock.
+Guild actions and raids use the same selected service. The HTTP adapter sends requests without a client timestamp.
+Build starts and finishes, raid declarations and arrivals, and the confirmed views all carry the service's Unix time in
+milliseconds.
 
 **Switching (pick one; the first that applies wins).**
 
@@ -729,32 +730,32 @@ answered. It never sends this PC's time. Build starts, finishes, raid marches an
    $env:SC_GUILD_URL = "http://localhost:8790"
    ```
    Remove it with `Remove-Item Env:SC_GUILD_URL`.
-3. **Staff ▸ Server ▸ Guild service** (saved for next time). Type the base URL in the box (**Oracle** fills in
-   `http://129.153.17.72:8787`) and press **Use HTTP** or Enter. **Use local stub** goes back. **Fall back to local if
-   unreachable: on / off** decides what happens when the server is down at start. The top line shows the current service
-   (`Guild server · localhost:8790`, `Guild server unreachable · …`, `Guild service · Local`). Hover it to see why that
-   service was picked and the last error.
+3. **Staff ▸ Server ▸ Guild service** switches this session immediately and writes the settings file. Type the HTTP(S)
+   base URL (for example, `http://localhost:8790`) and press **Use HTTP** or Enter. **Use local stub** opens the local saves.
+   **Oracle** fills in `http://129.153.17.72:8787`. **Fallback on connect** controls the first fetch. Hover the status line
+   for the configured address, its source, and the last error. Launch flags and the environment still override the file
+   on the next launch. Finish any pending guild or raid action before switching.
 4. **The settings file** `user://guild_service.json` (Windows:
    `%APPDATA%\Godot\app_userdata\Second Crown Buildings\guild_service.json`). The Server tab writes it. You can edit it too:
    ```json
    { "mode": "http", "baseUrl": "http://localhost:8790", "fallbackToLocal": true, "timeoutMs": 5000 }
    ```
-   `"mode": "local"` uses the stub. No file means the stub.
+   `"mode": "local"` uses the stub. No file means the stub. A base URL may include a path prefix. Leave credentials, query
+   parameters, and fragments out of it. An invalid URL from the winning launch setting shows a notice and selects the
+   local stub. An invalid URL entered in the dock leaves the active service as it was.
 
 Batch checks (`-- --guild` and the others) ignore all of this and use an in-memory stub.
 
-**When the server cannot be reached.**
+**When a connection fails**
 
-- **At start, fallback on (default).** A notice says **Guild server unreachable** with the address, and the session uses
-  the local stub (your `guild.json`). The Guild tab footer reads `Guild service · Local (server unreachable)`. To try the
-  server again, press **Use HTTP** or restart.
-- **At start, fallback off.** The notice says it retries every 5 s. The Guild tab shows **Guild unavailable** and offers
-  nothing to press. The first good reply connects.
-- **During a session.** The game never switches guilds mid-session. It keeps showing the last confirmed guild with
-  `Unavailable · Server unreachable · retrying`. Guild buttons stay off, nothing is reserved or spent, and fetches keep
-  retrying every 5 s.
+- **First fetch, fallback on (default).** **Using local stub** names the reason. The dock shows **Local fallback** and the
+  reason. Guild and raids use their local saves for the session. **Use HTTP** tries the server again.
+- **First fetch, fallback off.** The client stays on HTTP and retries the guild fetch. Pending actions wait for a reply.
+- **After connection.** The last confirmed view stays visible and fetches retry on the same service. The affected actions
+  are disabled while unavailable. A lost action reply cannot debit the local resource strip or award raid loot.
 
-Each request times out after 5 s (`timeoutMs`). Errors go to the Godot output as warnings (`Guild server: Cannot reach …`).
+The status distinguishes a failed connection, timeout, missing API (HTTP 404), other HTTP status, or incompatible reply.
+The default timeout is 5 s (`timeoutMs`). A valid service refusal shows the server's message.
 
 **Trying it on one PC (local test server).** `godot/core/Game.Core.Server` is a small test server. It runs the same stub
 behind the real endpoints, on this PC's clock, with its own files. It is not the game's `server/`.
@@ -769,12 +770,14 @@ Open `http://localhost:8790/` in a browser to check it is up (it lists the endpo
 Use `-- --port 8791 --dir C:\temp\guild` for another port or data folder. The guild and raid ledger stay in the data
 folder between runs (`guild-server-data\` is created in the folder you ran the command from).
 
-**The Oracle server (`http://129.153.17.72:8787`) does not serve these endpoints yet.** Pointing the game at it today
-gives `answered HTTP 404`, then the fallback above. When the server implements the table below, nothing in the game changes.
+Use the localhost test server until the nine endpoints below are available on Oracle. A route that returns HTTP 404
+appears as **API missing (404)**.
 
 **Expected endpoints.** Every request is `POST {baseUrl}{path}` with `Content-Type: application/json`. Every reply is
 `200` with a `GuildWire` body (guild endpoints) or a `RaidWire` body (raid endpoints), refusals included
-(`"status": "Refused"`). A malformed body or an unsupported `wire` gets `400` with a Refused reply. An unknown path gets `404`.
+(`"status": "Refused"`). A malformed request or unsupported `wire` gets `400` with a Refused reply. HTTP errors cannot
+confirm a mutation. The client reads the HTTP 400 refusal message when it has a valid wire body. Serve the endpoints
+directly because the adapter does not follow redirects.
 
 | Method | Path | Body |
 |---|---|---|
@@ -797,7 +800,8 @@ so a C# server can reuse it as is. A Node server must produce the same JSON.
 numbers from its own copy of the hero instead of trusting `attacker`, debit home stores on the server for a donation, and
 answer a retried request whose first reply was lost without applying it twice.
 
-Every response body is `GuildWire` JSON:
+A successful guild action includes a `GuildWire` view with its revision and a positive `serverUnixMs`. Raid success uses
+`RaidWire` with the ledger revision and a positive `serverUnixMs`. For example, a donation reply looks like this.
 
 ```json
 { "wire": 1, "status": "Ok", "message": "+25 Wood to the treasury", "finished": [], "persisted": true,

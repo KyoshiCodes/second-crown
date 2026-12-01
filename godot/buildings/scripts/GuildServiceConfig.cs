@@ -35,40 +35,44 @@ public sealed class GuildServiceConfig
     /// <summary>Where the choice came from ("launch flag", "SC_GUILD_URL", "guild_service.json", "default").</summary>
     public string Source { get; private set; } = "default";
 
-    public string ModeLabel => Http ? $"HTTP · {BaseUrl}" : "Local stub";
+    public string InvalidUrlSource { get; set; }
 
     /// <summary>A usable base URL (absolute http / https), trimmed of a trailing slash; null when not.</summary>
     public static string CleanUrl(string text)
     {
-        text = (text ?? "").Trim().TrimEnd('/');
-        return Uri.TryCreate(text, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps)
-            ? text : null;
+        text = (text ?? "").Trim();
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            || uri.UserInfo.Length > 0 || text.Contains('?') || text.Contains('#'))
+            return null;
+        return uri.AbsoluteUri.TrimEnd('/');
     }
 
     /// <summary>Reads the launch flags, the environment and the file (in that order of priority).</summary>
     public static GuildServiceConfig Resolve(string[] args, string fileOnDisk)
     {
         var c = Load(fileOnDisk) ?? new GuildServiceConfig();
-        if (CleanUrl(Environment.GetEnvironmentVariable(EnvUrl)) is { } env)
-        {
-            c.Http = true;
-            c.BaseUrl = env;
-            c.Source = EnvUrl;
-        }
+        string configuredUrl = Environment.GetEnvironmentVariable(EnvUrl);
+        if (!string.IsNullOrWhiteSpace(configuredUrl)) c.ApplyUrl(configuredUrl, EnvUrl);
         string flag = args.FirstOrDefault(a => a.StartsWith("--guild-url=", StringComparison.Ordinal));
-        if (flag != null && CleanUrl(flag["--guild-url=".Length..]) is { } url)
-        {
-            c.Http = true;
-            c.BaseUrl = url;
-            c.Source = "launch flag";
-        }
+        if (flag != null) c.ApplyUrl(flag["--guild-url=".Length..], "launch flag");
         if (args.Contains("--guild-local"))
         {
             c.Http = false;
             c.Source = "launch flag";
+            c.InvalidUrlSource = null;
         }
         if (args.Contains("--guild-no-fallback")) c.FallbackToLocal = false;
         return c;
+    }
+
+    private void ApplyUrl(string text, string source)
+    {
+        string url = CleanUrl(text);
+        Http = url != null;
+        BaseUrl = url ?? DefaultUrl;
+        Source = source;
+        InvalidUrlSource = Http ? null : source;
     }
 
     /// <summary>The file's settings, or null when there is no file or it cannot be read (then the defaults apply).</summary>
@@ -79,14 +83,15 @@ public sealed class GuildServiceConfig
             if (!System.IO.File.Exists(fileOnDisk)) return null;
             var o = JsonNode.Parse(System.IO.File.ReadAllText(fileOnDisk))?.AsObject();
             if (o == null) return null;
-            return new GuildServiceConfig
+            var c = new GuildServiceConfig
             {
-                Http = o["mode"]?.GetValue<string>() == "http",
                 BaseUrl = CleanUrl(o["baseUrl"]?.GetValue<string>()) ?? DefaultUrl,
                 FallbackToLocal = o["fallbackToLocal"]?.GetValue<bool>() ?? true,
                 TimeoutMs = Math.Clamp(o["timeoutMs"]?.GetValue<int>() ?? DefaultTimeoutMs, 500, 60_000),
                 Source = "guild_service.json",
             };
+            if (o["mode"]?.GetValue<string>() == "http") c.ApplyUrl(o["baseUrl"]?.GetValue<string>(), c.Source);
+            return c;
         }
         catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
         {

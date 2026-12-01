@@ -5,10 +5,10 @@ Newest first. Plain language for playtesters.
 ## 2026-11-30 — The guild can talk to a real server (Godot test bench)
 
 - **Nothing changes by default.** The guild and raids still run on this PC unless you switch.
-- **Switch to a server.** Staff: open **Staff tools ▸ Server ▸ Guild service**, type the server address (or press **Oracle**) and press **Use HTTP**. **Use local stub** switches back. The game remembers your choice.
+- **Switch to a server.** Open **Staff tools ▸ Server ▸ Guild service**, type the server address and press **Use HTTP** or Enter. **Use local stub** switches back. Hover the status for the saved address and details. Guild and raids share this setting.
 - **Try it on one PC.** Run `dotnet run --project godot/core/Game.Core.Server`, then press **Use HTTP** with `http://localhost:8790`.
-- **If the server is down when you start,** a notice says **Guild server unreachable** and you play on your local guild for that session. If it drops while you play, the Guild tab keeps showing the last confirmed guild with **Server unreachable · retrying** and nothing is spent.
-- The live Oracle server does not answer guild requests yet, so pointing at it falls back to the local guild for now.
+- **If the first connection fails,** **Fallback on connect** opens the local guild and raid saves and explains why. Turn it off to stay on HTTP and retry. If the connection drops after you have connected, the dock says **retrying** and keeps the last confirmed guild and raids.
+- Use the localhost test server for this prototype. The **Oracle** button fills the live server address. A server without the guild endpoints shows **API missing (404)**.
 
 ## 2026-11-30 — Raid other holds (Godot test bench)
 

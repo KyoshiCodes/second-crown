@@ -17,13 +17,19 @@ namespace SecondCrownBuildings;
 public partial class Main
 {
     private GuildServiceConfig _guildConfig;
-    private string _guildFellBack;             // why this session left HTTP for the stub (null = it did not)
+    private bool _guildOpening;
+    private RemoteGuildService _guildFellBack; // failed HTTP selection, kept for the diagnostic text
     private LineEdit _guildUrlEdit;
     private Label _guildServiceLabel;
     private Button _guildFallbackButton;
     private VBoxContainer _serverGuildView;    // Staff ▸ Server ▸ Guild service
 
     private static string GuildConfigOnDisk => ProjectSettings.GlobalizePath(GuildServiceConfig.FilePath);
+
+    public override void _ExitTree()
+    {
+        if (_guildService is RemoteGuildService remote) remote.Dispose();
+    }
 
     /// <summary>The service choice. Live runs read flags / env / file once; batch runs get the in-memory default.</summary>
     private GuildServiceConfig GuildConfig => _guildConfig ??= MainMenu.IsBoardBatch(OS.GetCmdlineUserArgs())
@@ -50,11 +56,11 @@ public partial class Main
         GD.PushWarning($"Guild server: {remote.LastError}");
         if (!GuildConfig.FallbackToLocal)
         {
-            _hud.Toast("Guild server unreachable", $"{remote.Endpoint} · retrying every 5 s", false);
+            _hud.Toast($"Guild HTTP · {remote.FailureCaption}", "Keeping HTTP. Retrying the guild connection.", false);
             return false;
         }
-        _guildFellBack = remote.LastError;
-        _hud.Toast("Guild server unreachable", $"{remote.Endpoint} · using the local guild this session", false);
+        _guildFellBack = remote;
+        _hud.Toast("Using local stub", $"Guild HTTP · {remote.FailureCaption}. Guild and raids are local this session.", null);
         await OpenGuild(LocalGuildFallback());
         return true;
     }
@@ -63,9 +69,22 @@ public partial class Main
     private string GuildServiceLine()
     {
         if (_guildService is RemoteGuildService r)
-            return r.Unreachable ? $"Guild server unreachable · {Host(r.Endpoint)}"
-                : r.EverConnected ? $"Guild server · {Host(r.Endpoint)}" : $"Guild server · connecting to {Host(r.Endpoint)}";
-        return _guildFellBack != null ? "Guild service · Local (server unreachable)" : "Guild service · Local";
+            return r.Unreachable ? $"HTTP · {r.FailureCaption} · retrying"
+                : r.EverConnected ? $"HTTP connected · {Host(r.Endpoint)}" : $"HTTP connecting · {Host(r.Endpoint)}";
+        if (_guildFellBack != null) return $"Local fallback · {_guildFellBack.FailureCaption}";
+        return GuildConfig.InvalidUrlSource != null ? "Local stub · invalid HTTP URL" : "Local stub · this device";
+    }
+
+    private static string GuildRetryNote(IGuildService service, string message) =>
+        service is RemoteGuildService { FailureCaption: { } caption } ? $"{caption} · retrying" : message;
+
+    private string GuildConnectionDetails()
+    {
+        var remote = _guildService as RemoteGuildService ?? _guildFellBack;
+        string details = $"Configured: {(GuildConfig.Http ? GuildConfig.BaseUrl : "Local stub")} ({GuildConfig.Source})";
+        if (GuildConfig.InvalidUrlSource is { } invalid) details += $"\nInvalid HTTP base URL from {invalid}.";
+        if (remote?.LastError is { } error) details += $"\n{error}";
+        return details;
     }
 
     private static string Host(string url) => System.Uri.TryCreate(url, System.UriKind.Absolute, out var u) ? u.Authority : url;
@@ -91,7 +110,7 @@ public partial class Main
             CaretBlink = true,
             SelectAllOnFocus = true,
             ContextMenuEnabled = true,
-            TooltipText = "Guild server base URL, e.g. http://localhost:8790 (local test server) or the Oracle server.\nEnter applies.",
+            TooltipText = "HTTP base URL for guild and raids. Example: http://localhost:8790\nEnter applies.",
         };
         _guildUrlEdit.AddThemeFontSizeOverride("font_size", UiTheme.Small);
         _guildUrlEdit.AddThemeColorOverride("font_color", UiTheme.Text);
@@ -108,7 +127,8 @@ public partial class Main
             _guildUrlEdit.AcceptEvent();
         };
         urlRow.AddChild(_guildUrlEdit);
-        var oracle = Btn(urlRow, () => _guildUrlEdit.Text = GuildServiceConfig.OracleUrl, "button only · puts the Oracle server's address in the box", "Oracle");
+        var oracle = Btn(urlRow, () => _guildUrlEdit.Text = GuildServiceConfig.OracleUrl,
+            "Fills the Oracle address. Guild and raid API support is required to connect.", "Oracle");
         oracle.Name = "GuildUrlOracle";
         oracle.SizeFlagsHorizontal = Control.SizeFlags.Fill;
         oracle.CustomMinimumSize = new Vector2(64f, 0f);
@@ -117,7 +137,8 @@ public partial class Main
         var useRow = GameHud.Row(page);
         Btn(useRow, UseGuildHttp, "button only · talks to the server at the URL above (saved in guild_service.json)", "Use HTTP").Name = "GuildUseHttp";
         Btn(useRow, UseGuildLocal, "button only · back to the in-process stub on guild.json", "Use local stub").Name = "GuildUseLocal";
-        _guildFallbackButton = Btn(page, ToggleGuildFallback, "button only · if the server is unreachable at start, play on the local stub");
+        _guildFallbackButton = Btn(page, ToggleGuildFallback,
+            "Use the local stub if the first HTTP guild fetch fails. An established HTTP session stays on HTTP and retries.");
         _guildFallbackButton.Name = "GuildFallback";
         _guildUrlEdit.Text = GuildConfig.BaseUrl;
         RefreshGuildServiceUi();
@@ -127,50 +148,62 @@ public partial class Main
     {
         if (_guildServiceLabel == null) return;
         var c = GuildConfig;
-        string line = _guildService == null ? c.ModeLabel : GuildServiceLine();
+        string line = _guildService == null ? (c.Http ? "HTTP · waiting to connect" : "Local stub · this device") : GuildServiceLine();
         _guildServiceLabel.Text = line;
         _guildServiceLabel.AddThemeColorOverride("font_color",
-            _guildService is RemoteGuildService { Unreachable: true } || _guildFellBack != null ? GameHud.RefuseColor : GuildColor);
-        string why = _guildService is RemoteGuildService { LastError: { } e } ? $"\n{e}" : _guildFellBack != null ? $"\nFell back: {_guildFellBack}" : "";
-        _guildServiceLabel.TooltipText = $"{line}\nChosen by: {c.Source}{why}";
-        _guildFallbackButton.Text = $"Fall back to local if unreachable: {(c.FallbackToLocal ? "on" : "off")}";
+            _guildService is RemoteGuildService { Unreachable: true } ? GameHud.RefuseColor
+                : _guildFellBack != null || c.InvalidUrlSource != null ? UiTheme.Gold : UiTheme.Text);
+        _guildServiceLabel.TooltipText = $"{line}\n{GuildConnectionDetails()}";
+        _guildFallbackButton.Text = $"Fallback on connect · {(c.FallbackToLocal ? "On" : "Off")}";
     }
 
     /// <summary>Staff ▸ Server ▸ Use HTTP: switch to the URL in the box now and remember it.</summary>
     private void UseGuildHttp()
     {
+        if (GuildSwitchBlocked()) return;
         if (GuildServiceConfig.CleanUrl(_guildUrlEdit.Text) is not { } url)
         {
-            _hud.Toast("Not a server URL", "Use http://host:port, for example http://localhost:8790", false);
+            _hud.Toast("Invalid HTTP base URL", "Use an HTTP(S) address such as http://localhost:8790", false);
             return;
         }
         var c = GuildConfig;
         c.Http = true;
         c.BaseUrl = url;
         _guildUrlEdit.Text = url;
-        SwitchGuildService(HttpGuildService(c), "Guild service · HTTP", url);
+        SwitchGuildService(HttpGuildService(c));
     }
 
     /// <summary>Staff ▸ Server ▸ Use local stub.</summary>
     private void UseGuildLocal()
     {
+        if (GuildSwitchBlocked()) return;
         GuildConfig.Http = false;
-        SwitchGuildService(LocalGuildFallback(), "Guild service · Local", "In-process stub on guild.json");
+        SwitchGuildService(LocalGuildFallback());
     }
 
     private void ToggleGuildFallback()
     {
         GuildConfig.FallbackToLocal = !GuildConfig.FallbackToLocal;
-        if (_guildLive) GuildConfig.Save(GuildConfigOnDisk);
+        if (_guildLive && !GuildConfig.Save(GuildConfigOnDisk))
+            _hud.Toast("Fallback changed for this session", "Could not write guild_service.json.", false);
         RefreshGuildServiceUi();
     }
 
-    private void SwitchGuildService(IGuildService next, string title, string detail)
+    private bool GuildSwitchBlocked()
     {
-        bool saved = !_guildLive || GuildConfig.Save(GuildConfigOnDisk);
+        if (_guildPending.Length == 0 && _raidPending.Length == 0) return false;
+        _hud.Toast("Waiting for the current action", "Switch services once the guild or raid reply arrives.", null);
+        return true;
+    }
+
+    private void SwitchGuildService(IGuildService next)
+    {
+        GuildConfig.InvalidUrlSource = null;
+        _hud.ClearToast();
+        if (_guildLive && !GuildConfig.Save(GuildConfigOnDisk))
+            _hud.Toast("Guild service changed for this session", "Could not write guild_service.json.", false);
         SaveGuildOnLeave(); // store the stub's guild and ledger before leaving it
         _guildFellBack = null;
-        _hud.Toast(title, saved ? detail : $"{detail} · this session only (settings not saved)", true);
         _ = OpenGuild(next);
     }
 }

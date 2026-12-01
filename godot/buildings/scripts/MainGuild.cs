@@ -249,6 +249,8 @@ public partial class Main
         _guildFeedback.MouseFilter = Control.MouseFilterEnum.Pass;
         page.AddChild(_guildFeedback);
 
+        if (GuildConfig.InvalidUrlSource is { } source)
+            _hud.Toast("Invalid guild HTTP URL", $"Check {source}. Using the local stub.", false);
         _ = OpenGuild(CreateGuildService()); // the stub answers at once; a server reply would land a few frames later
     }
 
@@ -271,7 +273,9 @@ public partial class Main
     /// <summary>Uses <paramref name="service"/> from now on and fetches the guild from it. True when there is a guild.</summary>
     private async Task<bool> OpenGuild(IGuildService service)
     {
+        if (!ReferenceEquals(_guildService, service) && _guildService is RemoteGuildService previous) previous.Dispose();
         bool hadGuild = _guild != null;
+        _guildOpening = true;
         _guildService = service;
         _guild = null;               // a new service starts its own revision count
         _guildSaveBlocked = false;
@@ -281,8 +285,12 @@ public partial class Main
         _guildPresencePending = false;
         _guildStatus = _guildNote = _guildPending = "";
         _guildPersisted = true;
+        ResetRaidServiceView();
+        if (hadGuild) PublishKingdom(force: true);
+        if (_visitRaidId != null || _visitIsGuild) LeaveVisit();
         var r = await GuildCall(s => s.Fetch(MyGuildId));
         if (!ReferenceEquals(service, _guildService) || !IsInsideTree()) return false;
+        _guildOpening = false;
         if (await FallBackIfUnreachable(service, r)) return _guild != null; // MainGuildServer: HTTP → local stub
         if (r?.Status == GuildReplyStatus.Unavailable && service is LocalGuildService local)
         {
@@ -291,11 +299,10 @@ public partial class Main
             _hud.Toast("Guild file not loaded", "Keeping the existing file. Guild saving is paused for this session.", false);
         }
         if (_guild != null) _guildActor = _guild.Member(MyGuildId) != null || service.Remote ? MyGuildId : _guild.Master?.Id;
-        if (_guild != null || hadGuild) PublishKingdom(force: true);
         RefreshGuildHold(); // MainVisit
         RefreshGuildUi();
         if (_guild != null) ReportGuildPresence(Visiting ? null : "on their board");
-        OnRaidServiceChanged(); // MainRaid: raids ride on the same service
+        SyncRaids(); // MainRaid: raids ride on the same service
         return _guild != null;
     }
 
@@ -319,8 +326,7 @@ public partial class Main
             if (r.Status == GuildReplyStatus.Unavailable)
             {
                 _guildSaveBlocked = true;
-                SetGuildFeedback("Unavailable", service is RemoteGuildService { Unreachable: true }
-                    ? "Server unreachable · retrying" : r.Message, GameHud.RefuseColor);
+                SetGuildFeedback("Unavailable", GuildRetryNote(service, r.Message), GameHud.RefuseColor);
                 return r;
             }
             if (r.View is { } incoming && _guild is { } shown && (incoming.Revision < shown.Revision
@@ -371,7 +377,7 @@ public partial class Main
     /// </summary>
     private void UpdateGuild(double delta)
     {
-        if (_guildService == null) return;
+        if (_guildService == null || _guildOpening) return;
         _guildSyncTimer += (float)delta;
         bool due = _guild?.Building is { } b && _guild.HallState(b).Build.Done(GuildNow) && ClockNow >= _guildDueRetryAt;
         if (!_guildBusy && (due || _guildSyncTimer >= GuildSyncEvery))
@@ -492,8 +498,8 @@ public partial class Main
     {
         if (reply == null || !IsInsideTree()) return;
         if (reply.Ok) SetGuildFeedback("Confirmed", reply.Message, GameHud.GainColor, toast && reply.Persisted ? true : null);
-        else if (reply.Status == GuildReplyStatus.Unavailable) SetGuildFeedback("Unavailable", _guildService is RemoteGuildService { Unreachable: true }
-            ? "Server unreachable · retrying" : reply.Message, GameHud.RefuseColor, false);
+        else if (reply.Status == GuildReplyStatus.Unavailable) SetGuildFeedback("Unavailable",
+            GuildRetryNote(_guildService, reply.Message), GameHud.RefuseColor, false);
         else SetGuildFeedback("Declined", reply.Message, GameHud.RefuseColor, false);
         RefreshGuildUi();
     }
@@ -526,10 +532,12 @@ public partial class Main
         {
             _guildFeedback.Text = _guildStatus.Length > 0 ? $"{_guildStatus} · {_guildNote}"
                 : GuildServiceLine();
-            _guildFeedback.AddThemeColorOverride("font_color", _guildStatus.Length > 0 ? _guildStatusColor : UiTheme.Dim);
+            _guildFeedback.AddThemeColorOverride("font_color", _guildStatus.Length > 0 ? _guildStatusColor
+                : _guildFellBack != null || GuildConfig.InvalidUrlSource != null ? UiTheme.Gold : UiTheme.Text);
         }
         string details = _guildPending.Length == 0 && _guildStatus.Length > 0
             ? $"{_guildStatus} · {_guildNote}" : _guildFeedback.Text;
+        details += $"\n{GuildConnectionDetails()}";
         if (!_guildPersisted) details += $"\n{retry}";
         if (_guild?.Log.Count > 0) details += "\n\nRecent guild activity\n" + string.Join("\n", _guild.Log);
         _guildFeedback.TooltipText = details;

@@ -155,11 +155,13 @@ public static class GuildApi
 /// <see cref="GuildReplyStatus.Unavailable"/>, <see cref="Unreachable"/> is set and <see cref="LastError"/> says why;
 /// the client then keeps its last confirmed view. The next good reply clears both.
 /// </summary>
-public sealed class RemoteGuildService : IGuildService
+public sealed class RemoteGuildService : IGuildService, IDisposable
 {
     private readonly IGuildTransport _transport;
 
     public RemoteGuildService(IGuildTransport transport) => _transport = transport;
+
+    public void Dispose() => (_transport as IDisposable)?.Dispose();
 
     public bool Remote => true;
 
@@ -171,6 +173,9 @@ public sealed class RemoteGuildService : IGuildService
 
     /// <summary>Why the last call failed (null after a good reply).</summary>
     public string? LastError { get; private set; }
+
+    /// <summary>Short description of the last failed exchange for a status line.</summary>
+    public string? FailureCaption { get; private set; }
 
     /// <summary>At least one call got a readable reply.</summary>
     public bool EverConnected { get; private set; }
@@ -205,28 +210,44 @@ public sealed class RemoteGuildService : IGuildService
         {
             response = await _transport.Send(request);
         }
+        catch (OperationCanceledException)
+        {
+            return Fail<T>("Connection timed out", $"No reply from {Endpoint} before the request timed out.");
+        }
         catch (Exception e)
         {
-            return Fail<T>($"Cannot reach the guild server at {Endpoint} ({Short(e.Message)})");
+            return Fail<T>("Cannot connect", $"Cannot reach the guild server at {Endpoint} ({Short(e.Message)})");
         }
+
+        bool success = response.Status is >= 200 and < 300;
+        if (!success && response.Status != 400)
+            return HttpError<T>(response.Status);
+
         T? reply = null;
         try { reply = parse(response.Body ?? ""); }
         catch (FormatException) { }
-        if (reply == null)
-        {
-            return Fail<T>(response.Status is >= 200 and < 300
-                ? $"The guild server at {Endpoint} sent a reply this client cannot read"
-                : $"The guild server at {Endpoint} answered HTTP {response.Status}");
-        }
+        catch (OverflowException) { }
+        if (!success && reply is not GuildReply { Status: GuildReplyStatus.Refused }
+                     && reply is not RaidReply { Status: GuildReplyStatus.Refused })
+            return HttpError<T>(response.Status);
+        if (reply == null || reply is GuildReply { Ok: true, View: null }
+            || reply is GuildReply { View.ServerUnixMs: <= 0 }
+            || reply is RaidReply { Ok: true, ServerUnixMs: <= 0 })
+            return Fail<T>("Incompatible reply", $"The guild server at {Endpoint} sent a reply this client cannot read.");
+
         Unreachable = false;
-        LastError = null;
+        LastError = FailureCaption = null;
         EverConnected = true;
         return (reply, null);
     }
 
-    private (T? Reply, string? Error) Fail<T>(string error) where T : class
+    private (T? Reply, string? Error) HttpError<T>(int status) where T : class =>
+        Fail<T>(status == 404 ? "API missing (404)" : $"HTTP {status}", $"The guild server at {Endpoint} answered HTTP {status}.");
+
+    private (T? Reply, string? Error) Fail<T>(string caption, string error) where T : class
     {
         Unreachable = true;
+        FailureCaption = caption;
         LastError = error;
         return (null, error);
     }

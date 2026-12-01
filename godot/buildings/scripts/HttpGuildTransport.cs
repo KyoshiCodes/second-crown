@@ -24,7 +24,10 @@ public sealed class HttpGuildTransport : IGuildTransport, IDisposable
     public HttpGuildTransport(string baseUrl, int timeoutMs = GuildServiceConfig.DefaultTimeoutMs)
     {
         Endpoint = baseUrl.TrimEnd('/');
-        _http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(Math.Clamp(timeoutMs, 500, 60_000)) };
+        _http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+        {
+            Timeout = TimeSpan.FromMilliseconds(Math.Clamp(timeoutMs, 500, 60_000)),
+        };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("SecondCrownPrototype/0.3");
     }
 

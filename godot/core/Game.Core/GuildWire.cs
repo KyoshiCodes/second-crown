@@ -61,7 +61,8 @@ public static class GuildWire
             if (wire < 1 || wire > Version) throw new FormatException($"guild reply wire {wire} is not supported");
             if (!Enum.TryParse(o["status"]?.GetValue<string>(), out GuildReplyStatus status) || !Enum.IsDefined(status))
                 throw new FormatException("guild reply has no valid status");
-            var finished = (o["finished"]?.AsArray() ?? new JsonArray()).Select(n => n!.GetValue<string>()).ToList();
+            var finished = (o["finished"]?.AsArray() ?? new JsonArray())
+                .Select(n => n?.GetValue<string>() ?? throw new FormatException("guild reply has an empty finished entry")).ToList();
             GuildView? view = null;
             if (o["view"] is JsonObject vo)
             {

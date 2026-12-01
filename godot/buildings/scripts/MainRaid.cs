@@ -161,8 +161,8 @@ public partial class Main
 
     // ---------------------------------------------------------------- service calls
 
-    /// <summary>A new guild service came in (OpenGuild): forget the old ledger and fetch from the new one.</summary>
-    private void OnRaidServiceChanged()
+    /// <summary>Clears the old raid ledger as soon as a new guild service starts opening.</summary>
+    private void ResetRaidServiceView()
     {
         _raids = null;
         _raidBusy = _raidUnavailable = false;
@@ -171,7 +171,7 @@ public partial class Main
         _raidClaimRetryAt = 0;
         _raidSyncTimer = 0;
         _raidReplayOpen = false;
-        SyncRaids();
+        RefreshRaidUi();
     }
 
     private async void SyncRaids() => await RaidCall(s => s.FetchRaids(MyGuildId));
@@ -183,7 +183,7 @@ public partial class Main
     /// </summary>
     private async Task<RaidReply> RaidCall(System.Func<IRaidService, Task<RaidReply>> request, string pending = "", string claimId = null)
     {
-        if (_raidBusy || _guildService == null) return null;
+        if (_raidBusy || _guildService == null || _guildOpening) return null;
         var service = _guildService;
         string actor = MyGuildId;
         _raidBusy = true;
@@ -196,8 +196,7 @@ public partial class Main
             if (r.Status == GuildReplyStatus.Unavailable)
             {
                 _raidUnavailable = true;
-                SetRaidStatus("Unavailable", service is RemoteGuildService { Unreachable: true }
-                    ? "Server unreachable · retrying" : r.Message, GameHud.RefuseColor);
+                SetRaidStatus("Unavailable", GuildRetryNote(service, r.Message), GameHud.RefuseColor);
                 return r;
             }
             // A matching claim can carry a payout even if its ledger view is older than the view on screen.
@@ -261,7 +260,7 @@ public partial class Main
     /// </summary>
     private void UpdateRaids(double delta)
     {
-        if (_guildService == null) return;
+        if (_guildService == null || _guildOpening) return;
         long second = RaidNow / 1000;
         if (_raidView.IsVisibleInTree() && second != _raidUiSecond && (MarchingRaid != null || _raids?.Raids.Count > 0))
         {
@@ -382,7 +381,7 @@ public partial class Main
 
         var marching = MarchingRaid;
         long now = RaidNow;
-        string why = _raidUnavailable ? "Raid service unavailable" : _raidBusy ? "Waiting for a reply" : _hero == null ? "No hero"
+        string why = _raidUnavailable ? "Raid service unavailable" : _guildOpening || _raidBusy ? "Waiting for a reply" : _hero == null ? "No hero"
             : marching != null ? "Your raiders are already marching" : t == null ? "Pick a target" : null;
         var last = t == null ? null : _raids?.Raids.Where(r => r.TargetId == t.Id).OrderByDescending(r => r.DeclaredAtUnixMs).FirstOrDefault();
         long coolLeft = last == null ? 0 : RaidRules.CooldownMs - (now - last.DeclaredAtUnixMs);
@@ -405,12 +404,14 @@ public partial class Main
         }
         else if (_raidStatus.Length > 0) { status = _raidStatus; statusColor = _raidStatusColor; }
         else if (_raids is { Persisted: false }) { status = "Ledger save pending"; statusColor = UiTheme.Gold; }
+        else if (_guildFellBack != null) { status = GuildServiceLine(); statusColor = UiTheme.Gold; }
         else { status = why ?? (t?.Kind == RaidTargetKind.Snapshot ? "Snapshot raid target" : "Province raid target"); statusColor = UiTheme.Dim; }
         if (_raidStatusLabel.Text != status) _raidStatusLabel.Text = status;
         _raidStatusLabel.AddThemeColorOverride("font_color", statusColor);
         _raidStatusLabel.TooltipText = marching != null
             ? $"{marching.TargetName}\nDeclared {ClockTime(marching.DeclaredAtUnixMs)} · arrives {ClockTime(marching.ArrivesAtUnixMs)} (service clock)\n{LocalDeadline(marching.ArrivesAtUnixMs)}"
             : status + (why != null && why != status ? $"\n{why}" : "");
+        _raidStatusLabel.TooltipText += $"\n{GuildConnectionDetails()}";
         _raidBar.Value = marching == null ? 0 : System.Math.Clamp(1000 * (now - marching.DeclaredAtUnixMs) / System.Math.Max(1, marching.ArrivesAtUnixMs - marching.DeclaredAtUnixMs), 0, 1000);
 
         var shown = ShownRaid;

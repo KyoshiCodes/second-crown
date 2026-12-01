@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot guild and raid HTTP adapter polish
+
+- The Guild and Server dock report the active adapter, with distinct connection, timeout, missing API, and incompatible reply messages. The configured address and its source are available on hover. Startup fallback stays visible while guild and raids use the local stub.
+- Service switching waits for pending actions and clears the old raid list immediately. A failed fetch during an established HTTP session keeps the last confirmed view. HTTP errors and incomplete success replies cannot confirm a donation or raid payout.
+- The localhost guild batch covers server-clock builds and raids, an HTTP raid claim, and connected and fallback layouts in daylight and at night. The core checks also cover protocol refusals and ambiguous HTTP errors.
+
 ## 2026-11-30 — Godot prototype: HTTP adapter for the guild and raid service (asset work only)
 
 - **Core (`godot/core/Game.Core/GuildHttp.cs`):** `IGuildTransport`, `GuildHttpRequest` / `GuildHttpResponse`, `GuildApi` (endpoint paths, request bodies, `Handle` for servers) and `RemoteGuildService`, the HTTP `IGuildService` (guild and raid methods, `Remote = true`, no state, no clock). Nothing usable back (no connection, timeout, HTTP error without a wire body, unreadable body) → `Unavailable` with the reason in `LastError`; the next good reply clears it.

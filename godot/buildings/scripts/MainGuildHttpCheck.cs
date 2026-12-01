@@ -59,15 +59,24 @@ public partial class Main
         _guildUrlEdit.Text = "not a url";
         Click(Find<Button>("GuildUseHttp"));
         await Frames(2);
-        Check(ReferenceEquals(_guildService, previous) && _hud.ToastText == "Not a server URL", "a bad URL is refused and the service stays");
+        Check(ReferenceEquals(_guildService, previous) && _hud.ToastText == "Invalid HTTP base URL", "a bad URL is refused and the service stays");
+        Check(GuildServiceConfig.CleanUrl(" https://localhost:8790/guild-test/ ") == "https://localhost:8790/guild-test"
+              && GuildServiceConfig.CleanUrl("http://localhost:8790?mode=test") == null
+              && GuildServiceConfig.CleanUrl("http://localhost:8790/#test") == null
+              && GuildServiceConfig.CleanUrl("http://player@localhost:8790") == null,
+            "base URL allows a path prefix and rejects credentials, queries and fragments");
+        var badFlag = GuildServiceConfig.Resolve(new[] { "--guild-url=invalid" }, "");
+        Check(!badFlag.Http && badFlag.InvalidUrlSource == "launch flag", "an invalid explicit URL cannot select a lower-priority server");
         _guildUrlEdit.Text = host.BaseUrl + "/";
         Click(Find<Button>("GuildUseHttp"));
+        Check(_guildOpening && _raids == null && _raidDeclareButton.Disabled, "a switch clears the old raid list before the HTTP fetch completes");
         Check(await Until(() => _guildService is RemoteGuildService { EverConnected: true } && !_guildBusy), "Use HTTP connects to the test server");
         var remote = _guildService as RemoteGuildService;
         Check(remote != null && remote.Endpoint == host.BaseUrl && config.Http && config.BaseUrl == host.BaseUrl && _guild == null && !_guildSaveBlocked,
             "the shell now talks HTTP (fresh server: no guild yet)");
+        Check(_hud.ToastText != "Invalid HTTP base URL", "the corrected URL clears the earlier error");
         await Frames(2);
-        Check(_guildServiceLabel.Text.StartsWith("Guild server · localhost:") && Fits(Find<Button>("GuildUseHttp")) && Fits(Find<Button>("GuildUseLocal"))
+        Check(_guildServiceLabel.Text.StartsWith("HTTP connected · localhost:") && Fits(Find<Button>("GuildUseHttp")) && Fits(Find<Button>("GuildUseLocal"))
               && Fits(Find<Button>("GuildUrlOracle")) && Fits(_guildFallbackButton), $"the Server tab names the server and its buttons fit ('{_guildServiceLabel.Text}')");
         Check(DockClear(), $"the Server tab clears the board by day (dock {_hud.Dock.GetGlobalRect()})");
         await Shot("http_server_day");
@@ -81,7 +90,7 @@ public partial class Main
         _hud.ShowTab(_guildPage);
         Click(Find<Button>("GuildMainView"));
         await Frames(3);
-        Check(_guildFeedback.Text.StartsWith("Guild server · localhost:"), $"the guild feedback line names the server ('{_guildFeedback.Text}')");
+        Check(_guildFeedback.Text.StartsWith("HTTP connected · localhost:"), $"the guild feedback line names the server ('{_guildFeedback.Text}')");
         Click(_guildFoundButton);
         Check(await Until(() => _guild != null && !_guildBusy), "Found guild over HTTP");
         Check(_guild?.Master?.Id == _player.Id && _guildActor == _player.Id && _guildActorButton.Disabled
@@ -91,6 +100,8 @@ public partial class Main
         Click(Find<Button>("GuildDonateWood"));
         Check(_guildBusy && _hud.Get("Wood") == 100 && _hud.Available("Wood") == 75 && ReferenceEquals(_guild, beforeDonation),
             "while the HTTP request is out, 25 Wood is reserved and nothing is applied");
+        UseGuildLocal();
+        Check(ReferenceEquals(_guildService, remote) && config.Http, "a service switch waits for an in-flight donation to be confirmed");
         Check(await Until(() => !_guildBusy), "the donation reply arrives");
         Check(_hud.Get("Wood") == 75 && !_hud.StoresReserved && _guild.Treasury("Wood") == 25 && server.Fetch(_player.Id).Result.View!.Treasury("Wood") == 25,
             "the confirmed donation debits the strip once and the treasury matches the server");
@@ -109,6 +120,25 @@ public partial class Main
         Check(await Until(() => _raids != null && !_raidBusy), "raid targets arrive over HTTP");
         Check(_raids?.Targets.Count == 3 && !_raidUnavailable && System.Math.Abs(RaidNow - (ClockNow + ServerAhead)) < 5_000,
             "three provinces from the server; raid time follows the server clock");
+        var veteran = new Hero(3, ClockNow);
+        foreach (var skill in SkillSet.All) veteran.Skills.Set(skill, XpTable.XpForLevel(30));
+        foreach (string item in new[] { "longsword", "round_shield", "mail" }) veteran.Gear.Equip(Items.Find(item));
+        var ford = _raids?.Target("province:greywater");
+        if (ford != null)
+        {
+            var declare = await RaidCall(s => s.DeclareRaid(MyGuildId, RaidFighter.FromHero("Aster", veteran), ford), "Declaring raid");
+            var march = declare?.Raids.FirstOrDefault(raid => raid.Marching);
+            Check(march is { } m && m.DeclaredAtUnixMs == declare.ServerUnixMs && m.ArrivesAtUnixMs == m.DeclaredAtUnixMs + RaidRules.MarchMs
+                  && m.DeclaredAtUnixMs == ClockNow + ServerAhead, "HTTP confirms the raid with server-clock declaration and arrival times");
+            if (march is { } raid)
+            {
+                SkipClock(RaidRules.MarchMs);
+                Check(await Until(() => _raids?.Raid(raid.Id)?.Result != null && !_raidBusy), "raid resolution is received over HTTP at arrival");
+                Check(await Until(() => _raids?.Raid(raid.Id)?.LootClaimed == true && !_raidBusy)
+                      && (await server.FetchRaids(MyGuildId)).Raid(raid.Id)?.LootClaimed == true,
+                    "the automatic raid claim goes through HTTP and credits service-confirmed loot");
+            }
+        }
         Click(Find<Button>("GuildMainView"));
         await Frames(2);
 
@@ -121,7 +151,7 @@ public partial class Main
         DonateToGuild("Wood");
         await Frames(2);
         Check(ReferenceEquals(_guildService, remote) && ReferenceEquals(_guild, lastConfirmed) && _hud.Get("Wood") == 100 && !_hud.StoresReserved
-              && _guildFeedback.Text == "Unavailable · Server unreachable · retrying" && _donateButtons.All(b => b.Disabled),
+              && _guildFeedback.Text == "Unavailable · Cannot connect · retrying" && _donateButtons.All(b => b.Disabled),
             $"mid-session loss keeps the last confirmed guild, refuses donations and never switches guilds ('{_guildFeedback.Text}')");
         Check(DockClear(), "the unavailable line fits the dock");
         await Shot("http_unreachable");
@@ -129,17 +159,28 @@ public partial class Main
         // ---- unreachable at start: fall back to the local stub, or stay and retry
         config.FallbackToLocal = true;
         const string dead = "http://127.0.0.1:1";
-        await OpenGuild(HttpGuildService(new GuildServiceConfig { Http = true, BaseUrl = dead, TimeoutMs = 3000 }));
-        Check(_guildService is LocalGuildService && _guildFellBack != null && _guildFellBack.Contains(dead) && !_guildSaveBlocked
-              && _hud.ToastText == "Guild server unreachable", "unreachable at start: a clear notice, then the local stub for this session");
-        RefreshGuildUi();
-        Check(_guildFeedback.Text == "Guild service · Local (server unreachable)" && _guildServiceLabel.TooltipText.Contains("Fell back"),
-            "the feedback line and the Server tab say the session fell back");
-        config.FallbackToLocal = false;
         await ShowGuildService();
+        _guildUrlEdit.Text = dead;
+        Click(Find<Button>("GuildUseHttp"));
+        Check(await Until(() => _guildService is LocalGuildService && !_guildOpening && !_guildBusy),
+            "a failed HTTP selection finishes opening on the local stub");
+        Check(_guildService is LocalGuildService && _guildFellBack?.Endpoint == dead && !_guildSaveBlocked
+              && _hud.ToastText == "Using local stub", "unreachable at start: a clear notice, then the local stub for this session");
+        RefreshGuildUi();
+        Check(_guildFeedback.Text == "Local fallback · Cannot connect" && _guildServiceLabel.TooltipText.Contains(dead),
+            "the feedback line and the Server tab say the session fell back");
+        await ShowGuildService();
+        await Shot("http_fallback_day");
+        _sky.JumpTo(DayPhase.Night);
+        await Frames(12);
+        Check(DockClear() && Fits(_guildServiceLabel) && _guildServiceLabel.Text == "Local fallback · Cannot connect",
+            "fallback stays readable at night and clears the board");
+        await Shot("http_fallback_night");
+        _sky.JumpTo(DayPhase.Day);
+        config.FallbackToLocal = false;
         Click(_guildFallbackButton);
         await Frames(1);
-        Check(config.FallbackToLocal && _guildFallbackButton.Text.EndsWith("on"), "the fallback switch flips");
+        Check(config.FallbackToLocal && _guildFallbackButton.Text.EndsWith("On"), "the fallback switch flips");
         Click(_guildFallbackButton);
         await OpenGuild(HttpGuildService(new GuildServiceConfig { Http = true, BaseUrl = dead, TimeoutMs = 3000 }));
         Check(_guildService is RemoteGuildService { Unreachable: true } && _guildSaveBlocked && _guild == null && _guildFoundButton.Disabled,

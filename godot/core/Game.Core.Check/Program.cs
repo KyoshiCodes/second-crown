@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using GameCore;
 
 // Game.Core self-check and offline-summary runner (no Godot needed).
@@ -1324,6 +1325,21 @@ foreach (var sc in scenarios)
         "a server without these endpoints (HTTP 404, no wire body) is Unavailable");
     var garbled = new RemoteGuildService(new FuncTransport("http://garbled.test", _ => System.Threading.Tasks.Task.FromResult(new GuildHttpResponse(200, "{\"wire\":1}"))));
     Check(garbled.Fetch("me").Result.Status == GuildReplyStatus.Unavailable && garbled.LastError!.Contains("cannot read"), "an unreadable 200 is Unavailable");
+    var error = new RemoteGuildService(new FuncTransport("http://error.test", r => Task.FromResult(new GuildHttpResponse(503,
+        r.Path == GuildApi.DonatePath ? GuildWire.ToJson(founded) : RaidWire.ToJson(declared)))));
+    Check(error.Donate("me", "Wood", 25).Result is { Status: GuildReplyStatus.Unavailable, View: null }
+        && error.DeclareRaid("me", vet, ford).Result is { Status: GuildReplyStatus.Unavailable }
+        && error.FailureCaption == "HTTP 503", "HTTP failures cannot confirm guild or raid changes even with an Ok wire body");
+    var protocolRefusal = new RemoteGuildService(new FuncTransport("http://refused.test", _ => Task.FromResult(badWire)));
+    Check(protocolRefusal.Fetch("me").Result.Status == GuildReplyStatus.Refused && protocolRefusal.EverConnected
+        && !protocolRefusal.Unreachable, "a protocol 400 with a wire refusal stays distinct from a failed exchange");
+    var partial = new RemoteGuildService(new FuncTransport("http://partial.test", _ => Task.FromResult(new GuildHttpResponse(200,
+        "{\"wire\":1,\"status\":\"Ok\"}"))));
+    Check(partial.Donate("me", "Wood", 25).Result.Status == GuildReplyStatus.Unavailable
+        && partial.FetchRaids("me").Result.Status == GuildReplyStatus.Unavailable, "partial Ok replies cannot confirm changes without a guild view or raid clock");
+    var timeout = new RemoteGuildService(new FuncTransport("http://slow.test", _ => throw new TaskCanceledException()));
+    Check(timeout.Fetch("me").Result.Status == GuildReplyStatus.Unavailable
+        && timeout.FailureCaption == "Connection timed out", "a timeout can be shown separately from a refused connection");
 }
 
 Console.WriteLine(failures == 0 ? "Game.Core check passed" : $"Game.Core check FAILED ({failures})");
