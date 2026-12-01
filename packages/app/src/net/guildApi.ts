@@ -283,7 +283,7 @@ export const guildApi = {
   build: (hall: string, t?: Transport) => post<GuildWire>("/api/guild/build", { hall }, t),
   tier: (t?: Transport) => post<GuildWire>("/api/guild/tier", {}, t),
   presence: (name: string, action: string, t?: Transport) => post<GuildWire>("/api/guild/presence", { name, action }, t),
-  /** Reports home stores. The server clamps growth; the web client does not call this automatically (see DEV-NOTES). */
+  /** Reports home stores. The server clamps growth. useServerHold sends it every 5 s and before each spend. */
   stores: (stores: Stores, t?: Transport) => post<GuildWire>("/api/guild/stores", { stores }, t),
 };
 

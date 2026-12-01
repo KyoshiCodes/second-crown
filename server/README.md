@@ -75,7 +75,7 @@ The HTTP 4xx cases carry a wire `Refused` body and the 500 case carries `Unavail
 
 - **Time** comes from the Node process. Client timestamps cannot set build, presence, or raid deadlines. Confirmed timestamps are Unix milliseconds.
 - **How donations are deducted.** The server keeps a copy of each player's home stores in `DATA_DIR/guild/stores.json`, one row per player id. It uses the same write as `guild.json`: a temp file, then a rename.
-  1. Godot sends its four totals to `/api/guild/stores`, and they become that player's copy (within the growth cap). Godot does this on its 5-second sync and just before a donation, whenever the numbers changed. The reply is the same as `fetch`, plus `"stores"`. Each store must be a whole number from 0 to 2147483647, and all four must be present; anything else is a 400.
+  1. The client sends its four totals to `/api/guild/stores`, and they become that player's copy (within the growth cap). Godot and the web client both do this every 5 seconds and just before a donation, whenever the numbers changed. If both are signed in to the same account, the latest report wins. The reply is the same as `fetch`, plus `"stores"`. Each store must be a whole number from 0 to 2147483647, and all four must be present; anything else is a 400.
   2. `/api/guild/donate` checks the guild rules first (member, store, 1–10,000), then checks the copy. A short store returns `Refused` with `shortStore` and `stores` so the client can show the required amount and the server's count. A player who has yet to report receives a separate refusal.
   3. The server writes the deducted balance and a pending marker to `stores.json`, then writes the treasury and matching commit ID to `guild.json`. After both writes succeed, it returns `Ok` and the updated `stores`. A failed write returns `Unavailable`. On restart, the pending marker lets the server keep a committed deduction or restore the original balance if the treasury write never completed.
   4. Godot takes the 25 off its own strip only after that `Ok`.
@@ -210,10 +210,10 @@ another token or **Forget** to sign out. **Guest** is available while signed out
 
 The React web client calls the same guild, raid and research endpoints. Code: `packages/app/src/net/guildApi.ts`
 (client), `packages/app/src/guild/useServerHold.ts` (last confirmed views), `packages/app/src/guild/ServerHoldPanels.tsx`
-(the **Guild (server)** and **Research (server)** folds on the Kingdom tab). The web client validates wire 1 and
+(the **Guild (server)** and **Research (server)** folds on the **Cloud** tab), `packages/app/src/guild/storeSync.ts` (store sync). The web client validates wire 1 and
 `persisted: true` before updating its snapshots. Research confirmations must name the requested technology.
 Refusal and unavailable messages retain confirmed data, and HTTP 401 asks the player to sign in again.
-The defender inbox uses `notifications` from the guild and raid replies and remains below the board.
+The defender inbox uses `notifications` from the guild and raid replies and appears on the Cloud tab, with a count badge on the tab button.
 
 ```ts
 import { guildApi, researchApi } from "./net/guildApi";
@@ -226,9 +226,18 @@ else console.log(r.status, r.message);           // "Refused" or "Unavailable": 
 
 The base URL is the cloud URL (`cloudUrl()` in `net/cloud.ts`); the token is the one from **Show tools → Cloud** sign-in.
 To try it locally: run `node server/index.mjs` in one terminal and `npm run dev` in another, set the Cloud URL to
-`http://localhost:8787` on **Show tools → Cloud**, press **Guest session**, then open **Kingdom** and scroll below the board.
-The web client reads the current store copy from the research fetch reply. Godot reports that copy on the same
-account through `/api/guild/stores`. The web panels leave the local resource strip under the web economy's control.
+`http://localhost:8787` on **Show tools → Cloud**, press **Guest session**, then open the **☁ Cloud** tab.
+
+**Store sync (web).** The web client reports its Food, Wood, Stone and Gold to `/api/guild/stores`:
+
+1. every 5 seconds while the page is visible, when the totals changed (quietly; after a failure it waits 30 s);
+2. right before a donation, research start or raid-loot claim, under the same lock as the request. If that report
+   fails, the spend is not sent.
+
+The values are whole numbers, clamped to 0..2147483647. The server applies its growth cap as usual. After the server
+confirms the donation, research start or claim, the web strip becomes the server's `stores`, plus anything the local
+economy earned or spent while the request was in flight. A refusal or unavailable reply changes nothing. Identity
+comes from the login token (`Authorization: Bearer`) when present, otherwise from the browser's stable id.
 
 ## Discord app (you create this once)
 

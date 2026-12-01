@@ -112,3 +112,18 @@
 
 .sc-srv-details summary { cursor: pointer; opacity: 0.85; }
 .sc-srv-list { margin: 4px 0; padding-left: 16px; }
+
+/* Cloud tab: short intro line and the defender-notice count on the tab button. */
+.sc-srv-intro { margin: 0; max-width: 72ch; }
+.sc-cloud-badge {
+  min-width: 16px;
+  padding: 0 4px;
+  margin-left: 2px;
+  border-radius: 8px;
+  background: var(--chrome-accent, #d4a359);
+  color: #1a120b;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}

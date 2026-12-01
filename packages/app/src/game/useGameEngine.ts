@@ -46,7 +46,7 @@ import { rememberedCulture } from "../CulturePicker";
 import { flashAction } from "../hud/ActionFlash";
 import { AWAY_MIN_TICKS, buildAwaySummary, snapshotForAway, type AwaySummary } from "./awaySummary";
 
-export type Tab = "kingdom" | "army" | "war" | "world" | "crown";
+export type Tab = "kingdom" | "army" | "war" | "world" | "crown" | "cloud";
 export type ActFn = (fn: (st: GameState, eng: TickEngine) => string) => void;
 
 function freshState(seed: number): GameState {
@@ -123,7 +123,7 @@ export function useGameEngine() {
   }, [selectedProvinceId]);
   React.useEffect(() => { speedRef.current = speed; pausedRef.current = paused; }, [speed, paused]);
   React.useEffect(() => {
-    const THEMES = ["kingdom", "army", "war", "world", "crown"];
+    const THEMES = ["kingdom", "army", "war", "world", "crown", "cloud"];
     document.body.classList.remove(...THEMES.map((t) => `theme-${t}`));
     document.body.classList.add("sc-shell", `theme-${tab}`);
   }, [tab]);

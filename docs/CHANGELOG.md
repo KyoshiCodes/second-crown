@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-01 — Cloud tab and web store sync
+
+- **Cloud tab.** New **☁ Cloud** tab (`Tab` now includes `"cloud"`, theme class `.theme-cloud`). It holds **Guild (server)**, **Research (server)**, the server banner, the defender inbox and **Refresh from server**. These were removed from the bottom of the Kingdom tab. Kingdom, Army, War, World and Crown are otherwise unchanged. The board is hidden on the Cloud tab, as on Army, War and Crown. A badge on the tab counts unread defender notices. The panels keep the `--chrome-*` palette for Dusk, Night and Parchment.
+- **Store sync.** New `packages/app/src/guild/storeSync.ts`. `useServerHold` takes a `LocalStores` bridge from `AppShell`. It reports the four totals to `POST /api/guild/stores` every 5 s while the page is visible, when they have changed. A failed background report waits 30 s before the next try and does not show a banner, except when sign-in is needed. A donation, research start or raid claim reports first under the same lock and stops if that report fails. After the server confirms the spend, the strip becomes `server + (local now − reported)`, recorded in `inputLog` as `server_stores_match`. Values are floored and clamped to 0..2147483647 on the wire. Any excess above that maximum is kept locally.
+- **Tests.** New `packages/app/src/guild/storeSync.test.ts`.
+- No changes to `packages/sim`, `packages/render`, `server/` code or Godot.
+
 ## 2026-12-01 — Web server panel polish
 
 - The web API client validates the wire version, saved status and fields needed for each action. Refusals, expired sign-in and unavailable responses keep the last confirmed views. Research receipts must match the requested technology.

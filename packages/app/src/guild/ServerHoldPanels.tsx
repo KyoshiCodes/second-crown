@@ -1,12 +1,14 @@
 // Guild and Research panels for the web client, backed by the same server endpoints the Godot prototype uses
 // (server/guildhttp.mjs). Everything shown is the server's last confirmed reply; buttons ask the server and wait.
-// Lives below the board in the Kingdom tab, so it never covers the map. Chrome palette → Dusk / Night / Parchment.
+// Lives in its own Cloud tab, in normal page flow (never over the board). Chrome palette → Dusk / Night / Parchment.
+// The hook stays mounted on every tab: it keeps the defender inbox and reports the local stores in the background.
 
 import React from "react";
 import { Fold } from "../hud/Fold";
 import { STORES, formatRemaining, noticeKey, noticeLine, remainingMs, safeName, safeToken, type StoreName } from "../net/guildApi";
 import { CLOUD_SESSION_EVENT, cloudUrl } from "../net/cloud";
 import { useServerHold, type ServerHoldState } from "./useServerHold";
+import type { LocalStores } from "./storeSync";
 import researchTree from "../../../../godot/core/Game.Core/research.json";
 import "./server-hold.css";
 
@@ -72,7 +74,7 @@ function Banner({ state, onClose }: { state: ServerHoldState; onClose: () => voi
 }
 
 function StoreLine({ stores }: { stores: ServerHoldState["stores"] }) {
-  if (!stores) return <p className="sc-srv-muted">No confirmed store copy on the server yet. The Godot client reports it.</p>;
+  if (!stores) return <p className="sc-srv-muted">No confirmed store copy on the server yet. This page reports your stores every few seconds.</p>;
   return (
     <div className="sc-srv-stores" aria-label="Confirmed server stores">
       {STORES.map((s) => (
@@ -295,15 +297,26 @@ function subscribeCloudScope(onChange: () => void) {
 }
 
 /** The inbox and confirmed views survive tab changes. Changing the server or token starts a fresh view. */
-export function ServerHoldPanels({ active }: { active: boolean }) {
-  const scope = React.useSyncExternalStore(subscribeCloudScope, readCloudScope, readCloudScope);
-  const [baseUrl, token] = JSON.parse(scope) as [string, string];
-  return <ServerHoldContent key={scope} active={active} baseUrl={baseUrl} token={token} />;
+export interface ServerHoldPanelsProps {
+  /** True while the Cloud tab is open: the panels render and poll. */
+  active: boolean;
+  /** Bridge to the local stores strip. Without it the panels never report or change local stores. */
+  local?: LocalStores;
+  /** Unread defender notices, for the Cloud tab badge. */
+  onNoticeCount?: (count: number) => void;
 }
 
-function ServerHoldContent({ active, baseUrl, token }: { active: boolean; baseUrl: string; token: string }) {
-  const hold = useServerHold(baseUrl, token, active);
+export function ServerHoldPanels({ active, local, onNoticeCount }: ServerHoldPanelsProps) {
+  const scope = React.useSyncExternalStore(subscribeCloudScope, readCloudScope, readCloudScope);
+  const [baseUrl, token] = JSON.parse(scope) as [string, string];
+  return <ServerHoldContent key={scope} active={active} baseUrl={baseUrl} token={token} local={local} onNoticeCount={onNoticeCount} />;
+}
+
+function ServerHoldContent({ active, baseUrl, token, local, onNoticeCount }: ServerHoldPanelsProps & { baseUrl: string; token: string }) {
+  const hold = useServerHold(baseUrl, token, active, local);
   const { state, actions } = hold;
+  const noticeCount = state.notices.length;
+  React.useEffect(() => { onNoticeCount?.(noticeCount); }, [noticeCount, onNoticeCount]);
   if (!active) return null;
   const signedIn = Boolean(token);
   const research = state.research?.progress.active;
@@ -312,6 +325,11 @@ function ServerHoldContent({ active, baseUrl, token }: { active: boolean; baseUr
 
   return (
     <section className="sc-srv" aria-label="Server guild and research">
+      <p className="sc-srv-muted sc-srv-intro">
+        The server keeps your guild, research and a copy of your Food, Wood, Stone and Gold. This page reports your
+        stores every few seconds. After the server confirms a donation, research start or loot claim, your stores strip
+        is set to the server's count.
+      </p>
       {!signedIn ? (
         <p className="sc-srv-muted">Using this browser’s profile. Sign in from Show tools → Cloud to see your account’s server stores and research.</p>
       ) : null}

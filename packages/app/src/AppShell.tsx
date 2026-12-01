@@ -29,6 +29,7 @@ import { AdminPanel } from "./admin/AdminPanel";
 import { AwaySummaryBanner } from "./hud/AwaySummary";
 import { HybridBoardToggle } from "./hud/HybridBoardToggle";
 import { resolveHybridBoard } from "./hud/hybridBoardModel";
+import { applyServerMatch, toWireStores, type LocalStores } from "./guild/storeSync";
 
 // Tab panels load in their own chunks so the board paints first.
 const HybridBoardView = React.lazy(() => import("./hud/HybridBoardView").then((m) => ({ default: m.HybridBoardView })));
@@ -48,6 +49,7 @@ const TAB_LABEL: Record<Tab, string> = {
   war: "War",
   world: "World",
   crown: "Crown",
+  cloud: "Cloud",
 };
 const TAB_ICON: Record<Tab, string> = {
   kingdom: "🏰",
@@ -55,6 +57,7 @@ const TAB_ICON: Record<Tab, string> = {
   war: "🔥",
   world: "🧭",
   crown: "👑",
+  cloud: "☁",
 };
 
 export function AppShell() {
@@ -98,6 +101,16 @@ export function AppShell() {
   const [hybrid3d, setHybrid3d] = React.useState(false);
   const hybridSnap = cameraBand === "board" ? resolveHybridBoard(state) : null;
   const hybridActive = Boolean(hybridSnap && hybrid3d);
+  const [cloudNotices, setCloudNotices] = React.useState(0);
+
+  // Bridge between the Cloud tab and the local stores strip. Reads the live state; writes only through act,
+  // and only after the server confirmed a spend (see guild/storeSync.ts).
+  const stateRef = React.useRef(state);
+  stateRef.current = state;
+  const localStores = React.useMemo<LocalStores>(() => ({
+    read: () => toWireStores(stateRef.current?.resources),
+    match: (server, reported) => act((st) => applyServerMatch(st, server, reported)),
+  }), [act]);
 
   React.useEffect(() => {
     document.title = hold + " - Second Crown";
@@ -159,7 +172,7 @@ export function AppShell() {
           />
         ) : null}
         <div className="sc-tabs-bar" style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
-          {(["kingdom", "army", "war", "world", "crown"] as Tab[]).map((id) => {
+          {(["kingdom", "army", "war", "world", "crown", "cloud"] as Tab[]).map((id) => {
             const isActive = tab === id;
             return (
               <button
@@ -172,6 +185,9 @@ export function AppShell() {
                 <span>{TAB_LABEL[id]}</span>
                 {id === "war" && <SlotPips state={state} compact />}
                 {id === "crown" && <NewsUnreadBadge />}
+                {id === "cloud" && cloudNotices > 0 ? (
+                  <span className="sc-cloud-badge" title={`${cloudNotices} defender notice${cloudNotices === 1 ? "" : "s"}`}>{cloudNotices}</span>
+                ) : null}
                 {isActive && (
                   <span className="sc-tab-lantern" title="Active lantern tick" aria-hidden="true">
                     <svg
@@ -313,7 +329,8 @@ export function AppShell() {
               newGame={newGame}
             />
           )}
-          <ServerHoldPanels active={tab === "kingdom"} />
+          {/* Always mounted: keeps the defender inbox and the background store report alive on every tab. */}
+          <ServerHoldPanels active={tab === "cloud"} local={localStores} onNoticeCount={setCloudNotices} />
           </React.Suspense>
         </div>
         </CultureContext.Provider>

@@ -1,7 +1,9 @@
 // One hook that owns the web client's last confirmed server views: guild, research, home-store copy, raids and
 // defender notices. Every view is replaced only by a server reply that carries it; a failed call (Unavailable,
 // SignIn, network) leaves the last confirmed view in place and sets a banner instead.
-// Read-only toward packages/sim: nothing here changes the local game state.
+// Store sync: with a LocalStores bridge, the hook reports the web client's Food/Wood/Stone/Gold every few seconds
+// and right before a donation, research start or raid claim (all under the same lock). After the server confirms
+// that spend, the bridge moves the local strip onto the server's number. Nothing else touches local game state.
 
 import React from "react";
 import {
@@ -21,6 +23,7 @@ import {
   type Transport,
   type WireBase,
 } from "../net/guildApi";
+import { STORE_REPORT_BACKOFF_MS, STORE_REPORT_MS, sameStores, type LocalStores } from "./storeSync";
 
 export interface ServerBanner {
   kind: "ok" | "refused" | "signin" | "unavailable";
@@ -92,12 +95,31 @@ export function applyReply(s: ServerHoldState, r: ApiResult<WireBase>, nowLocalM
   };
 }
 
-export function useServerHold(baseUrl: string, token: string, active: boolean) {
+/** How a locked request reports back: an action sets the banner, a refresh keeps an earlier confirmation, a
+ *  background store report stays quiet unless sign-in is needed. */
+type Mode = "action" | "refresh" | "background";
+
+interface Batch {
+  /** Replies in the order they are applied (later replies win). */
+  results: ApiResult<WireBase>[];
+  /** The reply the banner describes; defaults to the first. */
+  main?: ApiResult<WireBase>;
+}
+
+const storesOf = (r: ApiResult<WireBase> | undefined) => (r?.body as { stores?: Stores } | undefined)?.stores;
+
+export function useServerHold(baseUrl: string, token: string, active: boolean, local?: LocalStores) {
   const [state, setState] = React.useState<ServerHoldState>(EMPTY);
   const alive = React.useRef(true);
   const inFlight = React.useRef(false);
   const signInRequired = React.useRef(false);
   const dismissed = React.useRef(new Set<string>());
+  const localRef = React.useRef(local);
+  localRef.current = local;
+  const hasLocal = Boolean(local);
+  /** Last stores the server holds for this client; a background report is skipped while the strip still matches. */
+  const lastReported = React.useRef<Stores | null>(null);
+  const reportPausedUntil = React.useRef(0);
   const transport = React.useMemo(() => serverTransport(baseUrl, token), [baseUrl, token]);
 
   React.useEffect(() => {
@@ -105,41 +127,43 @@ export function useServerHold(baseUrl: string, token: string, active: boolean) {
     return () => { alive.current = false; };
   }, []);
 
-  // Hold the same lock for background reads, manual refresh and writes. An older poll cannot
-  // land after a write, and a second click cannot start another write before React renders.
-  const execute = React.useCallback(async (
-    load: () => Promise<ApiResult<WireBase>[]>,
-    refresh = false,
-    okText?: string,
-  ) => {
-    if (inFlight.current || (!refresh && signInRequired.current)) return;
+  // Hold the same lock for background reads, store reports, manual refresh and writes. An older poll or report
+  // cannot land after a write, and a second click cannot start another write before React renders.
+  const execute = React.useCallback(async (load: () => Promise<Batch>, mode: Mode, okText?: string) => {
+    if (inFlight.current || (mode !== "refresh" && signInRequired.current)) return;
     inFlight.current = true;
-    setState((s) => ({ ...s, busy: true }));
+    if (mode !== "background") setState((s) => ({ ...s, busy: true }));
     try {
-      const results = await load();
+      const { results, main = results[0] } = await load();
       if (!alive.current) return;
       const authFailure = results.find((r) => r.status === "SignIn");
       signInRequired.current = Boolean(authFailure);
       const problem = authFailure ?? results.find((r) => !r.ok);
+      if (mode === "background" && problem) reportPausedUntil.current = Date.now() + STORE_REPORT_BACKOFF_MS;
       const now = Date.now();
       setState((s) => {
-        // A refresh that hits 401 retains the views from the last verified session.
+        // A refresh or report that hits 401 retains the views from the last verified session.
         let next = s;
-        if (!refresh || !authFailure) {
+        if (mode === "action" || !authFailure) {
           for (const r of results) {
             next = applyReply(next, { ...r, notices: r.notices?.filter((n) => !dismissed.current.has(noticeKey(n))) }, now);
           }
         }
-        let banner = problem ? bannerFor(problem) : refresh
-          ? (s.banner?.kind === "ok" ? s.banner : null)
-          : bannerFor(results[0], okText);
-        if (problem && !refresh && results[0]?.ok && banner) {
-          banner = { ...banner, text: `${okText ?? results[0].message} ${banner.text}`.trim() };
+        let banner: ServerBanner | null;
+        if (mode === "background") {
+          banner = authFailure ? bannerFor(authFailure) : s.banner;
+        } else if (problem) {
+          banner = bannerFor(problem);
+          if (mode === "action" && main?.ok && problem !== main && banner) {
+            banner = { ...banner, text: `${okText ?? main.message} ${banner.text}`.trim() };
+          }
+        } else {
+          banner = mode === "refresh" ? (s.banner?.kind === "ok" ? s.banner : null) : bannerFor(main, okText);
         }
-        return { ...next, banner, busy: false };
+        return { ...next, banner, busy: mode === "background" ? s.busy : false };
       });
     } catch {
-      if (alive.current) setState((s) => ({ ...s, busy: false,
+      if (alive.current && mode !== "background") setState((s) => ({ ...s, busy: false,
         banner: { kind: "unavailable", text: "Could not finish the server request. Refresh to try again." } }));
     } finally {
       inFlight.current = false;
@@ -147,8 +171,8 @@ export function useServerHold(baseUrl: string, token: string, active: boolean) {
   }, []);
 
   const refresh = React.useCallback(() => execute(
-    () => Promise.all([guildApi.fetch(transport), researchApi.fetch(transport), raidApi.fetch(transport)]),
-    true,
+    async () => ({ results: await Promise.all([guildApi.fetch(transport), researchApi.fetch(transport), raidApi.fetch(transport)]) }),
+    "refresh",
   ), [execute, transport]);
 
   React.useEffect(() => {
@@ -165,24 +189,64 @@ export function useServerHold(baseUrl: string, token: string, active: boolean) {
     };
   }, [active, refresh]);
 
+  // Background store report: every few seconds while the page is visible, only when the totals changed.
+  // Runs on every tab, so the server copy follows the strip.
+  React.useEffect(() => {
+    if (!hasLocal) return;
+    const report = () => {
+      if (document.visibilityState !== "visible" || signInRequired.current || inFlight.current) return;
+      if (Date.now() < reportPausedUntil.current) return;
+      const stores = localRef.current?.read() ?? null;
+      if (!stores || sameStores(stores, lastReported.current)) return;
+      void execute(async () => {
+        const r = await guildApi.stores(stores, transport);
+        if (r.ok) lastReported.current = stores;
+        return { results: [r] };
+      }, "background");
+    };
+    const id = window.setInterval(report, STORE_REPORT_MS);
+    return () => window.clearInterval(id);
+  }, [hasLocal, execute, transport]);
+
+  /**
+   * Runs one write. With `spend`, the current local stores are reported first (a failed report stops the write),
+   * and once the server confirms the write, the local strip is matched to the server's stores.
+   */
   const run = React.useCallback((
-    call: (t: Transport) => Promise<ApiResult<WireBase>>, okText?: string, refreshStores = false,
+    call: (t: Transport) => Promise<ApiResult<WireBase>>,
+    okText?: string,
+    opts: { spend?: boolean; refreshStores?: boolean } = {},
   ) => execute(async () => {
+    const bridge = opts.spend ? localRef.current : undefined;
+    const reported = bridge?.read() ?? null;
+    const results: ApiResult<WireBase>[] = [];
+    if (reported) {
+      const report = await guildApi.stores(reported, transport);
+      results.push(report);
+      if (!report.ok) return { results, main: report };
+    }
     const result = await call(transport);
-    return refreshStores && result.ok && alive.current
-      ? [result, await researchApi.fetch(transport)] : [result];
-  }, false, okText), [execute, transport]);
+    results.push(result);
+    if (result.ok && opts.refreshStores) results.push(await researchApi.fetch(transport));
+    // Match the strip inside the lock, so the next report already carries the confirmed spend.
+    const server = result.ok ? storesOf([...results].reverse().find((r) => r.ok && storesOf(r))) : undefined;
+    if (bridge && reported && server) {
+      bridge.match(server, reported);
+      lastReported.current = bridge.read();
+    }
+    return { results, main: result };
+  }, "action", okText), [execute, transport]);
 
   const actions = React.useMemo(
     () => ({
       refresh,
       found: (name: string, guild: string) => run((t) => guildApi.found(name, guild, t)),
-      donate: (store: StoreName, amount: number) => run((t) => guildApi.donate(store, amount, t)),
+      donate: (store: StoreName, amount: number) => run((t) => guildApi.donate(store, amount, t), undefined, { spend: true }),
       build: (hall: string) => run((t) => guildApi.build(hall, t)),
       tier: () => run((t) => guildApi.tier(t)),
-      startResearch: (tech: string) => run((t) => researchApi.start(tech, t)),
+      startResearch: (tech: string) => run((t) => researchApi.start(tech, t), undefined, { spend: true }),
       claimResearch: (tech: string) => run((t) => researchApi.claim(tech, t)),
-      claimRaid: (raid: string) => run((t) => raidApi.claim(raid, t), "Loot claimed into your server stores.", true),
+      claimRaid: (raid: string) => run((t) => raidApi.claim(raid, t), "Loot claimed into your stores.", { spend: true, refreshStores: true }),
       dismissNotice: (n: DefenderNotice) => {
         const key = noticeKey(n);
         dismissed.current.add(key);

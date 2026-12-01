@@ -24,11 +24,15 @@ Open the URL Vite prints (usually http://localhost:5173).
 
 ## Server guild and research (online)
 
-The **Kingdom** tab shows **Guild (server)** and **Research (server)**. They call the Node server's
+The **☁ Cloud** tab shows **Guild (server)** and **Research (server)**. They call the Node server's
 `/api/guild/*`, `/api/raids/*` and `/api/research/*` endpoints (the same ones the Godot prototype uses) through
 `packages/app/src/net/guildApi.ts`. Sign in from **Show tools → Cloud** to see your account's server stores and research.
-Defender notices appear below the board. **Refresh from server** retries the panels while keeping the last confirmed
-data visible on errors. The server store copy comes from Godot on the same account.
+Defender notices appear on the Cloud tab, with a count on the tab button. **Refresh from server** retries the panels
+while keeping the last confirmed data visible on errors.
+
+**Store sync.** The web game sends its Food, Wood, Stone and Gold to `POST /api/guild/stores` every 5 seconds, when
+they changed, and again right before a donation, research start or loot claim. After the server confirms one of
+those, the stores strip is set to the server's number. The login token decides whose stores they are.
 See [the server setup](server/README.md#web-client-packagesapp).
 
 ## Tests

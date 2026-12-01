@@ -14,7 +14,7 @@ import { audioManager } from "./themes/audioManager";
 import { applyChrome, loadChrome } from "./ThemeDock";
 import { applyCompactClass, loadCompact } from "./hud/Fold";
 
-const THEMES = ["kingdom", "army", "war", "world", "crown"] as const;
+const THEMES = ["kingdom", "army", "war", "world", "crown", "cloud"] as const;
 
 function applyTheme(name: string) {
   document.body.classList.remove(...THEMES.map((t) => `theme-${t}`));

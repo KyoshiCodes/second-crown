@@ -133,6 +133,17 @@ button:disabled {
     linear-gradient(180deg, #261e12 0%, #140f09 60%, #090604 100%);
 }
 
+.theme-cloud {
+  --theme-accent: #9fc3e6;
+  --theme-card-bg: rgba(16, 22, 32, 0.92);
+  --theme-border: #34475e;
+  background:
+    /* Overcast sky over slate: the server tab */
+    radial-gradient(1000px 460px at 50% -10%, rgba(120, 160, 210, 0.18), transparent 62%),
+    radial-gradient(ellipse at 50% 50%, transparent 38%, rgba(6, 9, 14, 0.8) 100%),
+    linear-gradient(180deg, #18202b 0%, #0e131a 60%, #070a0e 100%);
+}
+
 /* --- Holiday atmospheric overlays --- */
 .holiday-halloween {
   --theme-accent: #fb923c !important;
