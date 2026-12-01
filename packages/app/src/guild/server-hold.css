@@ -1,12 +1,32 @@
-/* Guild + Research (server) panels. Built only on the --chrome-* palette, so Dusk / Night / Parchment all apply.
-   In normal flow below the board (.sc-below-board): no fixed or absolute positioning, so it never covers the map. */
-.sc-srv { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; font-size: 12px; color: var(--chrome-btn-text); }
+/* Server panels and notices sit in normal flow below the board. */
+.sc-srv {
+  --sc-srv-good: #9bdbad;
+  --sc-srv-caution: #f1cc84;
+  --sc-srv-error: #ffaaa2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--chrome-btn-text);
+}
+:root[data-chrome="night"] .sc-srv {
+  --sc-srv-good: #a5dfc0;
+  --sc-srv-caution: #f6d59b;
+  --sc-srv-error: #ffb4bc;
+}
+:root[data-chrome="parchment"] .sc-srv {
+  --sc-srv-good: #b1dfa2;
+  --sc-srv-caution: #f8d599;
+  --sc-srv-error: #ffb59f;
+}
 .sc-srv-col { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .sc-srv-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .sc-srv-head { font-size: 13px; color: var(--chrome-accent); }
 .sc-srv-label { margin-top: 4px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.8; }
 .sc-srv-muted { opacity: 0.72; }
-.sc-srv-ok { color: #4ade80; }
+.sc-srv-ok { color: var(--sc-srv-good); }
 
 .sc-srv-stores { display: flex; flex-wrap: wrap; gap: 4px; }
 .sc-srv-store {
@@ -18,7 +38,7 @@
 }
 .sc-srv-store b { color: var(--chrome-accent); font-weight: 600; margin-right: 3px; }
 
-.sc-srv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.sc-srv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 6px; }
 .sc-srv-card,
 .sc-srv-active {
   display: flex;
@@ -33,7 +53,7 @@
 }
 .sc-srv-card.is-active,
 .sc-srv-active { border-left-color: var(--chrome-btn-border-hover); }
-.sc-srv-card.is-done { border-left-color: #4ade80; opacity: 0.85; }
+.sc-srv-card.is-done { border-left-color: var(--sc-srv-good); }
 .sc-srv-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 .sc-srv-card-head span { font-variant-numeric: tabular-nums; opacity: 0.8; }
 
@@ -64,25 +84,31 @@
 
 .sc-srv-banner,
 .sc-srv-notices li {
+  --sc-srv-tone: var(--chrome-accent);
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  padding: 5px 8px;
-  background: var(--chrome-bar-bg-open);
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--chrome-btn-bg) 94%, var(--sc-srv-tone));
   border: 1px solid var(--chrome-bar-border);
   border-left-width: 3px;
+  border-left-color: var(--sc-srv-tone);
   border-radius: 5px;
 }
-.sc-srv-banner.is-ok { border-left-color: #4ade80; }
-.sc-srv-banner.is-refused { border-left-color: #d29922; }
-.sc-srv-banner.is-signin,
-.sc-srv-banner.is-unavailable { border-left-color: #f85149; }
-.sc-srv-notices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.sc-srv-notices li.is-lost { border-left-color: #f85149; }
-.sc-srv-notices li.is-held { border-left-color: #4ade80; }
-.sc-srv-x { background: none; border: none; color: inherit; font-size: 14px; line-height: 1; cursor: pointer; opacity: 0.7; }
-.sc-srv-x:hover { opacity: 1; }
+.sc-srv-banner.is-ok,
+.sc-srv-notices li.is-held { --sc-srv-tone: var(--sc-srv-good); }
+.sc-srv-banner.is-refused,
+.sc-srv-banner.is-signin { --sc-srv-tone: var(--sc-srv-caution); }
+.sc-srv-banner.is-unavailable,
+.sc-srv-notices li.is-lost { --sc-srv-tone: var(--sc-srv-error); }
+.sc-srv-message { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.sc-srv-message strong { color: var(--sc-srv-tone); }
+.sc-srv-message time { font-size: 12px; }
+.sc-srv-inbox h3 { margin: 0 0 5px; font: inherit; font-weight: 700; }
+.sc-srv-inbox h3 span { font-weight: 400; }
+.sc-srv-notices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.sc-srv-x { flex: none; min-width: 30px; min-height: 30px; padding: 0; color: inherit; font-size: 18px; line-height: 1; }
 
 .sc-srv-details summary { cursor: pointer; opacity: 0.85; }
 .sc-srv-list { margin: 4px 0; padding-left: 16px; }

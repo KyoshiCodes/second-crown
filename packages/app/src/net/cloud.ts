@@ -5,6 +5,13 @@ const TOKEN_KEY = "sc-cloud-token";
 const NAME_KEY = "sc-cloud-name";
 const URL_KEY = "sc-cloud-url";
 const ORACLE = "http://129.153.17.72:8787";
+export const CLOUD_SESSION_EVENT = "sc-cloud-session-change";
+
+function notifyCloudSession() {
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    window.dispatchEvent(new Event(CLOUD_SESSION_EVENT));
+  }
+}
 
 export function defaultCloudUrl(): string {
   try {
@@ -28,7 +35,10 @@ export function cloudUrl(): string {
 }
 
 export function setCloudUrl(url: string): void {
-  localStorage.setItem(URL_KEY, url.replace(/\/$/, ""));
+  const base = url.replace(/\/+$/, "");
+  if (localStorage.getItem(URL_KEY) === base) return;
+  localStorage.setItem(URL_KEY, base);
+  notifyCloudSession();
 }
 
 export function cloudToken(): string {
@@ -42,11 +52,13 @@ export function cloudName(): string {
 export function setSession(token: string, name: string): void {
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(NAME_KEY, name);
+  notifyCloudSession();
 }
 
 export function clearSession(): void {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(NAME_KEY);
+  notifyCloudSession();
 }
 
 export type HashLogin = "none" | "signed-in" | "refused";
@@ -102,10 +114,8 @@ export async function createGuest(name: string) {
 export async function restoreToken(token: string) {
   const clean = token.trim();
   if (!clean) throw new Error("empty");
-  localStorage.setItem(TOKEN_KEY, clean);
   const res = await fetch(`${cloudUrl()}/me`, { headers: { Authorization: `Bearer ${clean}` } });
   if (!res.ok) {
-    localStorage.removeItem(TOKEN_KEY);
     throw new Error("bad code");
   }
   const me = await res.json();

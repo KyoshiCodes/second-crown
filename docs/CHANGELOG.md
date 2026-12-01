@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-01 — Web server panel polish
+
+- The web API client validates the wire version, saved status and fields needed for each action. Refusals, expired sign-in and unavailable responses keep the last confirmed views. Research receipts must match the requested technology.
+- Manual refresh, polling and writes share one lock. Switching the Cloud URL or token clears the previous session's snapshots and inbox. Sign-in recovery uses **Show tools → Cloud**.
+- Defender notices show an outcome, timestamp and dismiss button below the board. They stay available across tab changes. Refusal, sign-in and unavailable banners have distinct headings and readable colors in Dusk, Night and Parchment.
+
 ## 2026-12-01 — Web client on the guild / raid / research API
 
 - **HTTP client.** New `packages/app/src/net/guildApi.ts`: typed wire shapes (`GuildWire`, `RaidWire`, `ResearchWire`, `DefenderNotice`) and `guildApi`, `raidApi`, `researchApi` for all thirteen endpoints. Bearer token when present, else a stable browser id. 10 s timeout. Results are `Ok` / `Refused` / `SignIn` / `Unavailable`; calls never throw. Helpers `remainingMs`, `formatRemaining`, `mergeNotices`, `noticeLine`.

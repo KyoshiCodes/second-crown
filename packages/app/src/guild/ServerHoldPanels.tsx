@@ -4,7 +4,8 @@
 
 import React from "react";
 import { Fold } from "../hud/Fold";
-import { STORES, formatRemaining, noticeLine, remainingMs, safeName, safeToken, type StoreName } from "../net/guildApi";
+import { STORES, formatRemaining, noticeKey, noticeLine, remainingMs, safeName, safeToken, type StoreName } from "../net/guildApi";
+import { CLOUD_SESSION_EVENT, cloudUrl } from "../net/cloud";
 import { useServerHold, type ServerHoldState } from "./useServerHold";
 import researchTree from "../../../../godot/core/Game.Core/research.json";
 import "./server-hold.css";
@@ -45,13 +46,27 @@ function useNow(active: boolean): number {
   return now;
 }
 
+const BANNER_HEADING = {
+  ok: "Confirmed",
+  refused: "Action declined",
+  signin: "Sign-in needed",
+  unavailable: "Server unavailable",
+};
+
 function Banner({ state, onClose }: { state: ServerHoldState; onClose: () => void }) {
   const b = state.banner;
   if (!b) return null;
+  const showingSaved = (b.kind === "signin" || b.kind === "unavailable")
+    && (state.loaded || state.research !== null || state.stores !== null);
   return (
     <div className={`sc-srv-banner is-${b.kind}`} role={b.kind === "ok" ? "status" : "alert"}>
-      <span>{b.text}</span>
-      <button type="button" className="sc-srv-x" onClick={onClose} aria-label="Dismiss">×</button>
+      <div className="sc-srv-message">
+        <strong>{BANNER_HEADING[b.kind]}</strong>
+        <span>{b.text}{showingSaved ? " Showing the last confirmed data." : ""}</span>
+      </div>
+      {b.kind !== "signin" && (
+        <button type="button" className="sc-srv-x" onClick={onClose} aria-label="Dismiss server message">×</button>
+      )}
     </div>
   );
 }
@@ -72,14 +87,23 @@ function StoreLine({ stores }: { stores: ServerHoldState["stores"] }) {
 function Notices({ state, dismiss }: { state: ServerHoldState; dismiss: (n: ServerHoldState["notices"][number]) => void }) {
   if (state.notices.length === 0) return null;
   return (
-    <ul className="sc-srv-notices" aria-label="Defender notices">
-      {state.notices.map((n) => (
-        <li key={n.id ?? `${n.raidId}@${n.atUnixMs}`} className={n.outcome === "Victory" ? "is-lost" : "is-held"}>
-          <b>{n.title ?? (n.outcome === "Victory" ? "Your hold was raided" : "Raid repelled")}</b> {noticeLine(n)}
-          <button type="button" className="sc-srv-x" onClick={() => dismiss(n)} aria-label="Dismiss notice">×</button>
-        </li>
-      ))}
-    </ul>
+    <section className="sc-srv-inbox" aria-label="Defender notices">
+      <h3>Defender notices <span>· {state.notices.length}</span></h3>
+      <ul className="sc-srv-notices">
+        {state.notices.map((n) => (
+          <li key={noticeKey(n)} className={n.outcome === "Victory" ? "is-lost" : "is-held"}>
+            <div className="sc-srv-message">
+              <strong>{n.title ?? (n.outcome === "Victory" ? "Your hold was raided" : "Raid repelled")}</strong>
+              <span>{noticeLine(n)}</span>
+              <time className="sc-srv-muted" dateTime={new Date(n.atUnixMs).toISOString()}>
+                {new Date(n.atUnixMs).toLocaleString()}
+              </time>
+            </div>
+            <button type="button" className="sc-srv-x" onClick={() => dismiss(n)} aria-label="Dismiss defender notice">×</button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -91,7 +115,7 @@ function GuildBody({ hold }: { hold: ReturnType<typeof useServerHold> }) {
   const view = state.guild;
   const now = useNow(Boolean(view && Object.values(view.guild.halls).some((h) => h.buildDoneUnixMs > 0)));
 
-  if (!state.loaded) return <p className="sc-srv-muted">Asking the server…</p>;
+  if (!state.loaded) return <p className="sc-srv-muted">{state.busy ? "Loading guild…" : "No confirmed guild view yet."}</p>;
 
   if (state.noGuild || !view) {
     return (
@@ -109,7 +133,7 @@ function GuildBody({ hold }: { hold: ReturnType<typeof useServerHold> }) {
           <button
             type="button"
             className="sc-srv-btn"
-            disabled={state.busy || !guildName.trim()}
+            disabled={state.busy || state.banner?.kind === "signin" || !guildName.trim()}
             onClick={() => actions.found(safeName() || "You", guildName.trim())}
           >
             Found guild
@@ -146,7 +170,7 @@ function GuildBody({ hold }: { hold: ReturnType<typeof useServerHold> }) {
           onChange={(e) => setAmount(Math.max(1, Math.min(10000, Math.trunc(Number(e.target.value) || 1))))}
           aria-label="Amount to donate"
         />
-        <button type="button" className="sc-srv-btn" disabled={state.busy} onClick={() => actions.donate(store, amount)}>
+        <button type="button" className="sc-srv-btn" disabled={state.busy || state.banner?.kind === "signin" || !state.stores} onClick={() => actions.donate(store, amount)}>
           {state.busy ? "Waiting…" : "Donate"}
         </button>
       </div>
@@ -161,7 +185,7 @@ function GuildBody({ hold }: { hold: ReturnType<typeof useServerHold> }) {
               {building ? (
                 <span className="sc-srv-muted">Building · {formatRemaining(left)}</span>
               ) : (
-                <button type="button" className="sc-srv-btn sc-srv-small" disabled={state.busy} onClick={() => actions.build(id)}>
+                <button type="button" className="sc-srv-btn sc-srv-small" disabled={state.busy || state.banner?.kind === "signin"} onClick={() => actions.build(id)}>
                   Raise to T{h.tier + 1}
                 </button>
               )}
@@ -170,7 +194,7 @@ function GuildBody({ hold }: { hold: ReturnType<typeof useServerHold> }) {
         })}
       </div>
       <div className="sc-srv-row">
-        <button type="button" className="sc-srv-btn sc-srv-small" disabled={state.busy} onClick={() => actions.tier()}>
+        <button type="button" className="sc-srv-btn sc-srv-small" disabled={state.busy || state.banner?.kind === "signin"} onClick={() => actions.tier()}>
           Unlock guild tier {g.tier + 1}
         </button>
       </div>
@@ -200,12 +224,11 @@ function ResearchBody({ hold }: { hold: ReturnType<typeof useServerHold> }) {
   const r = state.research;
   const active = r?.progress.active ?? null;
   const now = useNow(Boolean(active));
-  if (!state.loaded) return <p className="sc-srv-muted">Asking the server…</p>;
-  if (!r) return <p className="sc-srv-muted">No confirmed research view yet.</p>;
+  if (!r) return <p className="sc-srv-muted">{state.busy ? "Loading research…" : "No confirmed research view yet."}</p>;
   const done = new Set(r.progress.completed);
   const left = active ? remainingMs(active.finishesAtUnixMs, r.serverUnixMs, r.receivedAtLocalMs, now) : 0;
   const total = active ? Math.max(1, active.finishesAtUnixMs - active.startedAtUnixMs) : 1;
-  const pct = active ? Math.round(100 * (1 - left / total)) : 0;
+  const pct = active ? Math.max(0, Math.min(100, Math.round(100 * (1 - left / total)))) : 0;
 
   return (
     <div className="sc-srv-col">
@@ -215,11 +238,11 @@ function ResearchBody({ hold }: { hold: ReturnType<typeof useServerHold> }) {
             <b>{techName(active.id)}</b>
             <span>{left > 0 ? `${formatRemaining(left)} left` : "ready to claim"}</span>
           </div>
-          <div className="sc-srv-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+          <div className="sc-srv-bar" role="progressbar" aria-label="Research progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
             <div style={{ width: `${pct}%` }} />
           </div>
           {left <= 0 ? (
-            <button type="button" className="sc-srv-btn" disabled={state.busy} onClick={() => actions.claimResearch(active.id)}>
+            <button type="button" className="sc-srv-btn" disabled={state.busy || state.banner?.kind === "signin"} onClick={() => actions.claimResearch(active.id)}>
               Claim {techName(active.id)}
             </button>
           ) : (
@@ -248,7 +271,7 @@ function ResearchBody({ hold }: { hold: ReturnType<typeof useServerHold> }) {
               ) : missing.length > 0 ? (
                 <span className="sc-srv-muted">Needs {missing.map(techName).join(" and ")}</span>
               ) : (
-                <button type="button" className="sc-srv-btn sc-srv-small" disabled={state.busy || Boolean(active)} onClick={() => actions.startResearch(t.id)}>
+                <button type="button" className="sc-srv-btn sc-srv-small" disabled={state.busy || state.banner?.kind === "signin" || Boolean(active) || !state.stores} onClick={() => actions.startResearch(t.id)}>
                   Start
                 </button>
               )}
@@ -260,19 +283,37 @@ function ResearchBody({ hold }: { hold: ReturnType<typeof useServerHold> }) {
   );
 }
 
-/** Guild + Research folds. Mounted once in the Kingdom tab; one hook feeds both. */
-export function ServerHoldPanels() {
-  const hold = useServerHold();
+const readCloudScope = () => JSON.stringify([cloudUrl(), safeToken()]);
+
+function subscribeCloudScope(onChange: () => void) {
+  window.addEventListener(CLOUD_SESSION_EVENT, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(CLOUD_SESSION_EVENT, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+/** The inbox and confirmed views survive tab changes. Changing the server or token starts a fresh view. */
+export function ServerHoldPanels({ active }: { active: boolean }) {
+  const scope = React.useSyncExternalStore(subscribeCloudScope, readCloudScope, readCloudScope);
+  const [baseUrl, token] = JSON.parse(scope) as [string, string];
+  return <ServerHoldContent key={scope} active={active} baseUrl={baseUrl} token={token} />;
+}
+
+function ServerHoldContent({ active, baseUrl, token }: { active: boolean; baseUrl: string; token: string }) {
+  const hold = useServerHold(baseUrl, token, active);
   const { state, actions } = hold;
-  const signedIn = Boolean(safeToken());
-  const active = state.research?.progress.active;
+  if (!active) return null;
+  const signedIn = Boolean(token);
+  const research = state.research?.progress.active;
   const guildSummary = state.guild ? `${state.guild.guild.name} · T${state.guild.guild.tier}` : state.noGuild ? "no guild yet" : "";
-  const researchSummary = active ? techName(active.id) : state.research ? `${state.research.progress.completed.length}/${TECHS.length} done` : "";
+  const researchSummary = research ? techName(research.id) : state.research ? `${state.research.progress.completed.length}/${TECHS.length} done` : "";
 
   return (
-    <div className="sc-srv">
+    <section className="sc-srv" aria-label="Server guild and research">
       {!signedIn ? (
-        <p className="sc-srv-muted">Not signed in: using this browser's local id. Sign in on Crown → Cloud to share your Godot stores and guild.</p>
+        <p className="sc-srv-muted">Using this browser’s profile. Sign in from Show tools → Cloud to see your account’s server stores and research.</p>
       ) : null}
       <Banner state={state} onClose={actions.dismissBanner} />
       <Notices state={state} dismiss={actions.dismissNotice} />
@@ -285,10 +326,10 @@ export function ServerHoldPanels() {
       </Fold>
       <div className="sc-srv-row">
         <button type="button" className="sc-srv-btn sc-srv-small" disabled={state.busy} onClick={() => void actions.refresh()}>
-          Refresh from server
+          {state.busy ? "Waiting for server…" : "Refresh from server"}
         </button>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -305,7 +346,7 @@ function RaidClaims({ hold }: { hold: ReturnType<typeof useServerHold> }) {
       {claimable.map((r) => (
         <div key={r.id} className="sc-srv-row">
           <span>{r.targetName}: {costText(r.result?.loot ?? {})}</span>
-          <button type="button" className="sc-srv-btn sc-srv-small" disabled={state.busy} onClick={() => actions.claimRaid(r.id)}>
+          <button type="button" className="sc-srv-btn sc-srv-small" disabled={state.busy || state.banner?.kind === "signin"} onClick={() => actions.claimRaid(r.id)}>
             Claim
           </button>
         </div>

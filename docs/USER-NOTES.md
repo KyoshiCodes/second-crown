@@ -5,11 +5,11 @@ Newest first. Plain language for playtesters.
 ## 2026-12-01 — Guild and Research in the web game
 
 - The **Kingdom** tab has two new sections below everything else: **Guild (server)** and **Research (server)**. They show the same guild and research as the Godot test client.
-- Sign in on **Crown → Cloud** first (guest or Discord). Signed in, you see your own server stores, guild and research. Without signing in, this browser gets its own id.
+- Sign in on **Show tools → Cloud** first (guest or Discord). Signed in, you see your own server stores, guild and research. Without signing in, this browser gets its own id.
 - **Guild:** see the treasury and your stores on the server, and donate. Raise halls and the guild tier. Build timers count down in real time.
 - **Research:** start a technology and watch the real-time countdown. Press **Claim** when it says ready. The server decides; nothing changes until it says yes.
-- If your hold was raided, a notice card appears above the sections. Click **×** to dismiss it.
-- If the server is down, the sections keep showing the last thing the server confirmed and say so at the top.
+- If your hold was raided, an outcome card with the raid time appears above the server sections, below the board. It stays there as you switch tabs. Click **×** to dismiss it.
+- **Action declined** gives the server's reason and keeps your confirmed balances. **Sign-in needed** pauses server actions until you sign in again through **Show tools → Cloud**. **Server unavailable** keeps the last confirmed view. Use **Refresh from server** to reconnect.
 - For now, your web stores are not sent to the server. The server's count of your stores comes from the Godot client on the same account.
 
 ## 2026-12-01 — Research

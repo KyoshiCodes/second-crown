@@ -26,8 +26,10 @@ Open the URL Vite prints (usually http://localhost:5173).
 
 The **Kingdom** tab shows **Guild (server)** and **Research (server)**. They call the Node server's
 `/api/guild/*`, `/api/raids/*` and `/api/research/*` endpoints (the same ones the Godot prototype uses) through
-`packages/app/src/net/guildApi.ts`. Sign in on **Crown → Cloud** so the server knows who you are.
-See [server/README.md](server/README.md#web-client-packagesapp).
+`packages/app/src/net/guildApi.ts`. Sign in from **Show tools → Cloud** to see your account's server stores and research.
+Defender notices appear below the board. **Refresh from server** retries the panels while keeping the last confirmed
+data visible on errors. The server store copy comes from Godot on the same account.
+See [the server setup](server/README.md#web-client-packagesapp).
 
 ## Tests
 

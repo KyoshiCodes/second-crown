@@ -33,6 +33,7 @@ import { resolveHybridBoard } from "./hud/hybridBoardModel";
 // Tab panels load in their own chunks so the board paints first.
 const HybridBoardView = React.lazy(() => import("./hud/HybridBoardView").then((m) => ({ default: m.HybridBoardView })));
 const KingdomTab = React.lazy(() => import("./tabs/KingdomTab").then((m) => ({ default: m.KingdomTab })));
+const ServerHoldPanels = React.lazy(() => import("./guild/ServerHoldPanels").then((m) => ({ default: m.ServerHoldPanels })));
 const ArmyTab = React.lazy(() => import("./tabs/ArmyTab").then((m) => ({ default: m.ArmyTab })));
 const WarTab = React.lazy(() => import("./tabs/WarTab").then((m) => ({ default: m.WarTab })));
 const WorldTab = React.lazy(() => import("./tabs/WorldTab").then((m) => ({ default: m.WorldTab })));
@@ -312,6 +313,7 @@ export function AppShell() {
               newGame={newGame}
             />
           )}
+          <ServerHoldPanels active={tab === "kingdom"} />
           </React.Suspense>
         </div>
         </CultureContext.Provider>
