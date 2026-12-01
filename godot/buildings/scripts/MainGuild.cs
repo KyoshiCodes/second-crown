@@ -71,7 +71,6 @@ public partial class Main
     private string GuildFileOnDisk => ProjectSettings.GlobalizePath(_guildPath);
     private string GuildHex => UiTheme.Hex(GuildColor);
 
-    /// <summary>Your id on the guild roster (the profile id).</summary>
     /// <summary>Your id in the guild: the server account while its token is in use (MainAccount), else the profile id.</summary>
     private string MyGuildId => ActiveSession?.AccountId ?? _player?.Id ?? "me";
     private long GuildNow => _guildService?.Remote == true && _guild is { } view
@@ -278,6 +277,7 @@ public partial class Main
         if (!ReferenceEquals(_guildService, service) && _guildService is RemoteGuildService previous) previous.Dispose();
         bool hadGuild = _guild != null;
         _guildOpening = true;
+        _gameSessionProblem = null;
         _guildService = service;
         _guild = null;               // a new service starts its own revision count
         _guildSaveBlocked = false;
@@ -292,9 +292,11 @@ public partial class Main
         if (_visitRaidId != null || _visitIsGuild) LeaveVisit();
         var r = await GuildCall(s => s.Fetch(MyGuildId));
         if (!ReferenceEquals(service, _guildService) || !IsInsideTree()) return false;
+        if (r is { Status: not GuildReplyStatus.Unavailable } && service.Remote)
+            await ConfirmGameSession();
+        if (!ReferenceEquals(service, _guildService) || !IsInsideTree()) return false;
         _guildOpening = false;
         RefreshServerAccountUi(); // MainAccount: the chip follows the service
-        if (service is RemoteGuildService { SignInRefused: false }) ConfirmGameSession();
         if (await FallBackIfUnreachable(service, r)) return _guild != null; // MainGuildServer: HTTP → local stub
         if (r?.Status == GuildReplyStatus.Unavailable && service is LocalGuildService local)
         {
@@ -316,7 +318,8 @@ public partial class Main
     /// </summary>
     private async Task<GuildReply> GuildCall(System.Func<IGuildService, Task<GuildReply>> request, string pending = "")
     {
-        if (_guildBusy || _guildService == null) return null;
+        if (_guildBusy || _guildService == null || GameTokenRefused
+            || (pending.Length > 0 && (_guildOpening || _gameSigningIn))) return null;
         var service = _guildService;
         _guildBusy = true;
         _guildPending = pending;
@@ -382,7 +385,7 @@ public partial class Main
     /// </summary>
     private void UpdateGuild(double delta)
     {
-        if (_guildService == null || _guildOpening) return;
+        if (_guildService == null || _guildOpening || GameTokenRefused) return;
         _guildSyncTimer += (float)delta;
         bool due = _guild?.Building is { } b && _guild.HallState(b).Build.Done(GuildNow) && ClockNow >= _guildDueRetryAt;
         if (!_guildBusy && (due || _guildSyncTimer >= GuildSyncEvery))
@@ -442,13 +445,14 @@ public partial class Main
     /// <summary>Guild changes are refused while you look around someone else's kingdom (the guild hold is yours).</summary>
     private bool GuildBlockedByVisit() => Visiting && !_visitIsGuild && VisitRefuses();
     private string GuildActionRestriction => Visiting && !_visitIsGuild ? "Return home to manage the guild"
-        : _guildSaveBlocked ? "Waiting for the guild service" : _guildBusy ? "Waiting for a reply"
+        : GameTokenRefused ? "Server sign-in paused · open You" : _gameSigningIn ? "Checking server sign-in"
+        : _guildSaveBlocked ? "Waiting for the guild service" : _guildBusy || _guildOpening ? "Waiting for a reply"
         : _guildService?.Remote == true && _guild != null && _guild.Member(MyGuildId) == null ? "Guild members can use this action" : null;
     private bool GuildActionLocked => GuildActionRestriction != null;
 
     private async void FoundGuild()
     {
-        if (_guild != null || _guildSaveBlocked || _guildBusy || _guildService == null || GuildBlockedByVisit()) return;
+        if (_guild != null || _guildService == null || GuildBlockedByVisit() || GuildActionLocked) return;
         string me = _player?.Name ?? "You";
         var r = await GuildCall(s => s.Found(MyGuildId, me, $"{me}'s Guild"), "Found guild");
         if (r is { Ok: true }) _guildActor = MyGuildId;
@@ -527,6 +531,11 @@ public partial class Main
         {
             _guildFeedback.Text = $"Waiting · {_guildPending}";
             _guildFeedback.AddThemeColorOverride("font_color", UiTheme.Gold);
+        }
+        else if (GameTokenRefused)
+        {
+            _guildFeedback.Text = "Sign-in paused · open You";
+            _guildFeedback.AddThemeColorOverride("font_color", GameHud.RefuseColor);
         }
         else if (!_guildPersisted && !_guildSaveBlocked)
         {

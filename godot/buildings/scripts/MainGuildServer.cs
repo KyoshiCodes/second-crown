@@ -52,12 +52,13 @@ public partial class Main
     private async Task<bool> FallBackIfUnreachable(IGuildService service, GuildReply first)
     {
         if (first?.Status != GuildReplyStatus.Unavailable || service is not RemoteGuildService { Unreachable: true } remote) return false;
-        GD.PushWarning($"Guild server: {remote.LastError}");
-        if (remote.SignInRefused) // the server is up but refused the token: never swap to the stub behind the player's back
+        if (remote.SignInRefused || GameTokenRefused)
         {
-            _hud.Toast("Server sign-in refused", "Guild and raids are paused. You ▸ Guest or paste a new token.", false);
+            if (!GameTokenRefused)
+                _hud.Toast("Server sign-in required", "Open You to sign in with Guest or Token.", false);
             return false;
         }
+        GD.PushWarning($"Guild server: {remote.LastError}");
         if (!GuildConfig.FallbackToLocal)
         {
             _hud.Toast($"Guild HTTP · {remote.FailureCaption}", "Keeping HTTP. Retrying the guild connection.", false);
@@ -73,7 +74,8 @@ public partial class Main
     private string GuildServiceLine()
     {
         if (_guildService is RemoteGuildService r)
-            return r.Unreachable ? $"HTTP · {r.FailureCaption} · retrying"
+            return GameTokenRefused ? "HTTP · sign-in paused"
+                : r.Unreachable ? $"HTTP · {r.FailureCaption} · retrying"
                 : r.EverConnected ? $"HTTP connected · {Host(r.Endpoint)}{(ActiveSession != null ? " · token" : "")}"
                 : $"HTTP connecting · {Host(r.Endpoint)}";
         if (_guildFellBack != null) return $"Local fallback · {_guildFellBack.FailureCaption}";
@@ -81,7 +83,8 @@ public partial class Main
     }
 
     private static string GuildRetryNote(IGuildService service, string message) =>
-        service is RemoteGuildService { FailureCaption: { } caption } ? $"{caption} · retrying" : message;
+        service is RemoteGuildService { SignInRefused: true } ? "Sign-in refused (401) · open You"
+        : service is RemoteGuildService { FailureCaption: { } caption } ? $"{caption} · retrying" : message;
 
     private string GuildConnectionDetails()
     {
@@ -89,6 +92,7 @@ public partial class Main
         string details = $"Configured: {(GuildConfig.Http ? GuildConfig.BaseUrl : "Local stub")} ({GuildConfig.Source})";
         if (GuildConfig.InvalidUrlSource is { } invalid) details += $"\nInvalid HTTP base URL from {invalid}.";
         if (remote?.LastError is { } error) details += $"\n{error}";
+        if (GameTokenRefused) details += $"\n{_gameSessionProblem}";
         details += _gameSession == null ? "\nGame token: none (requests carry the profile id as actor)"
             : $"\nGame token: {_gameSession.AccountId} for {Host(_gameSession.BaseUrl)}{(ActiveSession != null ? " (sent)" : " (not sent)")}";
         return details;
@@ -158,7 +162,7 @@ public partial class Main
         string line = _guildService == null ? (c.Http ? "HTTP · waiting to connect" : "Local stub · this device") : GuildServiceLine();
         _guildServiceLabel.Text = line;
         _guildServiceLabel.AddThemeColorOverride("font_color",
-            _guildService is RemoteGuildService { Unreachable: true } ? GameHud.RefuseColor
+            GameTokenRefused || _guildService is RemoteGuildService { Unreachable: true } ? GameHud.RefuseColor
                 : _guildFellBack != null || c.InvalidUrlSource != null ? UiTheme.Gold : UiTheme.Text);
         _guildServiceLabel.TooltipText = $"{line}\n{GuildConnectionDetails()}";
         _guildFallbackButton.Text = $"Fallback on connect · {(c.FallbackToLocal ? "On" : "Off")}";
@@ -198,6 +202,11 @@ public partial class Main
 
     private bool GuildSwitchBlocked()
     {
+        if (_gameSigningIn)
+        {
+            _hud.Toast("Checking server sign-in", "Switch services once the sign-in reply arrives.", null);
+            return true;
+        }
         if (_guildPending.Length == 0 && _raidPending.Length == 0) return false;
         _hud.Toast("Waiting for the current action", "Switch services once the guild or raid reply arrives.", null);
         return true;

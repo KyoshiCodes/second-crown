@@ -132,7 +132,7 @@ test("guild + raid endpoints on the live server", async (t) => {
   for (const [p, auth] of [["/api/raids/fetch", "Bearer nope"], ["/api/raids/claim", "Bearer "], ["/api/guild/donate", "Basic YTpi"],
     ["/api/guild/donate", `Bearer ${guest.token} extra`]]) {
     const res = await post(p, { wire: 1, actor: "me", store: "Wood", amount: 1, raid: "raid-1" }, { Authorization: auth });
-    assert.deepEqual([res.status, res.json.status, res.headers.get("www-authenticate")], [401, "Refused", "Bearer"], `${p} ${auth}`);
+    assert.deepEqual([res.status, res.json.status, res.headers.get("www-authenticate")], [401, "Refused", "Bearer"], p);
     assert.ok(p.startsWith("/api/raids/") ? Array.isArray(res.json.raids) : Array.isArray(res.json.finished));
   }
   const unchanged = await post("/api/guild/fetch", { wire: 1, actor: "me" });
@@ -147,6 +147,10 @@ test("guild + raid endpoints on the live server", async (t) => {
   const r = declare.json.raids[0];
   assert.equal(r.declaredAtUnixMs, declare.json.serverUnixMs);
   assert.equal(r.arrivesAtUnixMs - r.declaredAtUnixMs, 30_000);
+  const asGuestAfterDeclaration = await post("/api/raids/fetch", { wire: 1, actor: "me" }, { Authorization: `Bearer ${guest.token}` });
+  assert.deepEqual([asGuestAfterDeclaration.status, asGuestAfterDeclaration.json.status, asGuestAfterDeclaration.json.raids], [200, "Ok", []]);
+  const asProfile = await post("/api/raids/fetch", { wire: 1, actor: "me" });
+  assert.equal(asProfile.json.raids[0].id, r.id);
   const claim = await post("/api/raids/claim", { wire: 1, actor: "me", raid: r.id });
   assert.deepEqual([claim.status, claim.json.status, claim.json.message, claim.json.claimed],
     [200, "Refused", "The raid has not returned yet", {}]);

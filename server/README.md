@@ -76,13 +76,14 @@ The HTTP 4xx cases carry a wire `Refused` body and the 500 case carries `Unavail
      same one the web game keeps) makes the request play as that account id (`guest_…` or `discord_…`). The body's
      `actor` is ignored.
   2. **A bad token is refused.** Any `Authorization` header the server cannot match to an account gets **401** with a
-     wire `Refused` body and `WWW-Authenticate: Bearer`. That includes an unknown or expired token, an empty
-     `Bearer `, and a non-Bearer scheme. Nothing is applied.
+     wire `Refused` body and `WWW-Authenticate: Bearer`. Examples include a token from a different database, an empty
+     `Bearer `, and a non-Bearer scheme. Rejection happens before the request reaches guild or raid rules.
   3. **No header means `actor`.** With no `Authorization` header at all the body `actor` is used. That path is for the local
      stub and offline tests only.
 - **Godot sign-in** uses two existing routes. `POST /guest?name=Aster` returns `{ id, token, name }`, and the route is
   rate-limited per address. `GET /me` with the bearer token returns `{ id, name, kind }`, or 401. Godot keeps the
-  token in `user://game_session.json` and sends it only to the server that issued it. Check a token by hand:
+  token in `user://game_session.json` and binds it to the normalized base URL including any path prefix. The Godot
+  client pauses guild and raid calls after a 401 and keeps the last confirmed views. Check a token locally:
 
   ```powershell
   $t = (Invoke-RestMethod -Method Post -Uri "http://localhost:8787/guest?name=Tester").token
@@ -93,10 +94,9 @@ The HTTP 4xx cases carry a wire `Refused` body and the 500 case carries `Unavail
 
 In Godot, open **Staff ▸ Server ▸ Guild service**, enter the Node base URL and press **Use HTTP**. You can also launch
 with `-- --guild-url=http://localhost:8787`. For a deployed Oracle instance, **Oracle** fills in the hosted address.
-**Fallback on connect** uses the local guild and raid saves if the first fetch cannot reach a compatible API. An
-established HTTP session retries on the same server and keeps the last confirmed view. A refused token (401) never
-falls back: Godot shows **Refused** and waits for a new sign-in. To sign in from Godot, open **You ▸ Guest** or
-**You ▸ Token**. [Godot setup](../godot/buildings/README.md#game-server-sign-in-login-token)
+**Fallback on connect** uses the local saves if the first fetch cannot reach a compatible API. Established HTTP
+sessions keep retrying transport failures with their last confirmed views. On a 401, open **You ▸ Token** to check
+another token or **Forget** to sign out. **Guest** is available while signed out. [Godot setup](../godot/buildings/README.md#game-server-sign-in-login-token)
 
 ## Discord app (you create this once)
 

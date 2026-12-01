@@ -21,12 +21,13 @@ namespace SecondCrownBuildings;
 public partial class Main
 {
     private GameSession _gameSession;
-    private bool _gameSessionRefused;
+    private string _gameSessionProblem;
+    private const string RejectedToken = "The server refused this token (401). Use Token to replace it or Forget to sign out.";
     private bool _gameSigningIn;
     private Label _serverAccountLabel;
     private HBoxContainer _serverStatusRow, _serverTokenRow;
     private LineEdit _serverTokenEdit;
-    private Button _serverGuestButton, _serverPasteButton, _serverUseTokenButton;
+    private Button _serverGuestButton, _serverPasteButton, _serverUseTokenButton, _serverCancelTokenButton;
     private Label _loginServer;
 
     private static string GameSessionOnDisk => ProjectSettings.GlobalizePath(GameSession.FilePath);
@@ -36,7 +37,10 @@ public partial class Main
 
     /// <summary>The token is the one the current guild service sends (HTTP, same server).</summary>
     private GameSession ActiveSession =>
-        _gameSession != null && _guildService is RemoteGuildService r && _gameSession.For(r.Endpoint) ? _gameSession : null;
+        _gameSession != null && _guildService is RemoteGuildService r
+            && _gameSession.For(r.Endpoint) && _gameSession.Token == r.AccessToken ? _gameSession : null;
+
+    private bool GameTokenRefused => _gameSessionProblem != null && ActiveSession != null;
 
     /// <summary>Live runs read user://game_session.json once (batch runs start signed out of the server).</summary>
     private void InitGameSession()
@@ -56,16 +60,20 @@ public partial class Main
     /// After the first fetch on an HTTP service with a token: confirm the token with GET /me (also refreshes the account
     /// name). Unreachable leaves the token as it is.
     /// </summary>
-    private async void ConfirmGameSession()
+    private async Task ConfirmGameSession()
     {
+        var service = _guildService;
         var session = ActiveSession;
         if (session == null || !_guildLive) return;
         var r = await GameAccountClient.Me(session.BaseUrl, session.Token, GuildConfig.TimeoutMs);
-        if (!ReferenceEquals(session, _gameSession) || !IsInsideTree()) return;
+        if (!ReferenceEquals(service, _guildService) || !ReferenceEquals(session, ActiveSession) || !IsInsideTree() || GameTokenRefused) return;
         if (r.Refused)
         {
-            _gameSessionRefused = true;
-            _hud.Toast("Server sign-in refused", "The saved token is not accepted. You ▸ Guest or paste a new token.", false);
+            PauseGameSession(RejectedToken);
+        }
+        else if (r.Session is { } account && account.AccountId != session.AccountId)
+        {
+            PauseGameSession("This token belongs to a different account. Use Token to check it again.");
         }
         else if (r.Session is { } fresh && (fresh.Name != session.Name || fresh.Kind != session.Kind))
         {
@@ -75,15 +83,22 @@ public partial class Main
         RefreshServerAccountUi();
     }
 
-    /// <summary>A guild or raid reply came back: a 401 marks the token refused, a good reply clears that.</summary>
+    /// <summary>A refused token pauses both surfaces until the player changes or reconnects the session.</summary>
     private void NoteGuildAuth(IGuildService service)
     {
-        if (service is not RemoteGuildService r || ActiveSession == null) return;
-        bool refused = r.SignInRefused || (_gameSessionRefused && r.Unreachable);
-        if (refused == _gameSessionRefused) return;
-        _gameSessionRefused = refused;
-        if (refused) _hud.Toast("Server sign-in refused", "Guild and raids are paused. You ▸ Guest or paste a new token.", false);
+        if (service is RemoteGuildService { SignInRefused: true } && ActiveSession != null && !GameTokenRefused)
+            PauseGameSession(RejectedToken);
+        else
+            RefreshServerAccountUi();
+    }
+
+    private void PauseGameSession(string reason)
+    {
+        _gameSessionProblem = reason;
+        _hud.Toast("Server sign-in paused", "Open You to replace or forget the token.", false);
         RefreshServerAccountUi();
+        RefreshGuildUi();
+        RefreshRaidUi();
     }
 
     // ---------------------------------------------------------------- UI
@@ -142,7 +157,7 @@ public partial class Main
         {
             if (e is not InputEventKey { Pressed: true, Keycode: Key.Escape }) return;
             _serverTokenEdit.AcceptEvent();
-            ShowTokenRow(false);
+            if (!_gameSigningIn) ShowTokenRow(false);
         };
         row.AddChild(_serverTokenEdit);
         _serverUseTokenButton = Btn(row, () => _ = SignInWithToken(), "button only", "Use");
@@ -150,7 +165,7 @@ public partial class Main
         _serverUseTokenButton.SizeFlagsHorizontal = Control.SizeFlags.Fill;
         _serverUseTokenButton.CustomMinimumSize = new Vector2(44f, 0f);
         _serverUseTokenButton.Alignment = HorizontalAlignment.Center;
-        var cancel = Btn(row, () => ShowTokenRow(false), "button only", "✕");
+        var cancel = _serverCancelTokenButton = Btn(row, () => ShowTokenRow(false), "button only", "✕");
         cancel.Name = "ServerTokenCancel";
         cancel.SizeFlagsHorizontal = Control.SizeFlags.Fill;
         cancel.CustomMinimumSize = new Vector2(28f, 0f);
@@ -176,21 +191,26 @@ public partial class Main
     private (string Tag, string Line, Color Color, string Tip) ServerAccountState()
     {
         string host = Host(AccountServerUrl);
+        var remote = _guildService as RemoteGuildService;
         bool http = _guildService is RemoteGuildService || (_guildService == null && GuildConfig.Http);
         if (_gameSigningIn)
             return ("…", $"Server · signing in to {host}…", UiTheme.Gold, $"Signing in to {AccountServerUrl}");
         if (_gameSession == null)
-            return (http ? "Signed out" : "", $"Server · signed out · {host}", http ? UiTheme.Gold : UiTheme.Dim,
+            return (http ? "Signed out" : "Local", http ? "Server · signed out" : "Local play", UiTheme.Text,
                 http ? $"Signed out of {host}. Guild and raids use your profile id. You ▸ Guest or paste a token."
-                     : "Guild and raids are on the local stub. You ▸ Guest signs in to the playtest server.");
+                     : $"Guild and raids are on the local stub. You ▸ Guest signs in to {host}.");
         string who = _gameSession.Name.Length > 0 ? _gameSession.Name : _gameSession.AccountId;
-        if (_gameSessionRefused && ActiveSession != null)
-            return ("Refused", $"Server · token refused · {host}", GameHud.RefuseColor,
-                $"{Host(_gameSession.BaseUrl)} refused the saved token (401). Guild and raids are paused. Guest or paste a new token.");
-        if (ActiveSession != null)
+        if (GameTokenRefused)
+            return ("Refused", "Server · sign-in paused", GameHud.RefuseColor, _gameSessionProblem);
+        if (ActiveSession != null && remote != null)
+        {
+            if (remote.Unreachable) return ("Offline", "Server · unavailable", UiTheme.Gold, remote.LastError);
+            if (_guildOpening || !remote.EverConnected)
+                return ("Checking", "Server · checking token", UiTheme.Gold, $"Checking sign-in at {host}.");
             return ("Online", $"Server · {who} ({_gameSession.KindLabel})", GameHud.GainColor,
                 $"Signed in to {Host(_gameSession.BaseUrl)} as {who} ({_gameSession.KindLabel}). Guild and raid requests carry your token.");
-        return ("", $"Server · {who} · not in use", UiTheme.Dim,
+        }
+        return (http ? "Signed out" : "Local", "Server · token on hold", UiTheme.Text,
             $"Token saved for {Host(_gameSession.BaseUrl)}. The guild is not using that server right now, so the token is not sent.");
     }
 
@@ -203,7 +223,10 @@ public partial class Main
             _serverAccountLabel.Text = line;
             _serverAccountLabel.TooltipText = tip;
             _serverAccountLabel.AddThemeColorOverride("font_color", color);
-            _serverGuestButton.Disabled = _serverPasteButton.Disabled = _serverUseTokenButton.Disabled = _gameSigningIn;
+            _serverGuestButton.Disabled = _serverPasteButton.Disabled = _serverUseTokenButton.Disabled
+                = _serverCancelTokenButton.Disabled = _gameSigningIn;
+            _serverTokenEdit.Editable = !_gameSigningIn;
+            _serverUseTokenButton.Text = _gameSigningIn ? "Checking…" : "Use";
             _serverGuestButton.Text = _gameSession != null ? "Forget" : "Guest";
             _serverGuestButton.TooltipText = _gameSession != null
                 ? "Sign out of the game server · removes the saved token from this device"
@@ -241,23 +264,26 @@ public partial class Main
         string url = AccountServerUrl;
         _gameSigningIn = true;
         RefreshServerAccountUi();
+        RefreshGuildUi();
+        RefreshRaidUi();
         var r = await ask(url);
         _gameSigningIn = false;
         if (!IsInsideTree()) return;
+        RefreshServerAccountUi();
+        RefreshGuildUi();
+        RefreshRaidUi();
         if (r.Session == null)
         {
-            RefreshServerAccountUi();
-            _hud.Toast(r.Refused ? "Token refused" : "Not signed in", r.Error, false);
+            _hud.Toast(r.Refused ? "Token refused" : "Sign-in failed", r.Error, false);
             return;
         }
-        if (_guildLive && !r.Session.Save(GameSessionOnDisk))
-            _hud.Toast("Signed in for this session", "Could not write game_session.json.", false);
+        if (GuildSwitchBlocked()) return;
+        bool saved = !_guildLive || r.Session.Save(GameSessionOnDisk);
         _gameSession = r.Session;
-        _gameSessionRefused = false;
         ShowTokenRow(false);
         ReconnectGuildForAccount(url);
         string who = r.Session.Name.Length > 0 ? r.Session.Name : r.Session.AccountId;
-        _hud.Toast($"Signed in to {Host(url)}", $"{who} ({r.Session.KindLabel}) · guild and raids use this token", true);
+        _hud.Toast($"Signed in to {Host(url)}", saved ? $"{who} ({r.Session.KindLabel})" : $"{who} · signed in for this run only", saved);
     }
 
     /// <summary>You ▸ Forget: drops the token. An HTTP guild reconnects without it (the profile id is the actor again).</summary>
@@ -271,7 +297,7 @@ public partial class Main
         }
         bool wasActive = ActiveSession != null;
         _gameSession = null;
-        _gameSessionRefused = false;
+        _gameSessionProblem = null;
         if (wasActive) ReconnectGuildForAccount(GuildConfig.BaseUrl);
         RefreshServerAccountUi();
         _hud.Toast("Signed out of the server", "Guild and raids now use your profile id.", null);

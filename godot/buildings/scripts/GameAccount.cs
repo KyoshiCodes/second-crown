@@ -22,7 +22,7 @@ public sealed record GameSession(string BaseUrl, string Token, string AccountId,
     public const int MaxToken = 256;
 
     /// <summary>The token is for the server at <paramref name="baseUrl"/>.</summary>
-    public bool For(string baseUrl) => string.Equals(BaseUrl, GuildServiceConfig.CleanUrl(baseUrl), StringComparison.OrdinalIgnoreCase);
+    public bool For(string baseUrl) => string.Equals(BaseUrl, GuildServiceConfig.CleanUrl(baseUrl), StringComparison.Ordinal);
 
     /// <summary>"guest", "discord" or "token" for a label.</summary>
     public string KindLabel => Kind switch { "discord" => "Discord", "guest" => "guest", _ => "token" };
@@ -43,7 +43,7 @@ public sealed record GameSession(string BaseUrl, string Token, string AccountId,
         {
             if (!System.IO.File.Exists(fileOnDisk)) return null;
             var o = JsonNode.Parse(System.IO.File.ReadAllText(fileOnDisk))?.AsObject();
-            if (o == null) return null;
+            if (o?["version"]?.GetValue<int>() != Version) return null;
             string url = GuildServiceConfig.CleanUrl(o["baseUrl"]?.GetValue<string>());
             string token = CleanToken(o["token"]?.GetValue<string>());
             string id = o["accountId"]?.GetValue<string>() ?? "";
@@ -59,6 +59,7 @@ public sealed record GameSession(string BaseUrl, string Token, string AccountId,
 
     public bool Save(string fileOnDisk)
     {
+        string tmp = $"{fileOnDisk}.{Guid.NewGuid():N}.tmp";
         try
         {
             var o = new JsonObject
@@ -72,7 +73,6 @@ public sealed record GameSession(string BaseUrl, string Token, string AccountId,
             };
             string dir = System.IO.Path.GetDirectoryName(fileOnDisk);
             if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
-            string tmp = $"{fileOnDisk}.{Guid.NewGuid():N}.tmp";
             System.IO.File.WriteAllText(tmp, o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             System.IO.File.Move(tmp, fileOnDisk, overwrite: true);
             return true;
@@ -81,6 +81,10 @@ public sealed record GameSession(string BaseUrl, string Token, string AccountId,
         {
             Godot.GD.PushWarning($"{FilePath} not saved: {e.Message}");
             return false;
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tmp)) Delete(tmp);
         }
     }
 
@@ -138,7 +142,7 @@ public static class GameAccountClient
             var o = JsonNode.Parse(body)?.AsObject();
             string token = GameSession.CleanToken(o?["token"]?.GetValue<string>());
             string id = o?["id"]?.GetValue<string>() ?? "";
-            if (token == null || id.Length == 0) return new GameSignIn(null, "The server's guest reply could not be read.");
+            if (token == null || id.Length is 0 or > 64) return new GameSignIn(null, "The server's guest reply could not be read.");
             return new GameSignIn(new GameSession(url, token, id, o["name"]?.GetValue<string>() ?? name ?? "", "guest"), null);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException or FormatException)
@@ -166,7 +170,7 @@ public static class GameAccountClient
             if (status != 200) return new GameSignIn(null, $"The server answered HTTP {status} to the token check.");
             var o = JsonNode.Parse(body)?.AsObject();
             string id = o?["id"]?.GetValue<string>() ?? "";
-            if (id.Length == 0) return new GameSignIn(null, "The server's account reply could not be read.");
+            if (id.Length is 0 or > 64) return new GameSignIn(null, "The server's account reply could not be read.");
             return new GameSignIn(new GameSession(url, token, id, o["name"]?.GetValue<string>() ?? "", o["kind"]?.GetValue<string>() ?? "token"), null);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException or FormatException)

@@ -28,6 +28,8 @@ public partial class Main
             return done();
         }
         T Find<T>(string name) where T : Node => (T)_hud.Root.FindChild(name, recursive: true, owned: false);
+        bool StripFits() => _hud.TopInset <= GameHud.StripHeight
+            && GetViewport().GetVisibleRect().Encloses(Find<Control>("StatusStrip").GetGlobalRect());
 
         var previous = _guildService;
         var config = GuildConfig;
@@ -147,6 +149,11 @@ public partial class Main
             $"with no token nothing is sent but the actor, and the chip says Signed out ('{_hud.ServerTagText}')");
         host.Accounts = token => token == "tok-aster" ? "acct-aster" : null; // behave like the Node server
         _gameSession = new GameSession(host.BaseUrl, "tok-aster", "acct-aster", "Aster", "guest");
+        var scoped = _gameSession with { BaseUrl = host.BaseUrl + "/Guild" };
+        Check(scoped.For(host.BaseUrl + "/Guild/") && !scoped.For(host.BaseUrl + "/guild") && !scoped.For(host.BaseUrl),
+            "a saved token matches its normalized base URL, including the case of its path");
+        using (var other = HttpGuildService(new GuildServiceConfig { Http = true, BaseUrl = host.BaseUrl + "/other" }))
+            Check(other.AccessToken == null, "a different base URL leaves the saved token off the transport");
         ReconnectGuildForAccount(host.BaseUrl);
         Check(await Until(() => _guildService is RemoteGuildService { EverConnected: true, AccessToken: "tok-aster" } && !_guildBusy && !_guildOpening),
             "signing in reconnects the HTTP guild with the token");
@@ -160,7 +167,7 @@ public partial class Main
         Check(_hud.ServerTagText == "Online" && _serverAccountLabel.Text == "Server · Aster (guest)" && Fits(_serverAccountLabel)
               && Fits(_serverGuestButton) && Fits(_serverPasteButton) && _serverGuestButton.Text == "Forget" && !_serverGuestButton.Disabled,
             $"the chip and You tab show the signed-in account ('{_hud.ServerTagText}', '{_serverAccountLabel.Text}')");
-        Check(DockClear(), "the You tab with server sign-in clears the board by day");
+        Check(DockClear() && StripFits(), "the You tab with server sign-in fits and clears the board by day");
         await Shot("http_token_day");
         Click(Find<Button>("ServerPasteToken"));
         await Frames(2);
@@ -171,15 +178,45 @@ public partial class Main
         Check(_serverStatusRow.Visible && !_serverTokenRow.Visible && _serverTokenEdit.Text == "", "✕ goes back without sending anything");
         _sky.JumpTo(DayPhase.Night);
         await Frames(12);
-        Check(DockClear() && _serverAccountLabel.IsVisibleInTree(), "the You tab with server sign-in clears the board at night");
+        Check(DockClear() && StripFits() && _serverAccountLabel.IsVisibleInTree(), "the You tab with server sign-in fits and clears the board at night");
         await Shot("http_token_night");
+        _sky.JumpTo(DayPhase.Day);
+
+        var confirmedGuild = _guild;
+        var confirmedRaids = _raids;
+        var authenticatedService = _guildService;
+        var checkResponse = new TaskCompletionSource<GameSignIn>();
+        Task checking = SignIn(_ => checkResponse.Task);
+        UseGuildLocal();
+        Check(_gameSigningIn && _serverPasteButton.Disabled && ReferenceEquals(_guildService, authenticatedService),
+            "a token check blocks switching services until it returns");
+        checkResponse.SetResult(new GameSignIn(null, "The candidate token was refused.", Refused: true));
+        await checking;
+        Check(!GameTokenRefused && _hud.ServerTagText == "Online" && ReferenceEquals(_guild, confirmedGuild),
+            "a rejected replacement token leaves the current signed-in session active");
+        _hud.ClearToast();
+        host.Accounts = _ => null;
+        await RaidCall(s => s.FetchRaids(MyGuildId));
+        Check(GameTokenRefused && ReferenceEquals(_guildService, authenticatedService)
+              && ReferenceEquals(_guild, confirmedGuild) && ReferenceEquals(_raids, confirmedRaids)
+              && _donateButtons.All(b => b.Disabled) && _raidDeclareButton.Disabled,
+            "a raid 401 pauses both surfaces and retains the last confirmed guild and raids");
+        bool sentAfterRefusal = false;
+        await GuildCall(s => { sentAfterRefusal = true; return s.Fetch(MyGuildId); });
+        Check(!sentAfterRefusal && _hud.ServerTagText == "Refused" && _guildFeedback.Text == "Sign-in paused · open You",
+            "a refused session keeps its recovery message and stops polling");
+        await Shot("http_token_refused_day");
+        _sky.JumpTo(DayPhase.Night);
+        await Frames(12);
+        Check(Fits(_serverAccountLabel) && DockClear() && StripFits(), "the refused token state fits at night");
+        await Shot("http_token_refused_night");
         _sky.JumpTo(DayPhase.Day);
 
         _gameSession = _gameSession with { Token = "tok-stale" };
         ReconnectGuildForAccount(host.BaseUrl);
         Check(await Until(() => !_guildOpening && !_guildBusy), "a stale token's fetch comes back");
-        Check(_guildService is RemoteGuildService { SignInRefused: true } && _gameSessionRefused && _guildSaveBlocked && _guild == null
-              && host.LastAuthorization == "Bearer tok-stale" && _hud.ServerTagText == "Refused" && _serverAccountLabel.Text.Contains("token refused"),
+        Check(_guildService is RemoteGuildService { SignInRefused: true } && GameTokenRefused && _guildSaveBlocked && _guild == null
+              && host.LastAuthorization == "Bearer tok-stale" && _hud.ServerTagText == "Refused" && _serverAccountLabel.Text == "Server · sign-in paused",
             $"a refused token (401) is shown as Refused, applies nothing and does not fall back to the stub ('{_hud.ServerTagText}')");
 
         Click(_serverGuestButton); // shows Forget while a token is saved
@@ -187,6 +224,16 @@ public partial class Main
             "signing out of the server reconnects without a token");
         Check(host.LastAuthorization == null && MyGuildId == _player.Id && _guild?.Master?.Id == _player.Id && _hud.ServerTagText == "Signed out"
               && _serverGuestButton.Text == "Guest", "with no token the actor field is used again (local stub / offline testing path)");
+        Check(DockClear() && StripFits() && Fits(_serverAccountLabel), "the signed-out account row and chip fit by day");
+        await Shot("http_token_signed_out_day");
+        _sky.JumpTo(DayPhase.Night);
+        var previousWeather = _sky.Weather;
+        _sky.SetWeather(Weather.Snow);
+        await Frames(12);
+        Check(DockClear() && StripFits() && Fits(_serverAccountLabel) && _hud.ServerTagText == "Signed out", "signed out fits on a snowy night");
+        await Shot("http_token_signed_out_night");
+        _sky.SetWeather(previousWeather);
+        _sky.JumpTo(DayPhase.Day);
         host.Accounts = null;
         remote = _guildService as RemoteGuildService; // the reconnect made a new client
         _hud.ShowTab(_guildPage);

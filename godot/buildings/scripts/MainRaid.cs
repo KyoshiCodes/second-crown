@@ -183,7 +183,8 @@ public partial class Main
     /// </summary>
     private async Task<RaidReply> RaidCall(System.Func<IRaidService, Task<RaidReply>> request, string pending = "", string claimId = null)
     {
-        if (_raidBusy || _guildService == null || _guildOpening) return null;
+        if (_raidBusy || _guildService == null || _guildOpening || GameTokenRefused
+            || (pending.Length > 0 && _gameSigningIn)) return null;
         var service = _guildService;
         string actor = MyGuildId;
         _raidBusy = true;
@@ -270,7 +271,7 @@ public partial class Main
             _raidUiSecond = second;
             RefreshRaidUi();
         }
-        if (_raidBusy) return;
+        if (_raidBusy || GameTokenRefused) return;
         _raidSyncTimer += (float)delta;
         bool due = MarchingRaid is { } m && RaidNow >= m.ArrivesAtUnixMs && ClockNow >= _raidDueRetryAt;
         if (due || (_raidSyncTimer >= GuildSyncEvery && _raidView.IsVisibleInTree()))
@@ -279,7 +280,7 @@ public partial class Main
             if (due) _raidDueRetryAt = ClockNow + 1_000;
             SyncRaids();
         }
-        else if (!_raidUnavailable && ClockNow >= _raidClaimRetryAt && _raids?.Raids.FirstOrDefault(r => r.Unclaimed) is { } won)
+        else if (!_raidUnavailable && !_gameSigningIn && ClockNow >= _raidClaimRetryAt && _raids?.Raids.FirstOrDefault(r => r.Unclaimed) is { } won)
             ClaimRaidLoot(won.Id);
     }
 
@@ -384,7 +385,8 @@ public partial class Main
 
         var marching = MarchingRaid;
         long now = RaidNow;
-        string why = _raidUnavailable ? "Raid service unavailable" : _guildOpening || _raidBusy ? "Waiting for a reply" : _hero == null ? "No hero"
+        string why = GameTokenRefused ? "Sign-in paused · open You" : _gameSigningIn ? "Checking server sign-in"
+            : _raidUnavailable ? "Raid service unavailable" : _guildOpening || _raidBusy ? "Waiting for a reply" : _hero == null ? "No hero"
             : marching != null ? "Your raiders are already marching" : t == null ? "Pick a target" : null;
         var last = t == null ? null : _raids?.Raids.Where(r => r.TargetId == t.Id).OrderByDescending(r => r.DeclaredAtUnixMs).FirstOrDefault();
         long coolLeft = last == null ? 0 : RaidRules.CooldownMs - (now - last.DeclaredAtUnixMs);
@@ -398,6 +400,7 @@ public partial class Main
         string status;
         Color statusColor;
         if (_raidPending.Length > 0) { status = $"Waiting · {_raidPending}"; statusColor = UiTheme.Gold; }
+        else if (GameTokenRefused) { status = why; statusColor = GameHud.RefuseColor; }
         else if (_raidUnavailable && _raidStatus.Length > 0) { status = _raidStatus; statusColor = _raidStatusColor; }
         else if (marching != null)
         {

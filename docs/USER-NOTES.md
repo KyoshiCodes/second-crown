@@ -5,9 +5,9 @@ Newest first. Plain language for playtesters.
 ## 2026-12-01 — Sign in to the game server from the Godot test bench
 
 - **Sign in.** In the **You** tab, the line under Discord shows the game server. Press **Guest** to get a guest account on the server. Or press **Token**, paste the token from the web game (browser **F12** ▸ **Application** ▸ **Local storage** ▸ `sc-cloud-token`) and press **Use**.
-- **Check it.** The chip under your name says **Online** in green when guild and raid calls use your account. It says **Signed out** when they don't, and **Refused** in red when the server no longer accepts your token.
-- **Refused?** The server has forgotten that token, for example after a data reset. Nothing is applied. Press **Guest** or paste a new token, or **Forget** to carry on without one.
-- **Forget** removes the token from this PC. With no token, the guild works as before.
+- **Check it.** The chip and You tab show **Online**, **Signed out**, or **Local**. **Checking** means sign-in is pending. **Offline** means the server connection is down. Hover You for details.
+- **Refused?** Your guild and raid views stay on screen and new requests pause. Open **You ▸ Token** to check a new token or select **Forget** to sign out. That makes **Guest** available again.
+- **Forget** removes the token from this PC. On HTTP, guild and raid requests then use your local profile ID. The local stub keeps using your local profile and local saves.
 - **Same rules.** Build and raid timers still run on the server's clock, and nothing changes until the server confirms it.
 
 ## 2026-11-30 — Connecting to the Node guild and raid server (Godot test bench)

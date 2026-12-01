@@ -346,8 +346,7 @@ public sealed class GameHud
     };
 
     /// <summary>
-    /// The game server sign-in tag beside the Discord status. <paramref name="text"/> "" hides it (local stub, nothing to
-    /// sign in to).
+    /// The game server sign-in tag beside the player name. Empty text hides the tag.
     /// </summary>
     public void SetServer(string text, Color color, string tooltip)
     {
@@ -473,6 +472,7 @@ public sealed class GameHud
         _holdName.Visible = viewport.X >= 1440f;
         _titleName.Visible = viewport.X >= 1040f;
         _playerName.Visible = viewport.X >= 950f;
+        _playerName.GetParent<Control>().Visible = _playerName.Visible;
         _discordTag.Visible = _playerName.Visible;
         _serverTag.Visible = _serverTagShown && _playerName.Visible;
         foreach (var r in _resources)
@@ -705,20 +705,23 @@ public sealed class GameHud
         dot.AddThemeStyleboxOverride("panel", dotStyle);
         holder.AddChild(dot);
         inner.AddChild(holder);
-        // Name on top, Discord status and STAFF underneath: the account line costs no strip width.
+        // The server status shares the fixed name row. Discord and STAFF stay on the line below it.
         var lines = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Center };
         lines.AddThemeConstantOverride("separation", -5); // two lines inside the 36 px strip
         inner.AddChild(lines);
+        var title = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(112f, 0f) };
+        title.AddThemeConstantOverride("separation", 5);
+        lines.AddChild(title);
         name = new Label
         {
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore,
-            CustomMinimumSize = new Vector2(112f, 0f),
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             ClipText = true,
             TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
         };
         name.AddThemeFontSizeOverride("font_size", UiTheme.Body);
-        lines.AddChild(name);
+        title.AddChild(name);
         var account = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         account.AddThemeConstantOverride("separation", 5);
         lines.AddChild(account);
@@ -729,9 +732,13 @@ public sealed class GameHud
         staff.AddThemeFontSizeOverride("font_size", 10);
         staff.AddThemeColorOverride("font_color", UiTheme.Gold);
         account.AddChild(staff);
-        server = new Label { Name = "ServerTag", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+        server = new Label
+        {
+            Name = "ServerTag", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         server.AddThemeFontSizeOverride("font_size", 10);
-        account.AddChild(server);
+        title.AddChild(server);
         chip.GuiInput += e =>
         {
             if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })

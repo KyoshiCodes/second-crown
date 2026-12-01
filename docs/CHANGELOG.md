@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-01 — Godot server sign-in polish
+
+- The HUD and You tab distinguish local play, signed-out HTTP, checking, online, offline, and refused tokens. A 401 pauses guild and raids together, leaving the last confirmed views available. The status points to **You** for recovery.
+- Tokens attach only to a matching normalized base URL, including the path. Service switches and sign-in changes wait for pending actions so a confirmation stays with its original account.
+- Local Node tests verify bearer precedence even when the request body names an account with a raid. They also cover 401 responses, unchanged balances after refusal, and the existing web routes.
+
 ## 2026-12-01 — Godot login token for guild and raid calls
 
 - **Godot client:** **You ▸ Guest** (`POST /guest`) or **You ▸ Token** (paste a web-game token, checked with `GET /me`) signs in to the game server. **Forget** signs out. The token is kept in `user://game_session.json` and is tied to the server that issued it. The HUD chip shows **Online**, **Signed out** or **Refused**, and the Sign in card repeats the line. Staff ▸ Server ▸ Guild service adds `· token` to its status and names the account on hover.

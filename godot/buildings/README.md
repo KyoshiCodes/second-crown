@@ -688,31 +688,33 @@ Guest or Discord sign-in.
 
 | Where | Signed in | Signed out | Token refused |
 |---|---|---|---|
-| HUD chip (under your name) | green **Online** | gold **Signed out** (only while the guild is on HTTP) | red **Refused** |
-| You tab line | `Server · Aster (guest)` | `Server · signed out · host` | `Server · token refused · host` |
+| HUD chip (beside your name) | green **Online** | **Signed out** on HTTP or **Local** on the stub | red **Refused** |
+| You tab line | `Server · Aster (guest)` | `Server · signed out` on HTTP or `Local play` on the stub | `Server · sign-in paused` |
 | Sign in card | the same line, plus a hint to use **You ▸ Guest / Token** | | |
-| Staff ▸ Server ▸ Guild service | `HTTP connected · host · token`; hover shows the account and whether the token is sent | | `HTTP · Sign-in refused (401) · retrying` |
+| Staff ▸ Server ▸ Guild service | `HTTP connected · host · token`. Hover for the account and address. | | `HTTP · sign-in paused` |
+
+**Checking** indicates a pending sign-in, and **Offline** indicates a failed connection with a saved token. The You tab
+retains the status at narrow widths. Hover the account line for the server and the reason for a pause.
 
 **How it works:**
 
 - The token is saved in `user://game_session.json` (Windows `%APPDATA%\Godot\app_userdata\Second Crown Buildings\game_session.json`),
-  separate from `player.json`, and is never put in a board save or `ToWire()`. It belongs to one server URL. It is sent
-  only when the guild service is HTTP **and** points at that same server. The local stub and other servers never see it.
+  separate from `player.json` and board saves. It belongs to the exact normalized base URL, including any case-sensitive path prefix.
+  The client attaches it to HTTP requests for that URL. **Forget** removes the file from this PC.
 - Every guild and raid request then carries `Authorization: Bearer <token>`. While the token is in use, your guild id
   is the server's account id (`guest_…` / `discord_…`), so your rank and raids follow your account, not this PC.
-- **No token = the old behaviour.** Requests carry your profile id as `actor` and no Authorization header. The local stub
-  and `Game.Core.Server` work exactly as before.
-- **Refused (401)** comes from the server when it does not know the token, for example because its data was reset. It
-  can come back at start (the saved token is checked once with `GET /me`) or on any guild or raid call. The chip turns
-  red, nothing is applied, and the session does **not** fall back to the local stub. Press **Guest** or paste a new
-  token, or **Forget** to continue without one.
+- **Signed out** uses your local profile ID as `actor` on HTTP. The local stub uses your local profile and keeps its own saves.
+- **Refused (401)** can appear at startup or on any guild or raid call. Both pause and keep their last confirmed
+  views. The first-connection fallback setting applies to transport failures. Use **Token** to replace the rejected
+  token, or **Forget** to remove it and make **Guest** available again. A paste check that fails leaves the current session in place.
+- A saved token is checked against `GET /me` as the HTTP service opens. If the account ID has changed, the client
+  pauses both surfaces and asks you to check the token again.
 - Times are unchanged: build and raid timers still come from the server's clock, and nothing applies until the server
   confirms it.
 
 The `-- --guild` check covers this against the in-process test server, which acts like Node when `GuildHttpHost.Accounts`
-is set. It checks that the token is on every guild and raid request, that the account id replaces `actor`, that a
-stale token shows Refused, and that Forget returns to `actor`. It also checks that the You tab clears the board by day and
-night (`guild_http_token_day.png` / `guild_http_token_night.png`).
+is set. It checks the exact URL binding, startup and mid-session 401s, retained views, and a return to the profile
+actor after Forget. Day and night captures cover signed-in, refused, and signed-out states (`guild_http_token_*.png`).
 
 ### Guild service (server-authoritative)
 
