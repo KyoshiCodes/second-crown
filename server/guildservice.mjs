@@ -349,8 +349,9 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores 
     },
 
     /**
-     * The client reports its home stores; they become the actor's server-side copy (prototype trust: the economy
-     * runs in the client). Answers like fetch, plus "stores".
+     * The client reports its home stores; they become the actor's server-side copy within the growth cap
+     * (playerstores.mjs capGrowth). Answers like fetch, plus "stores" (the server's count). When the cap lowered a
+     * store the reply also carries "clamped" (store names) and "storesNote" (text the client shows).
      */
     reportStores(actorId, reported) {
       const no = storesBlocked();
@@ -361,7 +362,8 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores 
           ? { wire: 1, status: "Unavailable", message: r.message, finished: [], persisted: false }
           : { wire: 1, status: "Refused", message: r.message, finished: [], persisted: true };
       }
-      return withStores(api.fetch(actorId), actorId);
+      const reply = withStores(api.fetch(actorId), actorId);
+      return r.clamped.length > 0 ? { ...reply, clamped: [...r.clamped], storesNote: r.note } : reply;
     },
 
     startBuild(actorId, hallId) {
@@ -463,7 +465,10 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores 
       const raid = raids[i];
       raids[i] = { ...raid, claimed: true };
       raidRevision++;
-      if (saveRaids(now)) return raidReply(actorId, "Ok", "Loot collected", now, resolved, raid.result.loot, true);
+      if (saveRaids(now)) {
+        stores.credit(actorId, raid.result.loot); // confirmed loot is not growth the cap should refuse
+        return raidReply(actorId, "Ok", "Loot collected", now, resolved, raid.result.loot, true);
+      }
       // A payout must survive a restart before the client credits home stores.
       raids[i] = raid;
       raidRevision--;

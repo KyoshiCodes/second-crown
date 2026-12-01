@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-01 — The server checks how fast your stores grow
+
+- **What changed.** When the game tells the server your stores, the server checks that each one could really have grown that much. Each store can rise by up to **60 per second** since the last report (up to 12 hours count). Spending is always fine, and raid loot the server gave you counts automatically.
+- **Stores · Server cap.** If a number rose faster than that, the server keeps its own count instead. The strip changes to the server's number and a short note appears, for example **Gold 1,260 · server count**. The Stores tab shows the full explanation.
+- **Testing buttons.** **Gather all +25** and the **+25** buttons still work offline, but on a real server they count toward the cap.
+- **Playing locally** (no server) is unchanged: the built-in guild does not cap your stores.
+
 ## 2026-12-01 — Guild donations are paid on the server
 
 - **What changed.** When you press **+25 Wood**, the strip keeps showing your total while the request is pending. Other actions use the amount left after setting aside the 25. The strip deducts it when the service confirms. Save and load wait for that reply.

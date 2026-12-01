@@ -72,12 +72,36 @@ The HTTP 4xx cases carry a wire `Refused` body and the 500 case carries `Unavail
 
 - **Time** comes from the Node process. Client timestamps cannot set build, presence, or raid deadlines. Confirmed timestamps are Unix milliseconds.
 - **How donations are deducted.** The server keeps a copy of each player's home stores in `DATA_DIR/guild/stores.json`, one row per player id. It uses the same write as `guild.json`: a temp file, then a rename.
-  1. Godot sends its four totals to `/api/guild/stores`, and they become that player's copy. Godot does this on its 5-second sync and just before a donation, whenever the numbers changed. The reply is the same as `fetch`, plus `"stores"`. Each store must be a whole number from 0 to 2147483647, and all four must be present; anything else is a 400.
+  1. Godot sends its four totals to `/api/guild/stores`, and they become that player's copy (within the growth cap). Godot does this on its 5-second sync and just before a donation, whenever the numbers changed. The reply is the same as `fetch`, plus `"stores"`. Each store must be a whole number from 0 to 2147483647, and all four must be present; anything else is a 400.
   2. `/api/guild/donate` checks the guild rules first (member, store, 1–10,000), then checks the copy. A short store returns `Refused` with `shortStore` and `stores` so the client can show the required amount and the server's count. A player who has yet to report receives a separate refusal.
   3. The server writes the deducted balance and a pending marker to `stores.json`, then writes the treasury and matching commit ID to `guild.json`. After both writes succeed, it returns `Ok` and the updated `stores`. A failed write returns `Unavailable`. On restart, the pending marker lets the server keep a committed deduction or restore the original balance if the treasury write never completed.
   4. Godot takes the 25 off its own strip only after that `Ok`.
 
-  Income still comes from the client's reports because the solo economy runs in Godot. The recovery marker pairs the two file writes across a process restart. Each incoming request is evaluated on its own, so a retry after a lost reply can make a second donation. A damaged `stores.json` is preserved and donations return `Unavailable`.
+  Income still comes from the client's reports because the solo economy runs in Godot, so the server limits them
+  with the **growth cap** below. The recovery marker pairs the two file writes across a process restart. Each incoming request is evaluated on its own, so a retry after a lost reply can make a second donation. A damaged `stores.json` is preserved and donations return `Unavailable`.
+- **Growth cap (store reports).** A modified client cannot invent resources: `/api/guild/stores` (also the report
+  Godot sends just before a donation) compares the reported totals with the saved copy and the server time since that
+  copy was last written by a report. Constants live in `playerstores.mjs`:
+
+  | Rule | Value |
+  |---|---|
+  | `STORE_GROWTH_PER_SECOND` | each store may rise by at most **60 per second** of server wall-clock time since the last report |
+  | `STORE_GROWTH_WINDOW_MS` | at most **12 hours** count (max rise 2,592,000 per store) |
+  | `FIRST_REPORT_MAX` | a player's first report may hold at most **20,000** per store |
+
+  - A drop is always taken (the player spent). A rise inside the cap is taken as is.
+  - A rise above the cap is **clamped**: the copy takes the allowed maximum, the reply is still `Ok`, `stores` carries
+    the server's count, and two extra fields say what happened:
+    `"clamped": ["Gold"]` and `"storesNote": "Server cap: Gold 1,260. Stores grow at most 60 per second since your last report."`
+  - The copy's `reportedAtUnixMs` (server clock) is written with every report that changes the copy. A report with
+    unchanged numbers keeps the older time, so the allowance keeps growing. A clock set back allows no rise. A row
+    saved before the cap existed (no time) counts the whole 12-hour window once.
+  - Raid loot the server confirmed on `/api/raids/claim` is added to the copy straight away, so reporting it never
+    hits the cap. A donation still deducts from the copy as before, so it is checked against the clamped count.
+  - The token decides whose copy is checked (see **Identity**). Staff testing buttons that add stores in Godot are
+    clamped like anything else.
+  - Godot then sets its strip to the server's count for each clamped store and shows the toast
+    **Stores · Server cap** / **Gold 1,260 · server count**; the Stores tab note shows the full `storesNote`.
 - **Confirmation** follows the write to `DATA_DIR/guild/guild.json` or `raids.json` for persistent player actions. Failed writes roll those actions back. Raid loot is credited only after the ledger write succeeds. A timer-driven update can report `persisted: false` while its write is pending. A damaged file is preserved and the affected service reports `Unavailable`.
 - **Identity.** Each server has one guild. The server works out who you are like this:
   1. **A valid game token wins.** `Authorization: Bearer <token>` (the token from `POST /guest` or Discord sign-in, the

@@ -16,6 +16,8 @@ function memStore(text = null) {
   };
 }
 
+import { STORE_GROWTH_PER_SECOND, STORE_GROWTH_WINDOW_MS, FIRST_REPORT_MAX, capGrowth } from "./playerstores.mjs";
+
 function setup({ guildText = null, raidText = null, storesText = null } = {}) {
   const clock = { now: T0 };
   const guildStore = memStore(guildText), raidStore = memStore(raidText), storesStore = memStore(storesText);
@@ -162,7 +164,7 @@ test("startup reconciles a persisted deduction on either side of the treasury wr
 });
 
 test("a failed stores write undoes the donation; a failed guild write refunds the copy", () => {
-  const { svc, guildStore, storesStore } = setup();
+  const { svc, guildStore, storesStore, clock } = setup();
   svc.found("me", "Aster", "G");
   svc.reportStores("me", { Food: 0, Wood: 100, Stone: 0, Gold: 0 });
   storesStore.fail = true;
@@ -183,6 +185,7 @@ test("a failed stores write undoes the donation; a failed guild write refunds th
   assert.equal(svc.donate("me", "Wood", 25).stores.Wood, 75);
 
   // a report that cannot be written changes nothing
+  clock.now += 10 * 60 * 1000; // enough time for the rise to fit under the growth cap
   storesStore.fail = true;
   const r = svc.reportStores("me", { Food: 0, Wood: 9999, Stone: 0, Gold: 0 });
   assert.deepEqual([r.status, r.message], ["Unavailable", SAVE_FAILED_STORES]);
@@ -198,6 +201,64 @@ test("an unreadable stores file is never overwritten and blocks donations", () =
   assert.equal(svc.fetch("me").status, "Ok", "the rest of the guild still works");
   assert.deepEqual([storesStore.text, storesStore.writes], ["{ nope", 0]);
   assert.ok(svc.storesUnavailableReason.length > 0);
+});
+
+test("growth cap: a rise is limited by server time since the last report and clamped with a note", () => {
+  const { svc, clock, make, storesStore } = setup();
+  svc.found("me", "Aster", "G");
+  const first = svc.reportStores("me", { Food: FIRST_REPORT_MAX + 1, Wood: 100, Stone: 0, Gold: 0 });
+  assert.deepEqual([first.status, first.stores.Food, first.clamped], ["Ok", FIRST_REPORT_MAX, ["Food"]]);
+  assert.match(first.storesNote, /^Server cap: Food 20,000\. Stores grow at most 60 per second/);
+  assert.equal(JSON.parse(storesStore.text).players.me.reportedAtUnixMs, T0, "the report time is kept with the copy");
+
+  clock.now += 10_000; // 10 s -> at most +600 per store
+  const ok = svc.reportStores("me", { Food: FIRST_REPORT_MAX, Wood: 100 + 10 * STORE_GROWTH_PER_SECOND, Stone: 5, Gold: 0 });
+  assert.deepEqual([ok.stores.Wood, ok.clamped, ok.storesNote], [700, undefined, undefined], "a rise inside the cap is taken as is");
+
+  clock.now += 1_000; // +60 allowed
+  const cheat = svc.reportStores("me", { Food: 0, Wood: 2_000_000_000, Stone: 5, Gold: 61 });
+  assert.equal(cheat.status, "Ok");
+  assert.deepEqual(cheat.stores, { Food: 0, Wood: 760, Stone: 5, Gold: 60 }, "drops are taken, rises clamped");
+  assert.deepEqual(cheat.clamped, ["Wood", "Gold"]);
+  assert.equal(cheat.storesNote, "Server cap: Wood 760, Gold 60. Stores grow at most 60 per second since your last report.");
+  assert.equal(cheat.view.guild.name, "G");
+
+  // the same claim again with no time passed changes nothing and still says so
+  const again = svc.reportStores("me", { Food: 0, Wood: 2_000_000_000, Stone: 5, Gold: 60 });
+  assert.deepEqual([again.stores.Wood, again.clamped], [760, ["Wood"]]);
+
+  // donations are checked against the clamped copy
+  assert.equal(svc.donate("me", "Wood", 1000).shortStore, "Wood");
+  assert.equal(svc.donate("me", "Wood", 25).stores.Wood, 735);
+
+  // the time stamp survives a restart; a long absence counts at most the window
+  clock.now += 3 * STORE_GROWTH_WINDOW_MS;
+  const later = make().reportStores("me", { Food: 0, Wood: 2_000_000_000, Stone: 5, Gold: 0 });
+  assert.equal(later.stores.Wood, 735 + STORE_GROWTH_PER_SECOND * STORE_GROWTH_WINDOW_MS / 1000);
+  assert.deepEqual(later.clamped, ["Wood"]);
+});
+
+test("growth cap: a clock set back allows no rise; an old copy without a time counts the whole window", () => {
+  const old = { Food: 10, Wood: 10, Stone: 10, Gold: 10, reportedAtUnixMs: T0 };
+  assert.deepEqual(capGrowth(old, { Food: 11, Wood: 10, Stone: 0, Gold: 10 }, T0 - 60_000),
+    { stores: { Food: 10, Wood: 10, Stone: 0, Gold: 10 }, clamped: ["Food"] });
+  const legacy = { ...old, reportedAtUnixMs: 0 };
+  assert.deepEqual(capGrowth(legacy, { Food: 100000, Wood: 10, Stone: 10, Gold: 10 }, T0).clamped, []);
+});
+
+test("growth cap: claimed raid loot is credited to the server copy", () => {
+  const { svc, clock } = setup();
+  svc.reportStores("me", { Food: 0, Wood: 0, Stone: 0, Gold: 0 });
+  const ford = svc.fetchRaids("me").targets[0];
+  const attacker = { name: "Aster", att: 50, str: 50, def: 50, hp: 150, attB: 40, strB: 40, defB: 40, speed: 4, style: "Strength" };
+  const d = svc.declareRaid("me", attacker, ford);
+  clock.now += MARCH_MS;
+  const loot = svc.claimRaid("me", d.raids[0].id).claimed;
+  assert.ok(Object.values(loot).some((v) => v > 0));
+  const rise = Math.floor(STORE_GROWTH_PER_SECOND * MARCH_MS / 1000);
+  const big = Object.fromEntries(["Food", "Wood", "Stone", "Gold"].map((s) => [s, (loot[s] ?? 0) + rise]));
+  const r = svc.reportStores("me", big);
+  assert.deepEqual([r.stores, r.clamped], [big, undefined], "loot plus the time allowance fits");
 });
 
 test("presence and rename", () => {

@@ -411,8 +411,29 @@ public partial class Main
         string me = MyGuildId;
         var stores = StoresChangedFor(me) ? HomeStores() : null;
         var r = await GuildCall(s => stores != null ? s.ReportStores(me, stores) : s.Fetch(me));
+        if (r is { WasClamped: true }) ApplyStoreCap(r.Clamped, r.StoresNote, r.Stores);
         NoteServerStores(me, r);
         if (r is { Ok: true }) SyncGuildMaster();
+    }
+
+    /// <summary>
+    /// The server's growth cap lowered a store report (see godot/buildings/README.md): the strip takes the server's
+    /// count for each clamped store, a short toast names them ("Stores · Server cap" / "Gold 60 · server count") and the
+    /// Stores tab note shows the server's full text. <paramref name="stores"/> is the newest count the server sent.
+    /// </summary>
+    private void ApplyStoreCap(IReadOnlyList<string> clamped, string note, IReadOnlyDictionary<string, long> stores)
+    {
+        if (clamped == null || clamped.Count == 0 || stores == null || !IsInsideTree()) return;
+        var shown = new List<string>();
+        foreach (var s in clamped)
+        {
+            if (!stores.TryGetValue(s, out long v)) continue;
+            _hud.Set(s, (int)System.Math.Min(v, int.MaxValue));
+            shown.Add($"{s} {v:N0}");
+        }
+        if (shown.Count == 0) return;
+        _hud.Toast("Stores · Server cap", $"{string.Join(", ", shown)} · server count", null);
+        if (_storesNote != null) _storesNote.Text = note ?? $"Server cap: {string.Join(", ", shown)}.";
     }
 
     /// <summary>The strip's four home stores, as reported to the guild service.</summary>
@@ -512,14 +533,14 @@ public partial class Main
         string actor = _guildActor;
         var stores = StoresChangedFor(actor) ? HomeStores() : null;
         _guildDonating = true;
-        GuildReply r = null;
+        GuildReply r = null, report = null;
         try
         {
             r = await GuildCall(async s =>
             {
                 if (stores != null)
                 {
-                    var report = await s.ReportStores(actor, stores);
+                    report = await s.ReportStores(actor, stores);
                     if (!report.Ok) return report;
                 }
                 return await s.Donate(actor, store, amount);
@@ -531,6 +552,8 @@ public partial class Main
             _guildDonating = false;
         }
         if (r == null || !IsInsideTree()) return;
+        // A clamped report before the donation: the strip takes the server's newest count (after any deduction).
+        if (report is { WasClamped: true }) ApplyStoreCap(report.Clamped, report.StoresNote, r.Stores ?? report.Stores);
         NoteServerStores(actor, r);
         if (r.Status == GuildReplyStatus.Refused && r.ShortStore == store && r.Store(store) is { } counted && counted < amount)
         {

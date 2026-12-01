@@ -39,12 +39,18 @@ public sealed record GuildPresence(string MemberId, string Name, long LastActive
 /// <see cref="Persisted"/> is false when the service kept the change but could not store it yet (it retries).
 /// <see cref="Stores"/> is the actor's home stores as the service counts them (Food, Wood, Stone, Gold), sent with
 /// donate and store-report replies; null when the service sent none.
+/// <see cref="Clamped"/> names stores the growth cap lowered on a store report (<see cref="StoreGrowth"/>), and
+/// <see cref="StoresNote"/> is the service's text for it; both null when nothing was clamped.
 /// </summary>
 public sealed record GuildReply(
     GuildReplyStatus Status, string Message, GuildView? View, IReadOnlyList<string> Finished, bool Persisted = true,
-    IReadOnlyDictionary<string, long>? Stores = null, string? ShortStore = null)
+    IReadOnlyDictionary<string, long>? Stores = null, string? ShortStore = null,
+    IReadOnlyList<string>? Clamped = null, string? StoresNote = null)
 {
     public bool Ok => Status == GuildReplyStatus.Ok;
+
+    /// <summary>True when the service lowered at least one reported store to its own count.</summary>
+    public bool WasClamped => Clamped is { Count: > 0 };
 
     /// <summary>What the service counts in one of the actor's stores, or null when the reply carries no stores.</summary>
     public long? Store(string name) => Stores != null && Stores.TryGetValue(name, out long v) ? v : null;
@@ -133,7 +139,8 @@ public interface IGuildService : IRaidService
     /// <summary>
     /// Reports the actor's home stores (all of <see cref="Guild.Stores"/>, 0 to int.MaxValue). They become the service's
     /// copy, which donations are checked against and deducted from. Answers like <see cref="Fetch"/>, plus
-    /// <see cref="GuildReply.Stores"/>. Prototype trust: the economy runs in the client, so income arrives this way.
+    /// <see cref="GuildReply.Stores"/>. The Node server applies the growth cap (<see cref="StoreGrowth"/>): a rise
+    /// above it is clamped and named in <see cref="GuildReply.Clamped"/>; the client then shows the service's count.
     /// </summary>
     Task<GuildReply> ReportStores(string actorId, IReadOnlyDictionary<string, long> stores);
 
@@ -196,6 +203,7 @@ public sealed partial class LocalGuildService : IGuildService
     private readonly Dictionary<string, GuildPresence> _presence = new();
     /// <summary>Each actor's home stores as last reported, minus confirmed donations (memory only; reported again on open).</summary>
     private readonly Dictionary<string, Dictionary<string, long>> _stores = new();
+    private readonly Dictionary<string, long> _storesReportedAt = new();
     private Guild? _guild;
     private long _revision;
     private bool _dirty;
@@ -307,9 +315,30 @@ public sealed partial class LocalGuildService : IGuildService
             return Task.FromResult(new GuildReply(GuildReplyStatus.Refused, "Sign in first", null, Array.Empty<string>()));
         if (StoresProblem(stores) is { } bad)
             return Task.FromResult(new GuildReply(GuildReplyStatus.Refused, bad, null, Array.Empty<string>()));
-        _stores[actorId] = Guild.Stores.ToDictionary(s => s, s => stores[s]);
-        return Task.FromResult(Fetch(actorId).Result with { Stores = StoresOf(actorId) });
+        long now = _clock();
+        IReadOnlyList<string> clamped = Array.Empty<string>();
+        var accepted = Guild.Stores.ToDictionary(s => s, s => stores[s]);
+        if (CapStoreGrowth)
+        {
+            _stores.TryGetValue(actorId, out var old);
+            long? at = _storesReportedAt.TryGetValue(actorId, out long t) ? t : null;
+            (accepted, clamped) = StoreGrowth.Cap(old, at, stores, now);
+        }
+        if (!_stores.TryGetValue(actorId, out var before) || Guild.Stores.Any(s => before[s] != accepted[s]))
+        {
+            _stores[actorId] = accepted;
+            _storesReportedAt[actorId] = now; // like the server: unchanged numbers keep the earlier time stamp
+        }
+        var reply = Fetch(actorId).Result with { Stores = StoresOf(actorId) };
+        return Task.FromResult(clamped.Count == 0 ? reply
+            : reply with { Clamped = clamped, StoresNote = StoreGrowth.Note(clamped, accepted) });
     }
+
+    /// <summary>
+    /// Off by default: the in-process stub trusts reports, as before. On, it applies the same growth cap as the Node
+    /// server (<see cref="StoreGrowth"/>), so checks can exercise the clamped reply without a server.
+    /// </summary>
+    public bool CapStoreGrowth { get; set; }
 
     /// <summary>Why a store report is not acceptable (null = it is): all four stores, whole numbers 0 to int.MaxValue.</summary>
     public static string? StoresProblem(IReadOnlyDictionary<string, long>? stores)

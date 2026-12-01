@@ -14,6 +14,7 @@ namespace GameCore;
 /// <code>
 /// { "wire": 1, "status": "Ok", "message": "+25 Wood to the treasury", "finished": ["War Hall I"], "persisted": true,
 ///   "stores": { "Food": 120, "Wood": 50, "Stone": 0, "Gold": 10 },
+///   "clamped": ["Gold"], "storesNote": "Server cap: Gold 10. Stores grow at most 60 per second since your last report.",
 ///   "view": { "revision": 7, "serverUnixMs": 1764500000000,
 ///             "guild": { ...GuildSave JSON... },
 ///             "presence": [ { "id": "me", "name": "Aster", "lastActiveUnixMs": 1764500000000, "action": "donating Wood" } ] } }
@@ -40,6 +41,8 @@ public static class GuildWire
             o["stores"] = so;
         }
         if (r.ShortStore != null) o["shortStore"] = r.ShortStore;
+        if (r.WasClamped) o["clamped"] = new JsonArray(r.Clamped!.Select(c => (JsonNode)JsonValue.Create(c)!).ToArray());
+        if (r.StoresNote != null) o["storesNote"] = r.StoresNote;
         if (r.View is { } v)
         {
             o["view"] = new JsonObject
@@ -99,8 +102,12 @@ public static class GuildWire
                     stores[key] = v;
                 }
             }
+            List<string>? clamped = null;
+            if (o["clamped"] is JsonArray ca)
+                clamped = ca.Select(n => n?.GetValue<string>() ?? "").Where(Guild.Stores.Contains).Distinct().ToList();
             return new GuildReply(status, o["message"]?.GetValue<string>() ?? "", view, finished,
-                o["persisted"]?.GetValue<bool>() ?? true, stores, o["shortStore"]?.GetValue<string>());
+                o["persisted"]?.GetValue<bool>() ?? true, stores, o["shortStore"]?.GetValue<string>(),
+                clamped is { Count: > 0 } ? clamped : null, o["storesNote"]?.GetValue<string>());
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {

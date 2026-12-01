@@ -971,6 +971,38 @@ static IReadOnlyDictionary<string, long> Funds(long each) => Guild.Stores.ToDict
         "an unreadable store makes the service unavailable and it never overwrites the store");
 }
 
+// ---- store growth cap: the Node server's rule (server/playerstores.mjs); the stub applies it only when asked
+{
+    long t0 = 1_764_500_000_000;
+    Dictionary<string, long> S(long f, long w, long s, long g) => new() { ["Food"] = f, ["Wood"] = w, ["Stone"] = s, ["Gold"] = g };
+    var (first, firstClamped) = StoreGrowth.Cap(null, null, S(StoreGrowth.FirstReportMax + 1, 100, 0, 0), t0);
+    Check(first["Food"] == StoreGrowth.FirstReportMax && firstClamped.SequenceEqual(new[] { "Food" }), "a first report holds at most FirstReportMax per store");
+    var (later, laterClamped) = StoreGrowth.Cap(S(0, 100, 5, 0), t0, S(0, 2_000_000_000, 0, 61), t0 + 11_000);
+    Check(later["Wood"] == 100 + 11 * StoreGrowth.PerSecond && later["Stone"] == 0 && later["Gold"] == 61 && laterClamped.SequenceEqual(new[] { "Wood" }),
+        "a rise is capped at PerSecond per elapsed second; drops are taken");
+    Check(StoreGrowth.Cap(S(10, 10, 10, 10), t0, S(11, 10, 10, 10), t0 - 5_000).Clamped.SequenceEqual(new[] { "Food" })
+          && StoreGrowth.Cap(S(0, 0, 0, 0), t0, S(0, 0, 0, 2_000_000_000), t0 + 10 * StoreGrowth.WindowMs).Stores["Gold"] == StoreGrowth.PerSecond * StoreGrowth.WindowMs / 1000,
+        "a clock set back allows no rise; a long absence counts at most the window");
+    Check(StoreGrowth.Note(new[] { "Wood", "Gold" }, S(0, 760, 0, 60)) == "Server cap: Wood 760, Gold 60. Stores grow at most 60 per second since your last report.",
+        "the note text matches the Node server");
+
+    long now = t0;
+    var trusting = new LocalGuildService(new MemoryGuildStore(), () => now);
+    Check(!trusting.CapStoreGrowth && trusting.ReportStores("me", S(0, 2_000_000_000, 0, 0)).Result is { WasClamped: false } r0 && r0.Store("Wood") == 2_000_000_000,
+        "the local stub trusts reports by default (no growth cap)");
+    var capped = new LocalGuildService(new MemoryGuildStore(), () => now) { CapStoreGrowth = true };
+    capped.ReportStores("me", S(0, 100, 0, 0)).Wait();
+    now += 1_000;
+    var clampedReply = capped.ReportStores("me", S(0, 100, 0, 5_000)).Result;
+    Check(clampedReply.Clamped!.SequenceEqual(new[] { "Gold" }) && clampedReply.Store("Gold") == 60 && clampedReply.StoresNote!.StartsWith("Server cap: Gold 60."),
+        "with CapStoreGrowth on the stub clamps like the server");
+    var wire = GuildWire.FromJson(GuildWire.ToJson(clampedReply));
+    Check(wire.Clamped!.SequenceEqual(new[] { "Gold" }) && wire.StoresNote == clampedReply.StoresNote && wire.Store("Gold") == 60
+          && GuildWire.FromJson("{\"wire\":1,\"status\":\"Ok\",\"finished\":[],\"clamped\":[\"Mana\",\"Gold\",\"Gold\"]}").Clamped!.SequenceEqual(new[] { "Gold" })
+          && !GuildWire.FromJson("{\"wire\":1,\"status\":\"Ok\",\"finished\":[]}").WasClamped,
+        "clamped and storesNote travel on the wire; unknown stores are dropped");
+}
+
 // ---- kingdom visit: a read-only snapshot with a presence line
 {
     var tiles = new List<VisitTile> { new("Keep", 2, 2, BuildingState.Ready), new("Barracks", 2, 3, BuildingState.Worn) };

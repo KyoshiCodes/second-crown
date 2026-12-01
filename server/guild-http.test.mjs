@@ -140,6 +140,14 @@ test("guild + raid endpoints on the live server", async (t) => {
   assert.equal(aliceStores.json.stores.Gold, 9);
   const onDisk = JSON.parse(fs.readFileSync(path.join(dir, "guild", "stores.json"), "utf8")).players;
   assert.deepEqual([onDisk.discord_a.Gold, onDisk.me.Gold], [9, 20]);
+  assert.ok(onDisk.discord_a.reportedAtUnixMs > 0, "the report time is saved with the copy");
+  // the growth cap: an invented jump is clamped to the server's count and the reply says so
+  const inflated = await post("/api/guild/stores", { wire: 1, actor: "me", stores: { Food: 9, Wood: 9, Stone: 9, Gold: 2_000_000_000 } },
+    { Authorization: "Bearer alice" });
+  assert.equal(inflated.json.status, "Ok");
+  assert.deepEqual(inflated.json.clamped, ["Gold"]);
+  assert.ok(inflated.json.stores.Gold < 1_000_000, `clamped Gold ${inflated.json.stores.Gold}`);
+  assert.match(inflated.json.storesNote, /^Server cap: Gold /);
 
   // the Godot sign-in path: POST /guest hands out a token; guild and raid calls carry it and play as that account
   const guest = await (await fetch(base + "/guest?name=Wren", { method: "POST" })).json();

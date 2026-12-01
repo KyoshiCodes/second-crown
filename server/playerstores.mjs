@@ -1,8 +1,12 @@
 // The server's copy of each player's home stores (Food, Wood, Stone, Gold) for the Godot prototype.
 //
 // The economy still runs in the Godot client (no sim runs on the server for solo play), so income reaches this copy
-// through POST /api/guild/stores: the client reports its four totals and the copy takes them (prototype trust, like a
-// raid snapshot). Spending that the guild confirms happens here: a donation is checked against this copy and deducted
+// through POST /api/guild/stores: the client reports its four totals. The copy takes them, but only within the growth
+// cap (see capGrowth below): a store may rise by at most STORE_GROWTH_PER_SECOND for each second of server wall-clock
+// time since the copy was last written by a report, counting at most STORE_GROWTH_WINDOW_MS. A rise above that is
+// clamped to the allowed maximum and the reply names the clamped stores, so a modified client cannot invent resources.
+// Drops are always taken (the player spent). Raid loot the server confirmed is credited to the copy directly.
+// Spending that the guild confirms happens here: a donation is checked against this copy and deducted
 // from it before the reply says "Ok", and the client only debits its strip after that reply.
 //
 // Kept in DATA_DIR/guild/stores.json, written whole through the same temp-file-and-rename store as guild.json.
@@ -22,6 +26,13 @@ export const MAX_STORE_AMOUNT = 2147483647;
 export const MAX_STORE_PLAYERS = 5000;
 const MAX_PLAYER_ID = 64;
 
+/** Growth cap: whole units each store may gain per second of server wall-clock time since the last report. */
+export const STORE_GROWTH_PER_SECOND = 60;
+/** Growth cap: at most this much elapsed time counts (12 hours), so a long absence cannot bank an unlimited rise. */
+export const STORE_GROWTH_WINDOW_MS = 12 * 60 * 60 * 1000;
+/** Growth cap: the most one store may hold in a player's first report (no earlier copy to grow from). */
+export const FIRST_REPORT_MAX = 20000;
+
 export const SAVE_FAILED_STORES = "The server could not save your stores, so nothing changed. Try again.";
 
 /** Reads a request's "stores" object: all four stores, whole numbers from 0 to MAX_STORE_AMOUNT. Throws WireError. */
@@ -35,6 +46,33 @@ export function storesFrom(o) {
     out[s] = v;
   }
   return out;
+}
+
+/**
+ * The growth cap. old: the saved copy ({ Food, Wood, Stone, Gold, reportedAtUnixMs }) or null for a first report;
+ * reported: the client's four totals; now: the server clock (Unix ms).
+ * Returns { stores, clamped }: the totals the server accepts and the names of the stores it lowered (display order).
+ * A copy with no time stamp (written before the cap existed) counts the whole window.
+ */
+export function capGrowth(old, reported, now) {
+  const stores = {}, clamped = [];
+  let elapsedMs = STORE_GROWTH_WINDOW_MS;
+  if (old && old.reportedAtUnixMs > 0) elapsedMs = Math.min(STORE_GROWTH_WINDOW_MS, Math.max(0, now - old.reportedAtUnixMs));
+  const rise = Math.floor((STORE_GROWTH_PER_SECOND * elapsedMs) / 1000);
+  for (const s of STORES) {
+    const max = old ? Math.min(MAX_STORE_AMOUNT, old[s] + rise) : FIRST_REPORT_MAX;
+    if (reported[s] > max && reported[s] > (old?.[s] ?? 0)) {
+      stores[s] = Math.max(max, old?.[s] ?? 0);
+      clamped.push(s);
+    } else stores[s] = reported[s];
+  }
+  return { stores, clamped };
+}
+
+/** The reply note for clamped stores (the Godot client shows it as is). */
+export function growthNote(clamped, stores) {
+  const list = clamped.map((s) => `${s} ${stores[s].toLocaleString("en-US")}`).join(", ");
+  return `Server cap: ${list}. Stores grow at most ${STORE_GROWTH_PER_SECOND} per second since your last report.`;
 }
 
 const only = (row) => Object.fromEntries(STORES.map((s) => [s, row[s]]));
@@ -112,19 +150,22 @@ export function createPlayerStores({ store }) {
     },
 
     /**
-     * Takes a client report as the player's copy and writes it. Unchanged numbers write nothing.
-     * Returns { ok: true } or { ok: false, message } (nothing changed).
+     * Takes a client report as the player's copy, within the growth cap, and writes it with the report time.
+     * Unchanged numbers write nothing (and keep the earlier time stamp, so the allowance keeps growing).
+     * Returns { ok: true, clamped: [store names], note } or { ok: false, message } (nothing changed).
      */
-    report(id, stores, now) {
+    report(id, reported, now) {
       if (String(id ?? "").trim() === "" || id.length > MAX_PLAYER_ID) return { ok: false, message: "Sign in first" };
       const old = players[id];
       if (!old && Object.keys(players).length >= MAX_STORE_PLAYERS) return { ok: false, message: "The store ledger is full" };
+      const { stores, clamped } = capGrowth(old ?? null, reported, now);
+      const accepted = clamped.length === 0 ? { ok: true, clamped } : { ok: true, clamped, note: growthNote(clamped, stores) };
       if (old && STORES.every((s) => old[s] === stores[s])) {
-        return !dirty || save() ? { ok: true } : { ok: false, unavailable: true, message: SAVE_FAILED_STORES };
+        return !dirty || save() ? accepted : { ok: false, unavailable: true, message: SAVE_FAILED_STORES };
       }
       const wasDirty = dirty;
       players[id] = { ...only(stores), reportedAtUnixMs: now };
-      if (save()) return { ok: true };
+      if (save()) return accepted;
       if (old) players[id] = old; else delete players[id];
       dirty = wasDirty; // the failed write left the file as it was, so memory matches it again
       return { ok: false, unavailable: true, message: SAVE_FAILED_STORES };
@@ -150,6 +191,21 @@ export function createPlayerStores({ store }) {
         row[store] = before;
         pendingDonation = null;
       };
+    },
+
+    /**
+     * Adds loot the server confirmed (a claimed raid) to the copy, so the client's next report may include it without
+     * hitting the growth cap. The report time stamp is kept. No copy yet: nothing to credit. A failed write is retried.
+     */
+    credit(id, loot) {
+      const row = players[id];
+      if (!row || !loot) return;
+      let changed = false;
+      for (const s of STORES) {
+        const v = loot[s];
+        if (Number.isInteger(v) && v > 0) { row[s] = Math.min(MAX_STORE_AMOUNT, row[s] + v); changed = true; }
+      }
+      if (changed) save();
     },
 
     // The guild file now records this donation. The next stores write can omit the marker.

@@ -750,6 +750,24 @@ request was handled, whether the change was saved, and a `GuildView`.
 
 A `GuildView` has no methods that change anything. `Can(...)` on it only greys out buttons; the service checks again.
 
+**Store growth cap (Node server).** The server does not take reported stores on trust. Each store may rise by at most
+**60 per second** of server time since your last report (at most 12 hours count; a first report holds at most 20,000
+per store). Spending is always accepted, and raid loot the server confirmed is credited on its side. A larger rise is
+clamped to the allowed maximum. The reply stays `Ok` and adds `Clamped` (store names) and `StoresNote` (the server's
+text) to `GuildReply`. Godot then:
+
+1. sets each clamped store on the strip to the server's count (`MainGuild.ApplyStoreCap`), after any donation deduction
+   when the report came just before a donation;
+2. shows the toast **Stores · Server cap** with **Gold 1,260 · server count** (short, so it stays clear of the 6×6 board
+   by day and night);
+3. puts the server's full note in the **Stores** tab note line, e.g.
+   *Server cap: Gold 1,260. Stores grow at most 60 per second since your last report.*
+
+The rule is shared in `godot/core/Game.Core/StoreGrowth.cs`, which matches `server/playerstores.mjs`. The local stub
+keeps trusting reports (`LocalGuildService.CapStoreGrowth` is off) so offline play and staff store buttons behave as
+before; the `-- --guild` HTTP check turns it on to test the clamped reply. The **Gather all** / **+25** testing buttons
+are clamped on a real server. [Server rules](../../server/README.md#guild-and-raid-api-godot-prototype)
+
 **Time.** The service stamps build start, finish and reply from one clock sample (Unix ms). The client polls every 5 s. At the
 deadline it asks again and shows **Awaiting confirmation** until the service confirms completion. A remote client uses the
 last service timestamp plus locally elapsed time to display the countdown.

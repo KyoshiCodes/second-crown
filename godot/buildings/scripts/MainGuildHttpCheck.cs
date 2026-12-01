@@ -115,6 +115,34 @@ public partial class Main
         Check(shortReply is { Status: GuildReplyStatus.Refused, ShortStore: "Wood" } && shortReply.Store("Wood") == 10 && _guild.Treasury("Wood") == 25
               && _hud.Get("Wood") == 75 && shortReply.Message.StartsWith("Not enough Wood on the server"),
             "the server checks its own copy of your stores and refuses a donation it cannot cover");
+        // ---- the growth cap (the stub runs the Node server's rule when CapStoreGrowth is on)
+        server.CapStoreGrowth = true;
+        _hud.Set("Food", 1_000);
+        _hud.Set("Wood", 10);
+        _hud.Set("Stone", 1_000);
+        _hud.Set("Gold", 2_000_000_000);
+        SyncGuild();
+        Check(await Until(() => !_guildBusy && _hud.Get("Gold") < 1_000_000), "an invented Gold total is sent and answered");
+        long ServerCount(string store) => server.Donate(_player.Id, store, 0).Result.Store(store) ?? -1; // refused: reads the copy only
+        long serverGold = ServerCount("Gold");
+        Check(_hud.Get("Gold") == serverGold && serverGold <= 1_000 + StoreGrowth.PerSecond * 600 && _hud.Get("Wood") == 10
+              && _hud.ToastText == "Stores · Server cap" && _storesNote.Text.StartsWith("Server cap: Gold ")
+              && _storesReported?["Gold"] == serverGold && !StoresChangedFor(_player.Id),
+            $"a clamped report sets the strip to the server's count and shows a short note (Gold {_hud.Get("Gold")}, '{_storesNote.Text}')");
+        _sky.JumpTo(DayPhase.Night);
+        await Frames(12);
+        Check(DockClear() && StripFits(), "the server-cap toast stays clear of the board at night");
+        await Shot("http_store_cap_night");
+        _sky.JumpTo(DayPhase.Day);
+        _hud.Set("Stone", 2_000_000_000);
+        long treasuryStone = _guild.Treasury("Stone");
+        DonateToGuild("Stone");
+        Check(await Until(() => !_guildBusy && !_guildDonating), "a donation after an invented Stone total gets its reply");
+        long serverStone = ServerCount("Stone");
+        Check(_guild.Treasury("Stone") == treasuryStone + GameCore.Guild.DonateStep && _hud.Get("Stone") == serverStone
+              && serverStone < 1_000_000 && _hud.ToastText == "Stores · Server cap",
+            $"the report before a donation is clamped; the donation is paid from the server's count and the strip matches it (Stone {_hud.Get("Stone")})");
+        server.CapStoreGrowth = false;
         Check(await server.ReportStores(_player.Id, GameCore.Guild.Stores.ToDictionary(s => s, _ => 10_000L)) is { Ok: true }, "fund the server copy for the build");
         foreach (var s in GameCore.Guild.Stores) await server.Donate(_player.Id, s, 400); // another member's donations, on the server
         var build = await GuildCall(s => s.StartBuild(MyGuildId, "war_hall"), "War Hall");
