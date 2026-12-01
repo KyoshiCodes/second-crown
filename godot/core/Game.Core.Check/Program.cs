@@ -1184,6 +1184,14 @@ foreach (var sc in scenarios)
     Check(svc.FetchRaids("me").Result.Resolved.Count == 0, "a raid resolves once");
     Check(svc.FetchRaids("rival").Result.Raids.Count == 0 && svc.FetchRaids("rival").Result.Target(ford.Id)!.Revision == 2,
         "others see the defender's new state but not your raid list");
+    raidStore.FailWrites = true;
+    var failedClaim = svc.ClaimRaid("me", raid.Id).Result;
+    Check(!failedClaim.Ok && !failedClaim.Persisted && failedClaim.Claimed.Count == 0 && failedClaim.Raid(raid.Id)!.Unclaimed,
+        "a failed ledger write leaves the raid claimable without releasing a payout");
+    var beforeRetry = new LocalGuildService(guildStore, () => now, raidStore).FetchRaids("me").Result;
+    Check(beforeRetry.Raid(raid.Id)!.Unclaimed, "a restarted service still sees the unclaimed payout after a failed write");
+    raidStore.FailWrites = false;
+    Check(svc.FetchRaids("me").Result.Persisted, "fetch retries the ledger write even without a new resolution");
     var claim = svc.ClaimRaid("me", raid.Id).Result;
     Check(claim.Ok && claim.Claimed["Food"] == a.Loot["Food"] && claim.Raid(raid.Id)!.LootClaimed, "the loot is handed over");
     var again = svc.ClaimRaid("me", raid.Id).Result;

@@ -76,10 +76,11 @@ public partial class Main
         _visitShareButton = Btn(row, ShareVisitCard, "button only", "Share mine");
         _visitShareButton.Name = "VisitShare";
         _visitShareButton.Alignment = HorizontalAlignment.Center;
-        _visitRaidButton = Btn(row, RaidVisitedHold, "button only", "Raid");
+        _visitRaidButton = Btn(row, RaidVisitedHold, "button only", "Plan raid");
         _visitRaidButton.Name = "VisitRaid";
         _visitRaidButton.Alignment = HorizontalAlignment.Center;
         _visitRaidButton.SizeFlagsStretchRatio = 0.6f;
+        CompactButton(_visitRaidButton);
         _visitRaidButton.Disabled = true;
         _visitShareButton.TooltipText = "Write a visit card (your board, hero and name) to the visits folder.\nSend that file to a friend; they put it in their own visits folder.";
 
@@ -132,8 +133,8 @@ public partial class Main
         _visitGoButton.Text = away ? "Leave visit" : "Open snapshot";
         string text;
         if (away)
-            text = $"[color=#{gold}][b]Read-only snapshot[/b][/color]\nClick a tile to inspect it." +
-                   (_visitRaidId == null ? " Raid declares a separate attack." : "") + $"\n[color=#{dim}]Esc returns home to play.[/color]";
+            text = $"[color=#{gold}][b]Read-only snapshot[/b][/color]\nClick a tile to inspect it. Esc goes home." +
+                   (_visitRaidId == null ? $"\n[color=#{dim}]Plan raid opens the Raid view.[/color]" : "");
         else if (src == null) text = $"[color=#{dim}]No saves to visit.[/color]";
         else
         {
@@ -596,7 +597,7 @@ public partial class Main
             if (v.Hero is { } h)
                 lines.Add($"Hero: total level {h.TotalLevel} · {h.Kills:N0} slain · {h.Style}" + (h.Gear.Count > 0 ? $" · {string.Join(", ", h.Gear.Take(2))}" : ""));
             if (v.Stores.Count > 0)
-                lines.Add(string.Join(" · ", GameHud.StoreNames.Where(v.Stores.ContainsKey)
+                lines.Add(($"{(_visitRaidId == null ? "Saved stores" : "Service stores")} · ") + string.Join(" · ", GameHud.StoreNames.Where(v.Stores.ContainsKey)
                     .Select(s => $"[color=#{UiTheme.Hex(GameHud.StoreColor(s))}]{v.Stores[s]}[/color] {s}")) + (v.Sky.Length > 0 ? $"  [color=#{dim}]· {v.Sky}[/color]" : ""));
             lines.Add(pickLine.Length > 0 ? pickLine : $"[color=#{dim}]Click a tile to inspect it[/color]");
         }

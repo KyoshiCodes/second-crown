@@ -13,6 +13,7 @@ public partial class Main
     private sealed class HeldRaidService(IGuildService service) : IGuildService
     {
         public TaskCompletionSource<RaidReply> Held { get; private set; }
+        public RaidReply LastClaim { get; private set; }
         public void Hold() => Held = new TaskCompletionSource<RaidReply>();
         public void Release() => Held = null;
         public bool Remote => service.Remote;
@@ -24,7 +25,7 @@ public partial class Main
         public Task<GuildReply> ReportPresence(string actorId, string name, string action) => service.ReportPresence(actorId, name, action);
         public Task<RaidReply> FetchRaids(string actorId) => Held?.Task ?? service.FetchRaids(actorId);
         public Task<RaidReply> DeclareRaid(string actorId, RaidFighter attacker, RaidTarget target) => service.DeclareRaid(actorId, attacker, target);
-        public Task<RaidReply> ClaimRaid(string actorId, string raidId) => service.ClaimRaid(actorId, raidId);
+        public async Task<RaidReply> ClaimRaid(string actorId, string raidId) => LastClaim = await service.ClaimRaid(actorId, raidId);
     }
 
     /// <summary>
@@ -122,8 +123,8 @@ public partial class Main
         Check(_raidView.Visible && !_guildFeedback.Visible && DockClear(), $"Guild ▸ Raid opens and clears the board (dock {_hud.Dock.GetGlobalRect()})");
         Check(_raids != null && _raids.Targets.Count == 3 && RaidTargets().Count == 3 && _raidTargetButton.Text.StartsWith("Greywater Ford (1/3)"),
             $"three held provinces come from the service ({_raidTargetButton.Text})");
-        Check(Fits(_raidDeclareButton) && Fits(_raidScoutButton) && !_raidDeclareButton.Disabled && _raidStatusLabel.Text == "Raid service · Local",
-            "Declare and Scout show whole labels; the status names the local service");
+        Check(Fits(_raidDeclareButton) && Fits(_raidScoutButton) && !_raidDeclareButton.Disabled && _raidStatusLabel.Text == "Province raid target",
+            "Declare and Scout show whole labels and identify the target type");
         CycleRaidTarget(1);
         CycleRaidTarget(-1);
         var ford = SelectedRaidTarget();
@@ -137,7 +138,7 @@ public partial class Main
         var raid = MarchingRaid;
         Check(raid != null && raid.DeclaredAtUnixMs == declaredAt && raid.ArrivesAtUnixMs == declaredAt + RaidRules.MarchMs && raid.TargetId == ford.Id,
             "Declare raid sends one request; the service stamps the march on its clock");
-        Check(_raidDeclareButton.Disabled && _raidDeclareButton.Text == "Marching…" && _raidStatusLabel.Text.StartsWith("Marching · 30s"),
+        Check(_raidDeclareButton.Disabled && _raidDeclareButton.Text == "Marching…" && _raidStatusLabel.Text.StartsWith("30s left"),
             $"one raid at a time; the status counts down ({_raidStatusLabel.Text})");
         Check(_raids.Target(ford.Id).Stores["Food"] == ford.Stores["Food"] && _raidLootApplied == 0 && _raidLootTotals.Count == 0, "the defender and your stores are unchanged while marching");
         Check(RaidPresenceOk(), "your presence says you are raiding");
@@ -186,18 +187,28 @@ public partial class Main
             UpdateRaids(0);
             await Frames(1);
         }
-        var replay = _raidText.GetParsedText();
+        var confirmedLedger = _raids;
+        await RaidCall(_ => Task.FromResult(held.LastClaim with { Revision = confirmedLedger.Revision - 1 }), claimId: raid.Id);
         Check(_raidLootApplied == 1 && LootIs(offline.Loot) && !(await local.ClaimRaid(MyGuildId, raid.Id)).Ok,
-            "the loot is never applied twice");
-        Check(replay.Contains("Victory · ") && replay.Contains("declares a raid on Greywater Ford") && replay.Contains("collected")
-              && offline.Replay.All(l => replay.Contains(l.Text)), "the Raid view shows the confirmed result and the whole short replay");
-        Check(_raidText.ScrollActive && DockClear() && _raidStatusLabel.Text.StartsWith("Loot · +"), $"the replay scrolls inside the dock ({_raidStatusLabel.Text})");
+            "a replayed payout is never applied twice");
+        Check(ReferenceEquals(_raids, confirmedLedger), "a stale claim reply cannot roll back the confirmed ledger");
+        Check(_raidResultLabel.Text == "Victory · Greywater Ford" && _raidText.GetParsedText().Contains("Loot collected")
+              && _raidResultLabel.TooltipText.Contains(ClockTime(raid.ArrivesAtUnixMs)), "result and wall-clock arrival are visible before scrolling");
         Check(_raidDeclareButton.Disabled && _raidDeclareButton.TooltipText.StartsWith("Raid again in"), "a cooldown before raiding the same province again");
         await Shot("result_day");
+        Click(_raidReplayButton);
+        await Frames(2);
+        var replay = _raidText.GetParsedText();
+        Check(replay.StartsWith("+00:00.0") && replay.Contains("+00:30.0") && offline.Replay.All(l => replay.Contains(l.Text))
+              && _raidText.ScrollActive && DockClear() && _raidResultLabel.IsVisibleInTree(), "all replay events use recorded times and the outcome stays pinned");
+        await Shot("replay_day");
         _sky.JumpTo(DayPhase.Night);
         _sky.SetWeather(Weather.Snow);
         await Frames(16);
         Check(DockClear() && _raidText.IsVisibleInTree() && _raidStatusLabel.IsVisibleInTree(), "the Raid view stays inside the dock at snowy night");
+        await Shot("replay_night");
+        Click(_raidReplayButton);
+        await Frames(2);
         await Shot("result_night");
 
         // ---- scouting: a read-only look at the province, drawn from the service's copy (with the damage)
@@ -224,19 +235,21 @@ public partial class Main
         _visitSourceIndex = 0;
         Click(_visitGoButton);
         await Frames(8);
-        Check(Visiting && _visit.Owner == "Rowan of Ashford" && !_visitRaidButton.Disabled, "visiting the sample enables Raid");
+        Check(Visiting && _visit.Owner == "Rowan of Ashford" && !_visitRaidButton.Disabled && _visitRaidButton.Text == "Plan raid", "visiting the sample offers raid planning");
         var visitTiles = _visit.Tiles;
         var visitStores = _visit.Stores;
         Click(_visitRaidButton);
         await Frames(3);
         var snap = SelectedRaidTarget();
         Check(_raidView.Visible && snap.Kind == RaidTargetKind.Snapshot && snap.Holder == "Rowan of Ashford" && _raidTargetButton.Text.StartsWith("Rowan of Ashford's hold (1/"),
-            "Visit ▸ Raid opens Guild ▸ Raid with the visited hold selected");
+            "Plan raid opens Guild ▸ Raid with the visited hold selected");
+        Check(MarchingRaid == null && _raids.Target(snap.Id) == null && _raidStatusLabel.Text == "Snapshot raid target",
+            "planning selects a target without declaring a raid");
         Check(_raidViewButton.ButtonPressed && !Find<Button>("GuildVisitView").ButtonPressed && !_visitView.Visible, "only the Raid tab is lit");
         Click(_raidDeclareButton);
         await Frames(2);
         Check(MarchingRaid?.TargetId == snap.Id && ReferenceEquals(_visit.Tiles, visitTiles), "a raid on the visited hold is declared; the snapshot is untouched");
-        Check(_selectionPanel.Body.GetParsedText().Contains("Raid marching"), "the visit card says a raid is marching");
+        Check(_selectionPanel.Body.GetParsedText().Contains("Service raid · Marching"), "the visit card identifies the service's marching raid");
         blocked = _visitKeysBlocked;
         foreach (var key in new[] { Key.A, Key.Key5, Key.F5 })
         {
@@ -256,7 +269,7 @@ public partial class Main
               && visitTiles.All(t => t.State != BuildingState.Worn || snapDone.Result.Damaged == null || t.Row != snapDone.Result.Damaged.Value.Row || t.Col != snapDone.Result.Damaged.Value.Col),
             "the raid resolves; the snapshot on screen is exactly as it was read");
         string card = _selectionPanel.Body.GetParsedText();
-        Check(card.Contains("Raided · fell") && card.Contains("(service)") && CardClear(), $"the visit card shows the service's ledger for that hold ({card.Split('\n').FirstOrDefault(l => l.Contains("Raided"))})");
+        Check(card.Contains("Service raid · Victory") && card.Contains("Saved stores") && CardClear(), "the visit card separates the service result from the frozen stores");
         await Shot("visit_raided_day");
         KeyPress(Key.Escape);
         await Frames(3);
@@ -270,6 +283,23 @@ public partial class Main
         await Frames(2);
         Check(_raids?.Raid(raid.Id) is { LootClaimed: true } r2 && Fingerprint(r2.Result!) == Fingerprint(offline) && _raidLootApplied == paidBefore,
             "a restarted service returns the same results and claims (no second payout)");
+
+        var experiencedHero = _hero;
+        _hero = new GameCore.Hero(2026, ClockNow);
+        ResetKingdomFor(_hero);
+        _raidTargetId = "province:high_cairn";
+        var cairn = SelectedRaidTarget();
+        RefreshRaidUi();
+        Click(_raidDeclareButton);
+        SkipClock(RaidRules.MarchMs);
+        UpdateRaids(0);
+        await Frames(3);
+        Check(_raidResultLabel.Text == "Repelled · High Cairn" && _raidText.GetParsedText().Contains("No loot\nNo building damage")
+              && _raids.Target(cairn.Id).Stores.SequenceEqual(cairn.Stores) && _raidLootApplied == paidBefore && DockClear(),
+            "a repelled raid shows the outcome with no payout or damage");
+        await Shot("repelled_day");
+        _hero = experiencedHero;
+        ResetKingdomFor(_hero);
 
         // ---- everything else still works
         Check(!_hud.StoresReserved, "no stores left reserved");

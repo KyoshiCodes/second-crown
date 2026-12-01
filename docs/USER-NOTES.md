@@ -5,9 +5,9 @@ Newest first. Plain language for playtesters.
 ## 2026-11-30 — Raid other holds (Godot test bench)
 
 - **Guild ▸ Raid.** Pick a target with **◂ / ▸**: Greywater Ford (easy), Thornfield March or High Cairn (hard). Press **Declare raid**. Your raiders march for 30 seconds while your hero keeps fighting at home.
-- **The result comes from the "server".** When they arrive, the game asks the guild service to fight it out. You get **Victory** or **Repelled**, the loot, and a short replay with a time on each line. The same raid always plays out the same way.
-- **Loot lands once.** Won food, wood, stone and gold go into your stores automatically, exactly once.
-- **Raid someone you are visiting.** While you look around a kingdom from **Guild ▸ Visit**, press **Raid**. The visit stays look-only and the kingdom on screen does not change. The card adds a **Raided** line showing what the service now records for that hold.
+- **Read the confirmed result.** When the service replies, **Victory** or **Repelled** stays visible above the loot, any building wear, and the arrival time. Hover the outcome for the full local times. Open **Replay** and scroll through the recorded events. `+00:30.0` means 30 seconds after declaration. **Result** returns to the summary.
+- **Loot lands once.** Won stores are collected automatically when the service confirms the saved claim. **Loot pending** means collection is still waiting.
+- **Plan a raid while visiting.** **Plan raid** in **Guild ▸ Visit** picks that hold and opens the Raid view. Press **Declare raid** there to send the request. The visit stays read-only and the card labels the **Service raid** result separately from the saved stores.
 - **Scout** opens a province (look-only) so you can see the building your raid damaged.
 - One raid at a time, and 5 minutes before you can hit the same target again.
 

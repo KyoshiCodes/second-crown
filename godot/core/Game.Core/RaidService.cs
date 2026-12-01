@@ -94,6 +94,7 @@ public sealed partial class LocalGuildService
     private readonly List<RaidRecord> _raids = new();
     private long _raidRevision = 1;
     private int _nextRaidId = 1;
+    private bool _raidDirty;
 
     /// <summary>Why the stored raid ledger could not be loaded (null when it loaded or there was none).</summary>
     public string? RaidUnavailableReason { get; private set; }
@@ -163,7 +164,7 @@ public sealed partial class LocalGuildService
         if (RaidUnavailableReason != null) return Task.FromResult(RaidReply.Unavailable("Raid ledger not loaded"));
         long now = _clock();
         var resolved = AdvanceRaids(now);
-        bool persisted = resolved.Count == 0 || SaveRaids(now);
+        bool persisted = !_raidDirty || SaveRaids(now);
         return Task.FromResult(RaidReplyFor(actorId, GuildReplyStatus.Ok, "", now, resolved, null, persisted));
     }
 
@@ -173,7 +174,7 @@ public sealed partial class LocalGuildService
         long now = _clock();
         var resolved = AdvanceRaids(now);
         RaidReply No(string why) => RaidReplyFor(actorId, GuildReplyStatus.Refused, why, now, resolved, null,
-            resolved.Count == 0 || SaveRaids(now));
+            !_raidDirty || SaveRaids(now));
         if (string.IsNullOrWhiteSpace(actorId)) return Task.FromResult(No("Sign in first"));
         if (attacker == null || target == null || string.IsNullOrEmpty(target.Id)) return Task.FromResult(No("No target"));
         attacker = attacker.Sane();
@@ -212,6 +213,7 @@ public sealed partial class LocalGuildService
         _raids.Insert(0, raid);
         TrimRaids();
         _raidRevision++;
+        _raidDirty = true;
         if (_guild?.Member(actorId) != null) Touch(actorId, $"raiding {known.Name}", now);
         return Task.FromResult(RaidReplyFor(actorId, GuildReplyStatus.Ok, $"Raid on {known.Name} declared", now, resolved, null, SaveRaids(now)));
     }
@@ -225,11 +227,17 @@ public sealed partial class LocalGuildService
         string? why = i < 0 ? "No such raid" : _raids[i].Marching ? "The raid has not returned yet"
             : _raids[i].LootClaimed ? "Loot already collected" : !_raids[i].Unclaimed ? "Nothing to collect" : null;
         if (why != null)
-            return Task.FromResult(RaidReplyFor(actorId, GuildReplyStatus.Refused, why, now, resolved, null, resolved.Count == 0 || SaveRaids(now)));
-        var loot = _raids[i].Result!.Loot;
-        _raids[i] = _raids[i] with { LootClaimed = true };
+            return Task.FromResult(RaidReplyFor(actorId, GuildReplyStatus.Refused, why, now, resolved, null, !_raidDirty || SaveRaids(now)));
+        var unclaimed = _raids[i];
+        _raids[i] = unclaimed with { LootClaimed = true };
         _raidRevision++;
-        return Task.FromResult(RaidReplyFor(actorId, GuildReplyStatus.Ok, "Loot collected", now, resolved, loot, SaveRaids(now)));
+        if (SaveRaids(now))
+            return Task.FromResult(RaidReplyFor(actorId, GuildReplyStatus.Ok, "Loot collected", now, resolved, unclaimed.Result!.Loot, true));
+
+        // A payout must survive restart before the client can credit home stores.
+        _raids[i] = unclaimed;
+        _raidRevision--;
+        return Task.FromResult(RaidReplyFor(actorId, GuildReplyStatus.Refused, "Loot save pending", now, resolved, null, false));
     }
 
     /// <summary>Stores the raid ledger now (Menu and quit). False when it could not.</summary>
@@ -257,6 +265,7 @@ public sealed partial class LocalGuildService
                 _raids[ri] = raid with { Status = RaidStatus.Resolved, Result = result };
             }
             _raidRevision++;
+            _raidDirty = true;
             done.Add(raid.Id);
         }
         return done;
@@ -275,14 +284,15 @@ public sealed partial class LocalGuildService
 
     private bool SaveRaids(long now)
     {
-        if (_raidStore == null) return true;
         try
         {
-            _raidStore.Write(RaidWire.LedgerToJson(new RaidLedger(_raidRevision, _nextRaidId, _targets, _raids), now));
+            _raidStore?.Write(RaidWire.LedgerToJson(new RaidLedger(_raidRevision, _nextRaidId, _targets, _raids), now));
+            _raidDirty = false;
             return true;
         }
         catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
         {
+            _raidDirty = true;
             return false;
         }
     }

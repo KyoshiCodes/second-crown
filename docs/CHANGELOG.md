@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot raid result and replay polish
+
+- Pinned the confirmed outcome, showed the loot and building wear in the result, and added a separate scrollable **Replay** button with elapsed event timestamps.
+- Renamed the visit shortcut **Plan raid**. It selects the visited snapshot and opens the Raid view. The visit card labels the service result and the saved stores separately.
+- Required a saved, matching claim before crediting loot and ignored duplicate receipts and stale ledger views. Failed ledger writes retry, and a failed claim stays available for collection.
+
 ## 2026-11-30 — Godot prototype: asynchronous PvP raids (asset work only)
 
 - **Core (`godot/core/Game.Core/Raid.cs`, `RaidService.cs`, `RaidWire.cs`):** `RaidFighter` (the hero's combat numbers, clamped by `Sane`), `RaidTarget` (province or snapshot, read-only, with a revision), `RaidRules.Resolve` (deterministic fight with the hero's maths on an FNV-1a seed of attacker, target, revision and declaration time; at most 150 ticks; defender holds on a draw; victory takes 12% of each store, max 250, and wears one building) and `RaidRules.Apply`. `IRaidService` (`FetchRaids`, `DeclareRaid`, `ClaimRaid`) is a thin extension of `IGuildService`. `LocalGuildService` gains the raid half: three seeded provinces, a 30 s march on the service clock, one raid per raider, no double attacks, a 5 min cooldown per target, own-hold refusal, loot handed over once, `user://raids.json` storage, Unavailable on a damaged ledger (never overwritten). `HeroGlance.Fighter` lets a visited hero defend its hold. `RaidWire` serializes replies, declarations and the ledger.

@@ -34,18 +34,21 @@ public partial class Main
     private long _raidsReceivedAt;
     private bool _raidBusy, _raidUnavailable;
     private string _raidTargetId;             // selected target
-    private string _raidShownId;              // raid whose replay is shown
     private string _raidStatus = "", _raidPending = "";
     private Color _raidStatusColor;
     private float _raidSyncTimer;
-    private long _raidDueRetryAt;
+    private long _raidDueRetryAt, _raidClaimRetryAt;
+    private long _raidUiSecond = -1;
     private string _visitRaidId;              // province being scouted (redrawn from confirmed replies)
     private int _raidLootApplied;             // claims applied to the strip (checked by -- --raid)
     private readonly Dictionary<string, int> _raidLootTotals = new(); // what confirmed claims added, per store
+    private readonly HashSet<(string Actor, string Raid, long DeclaredAt)> _creditedRaids = new();
+    private bool _raidReplayOpen;
 
     private VBoxContainer _raidView;
     private Button _raidPrevButton, _raidTargetButton, _raidScoutButton, _raidDeclareButton, _raidViewButton, _visitRaidButton;
-    private Label _raidStatusLabel;
+    private Label _raidStatusLabel, _raidResultLabel;
+    private Button _raidReplayButton;
     private ProgressBar _raidBar;
     private RichTextLabel _raidText;
 
@@ -94,6 +97,20 @@ public partial class Main
         cell.AddChild(_raidStatusLabel);
         _raidBar = Bar(RaidColor, 6f);
         cell.AddChild(_raidBar);
+
+        var resultRow = GameHud.Row(view);
+        resultRow.Name = "RaidResultRow";
+        _raidResultLabel = UiTheme.Caption();
+        _raidResultLabel.Name = "RaidResult";
+        _raidResultLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _raidResultLabel.ClipText = true;
+        _raidResultLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _raidResultLabel.MouseFilter = Control.MouseFilterEnum.Pass;
+        resultRow.AddChild(_raidResultLabel);
+        _raidReplayButton = UiTheme.Button(resultRow, "Replay", ToggleRaidReplay, "button only");
+        _raidReplayButton.Name = "RaidReplay";
+        _raidReplayButton.Alignment = HorizontalAlignment.Center;
+        CompactButton(_raidReplayButton);
 
         _raidText = HeroText("RaidText", 52f);
         _raidText.ScrollActive = true;
@@ -151,7 +168,9 @@ public partial class Main
         _raidBusy = _raidUnavailable = false;
         _raidStatus = _raidPending = "";
         _raidDueRetryAt = 0;
+        _raidClaimRetryAt = 0;
         _raidSyncTimer = 0;
+        _raidReplayOpen = false;
         SyncRaids();
     }
 
@@ -162,46 +181,40 @@ public partial class Main
     /// (once: the service hands it over once). Replies older than the ledger we show are otherwise ignored.
     /// Returns null when nothing was received.
     /// </summary>
-    private async Task<RaidReply> RaidCall(System.Func<IRaidService, Task<RaidReply>> request, string pending = "")
+    private async Task<RaidReply> RaidCall(System.Func<IRaidService, Task<RaidReply>> request, string pending = "", string claimId = null)
     {
         if (_raidBusy || _guildService == null) return null;
         var service = _guildService;
+        string actor = MyGuildId;
         _raidBusy = true;
         _raidPending = pending;
         if (pending.Length > 0) RefreshRaidUi();
         try
         {
             var r = await request(service);
-            if (!ReferenceEquals(service, _guildService) || !IsInsideTree()) return null;
+            if (!ReferenceEquals(service, _guildService) || !IsInsideTree() || actor != MyGuildId) return null;
             if (r.Status == GuildReplyStatus.Unavailable)
             {
                 _raidUnavailable = true;
                 SetRaidStatus("Unavailable", r.Message, GameHud.RefuseColor);
                 return r;
             }
+            // A matching claim can carry a payout even if its ledger view is older than the view on screen.
+            CreditRaidLoot(r, claimId, actor);
+            if (_raids != null && (r.Revision < _raids.Revision
+                || (r.Revision == _raids.Revision && r.ServerUnixMs < _raids.ServerUnixMs))) return null;
+            if (_raidUnavailable) _raidStatus = "";
             _raidUnavailable = false;
-            if (r.Ok && r.Claimed.Count > 0)
-            {
-                foreach (var (store, amount) in r.Claimed)
-                {
-                    if (amount <= 0) continue;
-                    _hud.Change(store, amount);
-                    _raidLootTotals[store] = _raidLootTotals.GetValueOrDefault(store) + amount;
-                }
-                _raidLootApplied++;
-                RefreshStoresUi();
-            }
-            if (_raids != null && r.Revision < _raids.Revision) return r;
+            string previousResult = ShownRaid?.Id;
             _raids = r;
             _raidsReceivedAt = ClockNow;
-            foreach (var id in r.Resolved)
-                if (r.Raid(id) is { Result: { } res } done)
-                {
-                    _raidShownId = done.Id;
-                    SetRaidStatus(res.Victory ? "Victory" : "Repelled", $"{done.TargetName} · {res.Exchanges} exchanges",
-                        res.Victory ? GameHud.GainColor : GameHud.RefuseColor);
-                    _hud.Toast($"Raid · {(res.Victory ? "Victory" : "Repelled")}", $"{done.TargetName}: {res.Summary}", res.Victory);
-                }
+            if (ShownRaid is { Result: { } res } done && done.Id != previousResult)
+            {
+                _raidReplayOpen = false;
+                _raidStatus = "";
+                if (r.Resolved.Contains(done.Id))
+                    _hud.Toast($"Raid · {res.Outcome}", $"{done.TargetName} · {res.Exchanges} exchanges", res.Victory);
+            }
             RefreshScoutedProvince();
             return r;
         }
@@ -209,6 +222,7 @@ public partial class Main
         {
             if (!ReferenceEquals(service, _guildService) || !IsInsideTree()) return null;
             GD.PushWarning($"Raid service: {e.Message}");
+            _raidUnavailable = true;
             SetRaidStatus("Unavailable", "No reply. Showing the last confirmed raids", GameHud.RefuseColor);
             return null;
         }
@@ -224,6 +238,22 @@ public partial class Main
         }
     }
 
+    private void CreditRaidLoot(RaidReply reply, string claimId, string actor)
+    {
+        if (claimId == null || !reply.Ok || !reply.Persisted || reply.Claimed.Count == 0
+            || reply.Raid(claimId) is not { LootClaimed: true, Result.Victory: true } raid || raid.AttackerId != actor
+            || !_creditedRaids.Add((actor, raid.Id, raid.DeclaredAtUnixMs))) return;
+        foreach (string store in GameHud.StoreNames)
+        {
+            int amount = reply.Claimed.GetValueOrDefault(store);
+            if (amount <= 0) continue;
+            _hud.Change(store, amount);
+            _raidLootTotals[store] = _raidLootTotals.GetValueOrDefault(store) + amount;
+        }
+        _raidLootApplied++;
+        RefreshStoresUi();
+    }
+
     /// <summary>
     /// Every frame from _Process: asks the service once a marching raid's arrival time has passed (then every second
     /// until it answers with a result), refreshes every 5 s while the Raid view is open, and collects won loot.
@@ -231,11 +261,13 @@ public partial class Main
     private void UpdateRaids(double delta)
     {
         if (_guildService == null) return;
-        if (_raidBusy)
+        long second = RaidNow / 1000;
+        if (_raidView.IsVisibleInTree() && second != _raidUiSecond && (MarchingRaid != null || _raids?.Raids.Count > 0))
         {
-            if (MarchingRaid != null && _raidView.IsVisibleInTree()) RefreshRaidUi(); // the countdown keeps moving while we wait
-            return;
+            _raidUiSecond = second;
+            RefreshRaidUi();
         }
+        if (_raidBusy) return;
         _raidSyncTimer += (float)delta;
         bool due = MarchingRaid is { } m && RaidNow >= m.ArrivesAtUnixMs && ClockNow >= _raidDueRetryAt;
         if (due || (_raidSyncTimer >= GuildSyncEvery && _raidView.IsVisibleInTree()))
@@ -244,22 +276,22 @@ public partial class Main
             if (due) _raidDueRetryAt = ClockNow + 1_000;
             SyncRaids();
         }
-        else if (!_raidUnavailable && _raids?.Raids.FirstOrDefault(r => r.Unclaimed) is { } won) ClaimRaidLoot(won.Id);
-        else if (MarchingRaid != null && _raidView.IsVisibleInTree()) RefreshRaidUi();
+        else if (!_raidUnavailable && ClockNow >= _raidClaimRetryAt && _raids?.Raids.FirstOrDefault(r => r.Unclaimed) is { } won)
+            ClaimRaidLoot(won.Id);
     }
 
     private async void DeclareRaid()
     {
-        if (_raidBusy || _guildService == null || _hero == null || MarchingRaid != null || SelectedRaidTarget() is not { } target) return;
+        if (_raidBusy || _raidUnavailable || _guildService == null || _hero == null || MarchingRaid != null || SelectedRaidTarget() is not { } target) return;
         var attacker = RaidFighter.FromHero(_player?.Name ?? "You", _hero);
         var r = await RaidCall(s => s.DeclareRaid(MyGuildId, attacker, target), $"Declaring raid on {target.Name}");
         if (r == null || !IsInsideTree()) return;
-        if (r.Ok)
+        if (r.Ok && r.Raids.FirstOrDefault(x => x.Marching && x.TargetId == target.Id) is { } declared)
         {
             _raidTargetId = target.Id;
-            _raidShownId = r.Raids.FirstOrDefault()?.Id;
-            SetRaidStatus("Marching", r.Message, UiTheme.Gold);
-            _hud.Toast("Raid declared", $"{target.Name} · the raiders arrive in {WallTimer.Countdown(RaidRules.MarchMs)}", true);
+            _raidStatus = "";
+            _raidReplayOpen = false;
+            _hud.Toast("Raid confirmed", $"{declared.TargetName} · arrives at {ClockTime(declared.ArrivesAtUnixMs)}", true);
         }
         else if (r.Status == GuildReplyStatus.Refused) SetRaidStatus("Declined", r.Message, GameHud.RefuseColor);
         RefreshRaidUi();
@@ -267,12 +299,10 @@ public partial class Main
 
     private async void ClaimRaidLoot(string raidId)
     {
-        var r = await RaidCall(s => s.ClaimRaid(MyGuildId, raidId), "Collecting loot");
-        if (r is { Ok: true })
-        {
-            string loot = string.Join(" ", r.Claimed.Where(kv => kv.Value > 0).Select(kv => $"+{kv.Value} {kv.Key}"));
-            SetRaidStatus("Loot", loot, GameHud.GainColor);
-        }
+        _raidClaimRetryAt = ClockNow + 1_000;
+        var r = await RaidCall(s => s.ClaimRaid(MyGuildId, raidId), "Collecting loot", claimId: raidId);
+        if (r is { Ok: false, Status: GuildReplyStatus.Refused, Persisted: true })
+            SetRaidStatus("Claim declined", r.Message, GameHud.RefuseColor);
     }
 
     private void SetRaidStatus(string status, string note, Color color)
@@ -317,6 +347,14 @@ public partial class Main
     private static string Stores(IReadOnlyDictionary<string, int> s) =>
         string.Join(" ", GameCore.Guild.Stores.Where(s.ContainsKey).Select(k => $"[color=#{UiTheme.Hex(GameHud.StoreColor(k))}]{k[0]}{s[k]:N0}[/color]"));
 
+    private RaidRecord ShownRaid => _raids?.Raids.FirstOrDefault(r => r.Result != null);
+
+    private void ToggleRaidReplay()
+    {
+        _raidReplayOpen = !_raidReplayOpen;
+        RefreshRaidUi();
+    }
+
     private void RefreshRaidUi()
     {
         if (_raidText == null) return;
@@ -325,8 +363,8 @@ public partial class Main
         {
             bool canRaidVisit = VisitRaidTarget() != null;
             _visitRaidButton.Disabled = !canRaidVisit;
-            _visitRaidButton.TooltipText = canRaidVisit ? "Declare a raid on this hold (Guild ▸ Raid). The snapshot itself stays read-only."
-                : "Open a snapshot first, then raid it from here.";
+            _visitRaidButton.TooltipText = canRaidVisit ? "Open raid options for this hold. Declare the raid from the Raid view."
+                : "Open a visit snapshot to plan a raid on it.";
         }
         var list = RaidTargets();
         var t = SelectedRaidTarget();
@@ -334,10 +372,11 @@ public partial class Main
         int idx = t == null ? 0 : list.FindIndex(x => x.Id == t.Id) + 1;
         string pickText = t == null ? (_raidUnavailable ? "Raids unavailable" : "No targets yet") : $"{t.Name} ({idx}/{list.Count}) ▸";
         if (_raidTargetButton.Text != pickText) _raidTargetButton.Text = pickText;
-        _raidTargetButton.TooltipText = t == null ? "" : $"{t.Name} · held by {t.Holder}\n{(t.Kind == RaidTargetKind.Province ? "Province (the service owns it)" : "Kingdom snapshot (the service keeps its raided state)")}";
+        _raidTargetButton.TooltipText = t == null ? "" : $"{t.Name} · held by {t.Holder}\n{t.Defender.Line}\n" +
+            string.Join(" · ", GameHud.StoreNames.Where(t.Stores.ContainsKey).Select(s => $"{t.Stores[s]:N0} {s}"));
         _raidPrevButton.Disabled = _raidTargetButton.Disabled = list.Count <= 1;
         _raidScoutButton.Text = _visitRaidId != null ? "Leave" : "Scout";
-        _raidScoutButton.Disabled = _visitRaidId == null && t?.Kind != RaidTargetKind.Province;
+        _raidScoutButton.Visible = _visitRaidId != null || t?.Kind == RaidTargetKind.Province;
         _raidScoutButton.TooltipText = _visitRaidId != null ? "Stop scouting and go home." : "Look at this province (read-only).";
 
         var marching = MarchingRaid;
@@ -350,56 +389,83 @@ public partial class Main
         _raidDeclareButton.Disabled = why != null;
         _raidDeclareButton.Text = marching != null ? "Marching…" : "Declare raid";
         var me = _hero == null ? null : RaidFighter.FromHero(_player?.Name ?? "You", _hero);
-        _raidDeclareButton.TooltipText = why ?? $"Send a raid with your hero's numbers now ({me?.Line}).\nThe service resolves it on arrival; your live hero keeps fighting.";
+        _raidDeclareButton.TooltipText = why ?? $"Send a raid with your hero's current stats ({me?.Line}).\n" +
+            "The service resolves it on arrival. Your hero keeps fighting at home.";
 
         string status;
         Color statusColor;
         if (_raidPending.Length > 0) { status = $"Waiting · {_raidPending}"; statusColor = UiTheme.Gold; }
+        else if (_raidUnavailable && _raidStatus.Length > 0) { status = _raidStatus; statusColor = _raidStatusColor; }
         else if (marching != null)
         {
             long left = marching.ArrivesAtUnixMs - now;
-            status = left > 0 ? $"Marching · {WallTimer.Countdown(left)} · {ClockTime(marching.ArrivesAtUnixMs)}" : "Arrived · awaiting the service";
+            status = left > 0 ? $"{WallTimer.Countdown(left)} left · {ClockTime(marching.ArrivesAtUnixMs)}" : "Arrived · awaiting reply";
             statusColor = UiTheme.Gold;
         }
         else if (_raidStatus.Length > 0) { status = _raidStatus; statusColor = _raidStatusColor; }
-        else { status = _guildService?.Remote == true ? "Raid service · Connected" : "Raid service · Local"; statusColor = UiTheme.Dim; }
+        else if (_raids is { Persisted: false }) { status = "Ledger save pending"; statusColor = UiTheme.Gold; }
+        else { status = why ?? (t?.Kind == RaidTargetKind.Snapshot ? "Snapshot raid target" : "Province raid target"); statusColor = UiTheme.Dim; }
         if (_raidStatusLabel.Text != status) _raidStatusLabel.Text = status;
         _raidStatusLabel.AddThemeColorOverride("font_color", statusColor);
         _raidStatusLabel.TooltipText = marching != null
             ? $"{marching.TargetName}\nDeclared {ClockTime(marching.DeclaredAtUnixMs)} · arrives {ClockTime(marching.ArrivesAtUnixMs)} (service clock)\n{LocalDeadline(marching.ArrivesAtUnixMs)}"
-            : why ?? status;
+            : status + (why != null && why != status ? $"\n{why}" : "");
         _raidBar.Value = marching == null ? 0 : System.Math.Clamp(1000 * (now - marching.DeclaredAtUnixMs) / System.Math.Max(1, marching.ArrivesAtUnixMs - marching.DeclaredAtUnixMs), 0, 1000);
 
+        var shown = ShownRaid;
+        ((Control)_raidResultLabel.GetParent()).Visible = shown?.Result != null;
         var lines = new List<string>();
-        if (t != null)
-        {
-            string record = t.Fallen + t.Held > 0 ? $" · fell {t.Fallen} · held {t.Held}" : "";
-            lines.Add($"[b]{EscapeBbcode(t.Holder)}[/b] [color=#{dim}]· {t.Defender.Line}{record}[/color]");
-            lines.Add($"{Stores(t.Stores)}" + (t.Tiles.Any(x => x.State == BuildingState.Damaged || x.State == BuildingState.Worn)
-                ? $"  [color=#{dim}]· {string.Join(", ", t.Tiles.Where(x => x.State is BuildingState.Worn or BuildingState.Damaged).Select(x => $"{RaidRules.Label(x)} {x.State.ToString().ToLower()}").Take(3))}[/color]" : ""));
-        }
-        var shown = _raids?.Raid(_raidShownId) ?? _raids?.Raids.FirstOrDefault(r => r.Result != null);
         if (shown?.Result is { } res)
-        {
-            string color = res.Victory ? UiTheme.Hex(GameHud.GainColor) : UiTheme.Hex(GameHud.RefuseColor);
-            lines.Add($"[color=#{color}][b]{EscapeBbcode(res.Summary)}[/b][/color] [color=#{dim}]· {EscapeBbcode(shown.TargetName)}{(shown.LootClaimed ? " · collected" : shown.Unclaimed ? " · collecting" : "")}[/color]");
-            foreach (var l in res.Replay) lines.Add($"[color=#{dim}]{ClockTime(l.AtUnixMs)}[/color] {EscapeBbcode(l.Text)}");
-        }
+            RefreshRaidResult(shown, res, lines);
         else if (marching != null)
-            lines.Add($"[color=#{gold}]The raid on {EscapeBbcode(marching.TargetName)} is on the road. The service will fight it out on arrival.[/color]");
-        else lines.Add($"[color=#{dim}]Declare a raid. The service resolves it on arrival and returns a replay.[/color]");
+            lines.Add($"[color=#{gold}]Raid confirmed · {EscapeBbcode(marching.TargetName)}[/color]\nThe service resolves it on arrival.");
+        else if (t != null)
+        {
+            lines.Add($"[b]{EscapeBbcode(t.Holder)}[/b] [color=#{dim}]· {t.Defender.Line}[/color]");
+            lines.Add(t.Kind == RaidTargetKind.Snapshot ? "Visit stays read-only while the service resolves the raid." : $"Stores · {Stores(t.Stores)}");
+        }
         string text = string.Join("\n", lines);
-        if (_raidText.Text != text) _raidText.Text = text;
+        if (_raidText.Text != text)
+        {
+            _raidText.Text = text;
+            _raidText.ScrollToLine(0);
+        }
+    }
+
+    private void RefreshRaidResult(RaidRecord raid, RaidResult result, List<string> lines)
+    {
+        _raidResultLabel.Text = $"{result.Outcome} · {raid.TargetName}";
+        _raidResultLabel.AddThemeColorOverride("font_color", result.Victory ? GameHud.GainColor : GameHud.RefuseColor);
+        _raidResultLabel.TooltipText = $"Confirmed · {raid.TargetName}\n{result.Summary}\n" +
+            $"Declared {ClockTime(raid.DeclaredAtUnixMs, "yyyy-MM-dd HH:mm:ss zzz")}\n" +
+            $"Arrived {ClockTime(raid.ArrivesAtUnixMs, "yyyy-MM-dd HH:mm:ss zzz")}";
+        _raidReplayButton.Text = _raidReplayOpen ? "Result" : "Replay";
+        _raidReplayButton.TooltipText = _raidReplayOpen ? "Show the confirmed result." : "Read the recorded events. Times are elapsed since declaration.";
+        if (_raidReplayOpen)
+        {
+            string gold = UiTheme.Hex(UiTheme.Gold);
+            foreach (var entry in result.Replay)
+            {
+                long elapsed = System.Math.Max(0, entry.AtUnixMs - raid.DeclaredAtUnixMs);
+                lines.Add($"[color=#{gold}]+{elapsed / 60_000:00}:{elapsed / 1000 % 60:00}.{elapsed / 100 % 10}[/color] {EscapeBbcode(entry.Text)}");
+            }
+            return;
+        }
+
+        string loot = raid.LootClaimed ? "Loot collected" : raid.Unclaimed ? "Loot pending" : "No loot";
+        string spoils = string.Join(" ", GameHud.StoreNames.Where(result.Loot.ContainsKey)
+            .Select(s => $"[color=#{UiTheme.Hex(GameHud.StoreColor(s))}]{s[0]}+{result.Loot[s]:N0}[/color]"));
+        lines.Add(result.Loot.Count > 0 ? $"{loot} · {spoils}" : loot);
+        lines.Add(result.Damaged is { } tile ? $"{EscapeBbcode(RaidRules.Label(tile))} · {tile.State.ToString().ToLowerInvariant()}" : "No building damage");
+        lines.Add($"Arrived {ClockTime(raid.ArrivesAtUnixMs)} · {result.Exchanges} exchanges");
     }
 
     /// <summary>The service's ledger for the snapshot you are visiting, for the visit card (null when it has none).</summary>
     private string RaidLedgerLine()
     {
         if (VisitRaidTarget() is not { } v || _raids?.Target(v.Id) is not { } t) return null;
-        var marching = MarchingRaid;
-        string head = marching?.TargetId == t.Id ? "Raid marching" : $"Raided · fell {t.Fallen} · held {t.Held}";
-        var damaged = t.Tiles.Where(x => x.State is BuildingState.Worn or BuildingState.Damaged && v.Tiles.Any(o => o.Row == x.Row && o.Col == x.Col && o.State != x.State))
-            .Select(x => $"{RaidRules.Label(x)} {x.State.ToString().ToLower()}").Take(2);
-        return $"[color=#{RaidHex}]{head}[/color] · {Stores(t.Stores)}{(damaged.Any() ? $" · {string.Join(", ", damaged)}" : "")} [color=#{HudPanel.Hex(HudPanel.Dim)}](service)[/color]";
+        var raid = _raids.Raids.FirstOrDefault(r => r.TargetId == t.Id);
+        string state = raid?.Marching == true ? "Marching" : raid?.Result is { } result ? result.Outcome.ToString() : $"{t.Fallen} fallen · {t.Held} held";
+        return $"[color=#{RaidHex}]Service raid · {state}[/color]";
     }
 }

@@ -367,20 +367,20 @@ guild service, which today runs inside the game (see *Guild service* below), so 
   Camera controls, help, weather and your hero controls are still available. **Esc** or **Leave visit** returns to your running hold.
 - From home, **Share mine** writes a new card with your board, hero and name. If that name already has a card, the new file
   gets a numeric suffix. Send the `.json` to a friend to put in their visits folder.
-- **Raid** (enabled while you look at a snapshot) opens **Guild ▸ Raid** with that hold selected. The visit itself stays
-  read-only: a raid is a separate declared action, the snapshot on screen never changes, and the card adds a
-  **Raided · …** line with the service's record for that hold. See *Raids (asynchronous PvP)* below.
+- **Plan raid** opens **Guild ▸ Raid** with the visited snapshot selected. Use **Declare raid** in that view to send the
+  request. The visit stays read-only. Its card labels the **Service raid** result and **Saved stores** separately.
 
 **Raids (Guild tab ▸ Raid).** Declare a raid on a held province or on a kingdom you are visiting.
 
 - **◂ / ▸** pick a target: the three provinces the service holds (Greywater Ford · the Ashen Banner, weakest;
   Thornfield March · House Varr; High Cairn · the Iron Pact, strongest) plus any snapshot you visit or have raided.
-  The card shows the holder, the garrison's Atk / Str / Def / HP, the stores a raid can take and any worn or damaged buildings.
+  Hover the target picker for the holder, garrison stats and available stores.
 - **Declare raid** sends your hero's combat numbers as they are now (skills, gear, kingdom and guild bonuses, style).
-  The status line counts down the 30 s march (**Marching · 24s · 20:14:05**). Your hero keeps fighting at home.
-- On arrival the service fights it out and the view shows **Victory** or **Repelled**, the number of exchanges, the loot and a
-  short replay (declaration, arrival, first blood, half-HP moments, the final blow, the spoils), each line stamped with its time.
-- A won raid's loot is collected automatically and added to your stores once (**Loot · +50 Food …**).
+  The status line shows the 30 s march countdown and arrival time (**24s left · 20:14:05**). Your hero keeps fighting at home.
+- **Victory** or **Repelled** appears above the loot, any building wear, and the arrival time once the service confirms the fight.
+  Hover the outcome for the dated declaration and arrival times. Choose **Replay** and scroll through the recorded turning points.
+  The elapsed times start at declaration, so `+00:30.0` is arrival. Choose **Result** to return to the summary.
+- Loot is collected automatically after the service saves the claim. **Loot pending** shows while collection is waiting.
 - **Scout** opens a province read-only, drawn from the service's copy, so you can see the building your raid damaged.
 - One raid at a time; 5 min before raiding the same target again; you cannot raid your own hold.
 
@@ -761,14 +761,15 @@ them, the actor's raids newest first, a ledger **revision**, the loot handed ove
    FNV-1a of attacker id, target id, target revision and declaration time, so **the same declaration always gives the
    same result and replay on every machine**. Victory takes 12% of each store (max 250 each) and wears one building one step
    (clean → worn → damaged; groves, meadows and fields are never hit).
-3. **Confirm.** Only the service applies the result to the defender (`RaidRules.Apply`: stores less loot, damaged tile,
-   revision + 1). The client draws targets, results and the scouted province **only from replies**. A held, failed or
-   `Unavailable` reply leaves everything as last confirmed. A reply older than the ledger revision on screen is ignored.
-4. **Loot.** The client calls `ClaimRaid` for a won raid. Only an `Ok` claim adds the loot to the home strip, and the
-   service hands it over once (a second claim is refused, also after a restart).
+3. **Confirm.** The service applies `RaidRules.Apply` to the defender. The client draws the outcome, loot, and scouted
+   province from replies. It retains its confirmed view while waiting for a response and checks revision and service time
+   before replacing it. Replay reads stored events from the result.
+4. **Loot.** `ClaimRaid` releases a payout when the stub saves the claim flag. A failed write leaves the loot claimable.
+   The client credits a matching saved reply once per raid in the session. A later fetch can retry a failed ledger write.
 
 **The local stub.** `LocalGuildService` (partial, `RaidService.cs`) seeds the three provinces and keeps the ledger in
-`user://raids.json` (`GuildFileStore`, atomic write; batch runs use `MemoryGuildStore`). It saves after every confirmed change,
+`user://raids.json` (`GuildFileStore`, atomic write; batch runs use `MemoryGuildStore`). On Windows the file is
+`%APPDATA%\Godot\app_userdata\Second Crown Buildings\raids.json`. The stub saves after changes,
 on Menu and on quit. A damaged or unreadable ledger makes raids **Unavailable** for the session and is never overwritten.
 The guild half keeps working.
 
@@ -793,8 +794,10 @@ from the session. Suggested endpoints:
                "arrivesAtUnixMs": 1764500030000, "status": "Marching", "result": null, "claimed": false, "...": "..." } ] }
 ```
 
-**Check.** `--path godot/buildings --resolution 1280x720 -- --raid` (windowed) drives the whole flow and writes `raid_*.png`
-to `exports/`. The pure-core raid checks run with `dotnet run --project godot/core/Game.Core.Check`.
+**Check.** Run the Godot executable in a window with `--path godot/buildings --resolution 1280x720 -- --raid`.
+It checks delayed replies, a duplicate claim receipt, victory and defeat, and read-only visits. Look for `raid_result_*.png`
+and `raid_replay_*.png` in `exports/`. Run `dotnet run --project godot/core/Game.Core.Check` for deterministic resolution,
+the arrival boundary, and claim recovery after a failed write.
 
 **Not done yet.** Provinces never repair or refill. There is no defender notification or defence log for the raided player.
 There is no troop loss: the raid is a war band copied from the hero. Numbers are placeholders.
