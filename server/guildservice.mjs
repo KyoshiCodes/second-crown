@@ -354,7 +354,7 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores 
      * store the reply also carries "clamped" (store names) and "storesNote" (text the client shows).
      */
     reportStores(actorId, reported) {
-      const no = storesBlocked();
+      const no = blocked() ?? storesBlocked();
       if (no) return no;
       const r = stores.report(actorId, reported, clock());
       if (!r.ok) {

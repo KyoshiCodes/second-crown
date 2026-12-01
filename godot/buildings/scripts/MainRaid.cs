@@ -32,7 +32,7 @@ public partial class Main
     private string _raidPath = DefaultRaidPath;
     private RaidReply _raids;                 // last reply the service confirmed (null = none yet)
     private long _raidsReceivedAt;
-    private bool _raidBusy, _raidUnavailable;
+    private bool _raidBusy, _raidUnavailable, _raidClaimingLoot;
     private string _raidTargetId;             // selected target
     private string _raidStatus = "", _raidPending = "";
     private Color _raidStatusColor;
@@ -165,7 +165,7 @@ public partial class Main
     private void ResetRaidServiceView()
     {
         _raids = null;
-        _raidBusy = _raidUnavailable = false;
+        _raidBusy = _raidUnavailable = _raidClaimingLoot = false;
         _raidStatus = _raidPending = "";
         _raidDueRetryAt = 0;
         _raidClaimRetryAt = 0;
@@ -184,11 +184,14 @@ public partial class Main
     private async Task<RaidReply> RaidCall(System.Func<IRaidService, Task<RaidReply>> request, string pending = "", string claimId = null)
     {
         if (_raidBusy || _guildService == null || _guildOpening || GameTokenRefused
-            || (pending.Length > 0 && _gameSigningIn)) return null;
+            || (pending.Length > 0 && _gameSigningIn)
+            || (claimId != null && (_guildReportingStores || _guildDonating))) return null;
         var service = _guildService;
         string actor = MyGuildId;
         _raidBusy = true;
+        _raidClaimingLoot = claimId != null;
         _raidPending = pending;
+        if (_raidClaimingLoot) RefreshGuildDonations();
         if (pending.Length > 0) RefreshRaidUi();
         try
         {
@@ -235,7 +238,9 @@ public partial class Main
             if (ReferenceEquals(service, _guildService) && IsInsideTree())
             {
                 _raidBusy = false;
+                _raidClaimingLoot = false;
                 _raidPending = "";
+                if (claimId != null) RefreshGuildDonations();
                 RefreshRaidUi();
                 if (Visiting && !_visitIsGuild) RefreshVisitPanel();
             }

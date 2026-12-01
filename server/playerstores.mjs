@@ -164,7 +164,7 @@ export function createPlayerStores({ store }) {
         return !dirty || save() ? accepted : { ok: false, unavailable: true, message: SAVE_FAILED_STORES };
       }
       const wasDirty = dirty;
-      players[id] = { ...only(stores), reportedAtUnixMs: now };
+      players[id] = { ...only(stores), reportedAtUnixMs: Math.max(now, old?.reportedAtUnixMs ?? 0) };
       if (save()) return accepted;
       if (old) players[id] = old; else delete players[id];
       dirty = wasDirty; // the failed write left the file as it was, so memory matches it again

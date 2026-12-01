@@ -117,30 +117,44 @@ public partial class Main
             "the server checks its own copy of your stores and refuses a donation it cannot cover");
         // ---- the growth cap (the stub runs the Node server's rule when CapStoreGrowth is on)
         server.CapStoreGrowth = true;
-        _hud.Set("Food", 1_000);
+        _hud.Set("Food", 2_000_000_000);
         _hud.Set("Wood", 10);
         _hud.Set("Stone", 1_000);
         _hud.Set("Gold", 2_000_000_000);
         SyncGuild();
+        Check(_guildReportingStores && _hud.Change("Food", -20) && !LoadBoard(),
+            "spending can finish during a report, while load waits for the reported balance");
         Check(await Until(() => !_guildBusy && _hud.Get("Gold") < 1_000_000), "an invented Gold total is sent and answered");
         long ServerCount(string store) => server.Donate(_player.Id, store, 0).Result.Store(store) ?? -1; // refused: reads the copy only
         long serverGold = ServerCount("Gold");
-        Check(_hud.Get("Gold") == serverGold && serverGold <= 1_000 + StoreGrowth.PerSecond * 600 && _hud.Get("Wood") == 10
-              && _hud.ToastText == "Stores · Server cap" && _storesNote.Text.StartsWith("Server cap: Gold ")
-              && _storesReported?["Gold"] == serverGold && !StoresChangedFor(_player.Id),
-            $"a clamped report sets the strip to the server's count and shows a short note (Gold {_hud.Get("Gold")}, '{_storesNote.Text}')");
+        long serverFood = ServerCount("Food");
+        Check(_hud.Get("Gold") == serverGold && _hud.Get("Food") == serverFood - 20 && _hud.Get("Wood") == 10
+              && _hud.ToastText == "Stores · Growth limit" && _storesNote.Text == "Growth limit · 2 balances adjusted"
+              && _storesNote.TooltipText.Contains($"Food {serverFood:N0}") && _storesNote.TooltipText.Contains($"Gold {serverGold:N0}")
+              && _storesReported?["Gold"] == serverGold && StoresChangedFor(_player.Id),
+            $"clamping uses the server counts, preserves spending, and lists both balances ('{_storesNote.Text}')");
+        _hud.ShowTab(_storesPage);
+        await Frames(3);
+        Check(Fits(_storesNote) && DockClear() && StripFits(), "the growth summary fits by day");
+        await Shot("http_store_cap_day");
         _sky.JumpTo(DayPhase.Night);
         await Frames(12);
-        Check(DockClear() && StripFits(), "the server-cap toast stays clear of the board at night");
+        Check(Fits(_storesNote) && DockClear() && StripFits(), "the growth summary and toast stay clear of the board at night");
         await Shot("http_store_cap_night");
         _sky.JumpTo(DayPhase.Day);
+        _hud.ShowTab(_guildPage);
+        Check(await Until(() => !GuildActionLocked && !_guildReportingStores && !_raidClaimingLoot),
+            $"the periodic report finishes before the donation ('{GuildActionRestriction}')");
         _hud.Set("Stone", 2_000_000_000);
         long treasuryStone = _guild.Treasury("Stone");
         DonateToGuild("Stone");
-        Check(await Until(() => !_guildBusy && !_guildDonating), "a donation after an invented Stone total gets its reply");
+        Check(_guildDonating || _guild.Treasury("Stone") > treasuryStone, "the Stone donation starts");
+        Check(await Until(() => !_guildBusy && !_guildDonating && _hud.Get("Stone") < 1_000_000),
+            $"the donation after an inflated Stone report gets its reply ('{_guildFeedback.Text}')");
         long serverStone = ServerCount("Stone");
         Check(_guild.Treasury("Stone") == treasuryStone + GameCore.Guild.DonateStep && _hud.Get("Stone") == serverStone
-              && serverStone < 1_000_000 && _hud.ToastText == "Stores · Server cap",
+              && serverStone < 1_000_000 && _hud.ToastText == "Stores · Growth limit"
+              && _storesNote.TooltipText.Contains($"Stone {serverStone:N0}"),
             $"the report before a donation is clamped; the donation is paid from the server's count and the strip matches it (Stone {_hud.Get("Stone")})");
         server.CapStoreGrowth = false;
         Check(await server.ReportStores(_player.Id, GameCore.Guild.Stores.ToDictionary(s => s, _ => 10_000L)) is { Ok: true }, "fund the server copy for the build");

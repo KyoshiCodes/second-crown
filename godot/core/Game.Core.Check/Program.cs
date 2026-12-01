@@ -996,6 +996,11 @@ static IReadOnlyDictionary<string, long> Funds(long each) => Guild.Stores.ToDict
     var clampedReply = capped.ReportStores("me", S(0, 100, 0, 5_000)).Result;
     Check(clampedReply.Clamped!.SequenceEqual(new[] { "Gold" }) && clampedReply.Store("Gold") == 60 && clampedReply.StoresNote!.StartsWith("Server cap: Gold 60."),
         "with CapStoreGrowth on the stub clamps like the server");
+    now = t0 - 60_000;
+    Check(capped.ReportStores("me", S(0, 80, 0, 60)).Result.Store("Wood") == 80, "a rollback still allows spending");
+    now = t0 + 2_000;
+    Check(capped.ReportStores("me", S(0, 80, 0, 5_000)).Result.Store("Gold") == 120,
+        "a drop during a rollback keeps the previous growth time");
     var wire = GuildWire.FromJson(GuildWire.ToJson(clampedReply));
     Check(wire.Clamped!.SequenceEqual(new[] { "Gold" }) && wire.StoresNote == clampedReply.StoresNote && wire.Store("Gold") == 60
           && GuildWire.FromJson("{\"wire\":1,\"status\":\"Ok\",\"finished\":[],\"clamped\":[\"Mana\",\"Gold\",\"Gold\"]}").Clamped!.SequenceEqual(new[] { "Gold" })

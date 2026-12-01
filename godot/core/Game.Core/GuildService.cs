@@ -311,6 +311,7 @@ public sealed partial class LocalGuildService : IGuildService
 
     public Task<GuildReply> ReportStores(string actorId, IReadOnlyDictionary<string, long> stores)
     {
+        if (Blocked() is { } no) return Task.FromResult(no);
         if (string.IsNullOrWhiteSpace(actorId))
             return Task.FromResult(new GuildReply(GuildReplyStatus.Refused, "Sign in first", null, Array.Empty<string>()));
         if (StoresProblem(stores) is { } bad)
@@ -327,7 +328,7 @@ public sealed partial class LocalGuildService : IGuildService
         if (!_stores.TryGetValue(actorId, out var before) || Guild.Stores.Any(s => before[s] != accepted[s]))
         {
             _stores[actorId] = accepted;
-            _storesReportedAt[actorId] = now; // like the server: unchanged numbers keep the earlier time stamp
+            _storesReportedAt[actorId] = Math.Max(now, _storesReportedAt.GetValueOrDefault(actorId));
         }
         var reply = Fetch(actorId).Result with { Stores = StoresOf(actorId) };
         return Task.FromResult(clamped.Count == 0 ? reply

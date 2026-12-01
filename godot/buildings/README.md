@@ -750,18 +750,13 @@ request was handled, whether the change was saved, and a `GuildView`.
 
 A `GuildView` has no methods that change anything. `Can(...)` on it only greys out buttons; the service checks again.
 
-**Store growth cap (Node server).** The server does not take reported stores on trust. Each store may rise by at most
-**60 per second** of server time since your last report (at most 12 hours count; a first report holds at most 20,000
-per store). Spending is always accepted, and raid loot the server confirmed is credited on its side. A larger rise is
-clamped to the allowed maximum. The reply stays `Ok` and adds `Clamped` (store names) and `StoresNote` (the server's
-text) to `GuildReply`. Godot then:
+**Store growth cap (Node server).** Each store can rise by **60 per second** of server time since the last report that
+changed the balance. Up to 12 hours count, and a first report can hold up to **20,000** per store. Spending is accepted
+and the server credits confirmed raid loot to its store copy.
 
-1. sets each clamped store on the strip to the server's count (`MainGuild.ApplyStoreCap`), after any donation deduction
-   when the report came just before a donation;
-2. shows the toast **Stores · Server cap** with **Gold 1,260 · server count** (short, so it stays clear of the 6×6 board
-   by day and night);
-3. puts the server's full note in the **Stores** tab note line, e.g.
-   *Server cap: Gold 1,260. Stores grow at most 60 per second since your last report.*
+When a report hits the limit, Godot uses the server's accepted number and keeps any spending or income that happened
+while it waited. A donation still changes the strip only after confirmation. The **Stores · Growth limit** toast shows
+one accepted balance or a count of adjusted stores. Hover the **Stores** note for each accepted amount.
 
 The rule is shared in `godot/core/Game.Core/StoreGrowth.cs`, which matches `server/playerstores.mjs`. The local stub
 keeps trusting reports (`LocalGuildService.CapStoreGrowth` is off) so offline play and staff store buttons behave as

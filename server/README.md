@@ -85,23 +85,23 @@ The HTTP 4xx cases carry a wire `Refused` body and the 500 case carries `Unavail
 
   | Rule | Value |
   |---|---|
-  | `STORE_GROWTH_PER_SECOND` | each store may rise by at most **60 per second** of server wall-clock time since the last report |
+  | `STORE_GROWTH_PER_SECOND` | each store may rise by at most **60 per second** of server wall-clock time since the last report that changed the copy |
   | `STORE_GROWTH_WINDOW_MS` | at most **12 hours** count (max rise 2,592,000 per store) |
   | `FIRST_REPORT_MAX` | a player's first report may hold at most **20,000** per store |
 
   - A drop is always taken (the player spent). A rise inside the cap is taken as is.
-  - A rise above the cap is **clamped**: the copy takes the allowed maximum, the reply is still `Ok`, `stores` carries
-    the server's count, and two extra fields say what happened:
+  - A rise above the cap is **clamped** to the allowed maximum. The report still succeeds, and `stores` carries
+    the accepted totals. A clamped reply includes fields such as
     `"clamped": ["Gold"]` and `"storesNote": "Server cap: Gold 1,260. Stores grow at most 60 per second since your last report."`
-  - The copy's `reportedAtUnixMs` (server clock) is written with every report that changes the copy. A report with
-    unchanged numbers keeps the older time, so the allowance keeps growing. A clock set back allows no rise. A row
-    saved before the cap existed (no time) counts the whole 12-hour window once.
-  - Raid loot the server confirmed on `/api/raids/claim` is added to the copy straight away, so reporting it never
-    hits the cap. A donation still deducts from the copy as before, so it is checked against the clamped count.
+  - Reports with unchanged numbers keep the saved `reportedAtUnixMs`. A changed report records the later of its old
+    timestamp and the current server time. A clock rollback therefore gives zero new allowance, including after a
+    spending report. Rows saved without a time count the full 12-hour window once.
+  - A confirmed raid claim credits the existing store copy outside the report allowance. A donation checks the accepted
+    balance and deducts before confirmation.
   - The token decides whose copy is checked (see **Identity**). Staff testing buttons that add stores in Godot are
     clamped like anything else.
-  - Godot then sets its strip to the server's count for each clamped store and shows the toast
-    **Stores · Server cap** / **Gold 1,260 · server count**; the Stores tab note shows the full `storesNote`.
+  - Godot applies the accepted balances and keeps local changes made while the report was in flight. The
+    **Growth limit** toast and Stores note summarize the adjustment. Hover the note for the server's accepted counts.
 - **Confirmation** follows the write to `DATA_DIR/guild/guild.json` or `raids.json` for persistent player actions. Failed writes roll those actions back. Raid loot is credited only after the ledger write succeeds. A timer-driven update can report `persisted: false` while its write is pending. A damaged file is preserved and the affected service reports `Unavailable`.
 - **Identity.** Each server has one guild. The server works out who you are like this:
   1. **A valid game token wins.** `Authorization: Bearer <token>` (the token from `POST /guest` or Discord sign-in, the

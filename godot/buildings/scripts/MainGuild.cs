@@ -52,6 +52,7 @@ public partial class Main
     private GuildView _guild;               // last view the service confirmed (null = no guild)
     private bool _guildBusy;                // a request is in flight
     private bool _guildDonating;            // a donation is out: the strip is debited when its reply arrives
+    private bool _guildReportingStores;
     private long _guildDueRetryAt;          // shared-clock ms before asking again about a due build
     private long _guildViewReceivedAt;
     private string _guildPresence = "on their board";
@@ -408,32 +409,43 @@ public partial class Main
     /// <summary>The routine fetch. When the strip changed since the service last counted it, the fetch is a store report.</summary>
     private async void SyncGuild()
     {
+        if (_guildBusy) return;
         string me = MyGuildId;
-        var stores = StoresChangedFor(me) ? HomeStores() : null;
-        var r = await GuildCall(s => stores != null ? s.ReportStores(me, stores) : s.Fetch(me));
-        if (r is { WasClamped: true }) ApplyStoreCap(r.Clamped, r.StoresNote, r.Stores);
-        NoteServerStores(me, r);
+        var stores = !_raidClaimingLoot && StoresChangedFor(me) ? HomeStores() : null;
+        GuildReply r;
+        _guildReportingStores = stores != null;
+        try
+        {
+            r = await GuildCall(s => stores != null ? s.ReportStores(me, stores) : s.Fetch(me));
+            ApplyStoreCap(r, stores, r);
+            NoteServerStores(me, r);
+        }
+        finally { _guildReportingStores = false; }
         if (r is { Ok: true }) SyncGuildMaster();
     }
 
     /// <summary>
-    /// The server's growth cap lowered a store report (see godot/buildings/README.md): the strip takes the server's
-    /// count for each clamped store, a short toast names them ("Stores · Server cap" / "Gold 60 · server count") and the
-    /// Stores tab note shows the server's full text. <paramref name="stores"/> is the newest count the server sent.
+    /// Replaces each clamped report amount with the service's latest count while keeping subsequent local changes.
+    /// Add back an already-settled donation when its deduction is included in that count.
     /// </summary>
-    private void ApplyStoreCap(IReadOnlyList<string> clamped, string note, IReadOnlyDictionary<string, long> stores)
+    private void ApplyStoreCap(GuildReply report, IReadOnlyDictionary<string, long> submitted, GuildReply latest, string settledStore = null)
     {
-        if (clamped == null || clamped.Count == 0 || stores == null || !IsInsideTree()) return;
-        var shown = new List<string>();
-        foreach (var s in clamped)
+        if (report is not { WasClamped: true, Status: GuildReplyStatus.Ok or GuildReplyStatus.NoGuild }
+            || submitted == null || latest?.Stores == null || !IsInsideTree()) return;
+        var balances = new List<string>();
+        foreach (var store in report.Clamped)
         {
-            if (!stores.TryGetValue(s, out long v)) continue;
-            _hud.Set(s, (int)System.Math.Min(v, int.MaxValue));
-            shown.Add($"{s} {v:N0}");
+            if (!latest.Stores.TryGetValue(store, out long accepted) || !submitted.TryGetValue(store, out long sent)) continue;
+            long delta = _hud.Get(store) - sent;
+            if (store == settledStore) delta += GameCore.Guild.DonateStep;
+            _hud.Set(store, (int)System.Math.Clamp(accepted + delta, 0, int.MaxValue));
+            balances.Add($"{store} {accepted:N0}");
         }
-        if (shown.Count == 0) return;
-        _hud.Toast("Stores · Server cap", $"{string.Join(", ", shown)} · server count", null);
-        if (_storesNote != null) _storesNote.Text = note ?? $"Server cap: {string.Join(", ", shown)}.";
+        if (balances.Count == 0) return;
+        string summary = balances.Count == 1 ? balances[0] : $"{balances.Count} balances adjusted";
+        _hud.Toast("Stores · Growth limit", balances.Count == 1 ? $"{summary} · server count" : $"{summary} · see Stores", null);
+        SetStoresNote($"Growth limit · {summary}", $"Server balances\n{string.Join("\n", balances)}\nGrowth allowance uses server time.");
+        RefreshStoresUi();
     }
 
     /// <summary>The strip's four home stores, as reported to the guild service.</summary>
@@ -522,7 +534,7 @@ public partial class Main
     /// </summary>
     private async void DonateToGuild(string store)
     {
-        if (GuildBlockedByVisit() || _guild == null || GuildActionLocked) return;
+        if (GuildBlockedByVisit() || _guild == null || GuildActionLocked || _raidClaimingLoot) return;
         int amount = GameCore.Guild.DonateStep;
         if (!_hud.ReserveDonation(store, amount))
         {
@@ -531,6 +543,7 @@ public partial class Main
             return;
         }
         string actor = _guildActor;
+        var service = _guildService;
         var stores = StoresChangedFor(actor) ? HomeStores() : null;
         _guildDonating = true;
         GuildReply r = null, report = null;
@@ -551,10 +564,12 @@ public partial class Main
             _hud.SettleDonation(store, amount, r is { Ok: true } && IsInsideTree());
             _guildDonating = false;
         }
-        if (r == null || !IsInsideTree()) return;
+        if (!ReferenceEquals(service, _guildService) || !IsInsideTree()) return;
         // A clamped report before the donation: the strip takes the server's newest count (after any deduction).
-        if (report is { WasClamped: true }) ApplyStoreCap(report.Clamped, report.StoresNote, r.Stores ?? report.Stores);
-        NoteServerStores(actor, r);
+        var latest = r?.Stores != null ? r : report;
+        ApplyStoreCap(report, stores, latest, r is { Ok: true } ? store : null);
+        NoteServerStores(actor, latest);
+        if (r == null) return;
         if (r.Status == GuildReplyStatus.Refused && r.ShortStore == store && r.Store(store) is { } counted && counted < amount)
         {
             SetGuildFeedback("Declined", $"Need {amount} {store} · server counts {counted:N0}", GameHud.RefuseColor, false);
@@ -756,8 +771,9 @@ public partial class Main
             string store = GameCore.Guild.Stores[i];
             int stock = _hud.Available(store), amount = GameCore.Guild.DonateStep;
             var b = _donateButtons[i];
-            b.Disabled = _guild == null || stock < amount || GuildActionLocked;
-            b.TooltipText = GuildActionRestriction ?? $"Donate {amount} {store} from your stores. Every rank can donate.\nYour {store} · {stock:N0}";
+            b.Disabled = _guild == null || stock < amount || GuildActionLocked || _raidClaimingLoot;
+            b.TooltipText = _raidClaimingLoot ? "Wait for raid loot to reach your stores."
+                : GuildActionRestriction ?? $"Donate {amount} {store} from your stores. Every rank can donate.\nYour {store} · {stock:N0}";
         }
     }
 

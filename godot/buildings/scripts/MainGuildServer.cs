@@ -207,6 +207,11 @@ public partial class Main
             _hud.Toast("Checking server sign-in", "Switch services once the sign-in reply arrives.", null);
             return true;
         }
+        if (_guildReportingStores)
+        {
+            _hud.Toast("Store report pending", "Switch services after the store report returns.", null);
+            return true;
+        }
         if (_guildPending.Length == 0 && _raidPending.Length == 0) return false;
         _hud.Toast("Waiting for the current action", "Switch services once the guild or raid reply arrives.", null);
         return true;

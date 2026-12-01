@@ -246,6 +246,18 @@ test("growth cap: a clock set back allows no rise; an old copy without a time co
   assert.deepEqual(capGrowth(legacy, { Food: 100000, Wood: 10, Stone: 10, Gold: 10 }, T0).clamped, []);
 });
 
+test("growth cap: spending during a clock rollback preserves the saved growth time", () => {
+  const { svc, storesStore, clock, make } = setup();
+  const initial = { Food: 100, Wood: 100, Stone: 0, Gold: 0 };
+  svc.reportStores("me", initial);
+  clock.now = T0 - 60_000;
+  assert.equal(make().reportStores("me", { ...initial, Food: 80 }).stores.Food, 80);
+  assert.equal(JSON.parse(storesStore.text).players.me.reportedAtUnixMs, T0);
+  clock.now = T0 + 1000;
+  const later = make().reportStores("me", { ...initial, Food: 80, Wood: 10_000 });
+  assert.deepEqual([later.stores.Wood, later.clamped], [160, ["Wood"]]);
+});
+
 test("growth cap: claimed raid loot is credited to the server copy", () => {
   const { svc, clock } = setup();
   svc.reportStores("me", { Food: 0, Wood: 0, Stone: 0, Gold: 0 });

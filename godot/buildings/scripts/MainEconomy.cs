@@ -105,6 +105,7 @@ public partial class Main
         _dockActions[0] = Btn(actRow, () => RunBuildingAction(0), "5");
         _dockActions[1] = Btn(actRow, () => RunBuildingAction(1), "6");
         _storesNote = UiTheme.Caption();
+        _storesNote.MouseFilter = Control.MouseFilterEnum.Pass;
         _storesNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _storesNote.CustomMinimumSize = new Vector2(GameHud.DockWidth - 2 * UiTheme.Pad, 0f);
         page.AddChild(_storesNote);
@@ -185,9 +186,15 @@ public partial class Main
     {
         if (VisitRefuses()) return;
         bool ok = _hud.Change(store, amount);
-        _storesNote.Text = ok
+        SetStoresNote(ok
             ? $"{(amount >= 0 ? "+" : "−")}{System.Math.Abs(amount)} {store}  →  {_hud.Get(store)}"
-            : $"Not enough {store} to spend {-amount} (have {_hud.Get(store)}).";
+            : $"Not enough {store} to spend {-amount} (have {_hud.Get(store)}).");
+    }
+
+    private void SetStoresNote(string text, string detail = "")
+    {
+        _storesNote.Text = text;
+        _storesNote.TooltipText = detail;
     }
 
     /// <summary>= gathers 25 of every store; - spends 25 of every store (all or nothing: short stores flash red).</summary>
@@ -200,12 +207,12 @@ public partial class Main
             if (shortOf.Count > 0)
             {
                 foreach (var s in shortOf) _hud.Refuse(s);
-                _storesNote.Text = $"Short of {string.Join(", ", shortOf)}: nothing spent.";
+                SetStoresNote($"Short of {string.Join(", ", shortOf)}: nothing spent.");
                 return;
             }
         }
         foreach (var s in GameHud.StoreNames) _hud.Change(s, amount);
-        _storesNote.Text = amount >= 0 ? $"Gathered +{amount} of every store." : $"Spent {-amount} of every store.";
+        SetStoresNote(amount >= 0 ? $"Gathered +{amount} of every store." : $"Spent {-amount} of every store.");
     }
 
     // ---------------------------------------------------------------- building actions
@@ -218,7 +225,7 @@ public partial class Main
         var actions = b == null ? null : BuildingActions.GetValueOrDefault(b.Name);
         if (actions == null || index >= actions.Length)
         {
-            _storesNote.Text = b == null ? "Select a building first (Tab or click)." : $"{SelectedName} has no action {index + 1}.";
+            SetStoresNote(b == null ? "Select a building first (Tab or click)." : $"{SelectedName} has no action {index + 1}.");
             RefreshUi();
             return;
         }
@@ -227,7 +234,7 @@ public partial class Main
         long wait = _lastAction.GetValueOrDefault(b).Cooldown.LeftMs(ClockNow);
         if (why != null || wait > 0)
         {
-            _storesNote.Text = why ?? $"{SelectedName} · Ready in {ActionSeconds(wait)}";
+            SetStoresNote(why ?? $"{SelectedName} · Ready in {ActionSeconds(wait)}");
             RefreshUi();
             return;
         }
@@ -235,13 +242,13 @@ public partial class Main
         if (shortOf.Count > 0)
         {
             foreach (var c in shortOf) _hud.Refuse(c.Store);
-            _storesNote.Text = $"{a.Label}: need {string.Join(", ", shortOf.Select(c => $"{c.Amount} {c.Store}"))}.";
+            SetStoresNote($"{a.Label}: need {string.Join(", ", shortOf.Select(c => $"{c.Amount} {c.Store}"))}.");
             RefreshUi();
             return;
         }
         if (a.Expedition && !SendExpedition())
         {
-            _storesNote.Text = ExpeditionBlock() ?? "The expedition could not set out.";
+            SetStoresNote(ExpeditionBlock() ?? "The expedition could not set out.");
             RefreshUi();
             return;
         }
@@ -250,7 +257,7 @@ public partial class Main
         _lastAction[b] = new ActionUse(a, WallTimer.Start(ClockNow, ActionCooldownNowMs));
         _actionsTaken++;
         PlayActionFx(b, a);
-        _storesNote.Text = $"{SelectedName} · {a.Transfer}";
+        SetStoresNote($"{SelectedName} · {a.Transfer}");
         RefreshUi();
     }
 

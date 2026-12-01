@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-01 — Reported store growth polish
+
+- The **Growth limit** toast and Stores note stay compact. Hover the Stores note for every adjusted server balance. When a report is clamped, the strip uses the accepted balance and keeps spending or income that occurred while the request was in flight.
+- A backward server clock cannot move the saved growth timestamp backward through a spending report. Store reports and donations wait for in-flight raid claims, so a report from the same client cannot overwrite a payout.
+- Local Node checks cover an ordinary report, an oversized report for a token owner, the persisted clamp, and the rollback case.
+
 ## 2026-12-01 — Server growth cap on reported stores
 
 - **Node server:** `playerstores.mjs` adds `capGrowth`. A store report may raise each store by at most `STORE_GROWTH_PER_SECOND` (60) per second of server time since the copy's `reportedAtUnixMs`, counting at most `STORE_GROWTH_WINDOW_MS` (12 h). A first report holds at most `FIRST_REPORT_MAX` (20,000) per store. Drops are always taken. A larger rise is clamped to the allowed maximum and the reply (still `Ok`) adds `"clamped": [stores]` and `"storesNote"`. `reportedAtUnixMs` is written with each changed copy; unchanged reports keep the older time. A clock set back allows no rise. `claimRaid` credits the confirmed loot to the claimer's copy. The token still decides whose copy is checked.

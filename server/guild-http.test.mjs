@@ -137,7 +137,7 @@ test("guild + raid endpoints on the live server", async (t) => {
   // the token, not "actor", names whose stores a report sets
   const aliceStores = await post("/api/guild/stores", { wire: 1, actor: "me", stores: { Food: 9, Wood: 9, Stone: 9, Gold: 9 } },
     { Authorization: "Bearer alice" });
-  assert.equal(aliceStores.json.stores.Gold, 9);
+  assert.deepEqual([aliceStores.status, aliceStores.json.stores.Gold, aliceStores.json.clamped], [200, 9, undefined]);
   const onDisk = JSON.parse(fs.readFileSync(path.join(dir, "guild", "stores.json"), "utf8")).players;
   assert.deepEqual([onDisk.discord_a.Gold, onDisk.me.Gold], [9, 20]);
   assert.ok(onDisk.discord_a.reportedAtUnixMs > 0, "the report time is saved with the copy");
@@ -146,7 +146,10 @@ test("guild + raid endpoints on the live server", async (t) => {
     { Authorization: "Bearer alice" });
   assert.equal(inflated.json.status, "Ok");
   assert.deepEqual(inflated.json.clamped, ["Gold"]);
-  assert.ok(inflated.json.stores.Gold < 1_000_000, `clamped Gold ${inflated.json.stores.Gold}`);
+  const elapsedMs = inflated.json.view.serverUnixMs - onDisk.discord_a.reportedAtUnixMs;
+  assert.ok(inflated.json.stores.Gold <= 9 + Math.floor(60 * elapsedMs / 1000), `clamped Gold ${inflated.json.stores.Gold}`);
+  const clampedOnDisk = JSON.parse(fs.readFileSync(path.join(dir, "guild", "stores.json"), "utf8")).players;
+  assert.deepEqual([clampedOnDisk.discord_a.Gold, clampedOnDisk.me.Gold], [inflated.json.stores.Gold, 20]);
   assert.match(inflated.json.storesNote, /^Server cap: Gold /);
 
   // the Godot sign-in path: POST /guest hands out a token; guild and raid calls carry it and play as that account

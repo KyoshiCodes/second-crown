@@ -4,8 +4,8 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-01 — The server checks how fast your stores grow
 
-- **What changed.** When the game tells the server your stores, the server checks that each one could really have grown that much. Each store can rise by up to **60 per second** since the last report (up to 12 hours count). Spending is always fine, and raid loot the server gave you counts automatically.
-- **Stores · Server cap.** If a number rose faster than that, the server keeps its own count instead. The strip changes to the server's number and a short note appears, for example **Gold 1,260 · server count**. The Stores tab shows the full explanation.
+- **What changed.** The server caps each store's reported increase at **60 per second** since the last report that changed its balance, with up to 12 hours counted. A first report can hold up to **20,000** per store. Spending is accepted, and the server credits confirmed raid loot.
+- **Stores · Growth limit.** The strip uses the accepted balance and keeps any spending or income that happened while the report was pending. The toast names a single balance or gives a count for several. Hover the **Stores** note to see each accepted amount.
 - **Testing buttons.** **Gather all +25** and the **+25** buttons still work offline, but on a real server they count toward the cap.
 - **Playing locally** (no server) is unchanged: the built-in guild does not cap your stores.
 
