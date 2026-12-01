@@ -8,11 +8,15 @@
 // Builds that come due and raids that arrive are finished from the clock alone, so if their write fails they are
 // kept in memory (persisted: false) and retried: a restart recomputes the same result from the same inputs.
 //
+// Donations are paid from the server's copy of the donor's home stores (playerstores.mjs): checked, deducted and
+// written together with the treasury before the reply says "Ok". The reply carries the donor's copy as "stores".
+//
 // Replies are already in the GuildWire / RaidWire JSON shape. Presence is memory only, as in the stub.
 // One guild per server, as in the stub: the protocol carries no guild id yet.
 
 import * as G from "./guildrules.mjs";
 import * as R from "./raidrules.mjs";
+import { createPlayerStores } from "./playerstores.mjs";
 
 export const MAX_RAIDS_KEPT = 40;
 export const RAIDS_PER_REPLY = 8;
@@ -26,9 +30,12 @@ export const SAVE_FAILED_RAID = "The raid server could not save that raid, so it
 /**
  * @param {{ guildStore: { read(): string|null, write(text: string): void },
  *           raidStore: { read(): string|null, write(text: string): void },
+ *           playerStores?: ReturnType<typeof createPlayerStores>,
  *           clock: () => number }} deps
+ * Without playerStores the copy lives in memory only (tests).
  */
-export function createGuildService({ guildStore, raidStore, clock }) {
+export function createGuildService({ guildStore, raidStore, clock, playerStores }) {
+  const stores = playerStores ?? createPlayerStores({ store: { read: () => null, write() {} } });
   let guild = null;
   let revision = 1;
   let dirty = false;
@@ -238,11 +245,21 @@ export function createGuildService({ guildStore, raidStore, clock }) {
   });
   const raidBlocked = () => (raidUnavailableReason === null ? null : raidUnavailable("Raid ledger not loaded on the server"));
 
+  // ---------------------------------------------------------------- player stores
+
+  const storesBlocked = () => (stores.unavailableReason === null ? null
+    : { wire: 1, status: "Unavailable", message: "Store ledger not loaded on the server", finished: [], persisted: true });
+  const withStores = (reply, actorId) => {
+    const copy = stores.get(actorId);
+    return copy ? { ...reply, stores: copy } : reply;
+  };
+
   // ---------------------------------------------------------------- the contract (IGuildService)
 
-  return {
+  const api = {
     get unavailableReason() { return unavailableReason; },
     get raidUnavailableReason() { return raidUnavailableReason; },
+    get storesUnavailableReason() { return stores.unavailableReason; },
 
     fetch(actorId) {
       const no = blocked();
@@ -275,8 +292,64 @@ export function createGuildService({ guildStore, raidStore, clock }) {
       return guildReply("Ok", "Guild founded", now, [], true);
     },
 
+    /**
+     * Pays a donation from the actor's server-side stores. Rules first (rank, store, amount), then the copy: short
+     * or never reported is "Refused" and nothing changes. Otherwise the copy is deducted and written, then the
+     * treasury; if either write fails both are undone and the reply is "Unavailable".
+     */
     donate(actorId, store, amount) {
-      return mutate(actorId, `donating ${store}`, (g) => G.donate(g, actorId, store, amount));
+      const no = blocked() ?? storesBlocked();
+      if (no) return no;
+      const now = clock();
+      const finished = advance(now);
+      if (!guild) return guildReply("NoGuild", "No guild yet", now, finished, keepOrRetry(now, finished));
+      const before = structuredClone(guild);
+      const refuse = (message) => {
+        guild = before;
+        return withStores(guildReply("Refused", message, now, finished, keepOrRetry(now, finished) && stores.retry()), actorId);
+      };
+      const r = G.donate(guild, actorId, store, amount);
+      if (!r.ok) return refuse(r.message);
+      const short = stores.shortfall(actorId, store, amount);
+      if (short) return refuse(short);
+
+      const undoSpend = stores.spend(actorId, store, amount);
+      revision++;
+      if (!stores.save()) {
+        undoSpend(); // the failed write left stores.json as it was
+        stores.retry();
+        guild = before;
+        revision--;
+        dirty = true; // finished builds (if any) still need a write
+        return saveFailed(finished);
+      }
+      if (!saveGuild(now)) {
+        undoSpend();
+        stores.save(); // put the copy back; if this write fails too the copy stays dirty and is retried
+        guild = before;
+        revision--;
+        dirty = true;
+        return saveFailed(finished);
+      }
+      touch(actorId, `donating ${store}`, now);
+      return withStores(guildReply("Ok", r.message, now, finished, true), actorId);
+    },
+
+    /**
+     * The client reports its home stores; they become the actor's server-side copy (prototype trust: the economy
+     * runs in the client). Answers like fetch, plus "stores".
+     */
+    reportStores(actorId, reported) {
+      const no = storesBlocked();
+      if (no) return no;
+      const r = stores.report(actorId, reported, clock());
+      if (!r.ok) {
+        return r.unavailable
+          ? { wire: 1, status: "Unavailable", message: r.message, finished: [], persisted: false }
+          : { wire: 1, status: "Refused", message: r.message, finished: [], persisted: true };
+      }
+      const reply = api.fetch(actorId);
+      return withStores(r.persisted ? reply : { ...reply, persisted: false }, actorId);
     },
 
     startBuild(actorId, hallId) {
@@ -386,4 +459,5 @@ export function createGuildService({ guildStore, raidStore, clock }) {
       return raidReply(actorId, "Refused", "Loot save pending", now, resolved, null, false);
     },
   };
+  return api;
 }

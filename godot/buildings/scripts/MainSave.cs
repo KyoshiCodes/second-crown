@@ -162,7 +162,7 @@ public partial class Main
     private bool LoadBoard()
     {
         if (VisitRefuses()) return false;
-        if (_hud.StoresReserved)
+        if (_guildDonating)
         {
             ReportSave("Donation pending", "Load after the guild replies.", null);
             return false;

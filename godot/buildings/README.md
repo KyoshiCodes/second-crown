@@ -324,8 +324,10 @@ guild service, which today runs inside the game (see *Guild service* below), so 
 
 - **Found guild** creates the guild with you as **Guild Master**. Click the current rank and name to cycle through
   yourself and the local stand-ins **Bryn (Officer)** and **Odo (Member)**. Hover for permissions and the roster.
-- **+25 Food / Wood / Stone / Gold** reserve 25 from your home stores until the guild replies. Confirmation updates both
-  balances. Every rank can donate. Hover a donation button for spendable home stock.
+- **+25 Food / Wood / Stone / Gold** asks the guild service to pay 25 from **its** count of your home stores. Nothing
+  leaves your strip while you wait; the strip drops by 25 only when the reply is **Confirmed**. If the service counts
+  too little, the line reads **Declined · Server counts 10 Wood · needs 25** and a toast gives the full reason. Every
+  rank can donate. Hover a donation button for your home stock.
 - **Guild feedback** stays at the foot of Treasury and Halls. **Confirmed** and **Declined** give the result. **Save pending**
   means the service kept the action and will retry its local write. Hover the result to read the full message and recent activity.
 - In **Halls**, use **◂ / ▸** to pick a hall. The selected hall appears first in the list. Officers and the Guild Master can
@@ -737,8 +739,11 @@ request was handled, whether the change was saved, and a `GuildView`.
 
 **How a change is confirmed.**
 
-1. The client sends one request at a time. A donation reserves spendable stock while waiting. The home strip is debited
-   only on a confirmed reply. A refused request releases the reservation.
+1. The client sends one request at a time. A donation takes nothing from the strip while it waits. The service pays it
+   from its own copy of your home stores (`IGuildService.ReportStores` sets that copy; the Node server keeps it in
+   `stores.json`, the local stub in memory). When the strip changed since the service last counted it, the same request
+   reports the strip first. The strip is debited once, only on an `Ok` reply. A refusal, including **Server counts N
+   Wood**, changes nothing.
 2. The service checks the rules from the core (`Guild.Can`: rank, treasury, tier, one build at a time, on the roster),
    applies the change, saves, and raises the guild's **revision** number.
 3. The reply carries a read-only `GuildView`. The client checks the service instance, revision and service timestamp before
@@ -853,6 +858,7 @@ Only a valid success reply can confirm a change. Serve the endpoints directly so
 | `StartBuild` | `/api/guild/build` | `{ "wire": 1, "actor": "p-1", "hall": "war_hall" }` |
 | `UnlockTier` | `/api/guild/tier` | `{ "wire": 1, "actor": "p-1" }` |
 | `ReportPresence` | `/api/guild/presence` | `{ "wire": 1, "actor": "p-1", "name": "Aster", "action": "in the guild hold" }` |
+| `ReportStores` | `/api/guild/stores` | `{ "wire": 1, "actor": "p-1", "stores": { "Food": 120, "Wood": 75, "Stone": 0, "Gold": 10 } }` |
 | `FetchRaids` | `/api/raids/fetch` | `{ "wire": 1, "actor": "p-1" }` |
 | `DeclareRaid` | `/api/raids/declare` | `{ "wire": 1, "actor": "p-1", "attacker": { RaidWire fighter }, "target": { RaidWire target } }` |
 | `ClaimRaid` | `/api/raids/claim` | `{ "wire": 1, "actor": "p-1", "raid": "raid-3" }` |
@@ -864,14 +870,16 @@ so a C# server can reuse it as is. A Node server must produce the same JSON.
 
 **What a real server still has to do** (neither test server does; the Node server already honours a bearer token when one
 is sent and otherwise trusts `actor`): take the actor from the session, read the attacker's
-numbers from its own copy of the hero instead of trusting `attacker`, debit home stores on the server for a donation, and
-answer a retried request whose first reply was lost without applying it twice.
+numbers from its own copy of the hero instead of trusting `attacker`, earn home stores on the server instead of taking
+client reports (the Node server already debits donations from its copy), and answer a retried request whose first reply
+was lost without applying it twice.
 
 A successful guild action includes a `GuildWire` view with its revision and a positive `serverUnixMs`. Raid success uses
 `RaidWire` with the ledger revision and a positive `serverUnixMs`. For example, a donation reply looks like this.
 
 ```json
 { "wire": 1, "status": "Ok", "message": "+25 Wood to the treasury", "finished": [], "persisted": true,
+  "stores": { "Food": 120, "Wood": 50, "Stone": 0, "Gold": 10 },
   "view": { "revision": 7, "serverUnixMs": 1764500000000,
             "guild": { "version": 2, "name": "Aster's Guild", "tier": 1, "treasury": { "Wood": 25 }, "...": "guild.json format" },
             "presence": [ { "id": "me", "name": "Aster", "lastActiveUnixMs": 1764500000000, "action": "donating Wood" } ] } }
@@ -1322,14 +1330,15 @@ removes snow caps and puddles.
   It saves `gear_sets_day.png`, `gear_two_sets.png`, `gear_mastery_day.png`, `gear_mastery_night.png` and
   `gear_sets_night.png`.
 - **Guild check** runs in a window with `--resolution 1280x720 -- --guild` and uses disposable files under `exports/`.
-  It drives a delayed donation and verifies that the displayed balances stay confirmed while stock is reserved. It checks
+  It drives a delayed donation and verifies that nothing is deducted while it waits, then an insufficient-stores refusal
+  (`guild_short_stores_day/night.png`) that names the server's count and deducts nothing. It checks
   refusal, a failed save and retry, stale views, non-member and visit guards, and serviced presence in the hold card.
   It checks rank permissions, short donations, the core's combined bonuses, and guild save/load with an in-progress
   hall, a completed hall and a refused file. It checks a hall at the halfway point and on both sides of the finish boundary.
   It opens the guild hold, Ashford Hold, a shared visit card and a board save.
   It also starts a real guild test server on `localhost` (port 18790–18799) inside the check and switches to it with
-  **Staff ▸ Server ▸ Guild service ▸ Use HTTP**. Over HTTP it founds, donates (reserved while the request is out, debited
-  once on the reply), builds on the server's clock (90 s ahead of the game's), reports presence and fetches raid targets.
+  **Staff ▸ Server ▸ Guild service ▸ Use HTTP**. Over HTTP it founds, donates (nothing deducted while the request is out,
+  debited once on the reply, the server's copy returned; a server copy lowered behind the client's back is refused), builds on the server's clock (90 s ahead of the game's), reports presence and fetches raid targets.
   Then it stops the server mid-session (last confirmed guild kept, nothing applied), opens an unreachable URL with
   fallback on (local stub) and off (stays on HTTP, Unavailable), refuses a bad URL and checks the Server tab clears the
   board by day and night (`guild_http_*.png`).

@@ -53,6 +53,7 @@ Send `POST` with `Content-Type: application/json`. Guild endpoints return `Guild
 | `/api/guild/build` | `{ "wire": 1, "actor": "p-1", "hall": "war_hall" }` |
 | `/api/guild/tier` | `{ "wire": 1, "actor": "p-1" }` |
 | `/api/guild/presence` | `{ "wire": 1, "actor": "p-1", "name": "Aster", "action": "in the guild hold" }` |
+| `/api/guild/stores` | `{ "wire": 1, "actor": "p-1", "stores": { "Food": 120, "Wood": 75, "Stone": 0, "Gold": 10 } }` |
 | `/api/raids/fetch` | `{ "wire": 1, "actor": "p-1" }` |
 | `/api/raids/declare` | `{ "wire": 1, "actor": "p-1", "attacker": { fighter }, "target": { target } }` |
 | `/api/raids/claim` | `{ "wire": 1, "actor": "p-1", "raid": "raid-3" }` |
@@ -70,6 +71,13 @@ Send `POST` with `Content-Type: application/json`. Guild endpoints return `Guild
 The HTTP 4xx cases carry a wire `Refused` body and the 500 case carries `Unavailable`. An HTTP error cannot confirm a mutation.
 
 - **Time** comes from the Node process. Client timestamps cannot set build, presence, or raid deadlines. Confirmed timestamps are Unix milliseconds.
+- **How donations are deducted.** The server keeps a copy of each player's home stores in `DATA_DIR/guild/stores.json`, one row per player id. It uses the same write as `guild.json`: a temp file, then a rename.
+  1. Godot sends its four totals to `/api/guild/stores`, and they become that player's copy. Godot does this on its 5-second sync and just before a donation, whenever the numbers changed. The reply is the same as `fetch`, plus `"stores"`. Each store must be a whole number from 0 to 2147483647, and all four must be present; anything else is a 400.
+  2. `/api/guild/donate` checks the guild rules first (member, store, 1–10,000). Then it checks the copy. If the copy is short, or the player never reported, the reply is `Refused` with a message such as `Not enough Wood on the server: you have 10, the donation needs 25. Nothing changed.`, and nothing changes.
+  3. Otherwise the server deducts the amount from the copy and writes `stores.json`, then adds it to the treasury and writes `guild.json`. Only then does it answer `Ok`, and the reply includes `"stores"` with the copy after the deduction. If either write fails, both changes are undone and the reply is `Unavailable`.
+  4. Godot takes the 25 off its own strip only after that `Ok`.
+
+  Income still comes from the client's reports, because the economy runs in Godot and the server runs no sim for solo play. The copy makes sure a donation is spent on the server, together with the treasury, and that two requests cannot spend the same stock twice. A damaged `stores.json` is left as it is, and donations answer `Unavailable` until it is fixed or removed.
 - **Confirmation** follows the write to `DATA_DIR/guild/guild.json` or `raids.json` for persistent player actions. Failed writes roll those actions back. Raid loot is credited only after the ledger write succeeds. A timer-driven update can report `persisted: false` while its write is pending. A damaged file is preserved and the affected service reports `Unavailable`.
 - **Identity.** Each server has one guild. The server works out who you are like this:
   1. **A valid game token wins.** `Authorization: Bearer <token>` (the token from `POST /guest` or Discord sign-in, the
@@ -90,7 +98,7 @@ The HTTP 4xx cases carry a wire `Refused` body and the 500 case carries `Unavail
   Invoke-RestMethod -Uri "http://localhost:8787/me" -Headers @{ Authorization = "Bearer $t" }
   Invoke-RestMethod -Method Post -Uri "http://localhost:8787/api/guild/fetch" -Headers @{ Authorization = "Bearer $t" } -ContentType "application/json" -Body '{"wire":1}'
   ```
-- **Code** lives in `guildhttp.mjs` for routing, `guildservice.mjs` for confirmed state, and `guildstore.mjs` for persistence. `guildrules.mjs` and `raidrules.mjs` hold the pure rules ported from the C# prototype.
+- **Code** lives in `guildhttp.mjs` for routing, `guildservice.mjs` for confirmed state, `playerstores.mjs` for the store copy, and `guildstore.mjs` for persistence. `guildrules.mjs` and `raidrules.mjs` hold the pure rules ported from the C# prototype.
 
 In Godot, open **Staff ▸ Server ▸ Guild service**, enter the Node base URL and press **Use HTTP**. You can also launch
 with `-- --guild-url=http://localhost:8787`. For a deployed Oracle instance, **Oracle** fills in the hosted address.

@@ -17,6 +17,7 @@ import { createStaticServer } from "./static.mjs";
 import { createGuildService } from "./guildservice.mjs";
 import { guildApiError, handleGuildApi, isGuildApiPath, MAX_GUILD_BODY } from "./guildhttp.mjs";
 import { createTextFileStore, monotonicClock } from "./guildstore.mjs";
+import { createPlayerStores } from "./playerstores.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -179,16 +180,20 @@ const handleLedger = createLedgerHandler(DATA, {
     return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
   },
 });
-// Godot prototype guild + raids (POST /api/guild/*, /api/raids/*). One guild per server; state in DATA/guild/.
+// Godot prototype guild + raids (POST /api/guild/*, /api/raids/*). One guild per server; state in DATA/guild/
+// (guild.json, raids.json, stores.json).
 // Times come from this clock only. Never runs packages/sim.
 const GUILD_DIR = path.join(DATA, "guild");
+// Each player's home stores (Food, Wood, Stone, Gold): donations are deducted from this copy before "Ok".
 const guilds = createGuildService({
   guildStore: createTextFileStore(path.join(GUILD_DIR, "guild.json")),
   raidStore: createTextFileStore(path.join(GUILD_DIR, "raids.json")),
+  playerStores: createPlayerStores({ store: createTextFileStore(path.join(GUILD_DIR, "stores.json")) }),
   clock: monotonicClock(),
 });
 if (guilds.unavailableReason) console.error(`guild.json not loaded: ${guilds.unavailableReason} (the file is left as it is)`);
 if (guilds.raidUnavailableReason) console.error(`raids.json not loaded: ${guilds.raidUnavailableReason} (the file is left as it is)`);
+if (guilds.storesUnavailableReason) console.error(`stores.json not loaded: ${guilds.storesUnavailableReason} (the file is left as it is)`);
 const realmClocks = createRealmClocks();
 // REALTIME.md Phase 2: account ids whose save is a shared realm. The browser cannot replace
 // a shared save; GET /save still serves it. Empty: no realm is shared. Owner decision to add one.

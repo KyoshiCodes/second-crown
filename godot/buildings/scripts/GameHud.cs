@@ -121,7 +121,6 @@ public sealed class GameHud
     {
         public string Name;
         public double Value, PerSecond;
-        public int Reserved;
         public Label Total, Delta;
         public float DeltaLeft;
     }
@@ -543,24 +542,18 @@ public sealed class GameHud
     /// <summary>Whole units currently in a store (0 for an unknown name).</summary>
     public int Get(string name) => (int)(Find(name)?.Value ?? 0);
 
-    public int Available(string name) => Find(name) is { } stock ? (int)stock.Value - stock.Reserved : 0;
+    /// <summary>What can be spent from a store now (the whole store: guild donations hold nothing back while waiting).</summary>
+    public int Available(string name) => Get(name);
 
-    public bool StoresReserved => _resources.Any(stock => stock.Reserved > 0);
-
-    /// <summary>Holds stock for a guild request without changing the confirmed total shown on the strip.</summary>
-    public bool Reserve(string name, int amount)
+    /// <summary>
+    /// Takes what the guild service already deducted from its copy of your stores. If the store fell meanwhile it stops
+    /// at 0 (the next store report tells the service).
+    /// </summary>
+    public void Debit(string name, int amount)
     {
-        if (Find(name) is not { } stock || amount <= 0) return false;
-        if (Available(name) < amount) { Refuse(name); return false; }
-        stock.Reserved += amount;
-        return true;
-    }
-
-    public void SettleReservation(string name, int amount, bool confirmed)
-    {
-        var stock = Find(name);
-        stock.Reserved -= amount;
-        if (confirmed) Change(name, -amount);
+        if (Find(name) is not { } r || amount <= 0) return;
+        r.Value = System.Math.Max(0, r.Value - amount);
+        ShowDelta(r, (-amount).ToString("+0;−0;0"), SpendColor);
     }
 
     /// <summary>Sets a store to an exact amount (loading a save); no delta flash. Negative values clamp to 0.</summary>
@@ -590,7 +583,7 @@ public sealed class GameHud
     {
         var r = Find(name);
         if (r == null) return false;
-        if (amount < 0 && r.Value - r.Reserved + amount < 0)
+        if (amount < 0 && r.Value + amount < 0)
         {
             Refuse(name);
             return false;

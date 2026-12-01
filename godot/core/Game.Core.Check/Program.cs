@@ -857,6 +857,9 @@ foreach (var sc in scenarios)
     Check(trimmed.HallState("war_hall").Tier == 1 && trimmed.Snapshot().StrengthBonus == 2, "hand-edited tiers are trimmed to the guild tier");
 }
 
+// Home stores a check reports before donating (the service pays donations from its copy of them).
+static IReadOnlyDictionary<string, long> Funds(long each) => Guild.Stores.ToDictionary(s => s, _ => each);
+
 // ---- guild service: the service owns the guild; clients get read-only views; the service clock times builds
 {
     long clock = 1_700_000_000_000;
@@ -876,7 +879,22 @@ foreach (var sc in scenarios)
     var view = founded.View!;
     Check(view.Members is System.Collections.Generic.IList<GuildMember> { IsReadOnly: true }
           && view.Log is System.Collections.Generic.IList<string> { IsReadOnly: true }, "guild view roster and log are read-only collections");
+    var unreported = Run(svc.Donate("me", "Wood", 25));
+    Check(unreported.Status == GuildReplyStatus.Refused && unreported.Message.Contains("no record of your stores") && unreported.View!.Treasury("Wood") == 0
+          && unreported.Stores == null, "a donation before any store report is refused; nothing changes");
+    var reported = Run(svc.ReportStores("me", Funds(40)));
+    Check(reported.Ok && reported.View!.Revision == 1 && reported.Store("Wood") == 40, "a store report answers like Fetch, with the service's copy");
     var don = Run(svc.Donate("me", "Wood", 25));
+    Check(don.Store("Wood") == 15 && don.Store("Food") == 40, "the stub deducts the donation from its copy of the donor's stores");
+    var shortWood = Run(svc.Donate("me", "Wood", 25));
+    Check(shortWood.Status == GuildReplyStatus.Refused && shortWood.Store("Wood") == 15 && shortWood.View!.Treasury("Wood") == 25
+          && shortWood.Message == "Not enough Wood on the server: you have 15, the donation needs 25. Nothing changed.",
+        "a donation the copy cannot cover is refused with the server's count; nothing changes");
+    Check(!Run(svc.ReportStores("me", new Dictionary<string, long> { ["Wood"] = 5 })).Ok
+          && !Run(svc.ReportStores("me", Funds(-1))).Ok && !Run(svc.ReportStores("", Funds(1))).Ok,
+        "a store report must name all four stores, 0 or more, for a signed-in actor");
+    Check(GuildWire.FromJson(GuildWire.ToJson(shortWood)).Stores!.SequenceEqual(shortWood.Stores!), "stores survive the wire");
+    Run(svc.ReportStores("me", Funds(1_000)));
     Check(don.Ok && don.View!.Treasury("Wood") == 25 && view.Treasury("Wood") == 0 && don.View.Revision == 2,
         "a confirmed donation arrives in a new view; the old view is a copy and does not change");
     var visitor = Run(svc.Donate("visitor", "Wood", 25));
@@ -887,6 +905,7 @@ foreach (var sc in scenarios)
     var peek = Run(svc.Fetch("visitor"));
     Check(peek.Ok && peek.View!.Revision == 2, "a visitor may read the guild (read-only view)");
     Check(!Run(svc.StartBuild("local-member", "war_hall")).Ok, "the service applies rank rules (member cannot build)");
+    Run(svc.ReportStores("local-member", Funds(10_000)));
     foreach (var s in Guild.Stores) Run(svc.Donate("local-member", s, 400));
     clock += 1_234;
     var build = Run(svc.StartBuild("local-officer", "war_hall"));
@@ -894,6 +913,7 @@ foreach (var sc in scenarios)
         "the build starts on the service clock (absolute start and finish)");
     int reads = 0;
     var advancing = new LocalGuildService(new MemoryGuildStore(view.StateJson()), () => clock + reads++);
+    Run(advancing.ReportStores("me", Funds(1_000)));
     Run(advancing.Donate("me", "Food", 60)); Run(advancing.Donate("me", "Wood", 60));
     Run(advancing.Donate("me", "Stone", 60)); Run(advancing.Donate("me", "Gold", 60));
     reads = 0;
@@ -936,6 +956,7 @@ foreach (var sc in scenarios)
         "the first fetch persists a hall that became due while the service was closed");
 
     // A store that fails to write: the change is kept, reported unpersisted, and retried on the next request.
+    Run(again.ReportStores("me", Funds(1_000)));
     store.FailWrites = true;
     var kept = Run(again.Donate("me", "Food", 25));
     Check(kept.Ok && !kept.Persisted, "a write failure keeps the change and says it is not stored yet");
@@ -1265,7 +1286,17 @@ foreach (var sc in scenarios)
     var founded = remote.Found("me", "Aster", "Crownwardens").Result;
     Check(founded.Ok && founded.View!.Master!.Id == "me" && founded.View.Revision == 1 && remote.EverConnected && !remote.Unreachable,
         "Found over HTTP returns the server's view");
+    var reportOverHttp = remote.ReportStores("me", Funds(1_000)).Result;
+    Check(reportOverHttp.Ok && reportOverHttp.Store("Gold") == 1_000 && sent.Last().Path == GuildApi.StoresPath,
+        "a store report posts to /api/guild/stores and comes back with the server's copy");
+    var badStores = GuildApi.Handle(server, GuildApi.StoresPath, "{\"wire\":1,\"actor\":\"me\",\"stores\":{\"Wood\":1}}").Result;
+    Check(badStores.Status == 400 && GuildWire.FromJson(badStores.Body).Status == GuildReplyStatus.Refused, "an incomplete store report is a 400 refusal");
     foreach (var s in Guild.Stores) remote.Donate("me", s, 400).Wait();
+    var paid = remote.Donate("me", "Gold", 400).Result;
+    Check(paid.Ok && paid.Store("Gold") == 200, "donations over HTTP are paid from the server's copy");
+    var unpaid = remote.Donate("me", "Gold", 400).Result;
+    Check(unpaid.Status == GuildReplyStatus.Refused && unpaid.Store("Gold") == 200 && unpaid.View!.Treasury("Gold") == 800,
+        "a short donation over HTTP is refused with the server's count");
     var refused = remote.Donate("visitor", "Wood", 25).Result;
     Check(refused.Status == GuildReplyStatus.Refused && refused.Message == "Not a guild member" && refused.View!.Treasury("Wood") == 400,
         "a refusal comes back as the server's Refused with its current view");

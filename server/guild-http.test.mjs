@@ -98,9 +98,26 @@ test("guild + raid endpoints on the live server", async (t) => {
   const found = await post("/api/guild/found", { wire: 1, actor: "me", name: "Aster", guild: "Crown", serverUnixMs: 1 });
   assert.equal(found.json.status, "Ok");
   assert.ok(found.json.view.serverUnixMs >= before);
-  for (const s of ["Food", "Wood", "Stone", "Gold"]) {
-    assert.equal((await post("/api/guild/donate", { wire: 1, actor: "me", store: s, amount: 300 })).json.status, "Ok");
+  // donations are paid from the server's copy of the player's stores
+  const noCopy = await post("/api/guild/donate", { wire: 1, actor: "me", store: "Wood", amount: 25 });
+  assert.deepEqual([noCopy.json.status, noCopy.json.view.guild.treasury.Wood], ["Refused", 0]);
+  assert.match(noCopy.json.message, /no record of your stores/);
+  for (const bad of [{}, { Food: 1, Wood: 1, Stone: 1 }, { Food: 1, Wood: 1, Stone: 1, Gold: -1 }, { Food: 1, Wood: 1, Stone: 1, Gold: 1, Mana: 1 },
+    { Food: 1.5, Wood: 1, Stone: 1, Gold: 1 }, [1, 2, 3, 4]]) {
+    const res = await post("/api/guild/stores", { wire: 1, actor: "me", stores: bad });
+    assert.deepEqual([res.status, res.json.status], [400, "Refused"], JSON.stringify(bad));
   }
+  assert.equal((await post("/api/guild/stores", { wire: 1, actor: "me" })).json.message, "Bad request: missing stores");
+  const report = await post("/api/guild/stores", { wire: 1, actor: "me", stores: { Food: 1000, Wood: 1000, Stone: 1000, Gold: 320 } });
+  assert.deepEqual([report.status, report.json.status, report.json.stores.Gold, report.json.view.guild.name], [200, "Ok", 320, "Crown"]);
+  for (const s of ["Food", "Wood", "Stone", "Gold"]) {
+    const d = await post("/api/guild/donate", { wire: 1, actor: "me", store: s, amount: 300 });
+    assert.deepEqual([d.json.status, d.json.stores[s]], ["Ok", s === "Gold" ? 20 : 700]);
+  }
+  const short = await post("/api/guild/donate", { wire: 1, actor: "me", store: "Gold", amount: 25 });
+  assert.deepEqual([short.json.status, short.json.stores.Gold, short.json.view.guild.treasury.Gold], ["Refused", 20, 300]);
+  assert.match(short.json.message, /^Not enough Gold on the server: you have 20/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "guild", "stores.json"), "utf8")).players.me.Gold, 20);
   const tier = await post("/api/guild/tier", { wire: 1, actor: "me" });
   assert.deepEqual([tier.status, tier.json.status, tier.json.view.guild.tier], [200, "Ok", 2]);
   const build = await post("/api/guild/build", { wire: 1, actor: "me", hall: "war_hall", buildDoneUnixMs: 1 });
@@ -117,6 +134,12 @@ test("guild + raid endpoints on the live server", async (t) => {
   assert.deepEqual([presence.json.status, member.action, member.lastActiveUnixMs], ["Ok", "in the guild hold", presence.json.view.serverUnixMs]);
   const asAlice = await post("/api/guild/donate", { wire: 1, actor: "me", store: "Wood", amount: 5 }, { Authorization: "Bearer alice" });
   assert.equal(asAlice.json.message, "Not a guild member");
+  // the token, not "actor", names whose stores a report sets
+  const aliceStores = await post("/api/guild/stores", { wire: 1, actor: "me", stores: { Food: 9, Wood: 9, Stone: 9, Gold: 9 } },
+    { Authorization: "Bearer alice" });
+  assert.equal(aliceStores.json.stores.Gold, 9);
+  const onDisk = JSON.parse(fs.readFileSync(path.join(dir, "guild", "stores.json"), "utf8")).players;
+  assert.deepEqual([onDisk.discord_a.Gold, onDisk.me.Gold], [9, 20]);
 
   // the Godot sign-in path: POST /guest hands out a token; guild and raid calls carry it and play as that account
   const guest = await (await fetch(base + "/guest?name=Wren", { method: "POST" })).json();

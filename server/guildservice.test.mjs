@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createGuildService, SAVE_FAILED_GUILD, SAVE_FAILED_RAID } from "./guildservice.mjs";
 import { BUILD_MS_PER_TIER } from "./guildrules.mjs";
 import { MARCH_MS, COOLDOWN_MS, seedProvinces } from "./raidrules.mjs";
+import { createPlayerStores, SAVE_FAILED_STORES } from "./playerstores.mjs";
 
 const T0 = 1764500000000;
 
@@ -15,14 +16,19 @@ function memStore(text = null) {
   };
 }
 
-function setup({ guildText = null, raidText = null } = {}) {
+function setup({ guildText = null, raidText = null, storesText = null } = {}) {
   const clock = { now: T0 };
-  const guildStore = memStore(guildText), raidStore = memStore(raidText);
-  const make = () => createGuildService({ guildStore, raidStore, clock: () => clock.now });
-  return { clock, guildStore, raidStore, svc: make(), make };
+  const guildStore = memStore(guildText), raidStore = memStore(raidText), storesStore = memStore(storesText);
+  const make = () => createGuildService({ guildStore, raidStore, clock: () => clock.now,
+    playerStores: createPlayerStores({ store: storesStore }) });
+  return { clock, guildStore, raidStore, storesStore, svc: make(), make };
 }
 
-const fund = (svc, actor) => { for (const s of ["Food", "Wood", "Stone", "Gold"]) assert.equal(svc.donate(actor, s, 500).status, "Ok"); };
+const RICH = { Food: 10000, Wood: 10000, Stone: 10000, Gold: 10000 };
+const fund = (svc, actor) => {
+  assert.equal(svc.reportStores(actor, RICH).stores.Wood, 10000);
+  for (const s of ["Food", "Wood", "Stone", "Gold"]) assert.equal(svc.donate(actor, s, 500).status, "Ok");
+};
 
 test("found, donate, build on the server clock, finish when due", () => {
   const { svc, clock } = setup();
@@ -53,6 +59,7 @@ test("found, donate, build on the server clock, finish when due", () => {
 test("a failed write undoes the change and answers Unavailable", () => {
   const { svc, guildStore } = setup();
   svc.found("me", "Aster", "G");
+  svc.reportStores("me", RICH);
   const before = svc.fetch("me").view;
   guildStore.fail = true;
   const r = svc.donate("me", "Gold", 100);
@@ -63,6 +70,7 @@ test("a failed write undoes the change and answers Unavailable", () => {
   const after = svc.fetch("me").view;
   assert.equal(after.guild.treasury.Gold, 0);
   assert.equal(after.revision, before.revision);
+  assert.equal(svc.reportStores("me", RICH).stores.Gold, 10000, "the server copy is refunded too");
 });
 
 test("a failed write while founding leaves no guild", () => {
@@ -91,6 +99,82 @@ test("an unreadable guild file is never overwritten", () => {
   for (const r of [svc.fetch("me"), svc.found("me", "A", "G"), svc.donate("me", "Wood", 5)]) assert.equal(r.status, "Unavailable");
   assert.equal(guildStore.text, "{ not json");
   assert.equal(guildStore.writes, 0);
+});
+
+test("a donation is deducted from the server's copy of the donor's stores", () => {
+  const { svc, make, storesStore } = setup();
+  svc.found("me", "Aster", "G");
+  const unknown = svc.donate("me", "Wood", 25);
+  assert.equal(unknown.status, "Refused");
+  assert.match(unknown.message, /no record of your stores/);
+  assert.equal(unknown.view.guild.treasury.Wood, 0);
+
+  const rep = svc.reportStores("me", { Food: 5, Wood: 60, Stone: 0, Gold: 1 });
+  assert.equal(rep.status, "Ok");
+  assert.deepEqual(rep.stores, { Food: 5, Wood: 60, Stone: 0, Gold: 1 });
+  assert.equal(rep.view.guild.name, "G", "a report answers like fetch");
+  const writes = storesStore.writes;
+  svc.reportStores("me", { Food: 5, Wood: 60, Stone: 0, Gold: 1 });
+  assert.equal(storesStore.writes, writes, "an unchanged report writes nothing");
+
+  const ok = svc.donate("me", "Wood", 25);
+  assert.equal(ok.status, "Ok");
+  assert.deepEqual(ok.stores, { Food: 5, Wood: 35, Stone: 0, Gold: 1 });
+  assert.equal(ok.view.guild.treasury.Wood, 25);
+  assert.equal(svc.donate("me", "Wood", 25).stores.Wood, 10);
+
+  const short = svc.donate("me", "Wood", 25);
+  assert.equal(short.status, "Refused");
+  assert.equal(short.message, "Not enough Wood on the server: you have 10, the donation needs 25. Nothing changed.");
+  assert.deepEqual([short.stores.Wood, short.view.guild.treasury.Wood, short.view.guild.members[0].donated], [10, 50, 50]);
+  // rules still come first: a non-member hears that, not about stores
+  svc.reportStores("stranger", RICH);
+  assert.equal(svc.donate("stranger", "Wood", 25).message, "Not a guild member");
+  assert.equal(svc.reportStores("stranger", RICH).stores.Wood, 10000);
+
+  // the copy survives a restart
+  const again = make();
+  assert.equal(again.donate("me", "Wood", 25).message, short.message);
+  assert.equal(JSON.parse(storesStore.text).players.me.Wood, 10);
+});
+
+test("a failed stores write undoes the donation; a failed guild write refunds the copy", () => {
+  const { svc, guildStore, storesStore } = setup();
+  svc.found("me", "Aster", "G");
+  svc.reportStores("me", { Food: 0, Wood: 100, Stone: 0, Gold: 0 });
+  storesStore.fail = true;
+  const a = svc.donate("me", "Wood", 25);
+  assert.deepEqual([a.status, a.message, a.view], ["Unavailable", SAVE_FAILED_GUILD, undefined]);
+  storesStore.fail = false;
+  let f = svc.reportStores("me", { Food: 0, Wood: 100, Stone: 0, Gold: 0 });
+  assert.deepEqual([f.stores.Wood, f.view.guild.treasury.Wood], [100, 0]);
+  assert.equal(JSON.parse(storesStore.text).players.me.Wood, 100);
+
+  guildStore.fail = true;
+  const b = svc.donate("me", "Wood", 25);
+  assert.equal(b.status, "Unavailable");
+  guildStore.fail = false;
+  f = svc.fetch("me");
+  assert.equal(f.view.guild.treasury.Wood, 0);
+  assert.equal(JSON.parse(storesStore.text).players.me.Wood, 100);
+  assert.equal(svc.donate("me", "Wood", 25).stores.Wood, 75);
+
+  // a report that cannot be written changes nothing
+  storesStore.fail = true;
+  const r = svc.reportStores("me", { Food: 0, Wood: 9999, Stone: 0, Gold: 0 });
+  assert.deepEqual([r.status, r.message], ["Unavailable", SAVE_FAILED_STORES]);
+  storesStore.fail = false;
+  assert.equal(svc.donate("me", "Wood", 25).stores.Wood, 50);
+});
+
+test("an unreadable stores file is never overwritten and blocks donations", () => {
+  const { svc, storesStore } = setup({ storesText: "{ nope" });
+  svc.found("me", "Aster", "G");
+  assert.equal(svc.reportStores("me", RICH).status, "Unavailable");
+  assert.equal(svc.donate("me", "Wood", 25).status, "Unavailable");
+  assert.equal(svc.fetch("me").status, "Ok", "the rest of the guild still works");
+  assert.deepEqual([storesStore.text, storesStore.writes], ["{ nope", 0]);
+  assert.ok(svc.storesUnavailableReason.length > 0);
 });
 
 test("presence and rename", () => {

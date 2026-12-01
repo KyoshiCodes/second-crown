@@ -13,6 +13,7 @@ namespace GameCore;
 ///
 /// <code>
 /// { "wire": 1, "status": "Ok", "message": "+25 Wood to the treasury", "finished": ["War Hall I"], "persisted": true,
+///   "stores": { "Food": 120, "Wood": 50, "Stone": 0, "Gold": 10 },
 ///   "view": { "revision": 7, "serverUnixMs": 1764500000000,
 ///             "guild": { ...GuildSave JSON... },
 ///             "presence": [ { "id": "me", "name": "Aster", "lastActiveUnixMs": 1764500000000, "action": "donating Wood" } ] } }
@@ -32,6 +33,12 @@ public static class GuildWire
             ["finished"] = new JsonArray(r.Finished.Select(f => (JsonNode)JsonValue.Create(f)!).ToArray()),
             ["persisted"] = r.Persisted,
         };
+        if (r.Stores is { } stores)
+        {
+            var so = new JsonObject();
+            foreach (var s in Guild.Stores) if (stores.TryGetValue(s, out long amount)) so[s] = amount;
+            o["stores"] = so;
+        }
         if (r.View is { } v)
         {
             o["view"] = new JsonObject
@@ -79,7 +86,19 @@ public static class GuildWire
                 }
                 view = new GuildView(guild, revision, at, presence);
             }
-            return new GuildReply(status, o["message"]?.GetValue<string>() ?? "", view, finished, o["persisted"]?.GetValue<bool>() ?? true);
+            Dictionary<string, long>? stores = null;
+            if (o["stores"] is JsonObject so)
+            {
+                stores = new Dictionary<string, long>();
+                foreach (var (key, value) in so)
+                {
+                    if (!Guild.Stores.Contains(key)) continue; // a newer server may count more stores
+                    long v = value?.GetValue<long>() ?? throw new FormatException($"guild reply store {key} is empty");
+                    if (v < 0) throw new FormatException($"guild reply store {key} is negative");
+                    stores[key] = v;
+                }
+            }
+            return new GuildReply(status, o["message"]?.GetValue<string>() ?? "", view, finished, o["persisted"]?.GetValue<bool>() ?? true, stores);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {

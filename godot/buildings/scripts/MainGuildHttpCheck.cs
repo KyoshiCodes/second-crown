@@ -100,13 +100,22 @@ public partial class Main
         _hud.Set("Wood", 100);
         var beforeDonation = _guild;
         Click(Find<Button>("GuildDonateWood"));
-        Check(_guildBusy && _hud.Get("Wood") == 100 && _hud.Available("Wood") == 75 && ReferenceEquals(_guild, beforeDonation),
-            "while the HTTP request is out, 25 Wood is reserved and nothing is applied");
+        Check(_guildBusy && _guildDonating && _hud.Get("Wood") == 100 && _hud.Available("Wood") == 100 && ReferenceEquals(_guild, beforeDonation),
+            "while the HTTP request is out nothing is deducted or applied");
         UseGuildLocal();
         Check(ReferenceEquals(_guildService, remote) && config.Http, "a service switch waits for an in-flight donation to be confirmed");
         Check(await Until(() => !_guildBusy), "the donation reply arrives");
-        Check(_hud.Get("Wood") == 75 && !_hud.StoresReserved && _guild.Treasury("Wood") == 25 && server.Fetch(_player.Id).Result.View!.Treasury("Wood") == 25,
+        Check(_hud.Get("Wood") == 75 && !_guildDonating && _guild.Treasury("Wood") == 25 && server.Fetch(_player.Id).Result.View!.Treasury("Wood") == 25,
             "the confirmed donation debits the strip once and the treasury matches the server");
+        Check(_storesReported?["Wood"] == 75 && !StoresChangedFor(_player.Id),
+            "the server deducted the donation from its copy of your stores (stores sent and returned over HTTP)");
+        // another device reported less Wood: the server refuses from its own count, and the strip is not touched
+        await server.ReportStores(_player.Id, GameCore.Guild.Stores.ToDictionary(s => s, s => s == "Wood" ? 10L : 1_000L));
+        var shortReply = await GuildCall(s => s.Donate(MyGuildId, "Wood", 25), "short");
+        Check(shortReply is { Status: GuildReplyStatus.Refused } && shortReply.Store("Wood") == 10 && _guild.Treasury("Wood") == 25
+              && _hud.Get("Wood") == 75 && shortReply.Message.StartsWith("Not enough Wood on the server"),
+            "the server checks its own copy of your stores and refuses a donation it cannot cover");
+        Check(await server.ReportStores(_player.Id, GameCore.Guild.Stores.ToDictionary(s => s, _ => 10_000L)) is { Ok: true }, "fund the server copy for the build");
         foreach (var s in GameCore.Guild.Stores) await server.Donate(_player.Id, s, 400); // another member's donations, on the server
         var build = await GuildCall(s => s.StartBuild(MyGuildId, "war_hall"), "War Hall");
         var timer = build?.View?.HallState("war_hall").Build;
@@ -248,7 +257,7 @@ public partial class Main
         _hud.Set("Wood", 100);
         DonateToGuild("Wood");
         await Frames(2);
-        Check(ReferenceEquals(_guildService, remote) && ReferenceEquals(_guild, lastConfirmed) && _hud.Get("Wood") == 100 && !_hud.StoresReserved
+        Check(ReferenceEquals(_guildService, remote) && ReferenceEquals(_guild, lastConfirmed) && _hud.Get("Wood") == 100 && !_guildDonating
               && _guildFeedback.Text == "Unavailable · Cannot connect · retrying" && _donateButtons.All(b => b.Disabled),
             $"mid-session loss keeps the last confirmed guild, refuses donations and never switches guilds ('{_guildFeedback.Text}')");
         Check(DockClear(), "the unavailable line fits the dock");

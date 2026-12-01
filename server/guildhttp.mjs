@@ -8,9 +8,13 @@
 //   POST /api/guild/build     { "wire": 1, "actor": "p-1", "hall": "war_hall" }
 //   POST /api/guild/tier      { "wire": 1, "actor": "p-1" }
 //   POST /api/guild/presence  { "wire": 1, "actor": "p-1", "name": "Aster", "action": "in the guild hold" }
+//   POST /api/guild/stores    { "wire": 1, "actor": "p-1", "stores": { "Food": 120, "Wood": 75, "Stone": 0, "Gold": 10 } }
 //   POST /api/raids/fetch     { "wire": 1, "actor": "p-1" }
 //   POST /api/raids/declare   { "wire": 1, "actor": "p-1", "attacker": { ...fighter }, "target": { ...target } }
 //   POST /api/raids/claim     { "wire": 1, "actor": "p-1", "raid": "raid-3" }
+//
+// /api/guild/stores reports the player's home stores (the server keeps a copy; see playerstores.mjs). Donations are
+// paid from that copy, and the donate and stores replies carry it as "stores".
 //
 // Service results use HTTP 200 with a GuildWire / RaidWire body, including rules refusals. HTTP request errors also
 // use the corresponding wire envelope, with "Refused" for 4xx and "Unavailable" for 5xx.
@@ -18,17 +22,18 @@
 // valid game token (Authorization: Bearer) the token's account id is used instead and "actor" is ignored.
 
 import { WireError, fighterFrom, targetFrom } from "./raidrules.mjs";
+import { storesFrom } from "./playerstores.mjs";
 
 export const WIRE = 1;
 export const GUILD_API_PATHS = Object.freeze([
   "/api/guild/fetch", "/api/guild/found", "/api/guild/donate", "/api/guild/build", "/api/guild/tier",
-  "/api/guild/presence", "/api/raids/fetch", "/api/raids/declare", "/api/raids/claim",
+  "/api/guild/presence", "/api/guild/stores", "/api/raids/fetch", "/api/raids/declare", "/api/raids/claim",
 ]);
 /** Largest request body accepted (a declaration with a full 6x6 board is about 4 KB). */
 export const MAX_GUILD_BODY = 32 * 1024;
 const MAX_ACTOR = 64;
 
-/** True for any path this module answers (the nine endpoints and anything else under them). */
+/** True for any path this module answers (the ten endpoints and anything else under them). */
 export const isGuildApiPath = (p) => p === "/api" || p === "/api/" || /^\/api\/(?:guild|raids)(?:\/|$)/.test(p);
 
 export const INDEX_TEXT = "Second Crown guild and raid API (wire 1)\n" +
@@ -86,6 +91,11 @@ export function handleGuildApi(service, method, rawPath, bodyText, accountId = n
       case "/api/guild/build": reply = service.startBuild(actor, str(o, "hall")); break;
       case "/api/guild/tier": reply = service.unlockTier(actor); break;
       case "/api/guild/presence": reply = service.reportPresence(actor, str(o, "name"), str(o, "action")); break;
+      case "/api/guild/stores": {
+        if (o.stores == null) throw new WireError("missing stores");
+        reply = service.reportStores(actor, storesFrom(o.stores));
+        break;
+      }
       case "/api/raids/fetch": reply = service.fetchRaids(actor); break;
       case "/api/raids/claim": reply = service.claimRaid(actor, str(o, "raid")); break;
       default: { // /api/raids/declare

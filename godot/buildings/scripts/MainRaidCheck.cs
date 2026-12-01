@@ -23,6 +23,7 @@ public partial class Main
         public Task<GuildReply> StartBuild(string actorId, string hallId) => service.StartBuild(actorId, hallId);
         public Task<GuildReply> UnlockTier(string actorId) => service.UnlockTier(actorId);
         public Task<GuildReply> ReportPresence(string actorId, string name, string action) => service.ReportPresence(actorId, name, action);
+        public Task<GuildReply> ReportStores(string actorId, IReadOnlyDictionary<string, long> stores) => service.ReportStores(actorId, stores);
         public Task<RaidReply> FetchRaids(string actorId) => Held?.Task ?? service.FetchRaids(actorId);
         public Task<RaidReply> DeclareRaid(string actorId, RaidFighter attacker, RaidTarget target) => service.DeclareRaid(actorId, attacker, target);
         public async Task<RaidReply> ClaimRaid(string actorId, string raidId) => LastClaim = await service.ClaimRaid(actorId, raidId);
@@ -302,7 +303,7 @@ public partial class Main
         ResetKingdomFor(_hero);
 
         // ---- everything else still works
-        Check(!_hud.StoresReserved, "no stores left reserved");
+        Check(!_guildDonating, "no donation left waiting");
         Click(Find<Button>("GuildMainView"));
         await Frames(2);
         Click(_guildFoundButton);

@@ -1,4 +1,4 @@
-// Where the guild service keeps its two JSON files (DATA_DIR/guild/guild.json and raids.json).
+// Where the guild service keeps its JSON files (DATA_DIR/guild/guild.json, raids.json and stores.json).
 // Written whole through a temp file and a rename, so a crash mid-write leaves the last good copy.
 // No game rule lives here.
 

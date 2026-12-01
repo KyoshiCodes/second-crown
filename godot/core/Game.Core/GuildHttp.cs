@@ -43,6 +43,7 @@ public interface IGuildTransport
 /// POST /api/guild/build     { "wire": 1, "actor": "p-1", "hall": "war_hall" }
 /// POST /api/guild/tier      { "wire": 1, "actor": "p-1" }
 /// POST /api/guild/presence  { "wire": 1, "actor": "p-1", "name": "Aster", "action": "in the guild hold" }
+/// POST /api/guild/stores    { "wire": 1, "actor": "p-1", "stores": { "Food": 120, "Wood": 75, "Stone": 0, "Gold": 10 } }
 /// POST /api/raids/fetch     { "wire": 1, "actor": "p-1" }
 /// POST /api/raids/declare   { "wire": 1, "actor": "p-1", "attacker": { ...RaidWire fighter... }, "target": { ...RaidWire target... } }
 /// POST /api/raids/claim     { "wire": 1, "actor": "p-1", "raid": "raid-3" }
@@ -60,11 +61,11 @@ public static class GuildApi
 
     public const string FetchPath = "/api/guild/fetch", FoundPath = "/api/guild/found", DonatePath = "/api/guild/donate",
         BuildPath = "/api/guild/build", TierPath = "/api/guild/tier", PresencePath = "/api/guild/presence",
-        RaidsPath = "/api/raids/fetch", DeclarePath = "/api/raids/declare", ClaimPath = "/api/raids/claim";
+        StoresPath = "/api/guild/stores", RaidsPath = "/api/raids/fetch", DeclarePath = "/api/raids/declare", ClaimPath = "/api/raids/claim";
 
     /// <summary>Every path, for documentation and the test server's index page.</summary>
     public static readonly IReadOnlyList<string> Paths = new[]
-        { FetchPath, FoundPath, DonatePath, BuildPath, TierPath, PresencePath, RaidsPath, DeclarePath, ClaimPath };
+        { FetchPath, FoundPath, DonatePath, BuildPath, TierPath, PresencePath, StoresPath, RaidsPath, DeclarePath, ClaimPath };
 
     // ---------------------------------------------------------------- request bodies (client side)
 
@@ -74,6 +75,13 @@ public static class GuildApi
     public static GuildHttpRequest StartBuild(string actor, string hall) => new(BuildPath, Body(actor, ("hall", hall)));
     public static GuildHttpRequest UnlockTier(string actor) => new(TierPath, Body(actor));
     public static GuildHttpRequest Presence(string actor, string name, string action) => new(PresencePath, Body(actor, ("name", name), ("action", action)));
+    public static GuildHttpRequest ReportStores(string actor, IReadOnlyDictionary<string, long> stores)
+    {
+        var so = new JsonObject();
+        foreach (var (k, v) in stores) so[k] = v;
+        var o = new JsonObject { ["wire"] = Version, ["actor"] = actor ?? "", ["stores"] = so };
+        return new(StoresPath, o.ToJsonString());
+    }
     public static GuildHttpRequest FetchRaids(string actor) => new(RaidsPath, Body(actor));
     public static GuildHttpRequest Claim(string actor, string raid) => new(ClaimPath, Body(actor, ("raid", raid)));
 
@@ -125,6 +133,14 @@ public static class GuildApi
                 case BuildPath: return Ok(await service.StartBuild(actor, Str(o, "hall")));
                 case TierPath: return Ok(await service.UnlockTier(actor));
                 case PresencePath: return Ok(await service.ReportPresence(actor, Str(o, "name"), Str(o, "action")));
+                case StoresPath:
+                {
+                    if (o["stores"] is not JsonObject so) throw new FormatException("missing stores");
+                    var stores = new Dictionary<string, long>();
+                    foreach (var (k, v) in so) stores[k] = v?.GetValue<long>() ?? -1;
+                    if (LocalGuildService.StoresProblem(stores) is { } bad) return BadRequest(path, bad["Bad request: ".Length..]);
+                    return Ok(await service.ReportStores(actor, stores));
+                }
                 case RaidsPath: return Ok(await service.FetchRaids(actor));
                 case ClaimPath: return Ok(await service.ClaimRaid(actor, Str(o, "raid")));
                 default: // DeclarePath
@@ -211,6 +227,7 @@ public sealed class RemoteGuildService : IGuildService, IDisposable
     public Task<GuildReply> StartBuild(string actorId, string hallId) => Guild(GuildApi.StartBuild(actorId, hallId));
     public Task<GuildReply> UnlockTier(string actorId) => Guild(GuildApi.UnlockTier(actorId));
     public Task<GuildReply> ReportPresence(string actorId, string displayName, string action) => Guild(GuildApi.Presence(actorId, displayName, action));
+    public Task<GuildReply> ReportStores(string actorId, IReadOnlyDictionary<string, long> stores) => Guild(GuildApi.ReportStores(actorId, stores));
     public Task<RaidReply> FetchRaids(string actorId) => Raid(GuildApi.FetchRaids(actorId));
     public Task<RaidReply> DeclareRaid(string actorId, RaidFighter attacker, RaidTarget target) => Raid(GuildApi.Declare(actorId, attacker, target));
     public Task<RaidReply> ClaimRaid(string actorId, string raidId) => Raid(GuildApi.Claim(actorId, raidId));

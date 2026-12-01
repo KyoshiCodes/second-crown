@@ -37,11 +37,17 @@ public sealed record GuildPresence(string MemberId, string Name, long LastActive
 /// The service's answer. <see cref="View"/> is the guild after the request (also after a refusal, so the client stays
 /// current); <see cref="Finished"/> names halls the service finished while handling it ("War Hall I").
 /// <see cref="Persisted"/> is false when the service kept the change but could not store it yet (it retries).
+/// <see cref="Stores"/> is the actor's home stores as the service counts them (Food, Wood, Stone, Gold), sent with
+/// donate and store-report replies; null when the service sent none.
 /// </summary>
 public sealed record GuildReply(
-    GuildReplyStatus Status, string Message, GuildView? View, IReadOnlyList<string> Finished, bool Persisted = true)
+    GuildReplyStatus Status, string Message, GuildView? View, IReadOnlyList<string> Finished, bool Persisted = true,
+    IReadOnlyDictionary<string, long>? Stores = null)
 {
     public bool Ok => Status == GuildReplyStatus.Ok;
+
+    /// <summary>What the service counts in one of the actor's stores, or null when the reply carries no stores.</summary>
+    public long? Store(string name) => Stores != null && Stores.TryGetValue(name, out long v) ? v : null;
 }
 
 /// <summary>
@@ -117,8 +123,19 @@ public interface IGuildService : IRaidService
     /// <summary>Founds a guild with the actor as Guild Master.</summary>
     Task<GuildReply> Found(string actorId, string actorName, string guildName);
 
-    /// <summary>Records a donation into the treasury. The prototype reserves home stock until confirmation.</summary>
+    /// <summary>
+    /// Records a donation into the treasury, paid from the service's copy of the actor's home stores: refused (nothing
+    /// changes) when the copy is short or was never reported. The reply's <see cref="GuildReply.Stores"/> is the copy
+    /// after the request; the client debits its own strip only on <see cref="GuildReplyStatus.Ok"/>.
+    /// </summary>
     Task<GuildReply> Donate(string actorId, string store, int amount);
+
+    /// <summary>
+    /// Reports the actor's home stores (all of <see cref="Guild.Stores"/>, 0 to int.MaxValue). They become the service's
+    /// copy, which donations are checked against and deducted from. Answers like <see cref="Fetch"/>, plus
+    /// <see cref="GuildReply.Stores"/>. Prototype trust: the economy runs in the client, so income arrives this way.
+    /// </summary>
+    Task<GuildReply> ReportStores(string actorId, IReadOnlyDictionary<string, long> stores);
 
     /// <summary>Starts a hall build or upgrade, paid from the treasury, timed on the service clock.</summary>
     Task<GuildReply> StartBuild(string actorId, string hallId);
@@ -177,6 +194,8 @@ public sealed partial class LocalGuildService : IGuildService
     private readonly IGuildStore _store;
     private readonly Func<long> _clock;
     private readonly Dictionary<string, GuildPresence> _presence = new();
+    /// <summary>Each actor's home stores as last reported, minus confirmed donations (memory only; reported again on open).</summary>
+    private readonly Dictionary<string, Dictionary<string, long>> _stores = new();
     private Guild? _guild;
     private long _revision;
     private bool _dirty;
@@ -260,8 +279,54 @@ public sealed partial class LocalGuildService : IGuildService
         return Task.FromResult(Reply(GuildReplyStatus.Ok, "Guild founded", now, Array.Empty<string>(), Save(now)));
     }
 
-    public Task<GuildReply> Donate(string actorId, string store, int amount) =>
-        Mutate(actorId, $"donating {store}", (g, _) => g.Donate(actorId, store, amount));
+    /// <summary>
+    /// Same order as the server: the guild rules first (on a copy), then the actor's store copy; the copy is deducted
+    /// only together with an accepted donation.
+    /// </summary>
+    public Task<GuildReply> Donate(string actorId, string store, int amount)
+    {
+        var reply = Mutate(actorId, $"donating {store}", (g, _) =>
+        {
+            var rules = g.Clone().Donate(actorId, store, amount);
+            if (!rules.Ok) return rules;
+            if (StoreShortfall(actorId, store, amount) is { } why) return GuildResult.No(why);
+            _stores[actorId][store] -= amount;
+            return g.Donate(actorId, store, amount);
+        }).Result;
+        return Task.FromResult(reply with { Stores = StoresOf(actorId) });
+    }
+
+    public Task<GuildReply> ReportStores(string actorId, IReadOnlyDictionary<string, long> stores)
+    {
+        if (string.IsNullOrWhiteSpace(actorId))
+            return Task.FromResult(new GuildReply(GuildReplyStatus.Refused, "Sign in first", null, Array.Empty<string>()));
+        if (StoresProblem(stores) is { } bad)
+            return Task.FromResult(new GuildReply(GuildReplyStatus.Refused, bad, null, Array.Empty<string>()));
+        _stores[actorId] = Guild.Stores.ToDictionary(s => s, s => stores[s]);
+        return Task.FromResult(Fetch(actorId).Result with { Stores = StoresOf(actorId) });
+    }
+
+    /// <summary>Why a store report is not acceptable (null = it is): all four stores, whole numbers 0 to int.MaxValue.</summary>
+    public static string? StoresProblem(IReadOnlyDictionary<string, long>? stores)
+    {
+        if (stores == null) return "Bad request: missing stores";
+        foreach (var key in stores.Keys) if (!Guild.Stores.Contains(key)) return $"Bad request: unknown store '{key}'";
+        foreach (var s in Guild.Stores)
+            if (!stores.TryGetValue(s, out long v) || v < 0 || v > int.MaxValue)
+                return $"Bad request: stores.{s} must be a whole number from 0 to {int.MaxValue}";
+        return null;
+    }
+
+    /// <summary>Why the actor cannot pay <paramref name="amount"/> (null = they can). Same text as the Node server.</summary>
+    private string? StoreShortfall(string actorId, string store, int amount)
+    {
+        if (!_stores.TryGetValue(actorId, out var copy)) return "The server has no record of your stores yet. Open the guild again and retry.";
+        if (copy[store] < amount) return $"Not enough {store} on the server: you have {copy[store]:N0}, the donation needs {amount:N0}. Nothing changed.";
+        return null;
+    }
+
+    private IReadOnlyDictionary<string, long>? StoresOf(string actorId) =>
+        _stores.TryGetValue(actorId, out var copy) ? new Dictionary<string, long>(copy) : null;
 
     public Task<GuildReply> StartBuild(string actorId, string hallId) =>
         Mutate(actorId, $"building the {Guild.Hall(hallId)?.Name ?? "hall"}", (g, now) => g.StartBuild(actorId, hallId, now));

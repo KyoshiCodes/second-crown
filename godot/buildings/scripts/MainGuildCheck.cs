@@ -19,6 +19,7 @@ public partial class Main
         public Task<GuildReply> StartBuild(string actorId, string hallId) => service.StartBuild(actorId, hallId);
         public Task<GuildReply> UnlockTier(string actorId) => service.UnlockTier(actorId);
         public Task<GuildReply> ReportPresence(string actorId, string name, string action) => service.ReportPresence(actorId, name, action);
+        public Task<GuildReply> ReportStores(string actorId, IReadOnlyDictionary<string, long> stores) => service.ReportStores(actorId, stores);
         public Task<RaidReply> FetchRaids(string actorId) => service.FetchRaids(actorId);
         public Task<RaidReply> DeclareRaid(string actorId, RaidFighter attacker, RaidTarget target) => service.DeclareRaid(actorId, attacker, target);
         public Task<RaidReply> ClaimRaid(string actorId, string raidId) => service.ClaimRaid(actorId, raidId);
@@ -135,6 +136,8 @@ public partial class Main
         Click(Find<Button>("GuildDonateWood"));
         Check(_hud.Get("Wood") == wood - 25 && _guild.Treasury("Wood") == 25 && _guild.Member(_player.Id)!.Donated == 25,
             "donating moves 25 Wood from your strip to the treasury");
+        Check(_storesReportedFor == _player.Id && _storesReported["Wood"] == wood - 25 && !StoresChangedFor(_player.Id),
+            "the stub counted your stores from the report and deducted the donation, like the server");
         Check(!ReferenceEquals(firstView, _guild) && firstView.Treasury("Wood") == 0 && _guild.Revision == firstView.Revision + 1,
             "the treasury changes only in the new view the service confirmed");
         var confirmed = _guild;
@@ -153,19 +156,41 @@ public partial class Main
         var beforePending = _guild;
         DonateToGuild("Wood");
         ReportGuildPresence("in the guild hold");
-        Check(_guildBusy && ReferenceEquals(_guild, beforePending) && _hud.Get("Wood") == 50 && _hud.Available("Wood") == 25
-              && !_hud.Change("Wood", -26) && _guildFeedback.Text == "Waiting · 25 Wood reserved" && _donateButtons.All(b => b.Disabled),
-            "waiting reserves only spendable stock and keeps all displayed balances confirmed");
+        Check(_guildBusy && _guildDonating && ReferenceEquals(_guild, beforePending) && _hud.Get("Wood") == 50 && _hud.Available("Wood") == 50
+              && _guildFeedback.Text == "Waiting · Donating 25 Wood" && _donateButtons.All(b => b.Disabled),
+            "while the donation is out nothing is deducted locally and the buttons wait");
         delayed.Donation.SetResult(visitorTry);
         await Frames(3);
-        Check(!_guildBusy && _hud.Get("Wood") >= 50 && !_hud.StoresReserved && _guild.Treasury("Wood") == 25
-              && _guildFeedback.Text == "Declined · Not a guild member", "refusal releases the reservation and shows the reason");
+        Check(!_guildBusy && _hud.Get("Wood") >= 50 && !_guildDonating && _guild.Treasury("Wood") == 25
+              && _guildFeedback.Text == "Declined · Not a guild member", "a refusal leaves the strip as it was and shows the reason");
         Check(_guild.PresenceOf(_player.Id)?.Action == "in the guild hold", "a presence transition waits for the in-flight request");
         _sky.JumpTo(DayPhase.Night);
         _sky.SetWeather(Weather.Snow);
         await Frames(12);
         Check(DockClear() && _guildFeedback.IsVisibleInTree(), "decline feedback fits the Treasury in snowy night");
         await Shot("declined_night");
+        // The service counts less than the strip shows: its refusal names its count and nothing is deducted.
+        delayed = new DelayedGuildDonation(localService);
+        Check(await OpenGuild(delayed), "open a second delayed fixture");
+        _hud.Set("Wood", 50);
+        DonateToGuild("Wood");
+        var shortStores = new Dictionary<string, long> { ["Food"] = 1000, ["Wood"] = 10, ["Stone"] = 1000, ["Gold"] = 1000 };
+        delayed.Donation.SetResult(new GuildReply(GuildReplyStatus.Refused,
+            "Not enough Wood on the server: you have 10, the donation needs 25. Nothing changed.", _guild, System.Array.Empty<string>(), true, shortStores));
+        await Frames(3);
+        Check(!_guildBusy && _hud.Get("Wood") == 50 && _guild.Treasury("Wood") == 25 && _storesReported["Wood"] == 10
+              && _guildFeedback.Text == "Declined · Server counts 10 Wood · needs 25" && StoresChangedFor(_player.Id),
+            $"an insufficient-stores refusal says what the server counts and deducts nothing ('{_guildFeedback.Text}')");
+        var feedbackFont = _guildFeedback.GetThemeFont("font");
+        float feedbackWidth = feedbackFont.GetStringSize(_guildFeedback.Text, HorizontalAlignment.Left, -1, _guildFeedback.GetThemeFontSize("font_size")).X;
+        Check(DockClear() && feedbackWidth <= _guildFeedback.Size.X + 0.5f,
+            $"the insufficient-stores line shows whole at night ({feedbackWidth:0} of {_guildFeedback.Size.X:0} px)");
+        await Shot("short_stores_night");
+        _sky.JumpTo(DayPhase.Day);
+        _sky.SetWeather(Weather.Clear);
+        await Frames(12);
+        Check(DockClear() && _guildFeedback.Text == "Declined · Server counts 10 Wood · needs 25", "the insufficient-stores line stays readable by day");
+        await Shot("short_stores_day");
         _sky.JumpTo(DayPhase.Day);
         _sky.SetWeather(Weather.Clear);
         var pendingStore = new MemoryGuildStore(_guild.StateJson()) { FailWrites = true };
@@ -174,9 +199,11 @@ public partial class Main
         DonateToGuild("Wood");
         Check(_guild.Treasury("Wood") == 50 && _hud.Get("Wood") == 25 && _guildFeedback.Text == "Confirmed · Save pending",
             "an accepted donation applies once even if its local write is pending");
+        Check(!StoresChangedFor(_guildActor) && _storesReported["Wood"] == 25,
+            "after the reply the service's count matches the strip, so the next donation needs no report");
         pendingStore.FailWrites = false;
         await GuildCall(s => s.Fetch(MyGuildId));
-        Check(_guildFeedback.Text.StartsWith("Confirmed · +25 Wood") && !_hud.StoresReserved,
+        Check(_guildFeedback.Text.StartsWith("Confirmed · +25 Wood") && !_guildDonating,
             "a saved retry clears the pending warning without charging again");
         Check(await OpenGuild(localService), "return from the delayed service fixture");
         _hud.Set("Wood", wood - 25);

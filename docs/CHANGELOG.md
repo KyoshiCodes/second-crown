@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-01 — Server-side player stores pay guild donations
+
+- **Node server:** a new `server/playerstores.mjs` keeps each player's Food, Wood, Stone and Gold in `DATA_DIR/guild/stores.json`. It uses the same temp-file-and-rename write as `guild.json`. The new `POST /api/guild/stores` takes the client's four totals as that player's copy and answers like `fetch`, plus `stores`. `POST /api/guild/donate` checks the guild rules first and then the copy. A copy that is short, or was never reported, gets `Refused` ("Not enough Wood on the server: you have 10, the donation needs 25. Nothing changed."), and nothing changes. Otherwise the copy is deducted and written, then the treasury is written, then the reply says `Ok` and includes the copy. If either write fails, both are undone and the reply is `Unavailable`. A damaged `stores.json` is kept as it is, and donations report `Unavailable` until it is fixed. Identity is unchanged: a valid bearer token names the player, and `actor` is used only when no token is sent.
+- **Godot client:** donations no longer reserve or deduct anything before the request. When the strip has changed since the service last counted it, the client reports its stores (on the 5 s sync, and inside the same busy request just before a donation). The strip is debited once, only on `Ok`. A refusal for insufficient stores shows **Declined · Server counts 10 Wood · needs 25** with a toast giving the full reason. `GameHud.Reserve` / `SettleReservation` are gone; `GameHud.Debit` replaces them.
+- **Core library (`godot/core/Game.Core`):** `IGuildService.ReportStores`, `GuildReply.Stores` / `Store(name)`, the `stores` field in `GuildWire`, and `GuildApi.StoresPath` with its handler. The local stub (`LocalGuildService`) keeps the same copy in memory and makes the same deduction with the same messages, so offline play behaves the same way.
+- Tests: new Node service and live-server cases (deduct, refuse, write failures, restart, token identity, bad reports), new `Game.Core.Check` checks, and Godot `--guild` cases including `guild_short_stores_day/night.png`.
+
 ## 2026-12-01 — Godot server sign-in polish
 
 - The HUD and You tab distinguish local play, signed-out HTTP, checking, online, offline, and refused tokens. A 401 pauses guild and raids together, leaving the last confirmed views available. The status points to **You** for recovery.

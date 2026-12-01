@@ -23,8 +23,10 @@ namespace SecondCrownBuildings;
 ///   Ranks      you are the Guild Master; Bryn (Officer) and Odo (Member) are local stand-ins so ranked actions can be
 ///              tried on one machine. "Act as" picks who presses the buttons; the service decides what each rank may
 ///              do. A real server takes the actor from the session instead.
-///   Treasury   Donate holds 25 of the spendable stock while waiting. Only a confirmed reply debits the strip.
-///              Halls and tiers are paid from the treasury only.
+///   Treasury   The service pays a donation from its own copy of your home stores (the Node server keeps it in
+///              stores.json; the stub in memory). This shell reports the strip's four totals (on the 5 s sync and just
+///              before a donation, when they changed), asks, and debits the strip only after an Ok reply. A refusal
+///              because the service counts too little shows what it counts. Halls and tiers are paid from the treasury.
 ///   Visits     while you look around another kingdom, guild changes are refused here, and the service refuses any
 ///              actor who is not on the roster.
 ///   Modifiers  the guild's own <see cref="KingdomModifierSnapshot"/> (<see cref="Guild.Snapshot"/>) is combined with the
@@ -49,6 +51,7 @@ public partial class Main
     private IGuildService _guildService;
     private GuildView _guild;               // last view the service confirmed (null = no guild)
     private bool _guildBusy;                // a request is in flight
+    private bool _guildDonating;            // a donation is out: the strip is debited when its reply arrives
     private long _guildDueRetryAt;          // shared-clock ms before asking again about a due build
     private long _guildViewReceivedAt;
     private string _guildPresence = "on their board";
@@ -58,6 +61,8 @@ public partial class Main
     private float _guildSyncTimer;
     private string _guildNote = "";
     private string _guildStatus = "", _guildPending = "";
+    private string _storesReportedFor;          // whose stores the service last confirmed to us
+    private Dictionary<string, long> _storesReported; // what it counted then (a report or a donate reply)
     private Color _guildStatusColor;
     private bool _guildPersisted = true;
 
@@ -398,9 +403,29 @@ public partial class Main
         if (_guild?.Building != null && _guildPage.Visible) RefreshGuildUi();
     }
 
+    /// <summary>The routine fetch. When the strip changed since the service last counted it, the fetch is a store report.</summary>
     private async void SyncGuild()
     {
-        if (await GuildCall(s => s.Fetch(MyGuildId)) is { Ok: true }) SyncGuildMaster();
+        string me = MyGuildId;
+        var stores = StoresChangedFor(me) ? HomeStores() : null;
+        var r = await GuildCall(s => stores != null ? s.ReportStores(me, stores) : s.Fetch(me));
+        NoteServerStores(me, r);
+        if (r is { Ok: true }) SyncGuildMaster();
+    }
+
+    /// <summary>The strip's four home stores, as reported to the guild service.</summary>
+    private Dictionary<string, long> HomeStores() => GameCore.Guild.Stores.ToDictionary(s => s, s => (long)_hud.Get(s));
+
+    /// <summary>True when the service's last count for <paramref name="actor"/> differs from the strip (or there is none).</summary>
+    private bool StoresChangedFor(string actor) => _storesReportedFor != actor || _storesReported == null
+        || GameCore.Guild.Stores.Any(s => !_storesReported.TryGetValue(s, out long v) || v != _hud.Get(s));
+
+    /// <summary>Remembers the service's count from a reply that carries one.</summary>
+    private void NoteServerStores(string actor, GuildReply r)
+    {
+        if (r?.Stores == null) return;
+        _storesReportedFor = actor;
+        _storesReported = new Dictionary<string, long>(r.Stores);
     }
 
     /// <summary>Stores the guild now (stub only; a server stores its own). False when it could not.</summary>
@@ -468,19 +493,47 @@ public partial class Main
     }
 
     /// <summary>
-    /// Reserves spendable stock and debits the strip only after confirmation. The treasury comes from the reply.
+    /// Asks the service to pay a donation from its copy of your stores. Nothing is taken from the strip before the
+    /// reply; an Ok reply debits it once. When the strip changed since the service last counted it, the same request
+    /// first reports the strip (one busy period, so no other guild call slips in between). The treasury comes from the reply.
     /// </summary>
     private async void DonateToGuild(string store)
     {
         if (GuildBlockedByVisit() || _guild == null || GuildActionLocked) return;
         int amount = GameCore.Guild.DonateStep;
-        if (!_hud.Reserve(store, amount))
+        if (_hud.Get(store) < amount)
         {
+            _hud.Refuse(store);
             SetGuildFeedback("Declined", $"Your {store} store is short", GameHud.RefuseColor, false);
             return;
         }
-        var r = await GuildCall(s => s.Donate(_guildActor, store, amount), $"{amount} {store} reserved");
-        if (IsInsideTree()) _hud.SettleReservation(store, amount, r is { Ok: true });
+        string actor = _guildActor;
+        var stores = StoresChangedFor(actor) ? HomeStores() : null;
+        _guildDonating = true;
+        GuildReply r;
+        try
+        {
+            r = await GuildCall(async s =>
+            {
+                if (stores != null)
+                {
+                    var report = await s.ReportStores(actor, stores);
+                    if (!report.Ok) return report;
+                }
+                return await s.Donate(actor, store, amount);
+            }, $"Donating {amount} {store}");
+        }
+        finally { _guildDonating = false; }
+        if (r == null || !IsInsideTree()) return;
+        NoteServerStores(actor, r);
+        if (r.Ok) _hud.Debit(store, amount);
+        if (r.Status == GuildReplyStatus.Refused && r.Store(store) is { } counted && counted < amount)
+        {
+            SetGuildFeedback("Declined", $"Server counts {counted:N0} {store} · needs {amount}", GameHud.RefuseColor, null);
+            _hud.Toast("Guild · Not enough stores", r.Message, false);
+            RefreshGuildUi();
+            return;
+        }
         ShowGuildResult(r, toast: false);
     }
 
