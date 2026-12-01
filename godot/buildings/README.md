@@ -969,22 +969,17 @@ It checks delayed replies, a duplicate claim receipt, victory and defeat, and re
 and `raid_replay_*.png` in `exports/`. Run `dotnet run --project godot/core/Game.Core.Check` for deterministic resolution,
 the arrival boundary, and claim recovery after a failed write.
 
-**Defender notices.** When a raid on a player's hold resolves, the raided player is told. On the Node server
-(`server/notices.mjs`) the notice is stored in `notices.json` and arrives in the defender's next guild, stores or raid
-fetch reply as `notifications`, once. `HttpGuildTransport` copies it into its `Notices` queue as the reply arrives (the core
-never sees it), and `scripts/MainNotices.cs` shows one card at a time: **Your hold was raided** / **Raid repelled**, then
-"Cole raided Bea's hold. Your defenders fell. Taken: 32 Food, 20 Wood. Farm was left worn." and a footer with the time,
-the source and how many more are waiting. The card (`GameHud.ShowNotice`, node `RaidNotice`) sits under the toast in the
-top-left corner, clear of the 6×6 board and the dock, on the shared card (walnut by day, slate by night). Click it or wait
-12 s. A notice id already shown this session is dropped. The server matches the defender by **name** (the visit card's
-owner name against your token account, guild member or last presence name), so sign in under the name you share cards
-with. The **local stub** has no other players: when your raid on a snapshot resolves it builds the same notice
-(`DefenderNotice.FromRaid`, same text as the server) and marks it "local stub · what <holder> would get". Province raids
-make no notice. `-- --raid` checks both paths and saves `raid_notice_day.png`, `raid_notice_night.png` and
-`raid_notice_server_day.png`.
+**Defender notices.** The next guild, stores or raid reply can carry an unread notice when a raid on your shared hold
+snapshot resolves. Sign in with the display name used on the visit card. The card under the top-left toast shows the
+result, raider, loot and damage. The footer shows server time and how many notices are waiting. Hover to read the full
+details and pause the twelve-second timer. Click to close the card. The local stub previews the same notice once it
+saves the raid result. Rival province raids have no defender notice.
 
-**Presence on the server.** The Node server keeps the guild roster's last seen and activity in `presence.json` and restores
-it on start, so the presence list survives a server restart. Nothing changes in the client.
+Run the windowed `-- --raid` batch to check the preview and HTTP reply parsing. Its day and night captures use the
+`exports/raid_notice_*.png` prefix.
+
+**Presence on the server.** Guild roster activity and last-seen times are restored from
+`DATA_DIR/guild/presence.json` at startup. Confirmed snapshot raids also retain unread notices across restarts.
 
 **Not done yet.** Provinces never repair or refill. There is no defence log beyond the notice card, and notices are
 addressed by name until visit cards carry an account id.

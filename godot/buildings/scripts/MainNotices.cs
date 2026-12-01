@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using GameCore;
 using Godot;
@@ -25,7 +26,9 @@ public partial class Main
     /// <summary>Which transport fed each HTTP service (only the selected service's notices are shown).</summary>
     private readonly ConditionalWeakTable<RemoteGuildService, HttpGuildTransport> _noticeSources = new();
     private readonly Queue<DefenderNotice> _noticeQueue = new();
-    private readonly HashSet<string> _noticesSeen = new();
+    private readonly List<DefenderNotice> _localNoticesAwaitingSave = new();
+    private readonly HashSet<(string Endpoint, string Actor, string Id)> _noticesSeen = new();
+    private (string Endpoint, string Actor) _noticeContext;
     private readonly List<DefenderNotice> _noticesShown = new(); // shown this session, oldest first (checks read it)
     private bool _noticeHooked;
     private DefenderNotice _noticeCurrent;
@@ -35,10 +38,22 @@ public partial class Main
 
     private void NoteNoticeSource(RemoteGuildService remote, HttpGuildTransport transport) => _noticeSources.AddOrUpdate(remote, transport);
 
+    private void RefreshNoticeContext()
+    {
+        _localNoticesAwaitingSave.Clear();
+        var context = ((_guildService as RemoteGuildService)?.Endpoint ?? "", MyGuildId);
+        if (context == _noticeContext) return;
+        _noticeContext = context;
+        _noticeQueue.Clear();
+        _noticeCurrent = null;
+        _hud.NoticePanel.TooltipText = "";
+        _hud.DismissNotice();
+    }
+
     /// <summary>Queues a notice unless its id was already queued or shown this session. True when queued.</summary>
     private bool QueueNotice(DefenderNotice notice)
     {
-        if (notice == null || !_noticesSeen.Add(notice.Id)) return false;
+        if (notice == null || !_noticesSeen.Add((_noticeContext.Endpoint, _noticeContext.Actor, notice.Id))) return false;
         _noticeQueue.Enqueue(notice);
         if (!_hud.NoticePanel.Visible) ShowNextNotice();
         else if (_noticeCurrent != null) RenderNotice(_noticeCurrent, restart: false); // the "· N more" count
@@ -48,9 +63,13 @@ public partial class Main
     /// <summary>The local stub's stand-in for the server: one notice per resolved snapshot raid in a confirmed reply.</summary>
     private void QueueLocalNotices(IGuildService service, RaidReply reply)
     {
-        if (service.Remote || reply == null) return;
+        if (service.Remote || reply is not { Ok: true }) return;
         foreach (string id in reply.Resolved)
-            if (reply.Raid(id) is { } raid) QueueNotice(DefenderNotice.FromRaid(raid));
+            if (reply.Raid(id) is { } raid && DefenderNotice.FromRaid(raid) is { } notice)
+                _localNoticesAwaitingSave.Add(notice);
+        if (!reply.Persisted) return;
+        foreach (var notice in _localNoticesAwaitingSave) QueueNotice(notice);
+        _localNoticesAwaitingSave.Clear();
     }
 
     /// <summary>Every frame from _Process: takes notices the selected HTTP service received.</summary>
@@ -67,7 +86,11 @@ public partial class Main
 
     private void ShowNextNotice()
     {
-        if (_noticeQueue.Count == 0) return;
+        if (_noticeQueue.Count == 0)
+        {
+            _noticeCurrent = null;
+            return;
+        }
         _noticeCurrent = _noticeQueue.Dequeue();
         _noticesShown.Add(_noticeCurrent);
         RenderNotice(_noticeCurrent, restart: true);
@@ -75,11 +98,23 @@ public partial class Main
 
     private void RenderNotice(DefenderNotice n, bool restart)
     {
-        string title = n.Title;
         var color = n.Victory ? GameHud.RefuseColor : GameHud.GainColor;
-        string when = n.AtUnixMs > 0 ? ClockTime(n.AtUnixMs) : "";
-        string more = _noticeQueue.Count > 0 ? $" · {_noticeQueue.Count} more" : "";
-        string source = n.Local ? $"local stub · what {n.Holder} would get" : "from the server";
-        _hud.ShowNotice(title, color, n.Text, $"{when}{(when.Length > 0 ? " · " : "")}{source}{more} · click to dismiss", restart);
+        string when = n.AtUnixMs > 0 ? ClockTime(n.AtUnixMs, "HH:mm") : "";
+        string more = _noticeQueue.Count > 0 ? $"{_noticeQueue.Count} more" : "";
+        string footer = string.Join(" · ", new[] { n.Local ? "Local preview" : "", when, more }.Where(s => s.Length > 0));
+        var body = new List<string> { $"{OneLine(n.Raider)} · {OneLine(n.Target)}" };
+        if (n.LootTaken)
+        {
+            var lootLines = n.Loot.Select(kv => $"{kv.Value:N0} {kv.Key}").Chunk(2)
+                .Select(pair => string.Join(", ", pair));
+            body.Add($"Loot taken · {string.Join("\n", lootLines)}");
+        }
+        else body.Add("No loot taken");
+        if (!string.IsNullOrEmpty(n.DamagedLabel)) body.Add($"{OneLine(n.DamagedLabel)} · {OneLine(n.DamagedState)}");
+        string detail = n.Local ? $"Preview for {n.Holder}\n{n.Text}" : n.Text;
+        _hud.ShowNotice(n.Victory ? "Your hold was raided" : "Raid repelled", color, string.Join("\n", body), footer,
+            $"{detail}\nClick to dismiss", restart);
     }
+
+    private static string OneLine(string text) => text?.Replace('\r', ' ').Replace('\n', ' ') ?? "";
 }

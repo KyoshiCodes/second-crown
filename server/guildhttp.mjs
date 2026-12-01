@@ -88,7 +88,7 @@ export function handleGuildApi(service, method, rawPath, bodyText, accountId = n
     const actor = accountId ?? str(o, "actor").trim().slice(0, MAX_ACTOR);
     let reply;
     switch (path) {
-      case "/api/guild/fetch": reply = service.fetch(actor); break;
+      case "/api/guild/fetch": reply = service.fetch(actor, accountId !== null); break;
       case "/api/guild/found": reply = service.found(actor, str(o, "name"), str(o, "guild")); break;
       case "/api/guild/donate": reply = service.donate(actor, str(o, "store"), int(o, "amount")); break;
       case "/api/guild/build": reply = service.startBuild(actor, str(o, "hall")); break;
@@ -96,10 +96,10 @@ export function handleGuildApi(service, method, rawPath, bodyText, accountId = n
       case "/api/guild/presence": reply = service.reportPresence(actor, str(o, "name"), str(o, "action"), accountId !== null); break;
       case "/api/guild/stores": {
         if (o.stores == null) throw new WireError("missing stores");
-        reply = service.reportStores(actor, storesFrom(o.stores));
+        reply = service.reportStores(actor, storesFrom(o.stores), accountId !== null);
         break;
       }
-      case "/api/raids/fetch": reply = service.fetchRaids(actor); break;
+      case "/api/raids/fetch": reply = service.fetchRaids(actor, accountId !== null); break;
       case "/api/raids/claim": reply = service.claimRaid(actor, str(o, "raid")); break;
       default: { // /api/raids/declare
         if (o.attacker == null) throw new WireError("missing attacker");

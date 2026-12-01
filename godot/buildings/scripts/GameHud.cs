@@ -307,25 +307,29 @@ public sealed class GameHud
 
         // ---------------------------------------------------------------- raid-defender notice (click to dismiss)
         _notice = new PanelContainer { Name = "RaidNotice", MouseFilter = Control.MouseFilterEnum.Stop, Visible = false, ZIndex = 5,
-            TooltipText = "Click to dismiss", MouseDefaultCursorShape = Control.CursorShape.PointingHand };
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand };
         _notice.AddThemeStyleboxOverride("panel", UiTheme.Card);
         var noticeBox = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         noticeBox.AddThemeConstantOverride("separation", 2);
         _noticeTitle = UiTheme.Heading("", 14);
         _noticeBody = UiTheme.Caption("", 13);
         _noticeBody.AddThemeColorOverride("font_color", UiTheme.Text);
+        _noticeBody.MaxLinesVisible = 4;
         _noticeFoot = UiTheme.Caption();
         foreach (var label in new[] { _noticeTitle, _noticeBody, _noticeFoot })
         {
             label.MouseFilter = Control.MouseFilterEnum.Ignore;
-            label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            label.ClipText = true;
+            label.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
             label.CustomMinimumSize = new Vector2(NoticeWidth, 0f);
             noticeBox.AddChild(label);
         }
         _notice.AddChild(noticeBox);
         _notice.GuiInput += e =>
         {
-            if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) DismissNotice();
+            if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) return;
+            _notice.AcceptEvent();
+            DismissNotice();
         };
         Root.AddChild(_notice);
     }
@@ -336,13 +340,14 @@ public sealed class GameHud
     /// is walnut by day and slate by night.
     /// </summary>
     /// <param name="restart">false only updates the text of the card on screen (its time left is kept).</param>
-    public void ShowNotice(string title, Color titleColor, string body, string foot, bool restart = true)
+    public void ShowNotice(string title, Color titleColor, string body, string foot, string detail, bool restart = true)
     {
         _noticeTitle.Text = title;
         _noticeTitle.AddThemeColorOverride("font_color", titleColor);
         _noticeBody.Text = body;
         _noticeFoot.Text = foot;
         _noticeFoot.Visible = foot.Length > 0;
+        _notice.TooltipText = detail;
         if (restart || !_notice.Visible) _noticeLeft = NoticeSeconds;
         _notice.Visible = true;
         _notice.Modulate = Colors.White;
@@ -606,7 +611,8 @@ public sealed class GameHud
         }
         if (_notice.Visible)
         {
-            _noticeLeft = Mathf.Max(0f, _noticeLeft - (float)delta);
+            if (!_notice.GetGlobalRect().HasPoint(_notice.GetGlobalMousePosition()))
+                _noticeLeft = Mathf.Max(0f, _noticeLeft - (float)delta);
             _notice.Modulate = new Color(1f, 1f, 1f, Mathf.Min(1f, _noticeLeft / 0.4f));
             PlaceNotice();
             if (_noticeLeft <= 0f) DismissNotice();

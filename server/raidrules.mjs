@@ -400,8 +400,9 @@ export function recordFrom(o) {
 /** The stored ledger (raids.json, RaidWire.LedgerToJson). */
 export const LEDGER_KIND = "second-crown-raids";
 
-export function ledgerToJson({ revision, nextId, targets, raids }, savedAtMs) {
-  return JSON.stringify({ kind: LEDGER_KIND, version: 1, savedAtUnixMs: savedAtMs, revision, nextId, targets, raids }, null, 2);
+export function ledgerToJson({ revision, nextId, targets, raids, pendingNoticeRaidIds }, savedAtMs) {
+  return JSON.stringify({ kind: LEDGER_KIND, version: 1, savedAtUnixMs: savedAtMs, revision, nextId, targets, raids,
+    pendingNoticeRaidIds }, null, 2);
 }
 
 export function ledgerFromJson(text) {
@@ -414,5 +415,6 @@ export function ledgerFromJson(text) {
   return {
     revision: wLong(o, "revision", 1), nextId: wLong(o, "nextId", 1),
     targets: wList(o, "targets").map(targetFrom), raids: wList(o, "raids").map(recordFrom),
+    ...(Array.isArray(o.pendingNoticeRaidIds) ? { pendingNoticeRaidIds: o.pendingNoticeRaidIds.filter((id) => typeof id === "string") } : {}),
   };
 }

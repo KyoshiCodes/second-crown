@@ -37,6 +37,7 @@ export function createPresenceLedger({ store, clock }) {
       if (dto === null || typeof dto !== "object" || !Array.isArray(dto.entries)) throw new Error("presence.json has no entries list");
       if (dto.version !== PRESENCE_VERSION) throw new Error(`presence.json version ${dto.version} is not supported`);
       const now = clock();
+      lastWriteMs = Number.isSafeInteger(dto.savedAtUnixMs) ? Math.max(0, Math.min(dto.savedAtUnixMs, now)) : 0;
       for (const e of dto.entries) {
         const id = text(e?.id, MAX_ID);
         if (!id) continue;
@@ -44,6 +45,7 @@ export function createPresenceLedger({ store, clock }) {
         if (at > now) at = now; // the OS clock was set back since the save: never "seen in the future"
         entries.set(id, { id, name: text(e.name, MAX_NAME), lastActiveUnixMs: at, action: text(e.action, MAX_ACTION), signedIn: e.signedIn === true });
       }
+      trim();
       loadedFromFile = true;
     } catch (e) {
       unavailableReason = e.message; // the file is left as it is
@@ -93,7 +95,7 @@ export function createPresenceLedger({ store, clock }) {
       if (!id) return;
       const before = entries.get(id);
       const next = {
-        id, name: text(name, MAX_NAME) || before?.name || "", lastActiveUnixMs: now,
+        id, name: text(name, MAX_NAME) || before?.name || "", lastActiveUnixMs: Math.max(now, before?.lastActiveUnixMs ?? 0),
         action: text(action, MAX_ACTION) || "active",
         signedIn: signedIn === undefined ? before?.signedIn === true : signedIn === true,
       };
@@ -105,9 +107,9 @@ export function createPresenceLedger({ store, clock }) {
     },
 
     /** Forgets everyone (a new guild was founded). */
-    clear(now) {
+    clear() {
       entries.clear();
-      save(now);
+      dirty = true;
     },
 
     /** Writes anything still pending. True when nothing is left to write. */

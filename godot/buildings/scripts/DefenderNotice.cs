@@ -27,22 +27,25 @@ public sealed record DefenderNotice(
         if (string.IsNullOrEmpty(body) || !body.Contains("\"notifications\"")) return list;
         try
         {
-            if (JsonNode.Parse(body) is not JsonObject o || o["notifications"] is not JsonArray items) return list;
+            if (JsonNode.Parse(body) is not JsonObject o || Str(o, "status") is not ("Ok" or "NoGuild")
+                || o["notifications"] is not JsonArray items) return list;
             foreach (var item in items)
             {
                 if (item is not JsonObject n) continue;
                 string id = Str(n, "id");
                 string text = Str(n, "text");
-                if (id.Length == 0 || text.Length == 0) continue;
+                string outcome = Str(n, "outcome");
+                if (id.Length == 0 || text.Length == 0 || outcome is not ("Victory" or "Repelled")) continue;
                 var loot = new Dictionary<string, int>();
                 if (n["loot"] is JsonObject lo)
                     foreach (string s in GameCore.Guild.Stores)
                         if (lo[s] is JsonValue v && v.TryGetValue(out int amount) && amount > 0) loot[s] = amount;
                 var damaged = n["damaged"] as JsonObject;
                 list.Add(new DefenderNotice(
-                    id, Str(n, "raidId"), n["atUnixMs"] is JsonValue at && at.TryGetValue(out long ms) ? ms : 0,
+                    id, Str(n, "raidId"), n["atUnixMs"] is JsonValue at && at.TryGetValue(out long ms)
+                        && ms is > 0 and <= 253402300799999 ? ms : 0,
                     Clip(Str(n, "raider"), 32), Clip(Str(n, "target"), 48), "",
-                    Str(n, "outcome") == "Victory" ? RaidOutcome.Victory : RaidOutcome.Repelled,
+                    outcome == "Victory" ? RaidOutcome.Victory : RaidOutcome.Repelled,
                     n["lootTaken"] is JsonValue lt && lt.TryGetValue(out bool taken) && taken, loot,
                     damaged == null ? null : Clip(Str(damaged, "label"), 32), damaged == null ? null : Clip(Str(damaged, "state"), 12),
                     Clip(Str(n, "title"), 40), Clip(text, 240), Local: false));
@@ -61,7 +64,8 @@ public sealed record DefenderNotice(
     /// </summary>
     public static DefenderNotice FromRaid(RaidRecord raid)
     {
-        if (raid?.Result is not { } r || raid.Kind != RaidTargetKind.Snapshot) return null;
+        if (raid?.Result is not { } r || raid.Kind != RaidTargetKind.Snapshot || string.IsNullOrWhiteSpace(raid.TargetHolder)
+            || raid.TargetHolder.Trim().Equals("unknown", System.StringComparison.OrdinalIgnoreCase)) return null;
         var loot = GameCore.Guild.Stores.Where(s => r.Victory && r.Loot.TryGetValue(s, out int v) && v > 0).ToDictionary(s => s, s => r.Loot[s]);
         bool lootTaken = loot.Count > 0;
         string damagedLabel = r.Victory && r.Damaged is { } tile ? RaidRules.Label(tile) : null;

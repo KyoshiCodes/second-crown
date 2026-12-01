@@ -6,8 +6,7 @@
 // so a notice is addressed to that name, compared without case. A province's holder is a rival house, not a player,
 // so province raids make no notice. The first account whose known name matches (token account name, guild member
 // name or last presence name) receives it on its next guild or raid fetch; it is then marked read and never sent
-// again. If the "read" write fails the notice is still sent and the write retried, so delivery is at least once;
-// the client drops a notice id it has already shown.
+// again. If the "read" write fails, a restart can send the notice again. The client skips IDs it has already shown.
 //
 // A notice is keyed by its raid (id + declaration time), so a raid that is resolved again after a restart (its
 // raids.json write had failed) never makes a second one. No game rule lives here; the text follows the raid result.
@@ -102,6 +101,7 @@ export function createNoticeLedger({ store }) {
     get unavailableReason() { return unavailableReason; },
     get loadedFromFile() { return loadedFromFile; },
     get dirty() { return dirty; },
+    flush(now) { return unavailableReason === null && (!dirty || save(now)); },
     /** Every notice (tests and diagnostics). */
     all: () => structuredClone(notices),
 
@@ -126,11 +126,12 @@ export function createNoticeLedger({ store }) {
      */
     take(names, now) {
       if (unavailableReason !== null) return [];
+      if (dirty && !save(now)) return [];
       const keys = new Set([...names].map(defenderKey).filter((k) => !NOBODY.has(k)));
-      if (keys.size === 0) { if (dirty) save(now); return []; }
+      if (keys.size === 0) return [];
       const mine = notices.filter((n) => !n.read && keys.has(n.defender)).slice(0, NOTICES_PER_REPLY);
       for (const n of mine) { n.read = true; n.readAtUnixMs = now; }
-      if (mine.length > 0 || dirty) save(now);
+      if (mine.length > 0) save(now);
       return mine.map(wireNotice);
     },
 

@@ -240,6 +240,7 @@ public partial class Main
         await Frames(8);
         Check(Visiting && _visit.Owner == "Rowan of Ashford" && !_visitRaidButton.Disabled && _visitRaidButton.Text == "Plan raid", "visiting the sample offers raid planning");
         var visitTiles = _visit.Tiles;
+        var savedTiles = visitTiles.Select(t => (t.Row, t.Col, t.State, t.Tier)).ToArray();
         var visitStores = _visit.Stores;
         Click(_visitRaidButton);
         await Frames(3);
@@ -269,7 +270,7 @@ public partial class Main
         }
         var snapDone = _raids.Raids.First(r => r.TargetId == snap.Id);
         Check(snapDone.Result != null && ReferenceEquals(_visit.Tiles, visitTiles) && ReferenceEquals(_visit.Stores, visitStores)
-              && visitTiles.All(t => t.State != BuildingState.Worn || snapDone.Result.Damaged == null || t.Row != snapDone.Result.Damaged.Value.Row || t.Col != snapDone.Result.Damaged.Value.Col),
+              && savedTiles.SequenceEqual(_visit.Tiles.Select(t => (t.Row, t.Col, t.State, t.Tier))),
             "the raid resolves; the snapshot on screen is exactly as it was read");
         string card = _selectionPanel.Body.GetParsedText();
         Check(card.Contains("Service raid · Victory") && card.Contains("Saved stores") && CardClear(), "the visit card separates the service result from the frozen stores");
@@ -280,9 +281,10 @@ public partial class Main
         var snapResult = snapDone.Result!;
         Check(NoticesShown.Count == 1 && stubNotice is { Local: true, Holder: "Rowan of Ashford" } && stubNotice.RaidId == snapDone.Id
               && stubNotice.Outcome == snapResult.Outcome && stubNotice.LootTaken == (snapResult.Victory && snapResult.LootTotal > 0),
-            $"a resolved snapshot raid makes one stubNotice defender notice ({NoticesShown.Count})");
+            $"a resolved snapshot raid makes one local defender notice ({NoticesShown.Count})");
         string expectText = $"{snapDone.AttackerName} raided {snapDone.TargetName}. Your defenders {(snapResult.Victory ? "fell" : "held")}.";
-        Check(_hud.NoticePanel.Visible && _hud.NoticeText.Contains(expectText) && _hud.NoticeText.Contains("local stub · what Rowan of Ashford would get") && (snapResult.Damaged == null || _hud.NoticeText.Contains(RaidRules.Label(snapResult.Damaged.Value))),
+        Check(_hud.NoticePanel.Visible && _hud.NoticePanel.TooltipText.Contains(expectText) && _hud.NoticeText.Contains("Local preview")
+              && (snapResult.Damaged == null || _hud.NoticeText.Contains(RaidRules.Label(snapResult.Damaged.Value))),
             $"the notice says who raided, the result, loot and damage ({_hud.NoticeText.Replace('\n', '|')})");
         bool NoticeClear() => Clear(_hud.NoticePanel) && !_hud.NoticePanel.GetGlobalRect().Intersects(_hud.Dock.GetGlobalRect())
             && _hud.NoticePanel.GetGlobalRect().Position.Y >= _hud.TopInset && _hud.NoticePanel.Size.X <= GameHud.NoticeWidth + 40f;
@@ -315,15 +317,26 @@ public partial class Main
         foreach (var n in parsed) QueueNotice(n);
         Check(!QueueNotice(parsed[0]), "a notice id the server sends twice is shown once");
         await Frames(2);
-        Check(_hud.NoticeText.StartsWith("Your hold was raided\nCole raided Your hold.") && _hud.NoticeText.Contains("from the server · 1 more") && NoticeClear(),
+        Check(_hud.NoticeText.StartsWith("Your hold was raided\nCole · Your hold") && _hud.NoticeText.Contains("Loot taken · 32 Food, 20 Wood")
+              && _hud.NoticeText.Contains("Farm · worn") && _hud.NoticeText.Contains("1 more") && NoticeClear(),
             $"the server's notice shows with the count of the next ({_hud.NoticeText.Replace('\n', '|')})");
         await Shot("notice_server_day");
         Click(_hud.NoticePanel);
         await Frames(2);
-        Check(_hud.NoticeText.StartsWith("Raid repelled\nDara raided Your hold. Your defenders held. No loot was taken."), "clicking shows the next notice");
+        Check(_hud.NoticeText.StartsWith("Raid repelled\nDara · Your hold\nNo loot taken"), "clicking shows the next notice");
         Click(_hud.NoticePanel);
         await Frames(2);
         Check(!_hud.NoticePanel.Visible && NoticesShown.Count == 3, "clicking the last one hides the card");
+        _sky.JumpTo(DayPhase.Night);
+        _sky.SetWeather(Weather.Snow);
+        QueueNotice(parsed[0] with { Id = "notice-long", Raider = new string('W', 32), Target = new string('W', 48) });
+        await Frames(12);
+        Check(NoticeClear() && _hud.NoticePanel.TooltipText.Contains("Farm was left worn"),
+            "long names keep a bounded notice and the full details stay available on hover");
+        await Shot("notice_server_night");
+        _hud.DismissNotice();
+        _sky.JumpTo(DayPhase.Day);
+        _sky.SetWeather(Weather.Clear);
         await Shot("visit_raided_day");
         KeyPress(Key.Escape);
         await Frames(3);

@@ -9,8 +9,11 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { handleGuildApi, GUILD_API_PATHS } from "./guildhttp.mjs";
+import { createGuildService } from "./guildservice.mjs";
+import { MARCH_MS, seedProvinces } from "./raidrules.mjs";
+import { createTextFileStore } from "./guildstore.mjs";
 
-async function startServer(t) {
+async function startServer(t, seed) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sc-guild-http-"));
   fs.writeFileSync(path.join(dir, "users.json"), JSON.stringify({
     discord_a: { id: "discord_a", token: "alice", kind: "discord", name: "Alice" },
@@ -18,6 +21,7 @@ async function startServer(t) {
   const dist = path.join(dir, "dist");
   fs.mkdirSync(dist);
   fs.writeFileSync(path.join(dist, "index.html"), "<main>Second Crown test app</main>");
+  seed?.(dir);
   const probe = net.createServer();
   await new Promise((resolve) => probe.listen(0, "127.0.0.1", resolve));
   const port = probe.address().port;
@@ -231,6 +235,48 @@ test("a signed-in donation spends the token owner's stores and keeps the shortfa
   assert.equal(saved.players[guest.id].Wood, 5);
   assert.equal(saved.players[actor].Wood, 900);
   assert.equal(saved.pendingDonation, undefined);
+});
+
+test("the Node server restores guild presence and an unread defender notice after restart", async (t) => {
+  const { base, dir, restart } = await startServer(t, (data) => {
+    const writes = { read: () => null, write() {} };
+    const fixture = createGuildService({ guildStore: writes, raidStore: createTextFileStore(path.join(data, "guild", "raids.json")),
+      clock: () => Date.now() - MARCH_MS - 1000 });
+    const declared = fixture.declareRaid("attacker", seedProvinces()[0].defender, {
+      ...seedProvinces()[0], kind: "Snapshot", id: "snap:alice", name: "Alice's hold", holder: "Alice",
+    });
+    assert.equal(declared.status, "Ok");
+  });
+  const post = async (route, fields, signedIn = true) => {
+    const response = await fetch(base + "/api/" + route, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(signedIn ? { Authorization: "Bearer alice" } : {}) },
+      body: JSON.stringify({ wire: 1, actor: "different-profile", ...fields }),
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const before = Date.now();
+  assert.equal((await post("guild/found", { name: "Alice", guild: "Crown" })).status, "Ok");
+  const marked = await post("guild/presence", { name: "Alice", action: "visiting the coast" });
+  const seen = marked.view.presence.find((p) => p.id === "discord_a");
+  assert.ok(seen.lastActiveUnixMs >= before);
+  assert.equal(seen.action, "visiting the coast");
+  const attack = await post("raids/fetch", { actor: "attacker" }, false);
+  assert.equal(attack.raids[0].status, "Resolved");
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, "guild", "notices.json"), "utf8")).notices[0];
+  assert.equal(saved.read, false);
+
+  await restart();
+  const anonymous = await post("guild/fetch", { actor: "discord_a" }, false);
+  assert.deepEqual(anonymous.view.presence.find((p) => p.id === "discord_a"), seen);
+  assert.equal(anonymous.notifications, undefined);
+  const defender = await post("guild/fetch", {});
+  assert.deepEqual(defender.view.presence.find((p) => p.id === "discord_a"), seen);
+  assert.deepEqual(defender.notifications.map((n) => n.id), [saved.id]);
+  assert.equal(defender.notifications[0].atUnixMs, attack.raids[0].result.endedAtUnixMs);
+  await restart();
+  assert.equal((await post("guild/fetch", {})).notifications, undefined);
 });
 
 test("handleGuildApi routes without a socket", () => {

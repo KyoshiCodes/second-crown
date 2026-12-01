@@ -62,6 +62,7 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
   let nextRaidId = 1;
   let raidDirty = false;
   let raidUnavailableReason = null;
+  const pendingNoticeRaidIds = new Set();
 
   // ---------------------------------------------------------------- load
 
@@ -109,19 +110,17 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
       raids = ledger.raids.slice(0, MAX_RAIDS_KEPT);
       raidRevision = Math.max(1, ledger.revision);
       nextRaidId = Math.max(ledger.nextId, raids.length + 1);
+      const pending = ledger.pendingNoticeRaidIds ?? (notices.loadedFromFile
+        ? raids.filter((r) => r.status === "Resolved" && r.kind === "Snapshot").map((r) => r.id) : []);
+      for (const id of pending) pendingNoticeRaidIds.add(id);
     } catch (e) {
       raidUnavailableReason = e.message;
       targets = [];
       raids = [];
     }
   })();
-  // A raid resolved but whose notice never reached the disk (crash between the two writes) gets it now. Only when
-  // notices.json already existed: the first start with notices does not report raids from before the feature.
-  if (notices.loadedFromFile && raidUnavailableReason === null) {
-    let added = false;
-    for (const r of raids) added = notices.record(r) || added;
-    if (added) notices.save(clock());
-  }
+  // Pending notice IDs on disk identify resolutions committed before an interrupted notice write.
+  if (pendingNoticeRaidIds.size > 0) saveConfirmedNotices(clock());
 
   // ---------------------------------------------------------------- guild internals
 
@@ -158,26 +157,31 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
   }
 
   /** The names a raid notice for actorId may be addressed to: token account, guild member and last presence name. */
-  function namesOf(actorId) {
+  function namesOf(actorId, signedIn) {
     const names = new Set();
     const add = (n) => { if (typeof n === "string" && n.trim() !== "") names.add(n); };
     if (String(actorId ?? "").trim() === "") return names;
-    try { add(nameOf?.(actorId)); } catch { /* an account lookup never fails a reply */ }
+    let accountName;
+    try { accountName = nameOf?.(actorId); } catch { return names; }
+    const lastSeen = presence.get(actorId);
+    if (!signedIn && (accountName || lastSeen?.signedIn)) return names;
+    if (signedIn) add(accountName);
     add(guild && G.member(guild, actorId)?.name);
-    add(presence.get(actorId)?.name);
+    add(lastSeen?.name);
     return names;
   }
 
   /** Adds the actor's unread raid notices to a reply (and marks them read). */
-  function withNotices(reply, actorId, now) {
-    const names = namesOf(actorId);
+  function withNotices(reply, actorId, now, signedIn) {
+    const names = namesOf(actorId, signedIn);
     // A raid on the caller's own hold that has arrived is fought out first (from the clock alone, as on a raid fetch),
     // so a defender who only syncs the guild still hears about it when the raider has gone offline. Other raids are
     // left for the raider's own raid fetch, which reports them as "resolved".
     const keys = new Set([...names].map(defenderKey));
-    if (raidUnavailableReason === null && raids.some((r) => r.status === "Marching" && now >= r.arrivesAtUnixMs
-        && r.kind === "Snapshot" && keys.has(defenderKey(r.holder)))) {
-      if (advanceRaids(now).length > 0) saveRaids(now);
+    if (raidUnavailableReason === null && keys.size > 0) {
+      const addressedToCaller = (r) => r.kind === "Snapshot" && keys.has(defenderKey(r.holder));
+      advanceRaids(now, addressedToCaller);
+      if (raidDirty && raids.some((r) => pendingNoticeRaidIds.has(r.id) && addressedToCaller(r))) saveRaids(now);
     }
     const list = notices.take(names, now);
     return list.length > 0 ? { ...reply, notifications: list } : reply;
@@ -229,20 +233,30 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
   // ---------------------------------------------------------------- raid internals
 
   function saveRaids(now) {
+    const pending = [...pendingNoticeRaidIds].filter((id) => raids.some((r) => r.id === id));
     try {
-      raidStore.write(R.ledgerToJson({ revision: raidRevision, nextId: nextRaidId, targets, raids }, now));
+      raidStore.write(R.ledgerToJson({ revision: raidRevision, nextId: nextRaidId, targets, raids, pendingNoticeRaidIds: pending }, now));
       raidDirty = false;
-      return true;
     } catch {
       raidDirty = true;
       return false;
     }
+    pendingNoticeRaidIds.clear();
+    for (const id of pending) pendingNoticeRaidIds.add(id);
+    saveConfirmedNotices(now);
+    return true;
+  }
+
+  function saveConfirmedNotices(now) {
+    if (pendingNoticeRaidIds.size === 0) return;
+    for (const id of pendingNoticeRaidIds) notices.record(raids.find((r) => r.id === id));
+    if (notices.flush(now)) pendingNoticeRaidIds.clear();
   }
 
   /** Fights out every raid that has arrived, oldest arrival first, and applies the confirmed results. */
-  function advanceRaids(now) {
+  function advanceRaids(now, includes = () => true) {
     const resolved = [];
-    const due = raids.filter((r) => r.status === "Marching" && now >= r.arrivesAtUnixMs)
+    const due = raids.filter((r) => r.status === "Marching" && now >= r.arrivesAtUnixMs && includes(r))
       .sort((a, b) => a.arrivesAtUnixMs - b.arrivesAtUnixMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     for (const raid of due) {
       const ti = targets.findIndex((t) => t.id === raid.targetId);
@@ -264,9 +278,8 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
       raidRevision++;
       raidDirty = true;
       resolved.push(raid.id);
-      notices.record(raids[ri]);
+      if (raid.kind === "Snapshot") pendingNoticeRaidIds.add(raid.id);
     }
-    if (resolved.length > 0) notices.save(now); // a failed write stays dirty and is retried by the next take()
     return resolved;
   }
 
@@ -320,13 +333,13 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
     /** Every recorded defender notice (tests and diagnostics). */
     notices: () => notices.all(),
 
-    fetch(actorId) {
+    fetch(actorId, signedIn = false) {
       const no = blocked();
       if (no) return no;
       const now = clock();
       const finished = advance(now);
-      if (!guild) return withNotices(guildReply("NoGuild", "No guild yet", now, finished), actorId, now);
-      return withNotices(guildReply("Ok", "", now, finished, keepOrRetry(now, finished)), actorId, now);
+      if (!guild) return withNotices(guildReply("NoGuild", "No guild yet", now, finished), actorId, now, signedIn);
+      return withNotices(guildReply("Ok", "", now, finished, keepOrRetry(now, finished)), actorId, now, signedIn);
     },
 
     found(actorId, actorName, guildName) {
@@ -346,7 +359,7 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
         dirty = false;
         return saveFailed([]);
       }
-      presence.clear(now);
+      presence.clear();
       touch(actorId, "founding the guild", now);
       return guildReply("Ok", "Guild founded", now, [], true);
     },
@@ -407,7 +420,7 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
      * (playerstores.mjs capGrowth). Answers like fetch, plus "stores" (the server's count). When the cap lowered a
      * store the reply also carries "clamped" (store names) and "storesNote" (text the client shows).
      */
-    reportStores(actorId, reported) {
+    reportStores(actorId, reported, signedIn = false) {
       const no = blocked() ?? storesBlocked();
       if (no) return no;
       const r = stores.report(actorId, reported, clock());
@@ -416,7 +429,7 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
           ? { wire: 1, status: "Unavailable", message: r.message, finished: [], persisted: false }
           : { wire: 1, status: "Refused", message: r.message, finished: [], persisted: true };
       }
-      const reply = withStores(api.fetch(actorId), actorId);
+      const reply = withStores(api.fetch(actorId, signedIn), actorId);
       return r.clamped.length > 0 ? { ...reply, clamped: [...r.clamped], storesNote: r.note } : reply;
     },
 
@@ -453,13 +466,13 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
       return guildReply("Ok", "", now, finished, keepOrRetry(now, finished));
     },
 
-    fetchRaids(actorId) {
+    fetchRaids(actorId, signedIn = false) {
       const no = raidBlocked();
       if (no) return no;
       const now = clock();
       const resolved = advanceRaids(now);
       const persisted = !raidDirty || saveRaids(now);
-      return withNotices(raidReply(actorId, "Ok", "", now, resolved, null, persisted), actorId, now);
+      return withNotices(raidReply(actorId, "Ok", "", now, resolved, null, persisted), actorId, now, signedIn);
     },
 
     declareRaid(actorId, attackerIn, target) {

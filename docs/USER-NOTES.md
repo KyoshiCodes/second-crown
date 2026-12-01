@@ -2,14 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
-## 2026-12-01 — Find out when your hold is raided; presence survives a restart
+## 2026-12-01 — Raid notices and last-seen status
 
-- **Raid notices.** When someone raids your hold, a card appears in the top-left corner the next time your game talks to the server. It says who raided, whether your defenders held, what was taken, and which building was damaged. Click the card to close it (or wait a few seconds). If several came in, the card says how many more are waiting.
-- **You see each notice once.** The server remembers it was delivered, even across a server restart.
-- **Who gets it.** The server matches the name on the raided hold to your account name. Sign in (**You ▸ Guest** or **Token**) with the same name you share your visit card under.
-- **Raiding a rival province** does not send anyone a notice; only player holds do.
-- **Playing locally** (no server): after your raid on a visited hold resolves, the card shows the notice that hold's owner would receive, marked "local stub".
-- **Presence.** Your guild roster's "last seen" and what each member was doing now survive a server restart.
+- The guild roster keeps each member's last-seen time and activity after a server restart.
+- When someone raids your shared hold snapshot, your next guild sync can show a top-left card with the result, loot taken and building damage. Sign in with the same display name you used to share the hold.
+- Hover over a card to read the full details and pause its timer. Click to close it, or let it advance after twelve seconds. The footer shows how many notices are waiting.
+- Unread notices survive a server restart. The server marks each notice read when it includes it in a reply.
+- In local play, the card previews what the owner of a visited hold would receive after your raid is saved. Raids on rival provinces have no defender notice.
 
 ## 2026-12-01 — The server checks how fast your stores grow
 

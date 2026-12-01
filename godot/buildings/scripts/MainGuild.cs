@@ -285,6 +285,7 @@ public partial class Main
         _guildOpening = true;
         _gameSessionProblem = null;
         _guildService = service;
+        RefreshNoticeContext();
         _guild = null;               // a new service starts its own revision count
         _storesReported = null;
         _storesReportedFor = null;
