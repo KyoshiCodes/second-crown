@@ -3,7 +3,7 @@
 ## 2026-12-01 — Defender matching polish
 
 - Node and the local stub refuse a raid when an opened card and the saved snapshot share a key but have different holder IDs. Existing history, cooldowns and the saved defender stay with the original key.
-- The Godot Visit tab explains when raid notices use a holder's display name. A conflicting card stays open for reading and the Raid tab asks for a freshly shared card.
+- The Godot Visit tab explains when raid notices use a holder's display name and keeps the full **Plan raid** label visible. A conflicting card stays open for reading and the Raid tab asks for a freshly shared card.
 - The Node restart test checks two signed-in players with the same display name. The saved notice goes only to the account on the raid, and the guild roster retains its last-seen timestamp.
 
 ## 2026-12-01 — Account-based defender identity

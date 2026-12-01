@@ -79,7 +79,7 @@ public partial class Main
         _visitShareButton = Btn(row, ShareVisitCard, "button only", "Share mine");
         _visitShareButton.Name = "VisitShare";
         _visitShareButton.Alignment = HorizontalAlignment.Center;
-        _visitRaidButton = Btn(row, RaidVisitedHold, "button only", "Plan raid");
+        _visitRaidButton = UiTheme.Button(row, "Plan raid", RaidVisitedHold, "button only", fill: true);
         _visitRaidButton.Name = "VisitRaid";
         _visitRaidButton.Alignment = HorizontalAlignment.Center;
         _visitRaidButton.SizeFlagsStretchRatio = 0.6f;
@@ -136,9 +136,12 @@ public partial class Main
         _visitGoButton.Text = away ? "Leave visit" : "Open snapshot";
         string text;
         if (away)
+        {
+            bool usesName = _visit.Source == "visit card" && _visit.OwnerId.Length == 0;
+            string raidHint = usesName ? "Raid notices use the holder's name." : "Plan raid opens the Raid view.";
             text = $"[color=#{gold}][b]Read-only snapshot[/b][/color]\nClick a tile to inspect it. Esc goes home." +
-                   (_visitRaidId == null ? $"\n[color=#{dim}]Plan raid opens the Raid view.[/color]" : "") +
-                   (_visit.Source == "visit card" && _visit.OwnerId.Length == 0 ? $"\n[color=#{dim}]Raid notices use the holder's name.[/color]" : "");
+                   (_visitRaidId == null ? $"\n[color=#{dim}]{raidHint}[/color]" : "");
+        }
         else if (src == null) text = $"[color=#{dim}]No saves to visit.[/color]";
         else
         {
