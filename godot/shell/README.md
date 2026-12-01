@@ -4,9 +4,10 @@ A fresh Godot 4.7.2 (.NET / C#) client shell. It has a sign-in screen, an idle-g
 that talk to the existing Node server. It is a separate Godot project. It does not load or change `godot/buildings/`
 (the old prototype), `godot/core/`, `packages/*` or `server/`.
 
-Look: dark panels with deep-gold rims and a green primary button. **Day** uses dusk-brown panels. **Snowy night**
-uses night-slate panels with snow falling behind them. Layout: top bar, left category sidebar, main content, an
-optional right detail panel and a bottom action bar.
+**Day** uses dusk-brown panels. **Snowy night** uses slate panels with snow falling behind them. Both styles
+use gold keyboard focus and selection accents, with a green primary action. The top bar shows the account and
+confirmed balances. Open **Home** or **Research** under **Hold** on the left. Research details sit to the right,
+with actions and server messages along the bottom.
 
 ## Open and run
 
@@ -49,8 +50,8 @@ Errors are named:
 - **Server unavailable**: no connection, an 8-second timeout, a 5xx, or a missing route.
 - **Not signed in**: some other refusal, such as an empty token or the daily guest cap.
 
-A saved token is checked with `/me` at start-up. If the server refuses it, the token is cleared and you are sent back
-to sign-in.
+A saved token is checked with `GET /me` at startup. If the server refuses it, the shell clears the saved token
+and shows sign-in. Launching with `--server=URL` for a different address opens sign-in for that address.
 
 The token is the identity. Every API call sends it as a Bearer header, and no body names an account.
 `user://shell_session.json` holds the server address, token, account name and id, and the Day/Night choice.
@@ -62,31 +63,38 @@ The token is the identity. Every API call sends it as a Bearer header, and no bo
   them. **Refresh** calls `POST /api/research/fetch`. That call is read-only, and its reply carries the server's
   store copy. Calling `/api/guild/fetch` instead would mark defender notices as read. If the server has no stores for
   the account yet, Home says so.
-- **Research** lists the six techs from `godot/core/Game.Core/research.json`. The file is embedded at build time, not
-  copied. Each row shows state, name, bonus, cost and time. Click a row to see requirements, cost against your server
-  stores, time and status in the right panel. **Start** calls `POST /api/research/start`. **Claim** calls
-  `POST /api/research/claim`. The server checks prerequisites, the one-at-a-time rule and the cost, and stamps the
-  times. The countdown uses the server's finish time.
-- One request runs at a time. A reply that carries confirmed research replaces the view. A failure keeps the last
-  view, and the bottom bar shows the reason. A 401 returns you to sign-in.
+- **Research** lists the six techs from `godot/core/Game.Core/research.json`, embedded at build time. Click a row
+  or reach it with **Tab** to see requirements, costs and status. **Start** calls `POST /api/research/start`, and
+  **Claim** calls `POST /api/research/claim`. The server checks prerequisites, cost and timing. The countdown uses
+  the confirmed server timestamp plus elapsed time on the device. The server still decides when a claim succeeds.
+- One request runs at a time. The shell accepts valid, persisted snapshots. A Start reply must confirm the selected
+  tech and its post-cost balances. A Claim reply must confirm the selected unlock. Refusals, outages and incomplete
+  replies keep the last confirmed view and show why in the footer. A 401 returns you to sign-in.
 
 ## Self-check
 
-Start a local server with a throwaway data folder, then run the check in a window:
+Open PowerShell in the repo and start Node with a fresh temporary data folder.
 
 ```powershell
-$env:DATA_DIR="$env:TEMP\sc-shell-data"; $env:PORT="8799"; node server/index.mjs
+$env:DATA_DIR = Join-Path $env:TEMP ("sc-shell-check-" + [guid]::NewGuid().ToString("N"))
+$env:PORT = "8799"
+node server/index.mjs
+```
+
+In a second PowerShell window in the repo, build and run the shell with your Godot console executable.
+
+```powershell
+dotnet build godot/shell/SecondCrownShell.csproj
 & "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe" --path godot/shell --resolution 1280x720 -- --shell-check=http://localhost:8799
 ```
 
-The check covers login by day and night, a wrong token, a dead address, guest sign-in, and test stores (reported only
-on localhost). It also covers Home refresh, the Research list, starting Field Drills, paying its cost from server
-stores, a refused early claim, and log out.
+The windowed check covers both styles, a wrong token, an unreachable server, guest and saved-token sign-in,
+Home refresh, Field Drills' confirmed cost, an early refusal and a successful claim after the 30-second server
+timer. It also checks that incomplete confirmations leave the prior stores and research intact. The check requires
+a loopback address and uses `user://shell_check_session.json`.
 
-It prints `SHELL CHECK ok 12/12`. Screenshots are saved to `godot/shell/exports/shell_*.png` (git-ignored). It uses
-`user://shell_check_session.json`, so your own sign-in is untouched.
-
-Do not point the check at the live server: it creates a guest account there.
+Look for `SHELL CHECK ok`. Screenshots are saved to `godot/shell/exports/shell_*.png`. Press **Ctrl+C** in the
+first PowerShell window to stop Node.
 
 ## Not done yet
 

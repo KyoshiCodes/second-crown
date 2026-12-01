@@ -12,6 +12,7 @@ public partial class HomePanel : ShellPanel
 {
     private readonly Dictionary<string, Label> _values = new();
     private Label _confirmed, _storesNote, _research, _account;
+    private Button _refresh;
 
     public override string Title => "Home";
     public override string Subtitle => "Your hold as the server last confirmed it.";
@@ -24,7 +25,7 @@ public partial class HomePanel : ShellPanel
         cols.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         scroll.AddChild(cols);
 
-        var (storesCard, stores) = Card("Server stores");
+        var (storesCard, stores) = Card("Last confirmed stores");
         storesCard.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         storesCard.SizeFlagsStretchRatio = 1.2f;
         storesCard.SizeFlagsVertical = SizeFlags.ShrinkBegin;
@@ -50,11 +51,11 @@ public partial class HomePanel : ShellPanel
         }
         _storesNote = ShellTheme.Text("", "Dim", wrap: true);
         stores.AddChild(_storesNote);
-        var refresh = ShellTheme.Btn("Refresh", () => _ = Shell.Refresh(), "Primary", "POST /api/research/fetch (read-only)");
-        refresh.Name = "HomeRefresh";
-        refresh.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-        refresh.CustomMinimumSize = new Vector2(130f, 34f);
-        stores.AddChild(refresh);
+        _refresh = ShellTheme.Btn("Refresh stores", () => _ = Shell.Refresh(), "Primary", "Fetch the latest confirmed balances");
+        _refresh.Name = "HomeRefresh";
+        _refresh.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        _refresh.CustomMinimumSize = new Vector2(140f, 36f);
+        stores.AddChild(_refresh);
 
         var side = ShellTheme.Column(12);
         side.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -80,13 +81,14 @@ public partial class HomePanel : ShellPanel
     public override void OnViewChanged()
     {
         var v = Shell.View;
+        _refresh.Disabled = Shell.Busy;
         foreach (var name in ServerView.StoreNames)
             _values[name].Text = v.Stores == null ? "—" : v.Have(name).ToString("N0");
         _confirmed.Text = !v.HasView ? (Shell.Busy ? "Asking the server…" : "Not confirmed yet. Press Refresh.")
-            : $"Confirmed by the server at {ShellTheme.Clock(v.ConfirmedAtMs)}";
-        _storesNote.Text = v.HasView && v.Stores == null
+            : $"Server confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}";
+        _storesNote.Text = !v.HasView ? "" : v.Stores == null
             ? "The server has no stores for this account yet. They appear once the Godot test bench or the web game reports them."
-            : "Read-only. Stores change through the game; research costs are paid from this copy.";
+            : "Research costs are paid from these balances.";
 
         if (!v.HasView) _research.Text = "—";
         else

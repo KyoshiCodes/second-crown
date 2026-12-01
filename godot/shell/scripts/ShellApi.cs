@@ -53,11 +53,12 @@ public sealed class ShellApi : IDisposable
         url = (url ?? "").Trim().TrimEnd('/');
         if (url.EndsWith("/api", StringComparison.OrdinalIgnoreCase)) url = url[..^4];
         if (url.Length > 0 && !url.Contains("://")) url = "http://" + url;
-        return url;
+        return IsValidBase(url) ? new Uri(url).AbsoluteUri.TrimEnd('/') : url;
     }
 
     public static bool IsValidBase(string url) =>
-        Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps);
+        Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps) &&
+        u.Host.Length > 0 && u.UserInfo.Length == 0 && u.Query.Length == 0 && u.Fragment.Length == 0;
 
     public Task<ApiResult> Me(string token) => Send(HttpMethod.Get, "/me", null, token, account: true);
 
@@ -75,13 +76,14 @@ public sealed class ShellApi : IDisposable
 
     private async Task<ApiResult> Send(HttpMethod method, string path, string body, string token, bool account)
     {
-        if (!IsValidBase(BaseUrl))
-            return new ApiResult(ApiOutcome.Unavailable, 0, null, "The server address must start with http:// or https://.");
+        string server = BaseUrl;
+        if (!IsValidBase(server))
+            return new ApiResult(ApiOutcome.Unavailable, 0, null, "Enter a valid Second Crown server address.");
         int status;
         string text;
         try
         {
-            using var msg = new HttpRequestMessage(method, BaseUrl + path);
+            using var msg = new HttpRequestMessage(method, server + path);
             if (body != null) msg.Content = new StringContent(body, Encoding.UTF8, "application/json");
             if (!string.IsNullOrEmpty(token)) msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             using var res = await _http.SendAsync(msg).ConfigureAwait(false);
@@ -91,12 +93,12 @@ public sealed class ShellApi : IDisposable
         catch (TaskCanceledException)
         {
             return new ApiResult(ApiOutcome.Unavailable, 0, null,
-                $"No reply from {BaseUrl} within {TimeoutMs / 1000} s. The server may be down or busy.");
+                $"No reply from {server} within {TimeoutMs / 1000} s. The server may be down or busy.");
         }
         catch (Exception)
         {
             return new ApiResult(ApiOutcome.Unavailable, 0, null,
-                $"Cannot reach {BaseUrl}. Check the address, or try again when the server is back.");
+                $"Cannot reach {server}. Check the address, or try again when the server is back.");
         }
 
         JsonObject json = null;
@@ -110,9 +112,15 @@ public sealed class ShellApi : IDisposable
         if (account)
         {
             string error = Str(json, "error");
-            if (status == 200 && json != null) return new ApiResult(ApiOutcome.Ok, status, json, "");
+            if (status == 200)
+            {
+                if (!string.IsNullOrWhiteSpace(Str(json, "id")) &&
+                    (path == "/me" || !string.IsNullOrWhiteSpace(Str(json, "token"))))
+                    return new ApiResult(ApiOutcome.Ok, status, json, "");
+                return new ApiResult(ApiOutcome.Unavailable, status, null, "The server did not confirm an account. Check the server address and try again.");
+            }
             if (status == 404) return new ApiResult(ApiOutcome.Unavailable, status, json,
-                $"{BaseUrl} has no {path.Split('?')[0]} route. Is this the Second Crown server?");
+                $"{server} has no {path.Split('?')[0]} route. Is this the Second Crown server?");
             if (status == 429) return new ApiResult(ApiOutcome.Refused, status, json,
                 error ?? "Too many new guests from this address today. Use a token instead.");
             if (status >= 500) return new ApiResult(ApiOutcome.Unavailable, status, json,
@@ -122,7 +130,7 @@ public sealed class ShellApi : IDisposable
 
         if (json == null)
             return new ApiResult(ApiOutcome.Unavailable, status, null,
-                status == 404 ? $"{BaseUrl} has no {path} route (HTTP 404)." : $"Unreadable reply (HTTP {status}).");
+                status == 404 ? $"{server} has no {path} route (HTTP 404)." : $"Unreadable reply (HTTP {status}).");
         string wireStatus = Str(json, "status");
         string message = Str(json, "message") ?? "";
         if (status == 200 && wireStatus == "Ok") return new ApiResult(ApiOutcome.Ok, status, json, message);
@@ -136,8 +144,8 @@ public sealed class ShellApi : IDisposable
     public static string Str(JsonObject o, string key) =>
         o?[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
-    public static long Long(JsonObject o, string key) =>
-        o?[key] is JsonValue v && v.TryGetValue<double>(out var d) ? (long)d : 0;
+    public static long Long(JsonObject o, string key, long fallback = 0) =>
+        o?[key] is JsonValue v && v.TryGetValue<long>(out var n) ? n : fallback;
 
     public void Dispose() => _http.Dispose();
 }

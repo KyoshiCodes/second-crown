@@ -1,3 +1,10 @@
+## 2026-12-01 — Shell presentation and research confirmations
+
+- `ShellTheme.cs` holds both palettes and the keyboard focus styles. `AppShell.cs` groups Home and Research and displays server feedback below the content. `LoginScreen.cs` keeps account errors visible until the next attempt.
+- `ShellApi.cs` checks the account ID in a successful sign-in reply and the issued token for a new guest. `ShellApp.cs` checks saved tokens with `GET /me` and clears the in-memory account when `--server` changes the saved address. Late responses from detached screens cannot act on the current session.
+- `ServerView.Apply` replaces the view only after an Ok v1 receipt with `persisted: true`, a valid server timestamp and a complete research snapshot. It validates all four balances when the reply includes stores. A Start receipt must include the requested active tech and post-cost balances. A Claim receipt must name the requested tech in both `claimed` and `research.completed`. The countdown uses the last confirmed server timestamp plus monotonic elapsed time. Completion still depends on the Claim reply.
+- `ShellCheck.cs` uses its own session and requires a loopback Node server. See the [shell README](../godot/shell/README.md#self-check) for the PowerShell commands. The check covers wrong-token and connection feedback, resume, store refresh, the Field Drills debit, refusal preservation and a successful claim after the live server deadline.
+
 ## 2026-12-01 — New Godot app shell (`godot/shell/`)
 
 - **Separation.** The shell is its own Godot project. It has no `ProjectReference` to `Game.Core` and shares no scripts with `godot/buildings/`. Its only shared input is `research.json`, embedded through `<EmbeddedResource LogicalName="research.json">`, so the tree is defined once. Do not copy rules into the shell. Prerequisites, cost and timing are displayed only; the server decides them.

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-01 — Godot shell polish
+
+- Grouped Home and Research under **Hold**, improved the resource strip and added clearer focus, selection and button states in Day and Snowy night.
+- Grouped sign-in fields and gave wrong-token and unavailable-server messages more room. Changing the launch server address prompts for sign-in on that server.
+- Home and the top bar show the last confirmed stores. Research keeps its prior view and balances when a request is refused or a reply cannot confirm the requested action. The timer uses the last server timestamp and elapsed time on the device.
+- Extended the windowed local check through a server-confirmed claim, including the earlier refusal and the deduction at Start.
+
 ## 2026-12-01 — New Godot app shell (`godot/shell/`)
 
 - **New project.** `godot/shell/` contains a separate Godot 4.7.2 .NET project (`SecondCrownShell.csproj`, assembly `SecondCrownShell`). Its scenes are `scenes/app.tscn` (main, `ShellApp.cs`), `scenes/login.tscn` (`LoginScreen.cs`) and `scenes/shell.tscn` (`AppShell.cs`). The panels are `HomePanel`, `ResearchPanel`, `SettingsPanel` and `PlaceholderPanel`.

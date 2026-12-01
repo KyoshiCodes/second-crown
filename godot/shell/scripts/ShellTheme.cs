@@ -19,11 +19,11 @@ public static class ShellTheme
     // ---- fixed accents (same in both modes)
     public static readonly Color DeepGold = new(0.84f, 0.66f, 0.30f);
     public static readonly Color BrightGold = new(1.00f, 0.84f, 0.45f);
-    public static readonly Color Green = new(0.22f, 0.50f, 0.21f);
-    public static readonly Color GreenHover = new(0.28f, 0.61f, 0.26f);
+    public static readonly Color Green = new(0.14f, 0.36f, 0.22f);
+    public static readonly Color GreenHover = new(0.19f, 0.43f, 0.26f);
     public static readonly Color GreenRim = new(0.58f, 0.86f, 0.46f);
     public static readonly Color Good = new(0.56f, 0.88f, 0.48f);
-    public static readonly Color Bad = new(0.96f, 0.47f, 0.40f);
+    public static readonly Color Bad = new(1f, 0.66f, 0.59f);
     public static readonly Color Warn = new(1.00f, 0.78f, 0.36f);
 
     /// <summary>Store swatches for the resource lists (Food, Wood, Stone, Gold).</summary>
@@ -44,13 +44,13 @@ public static class ShellTheme
         ? new Tones(
             Back: new Color(0.22f, 0.16f, 0.11f), BackEdge: new Color(0.08f, 0.06f, 0.045f),
             Panel: new Color(0.125f, 0.095f, 0.07f, 0.96f), PanelAlt: new Color(0.17f, 0.13f, 0.095f, 0.97f),
-            Bar: new Color(0.095f, 0.07f, 0.05f, 0.98f), Field: new Color(0.07f, 0.052f, 0.038f, 1f),
+            Bar: new Color(0.12f, 0.087f, 0.063f), Field: new Color(0.07f, 0.052f, 0.038f),
             Button: new Color(0.23f, 0.175f, 0.12f), ButtonHover: new Color(0.31f, 0.235f, 0.15f),
             Rim: new Color(DeepGold, 0.78f), Text: new Color(0.97f, 0.93f, 0.85f), Dim: new Color(0.76f, 0.70f, 0.61f))
         : new Tones(
             Back: new Color(0.13f, 0.17f, 0.24f), BackEdge: new Color(0.04f, 0.055f, 0.085f),
-            Panel: new Color(0.085f, 0.11f, 0.155f, 0.88f), PanelAlt: new Color(0.115f, 0.145f, 0.20f, 0.95f),
-            Bar: new Color(0.06f, 0.078f, 0.11f, 0.98f), Field: new Color(0.045f, 0.06f, 0.085f, 1f),
+            Panel: new Color(0.085f, 0.11f, 0.155f, 0.96f), PanelAlt: new Color(0.115f, 0.145f, 0.20f, 0.98f),
+            Bar: new Color(0.078f, 0.099f, 0.145f), Field: new Color(0.045f, 0.06f, 0.085f),
             Button: new Color(0.15f, 0.19f, 0.26f), ButtonHover: new Color(0.21f, 0.26f, 0.35f),
             Rim: new Color(BrightGold, 0.82f), Text: new Color(0.94f, 0.95f, 0.98f), Dim: new Color(0.71f, 0.75f, 0.82f));
 
@@ -78,27 +78,30 @@ public static class ShellTheme
         // ---- labels
         th.SetColor("font_color", "Label", t.Text);
         Label(th, "Title", BrightGold, 26, Serif);
-        Label(th, "Heading", BrightGold, 19, Serif);
+        Label(th, "Heading", BrightGold, 21, Serif);
         Label(th, "Subheading", t.Text, 15, Serif);
         Label(th, "Value", t.Text, 22, Serif);
         Label(th, "Dim", t.Dim, 13);
-        Label(th, "Caption", new Color(DeepGold, 0.95f), 11);
+        Label(th, "Caption", BrightGold, 11);
+        Label(th, "FieldLabel", BrightGold, 14);
+        Label(th, "HudValue", t.Text, 16);
         Label(th, "Good", Good, 14);
         Label(th, "Bad", Bad, 14);
+        Label(th, "ErrorTitle", Bad, 16, Serif);
         Label(th, "Warn", Warn, 14);
 
         // ---- panels
         th.SetStylebox("panel", "PanelContainer", Box(t.Panel, t.Rim, 1, 6, 12, 10));
-        Panel(th, "TopBar", Box(t.Bar, t.Rim, 0, 0, 14, 6, bottom: 2));
-        Panel(th, "BottomBar", Box(t.Bar, t.Rim, 0, 0, 14, 6, top: 2));
-        Panel(th, "SideBar", Box(t.Panel, t.Rim, 1, 6, 8, 10));
-        Panel(th, "Content", Box(t.Panel, t.Rim, 1, 6, 16, 14));
-        Panel(th, "Detail", Box(t.PanelAlt, t.Rim, 1, 6, 14, 12));
+        Panel(th, "TopBar", Box(t.Bar, t.Rim, 0, 0, 16, 8, bottom: 2));
+        Panel(th, "BottomBar", Box(t.Bar, t.Rim, 0, 0, 16, 8, top: 1));
+        Panel(th, "SideBar", Box(t.Bar, new Color(t.Rim, 0.55f), 1, 6, 10, 10));
+        Panel(th, "Content", Box(t.Panel, new Color(t.Rim, 0.48f), 1, 6, 18, 16));
+        Panel(th, "Detail", Box(t.PanelAlt, new Color(t.Rim, 0.55f), 1, 6, 16, 14));
         Panel(th, "Card", Box(t.PanelAlt, new Color(t.Rim, 0.45f), 1, 6, 14, 12));
         Panel(th, "Row", Box(new Color(t.Field, 0.75f), new Color(t.Rim, 0.18f), 1, 4, 10, 7));
         Panel(th, "RowSelected", Box(t.Field, BrightGold, 1, 4, 10, 7, left: 4));
-        Panel(th, "Chip", Box(t.Field, new Color(t.Rim, 0.35f), 1, 10, 9, 3));
-        Panel(th, "ErrorBox", Box(new Color(Bad, 0.13f), Bad, 1, 4, 12, 9));
+        Panel(th, "Chip", Box(t.Field, new Color(t.Rim, 0.45f), 1, 6, 12, 5));
+        Panel(th, "ErrorBox", Box(t.Field.Lerp(Bad, 0.10f), Bad, 1, 4, 12, 9, left: 3));
         Panel(th, "OkBox", Box(new Color(Good, 0.10f), new Color(Good, 0.8f), 1, 4, 12, 9));
         // WoW-style modal: thick bright rim, soft drop shadow, roomy padding.
         var modal = Box(new Color(t.Panel, 0.985f), BrightGold, 2, 8, 26, 22);
@@ -113,7 +116,7 @@ public static class ShellTheme
             Box(t.ButtonHover.Darkened(0.15f), BrightGold, 1, 5, 12, 6),
             Box(new Color(t.Button, 0.55f), new Color(t.Rim, 0.15f), 1, 5, 12, 6));
         th.SetTypeVariation("Primary", "Button");
-        Buttons(th, "Primary", Colors.White, new Color(1f, 1f, 1f, 0.5f),
+        Buttons(th, "Primary", Colors.White, t.Dim,
             Box(Green, new Color(GreenRim, 0.65f), 1, 5, 14, 7),
             Box(GreenHover, GreenRim, 1, 5, 14, 7),
             Box(Green.Darkened(0.2f), GreenRim, 1, 5, 14, 7),
@@ -125,11 +128,11 @@ public static class ShellTheme
             Box(t.Button.Lerp(Bad, 0.4f), Bad, 1, 5, 12, 6),
             Box(new Color(t.Button, 0.5f), new Color(Bad, 0.2f), 1, 5, 12, 6));
         th.SetTypeVariation("Sidebar", "Button");
-        var side = Box(new Color(0, 0, 0, 0), new Color(0, 0, 0, 0), 0, 4, 12, 7);
+        var side = Box(Colors.Transparent, Colors.Transparent, 0, 4, 12, 7);
         Buttons(th, "Sidebar", t.Text, new Color(t.Dim, 0.7f),
             side,
             Box(new Color(t.ButtonHover, 0.55f), new Color(0, 0, 0, 0), 0, 4, 12, 7),
-            Box(t.PanelAlt.Lightened(0.06f), BrightGold, 0, 4, 12, 7, left: 3),
+            Box(t.ButtonHover, BrightGold, 0, 4, 12, 7, left: 3),
             side);
         th.SetColor("font_pressed_color", "Sidebar", BrightGold);
         th.SetColor("font_hover_pressed_color", "Sidebar", BrightGold);
@@ -140,7 +143,7 @@ public static class ShellTheme
         th.SetStylebox("read_only", "LineEdit", Box(new Color(t.Field, 0.6f), new Color(t.Rim, 0.15f), 1, 4, 10, 7));
         th.SetColor("font_color", "LineEdit", t.Text);
         th.SetColor("font_uneditable_color", "LineEdit", t.Dim);
-        th.SetColor("font_placeholder_color", "LineEdit", new Color(t.Dim, 0.6f));
+        th.SetColor("font_placeholder_color", "LineEdit", t.Dim);
         th.SetColor("caret_color", "LineEdit", BrightGold);
         th.SetColor("selection_color", "LineEdit", new Color(DeepGold, 0.45f));
 
@@ -178,7 +181,7 @@ public static class ShellTheme
         th.SetStylebox("pressed", type, pressed);
         th.SetStylebox("hover_pressed", type, pressed);
         th.SetStylebox("disabled", type, disabled);
-        th.SetStylebox("focus", type, new StyleBoxEmpty());
+        th.SetStylebox("focus", type, Box(Colors.Transparent, BrightGold, 2, 5, 0, 0));
         foreach (var c in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color" })
             th.SetColor(c, type, text);
         th.SetColor("font_disabled_color", type, disabledText);

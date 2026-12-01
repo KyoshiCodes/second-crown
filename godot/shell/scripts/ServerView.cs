@@ -39,8 +39,7 @@ public static class ResearchTree
 }
 
 /// <summary>
-/// The last view the server confirmed: home stores, research progress and the server clock. Only a reply that carries
-/// a "research" block and a server time replaces it; failures keep the old view.
+/// The last confirmed stores, research progress and server clock for the signed-in account.
 /// </summary>
 public sealed class ServerView
 {
@@ -48,49 +47,82 @@ public sealed class ServerView
 
     /// <summary>Null until the server has a store copy for this account.</summary>
     public Dictionary<string, long> Stores { get; private set; }
-    public HashSet<string> Completed { get; } = new();
+    public IReadOnlySet<string> Completed { get; private set; } = new HashSet<string>();
     public string ActiveId { get; private set; }
     public long ActiveStartedMs { get; private set; }
     public long ActiveFinishesMs { get; private set; }
     /// <summary>Server time of the last confirmed reply (0 = never).</summary>
     public long ConfirmedAtMs { get; private set; }
-    /// <summary>server clock − local clock, measured when the last reply arrived.</summary>
-    public long ClockOffsetMs { get; private set; }
+    private long _confirmedAtTick;
 
     public bool HasView => ConfirmedAtMs > 0;
 
-    public long ServerNowMs => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + ClockOffsetMs;
+    public long ServerNowMs => ConfirmedAtMs + (long)Godot.Time.GetTicksMsec() - _confirmedAtTick;
 
     public long RemainingMs => ActiveId == null ? 0 : Math.Max(0, ActiveFinishesMs - ServerNowMs);
 
     public long Have(string store) => Stores != null && Stores.TryGetValue(store, out var v) ? v : 0;
 
-    /// <summary>Takes a ResearchWire reply. Returns false (and changes nothing) when it carries no confirmed view.</summary>
-    public bool Apply(JsonObject reply)
+    /// <summary>Validates the complete research snapshot and the requested action before replacing the view.</summary>
+    public bool Apply(ApiResult result, string path, string tech)
     {
+        var reply = result.Body;
         long server = ShellApi.Long(reply, "serverUnixMs");
-        if (server <= 0 || reply?["research"] is not JsonObject research) return false;
+        if (!result.IsOk || ShellApi.Long(reply, "wire") != ShellApi.WireVersion ||
+            reply?["persisted"] is not JsonValue persisted || !persisted.TryGetValue<bool>(out var saved) || !saved ||
+            server <= 0 || server > DateTimeOffset.MaxValue.ToUnixTimeMilliseconds() ||
+            reply["research"] is not JsonObject research || research["completed"] is not JsonArray done ||
+            !research.ContainsKey("active")) return false;
+
+        var completed = new HashSet<string>();
+        foreach (var node in done)
+        {
+            if (node is not JsonValue value || !value.TryGetValue<string>(out var id) || string.IsNullOrWhiteSpace(id))
+                return false;
+            completed.Add(id);
+        }
+
+        string activeId = null;
+        long started = 0, finishes = 0;
+        if (research["active"] != null)
+        {
+            if (research["active"] is not JsonObject active) return false;
+            activeId = ShellApi.Str(active, "id");
+            started = ShellApi.Long(active, "startedAtUnixMs");
+            finishes = ShellApi.Long(active, "finishesAtUnixMs");
+            if (string.IsNullOrWhiteSpace(activeId) || completed.Contains(activeId) || started <= 0 ||
+                finishes <= started || finishes > DateTimeOffset.MaxValue.ToUnixTimeMilliseconds())
+                return false;
+        }
+
+        Dictionary<string, long> stores = null;
+        if (reply.ContainsKey("stores"))
+        {
+            if (reply["stores"] is not JsonObject balances) return false;
+            stores = new Dictionary<string, long>();
+            foreach (var name in StoreNames)
+            {
+                long amount = ShellApi.Long(balances, name, fallback: -1);
+                if (amount < 0 || amount > int.MaxValue) return false;
+                stores[name] = amount;
+            }
+        }
+        bool confirmed = path switch
+        {
+            "/api/research/fetch" => true,
+            "/api/research/start" => tech != null && activeId == tech && stores != null,
+            "/api/research/claim" => tech != null && ShellApi.Str(reply, "claimed") == tech && completed.Contains(tech),
+            _ => false,
+        };
+        if (!confirmed) return false;
+
         ConfirmedAtMs = server;
-        ClockOffsetMs = server - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-
-        Completed.Clear();
-        if (research["completed"] is JsonArray done)
-            foreach (var n in done)
-                if (n is JsonValue v && v.TryGetValue<string>(out var id)) Completed.Add(id);
-
-        ActiveId = null;
-        if (research["active"] is JsonObject a && ShellApi.Str(a, "id") is { } activeId)
-        {
-            ActiveId = activeId;
-            ActiveStartedMs = ShellApi.Long(a, "startedAtUnixMs");
-            ActiveFinishesMs = ShellApi.Long(a, "finishesAtUnixMs");
-        }
-
-        if (reply["stores"] is JsonObject s)
-        {
-            Stores = new Dictionary<string, long>();
-            foreach (var name in StoreNames) Stores[name] = ShellApi.Long(s, name);
-        }
+        _confirmedAtTick = (long)Godot.Time.GetTicksMsec();
+        Stores = stores;
+        Completed = completed;
+        ActiveId = activeId;
+        ActiveStartedMs = started;
+        ActiveFinishesMs = finishes;
         return true;
     }
 }

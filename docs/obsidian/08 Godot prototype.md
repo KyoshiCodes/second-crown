@@ -104,11 +104,11 @@ Full key list and file map: `godot/buildings/README.md`.
 `godot/shell/` is a **separate** Godot 4.7.2 .NET project and a new client direction. It has an idle-game layout and does not use the prototype's scenes or scripts. Open `godot/shell/project.godot` and press F5. Full notes are in `godot/shell/README.md`.
 
 - **Scenes:** `scenes/app.tscn` (root `ShellApp`: session, API, theme, backdrop, snow), `scenes/login.tscn` (`LoginScreen`) and `scenes/shell.tscn` (`AppShell`).
-- **Layout:** the top bar holds the crown logo, character name, Food/Wood/Stone/Gold from the server, the **Style** toggle and **Log out**. The left sidebar has Home · Skills · Research · Guild · Combat · Settings. The content panel sits in the middle, with an optional right detail panel. The bottom bar has a status line, a green primary action and **Refresh**.
-- **Look:** dark panels have deep-gold rims and green primary buttons. **Day** uses dusk-brown panels; **Snowy night** uses night-slate panels with snowfall. The modal has a bright gold rim and drop shadow, and lists use plain rows.
-- **Login:** a token is checked with `GET /me`, and a guest is created with `POST /guest`. The server has no `/api/auth`. **Wrong token** (401) and **Server unavailable** (no reply, timeout, 5xx) are shown separately. The token is the only identity.
-- **Test panels:** **Home** shows the last confirmed server stores through read-only `POST /api/research/fetch`. **Research** lists the six techs from the embedded `research.json` and calls `/api/research/start` and `/claim`. A detail panel shows the server-clock countdown. Skills, Guild and Combat are placeholders.
-- **Check:** run `-- --shell-check=http://localhost:8799` against a local `node server/index.mjs`. It passes 12/12 and writes `godot/shell/exports/shell_*.png` for day and snowy night.
+- **Layout** puts Home and Research under **Hold** in the left sidebar. The top bar pairs store names with confirmed balances, the center shows the selected page, and the footer has the server status, primary action and **Refresh**.
+- **Style** switches between dusk-brown **Day** and slate **Snowy night**. Gold keyboard focus and selection accents and readable error panels work in both.
+- **Login** uses `GET /me` and `POST /guest`. The Bearer token establishes identity and saved sign-in stays scoped to the server address. **Wrong token**, **Server unavailable** and **Not signed in** each have their own message.
+- **Test panels** share the last confirmed snapshot. Home fetches with read-only `POST /api/research/fetch`. Research starts and claims via `POST /api/research/start` and `/claim`, applying the result only after the persisted reply confirms the specific tech. The countdown uses the server timestamp plus local elapsed time. Skills, Guild and Combat are placeholders.
+- **Check** with `-- --shell-check=http://localhost:8799` against a local `node server/index.mjs`. It covers the debit, early refusal and confirmed claim, and captures both styles under `godot/shell/exports/`.
 
 ## State for the next agent (2026-12-01)
 

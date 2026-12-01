@@ -72,6 +72,7 @@ public partial class AppShell : Control
 
         OnModeChanged();
         Open("home");
+        UpdateStores();
         _ = Refresh();
     }
 
@@ -80,7 +81,7 @@ public partial class AppShell : Control
     private Control BuildTopBar()
     {
         var bar = new PanelContainer { Name = "TopBar", ThemeTypeVariation = "TopBar", CustomMinimumSize = new Vector2(0f, 54f) };
-        var row = ShellTheme.RowBox(12);
+        var row = ShellTheme.RowBox(10);
         bar.AddChild(row);
         row.AddChild(new Crest());
         var logo = ShellTheme.Text("Second Crown", "Heading");
@@ -90,8 +91,13 @@ public partial class AppShell : Control
 
         var who = ShellTheme.Column(0);
         who.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        who.CustomMinimumSize = new Vector2(140f, 0f);
         _who = ShellTheme.Text(App.Session.Name, "Subheading");
         _who.Name = "CharacterName";
+        _who.ClipText = true;
+        _who.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _who.MouseFilter = MouseFilterEnum.Pass;
+        _who.TooltipText = App.Session.Name;
         who.AddChild(_who);
         var kind = App.Session.Kind.Length > 0 ? App.Session.Kind : "account";
         var idLine = ShellTheme.Text($"{kind} account", "Dim");
@@ -103,16 +109,19 @@ public partial class AppShell : Control
         row.AddChild(ShellTheme.Spacer());
 
         _storeChipRow = new PanelContainer { ThemeTypeVariation = "Chip", SizeFlagsVertical = SizeFlags.ShrinkCenter };
-        var chips = ShellTheme.RowBox(14);
+        var chips = ShellTheme.RowBox(12);
         _storeChipRow.AddChild(chips);
         foreach (var store in ServerView.StoreNames)
         {
             var chip = ShellTheme.RowBox(5);
             chip.AddChild(ShellTheme.Swatch(ShellTheme.StoreColor(store), 10f));
-            var l = ShellTheme.Text($"{store} —");
+            var mini = ShellTheme.Column(0);
+            mini.AddChild(ShellTheme.Text(store, "Dim"));
+            var l = ShellTheme.Text("—", "HudValue");
             l.Name = "Store" + store;
             _storeLabels[store] = l;
-            chip.AddChild(l);
+            mini.AddChild(l);
+            chip.AddChild(mini);
             chips.AddChild(chip);
         }
         row.AddChild(_storeChipRow);
@@ -130,13 +139,13 @@ public partial class AppShell : Control
     private Control BuildSidebar()
     {
         var side = new PanelContainer { Name = "Sidebar", ThemeTypeVariation = "SideBar", CustomMinimumSize = new Vector2(196f, 0f) };
-        var col = ShellTheme.Column(2);
+        var col = ShellTheme.Column(4);
         side.AddChild(col);
         var group = new ButtonGroup();
         void Section(string caption)
         {
             var c = ShellTheme.Text(caption, "Caption");
-            c.CustomMinimumSize = new Vector2(0f, 26f);
+            c.CustomMinimumSize = new Vector2(0f, 28f);
             c.VerticalAlignment = VerticalAlignment.Bottom;
             col.AddChild(c);
         }
@@ -147,15 +156,15 @@ public partial class AppShell : Control
             b.ToggleMode = true;
             b.ButtonGroup = group;
             b.Alignment = HorizontalAlignment.Left;
-            b.CustomMinimumSize = new Vector2(0f, 34f);
+            b.CustomMinimumSize = new Vector2(0f, 39f);
             _nav[id] = b;
             col.AddChild(b);
         }
-        Section("GENERAL");
+        Section("HOLD");
         Nav("home", "Home");
-        Section("PROGRESS");
-        Nav("skills", "Skills", soon: true);
         Nav("research", "Research");
+        Section("TRAINING");
+        Nav("skills", "Skills", soon: true);
         Section("REALM");
         Nav("guild", "Guild", soon: true);
         Nav("combat", "Combat", soon: true);
@@ -166,14 +175,15 @@ public partial class AppShell : Control
 
     private Control BuildBottomBar()
     {
-        var bar = new PanelContainer { Name = "BottomBar", ThemeTypeVariation = "BottomBar", CustomMinimumSize = new Vector2(0f, 50f) };
+        var bar = new PanelContainer { Name = "BottomBar", ThemeTypeVariation = "BottomBar", CustomMinimumSize = new Vector2(0f, 62f) };
         var row = ShellTheme.RowBox(10);
         bar.AddChild(row);
-        _status = ShellTheme.Text("", "Dim");
+        _status = ShellTheme.Text("", "Dim", wrap: true);
         _status.Name = "Status";
         _status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _status.VerticalAlignment = VerticalAlignment.Center;
-        _status.ClipText = true;
+        _status.MaxLinesVisible = 2;
+        _status.MouseFilter = MouseFilterEnum.Pass;
         _status.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         row.AddChild(_status);
         _primary = ShellTheme.Btn("", () => _primaryAction?.Invoke(), "Primary");
@@ -237,6 +247,7 @@ public partial class AppShell : Control
     public void SetStatus(string text, Tone tone = Tone.Neutral)
     {
         _status.Text = text;
+        _status.TooltipText = text;
         _status.ThemeTypeVariation = tone switch { Tone.Good => "Good", Tone.Bad => "Bad", _ => "Dim" };
     }
 
@@ -262,28 +273,29 @@ public partial class AppShell : Control
         SetBusy(true);
         SetStatus(pending);
         var r = await App.Api.Call(path, extra);
-        if (!IsInstanceValid(this)) return r;
+        if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
         SetBusy(false);
         if (r.Outcome == ApiOutcome.SignIn)
         {
             App.SignOut(r.Message);
             return r;
         }
-        bool changed = r.Outcome != ApiOutcome.Unavailable && View.Apply(r.Body);
-        string time = View.HasView ? $" · server {ShellTheme.Clock(View.ConfirmedAtMs)}" : "";
+        if (r.IsOk && !View.Apply(r, path, ShellApi.Str(extra, "tech")))
+            r = new ApiResult(ApiOutcome.Unavailable, r.Http, null, "The server reply did not confirm the requested update.");
+        string retained = View.HasView ? "\nShowing the last confirmed view." : "";
         switch (r.Outcome)
         {
             case ApiOutcome.Ok:
-                SetStatus((r.Message.Length > 0 ? r.Message : "Up to date") + time, r.Message.Length > 0 ? Tone.Good : Tone.Neutral);
+                UpdateStores();
+                SetStatus(r.Message.Length > 0 ? r.Message : $"Synced at {ShellTheme.Clock(View.ConfirmedAtMs)}", Tone.Good);
                 break;
             case ApiOutcome.Refused:
-                SetStatus("Refused: " + r.Message + time, Tone.Bad);
+                SetStatus("Refused: " + r.Message + retained, Tone.Bad);
                 break;
             default:
-                SetStatus("Server unavailable: " + r.Message + (View.HasView ? " Showing the last confirmed view." : ""), Tone.Bad);
+                SetStatus("Server unavailable: " + r.Message + retained, Tone.Bad);
                 break;
         }
-        if (changed) UpdateStores();
         foreach (var p in _panels.Values) p.OnViewChanged();
         return r;
     }
@@ -292,15 +304,14 @@ public partial class AppShell : Control
     {
         Busy = busy;
         _refresh.Disabled = busy;
-        if (busy) _primary.Disabled = true;
-        else Current?.OnViewChanged();
+        if (busy) Current?.OnViewChanged();
     }
 
     private void UpdateStores()
     {
         foreach (var store in ServerView.StoreNames)
-            _storeLabels[store].Text = View.Stores == null ? $"{store} —" : $"{store} {View.Have(store):N0}";
-        _storeChipRow.TooltipText = View.Stores == null
+            _storeLabels[store].Text = View.Stores == null ? "—" : $"{View.Have(store):N0}";
+        _storeChipRow.TooltipText = !View.HasView ? "Waiting for a confirmed server view." : View.Stores == null
             ? "The server has no store copy for this account yet."
             : $"Last confirmed by the server at {ShellTheme.Clock(View.ConfirmedAtMs)}";
     }

@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-01 — Clearer Godot sign-in and Research
+
+- **Home** and **Research** are together under **Hold**. The top bar shows Food, Wood, Stone and Gold. Use **Style** to switch between warm Day and Snowy night.
+- If sign-in fails, read the message below the form. **Wrong token** means the server refused the token. **Server unavailable** gives the address or reply problem.
+- **Home** shows the latest balances confirmed for your account. Select **Refresh stores** to ask the server again.
+- Open **Research**, then select a tech with the mouse or **Tab** to see its cost and requirements. **Start** charges the cost once the server confirms. When the timer ends, **Claim** unlocks the bonus after confirmation. Refusals and connection problems leave the confirmed view in place.
+
 ## 2026-12-01 — A new look for the game client (Godot, early test)
 
 - The new client has its own sign-in screen. Paste your game token and press **Sign in**, or type a name and press **Play as guest**.

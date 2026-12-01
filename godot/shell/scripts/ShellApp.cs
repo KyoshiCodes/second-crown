@@ -30,7 +30,12 @@ public partial class ShellApp : Control
         string check = args.FirstOrDefault(a => a == "--shell-check" || a.StartsWith("--shell-check="));
         Session = check != null ? new ShellSession { FilePath = "user://shell_check_session.json" } : ShellSession.Load();
         string server = args.FirstOrDefault(a => a.StartsWith("--server="));
-        if (server != null) Session.BaseUrl = ShellApi.Normalize(server["--server=".Length..]);
+        if (server != null)
+        {
+            string address = ShellApi.Normalize(server["--server=".Length..]);
+            if (address != ShellApi.Normalize(Session.BaseUrl)) Session.ForgetAccount();
+            Session.BaseUrl = address;
+        }
         if (args.Contains("--night")) Session.Night = true;
         if (args.Contains("--day")) Session.Night = false;
         Api = new ShellApi(Session.BaseUrl) { Token = Session.Token };
@@ -99,15 +104,15 @@ public partial class ShellApp : Control
     {
         var login = ShowLogin();
         login.SetBusy(true, "Checking your saved sign-in…");
-        login.PrefillToken(Session.Token);
-        var r = await Api.Me(Session.Token);
-        if (r.IsOk) { SignedIn(Session.Token, r.Body, Session.Kind); return; }
+        string token = Session.Token;
+        var r = await Api.Me(token);
+        if (!GodotObject.IsInstanceValid(login) || !login.IsInsideTree() || Screen != login) return;
+        if (r.IsOk) { SignedIn(token, r.Body, Session.Kind); return; }
         login.SetBusy(false, "");
         if (r.Outcome == ApiOutcome.SignIn)
         {
             Session.ForgetAccount();
             Session.Save();
-            login.PrefillToken("");
             login.ShowError(ApiOutcome.SignIn, "Your saved token was refused by the server. Sign in again.");
         }
         else login.ShowError(r.Outcome, r.Message);

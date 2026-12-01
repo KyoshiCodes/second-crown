@@ -19,6 +19,7 @@ public partial class LoginScreen : Control
     private Button _signIn, _guest, _mode, _reveal;
     private PanelContainer _errorBox;
     private Label _errorTitle, _errorBody, _status;
+    private bool _busy;
 
     /// <summary>Outcome of the last attempt (read by the self-check).</summary>
     public ApiOutcome? LastOutcome { get; private set; }
@@ -33,7 +34,7 @@ public partial class LoginScreen : Control
         AddChild(center);
         var card = new PanelContainer { Name = "LoginCard", ThemeTypeVariation = "Modal" };
         center.AddChild(card);
-        var col = ShellTheme.Column(10);
+        var col = ShellTheme.Column(9);
         col.CustomMinimumSize = new Vector2(420f, 0f);
         card.AddChild(col);
 
@@ -46,12 +47,15 @@ public partial class LoginScreen : Control
         col.AddChild(head);
         col.AddChild(new HSeparator());
 
-        col.AddChild(ShellTheme.Text("SERVER", "Caption"));
-        _server = Field("LoginServer", App.Api.BaseUrl, "http://129.153.17.72:8787");
+        var serverGroup = ShellTheme.Column(5);
+        serverGroup.AddChild(ShellTheme.Text("Server address", "FieldLabel"));
+        _server = Field("LoginServer", App.Api.BaseUrl, "http://localhost:8787");
         _server.TooltipText = "The Second Crown server address. Leave /api off.";
-        col.AddChild(_server);
+        serverGroup.AddChild(_server);
+        col.AddChild(serverGroup);
 
-        col.AddChild(ShellTheme.Text("GAME TOKEN", "Caption"));
+        var signInGroup = ShellTheme.Column(5);
+        signInGroup.AddChild(ShellTheme.Text("Game token", "FieldLabel"));
         var tokenRow = ShellTheme.RowBox(6);
         _token = Field("LoginToken", "", "Paste your game token");
         _token.Secret = true;
@@ -64,12 +68,13 @@ public partial class LoginScreen : Control
             _reveal.Text = _token.Secret ? "Show" : "Hide";
         }, tooltip: "Show or hide the token");
         tokenRow.AddChild(_reveal);
-        col.AddChild(tokenRow);
+        signInGroup.AddChild(tokenRow);
         _signIn = ShellTheme.Btn("Sign in", () => _ = SubmitToken(_token.Text), "Primary",
             "Checks the token with the server (GET /me)");
         _signIn.Name = "LoginSubmit";
-        _signIn.CustomMinimumSize = new Vector2(0f, 38f);
-        col.AddChild(_signIn);
+        _signIn.CustomMinimumSize = new Vector2(0f, 42f);
+        signInGroup.AddChild(_signIn);
+        col.AddChild(signInGroup);
 
         var or = ShellTheme.RowBox(10);
         or.AddChild(new HSeparator { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter });
@@ -90,8 +95,9 @@ public partial class LoginScreen : Control
         col.AddChild(guestRow);
 
         _errorBox = new PanelContainer { ThemeTypeVariation = "ErrorBox", Visible = false };
-        var errCol = ShellTheme.Column(2);
-        _errorTitle = ShellTheme.Text("", "Bad");
+        _errorBox.Name = "LoginError";
+        var errCol = ShellTheme.Column(4);
+        _errorTitle = ShellTheme.Text("", "ErrorTitle");
         _errorBody = ShellTheme.Text("", null, wrap: true);
         _errorBody.CustomMinimumSize = new Vector2(380f, 0f);
         errCol.AddChild(_errorTitle);
@@ -99,12 +105,13 @@ public partial class LoginScreen : Control
         _errorBox.AddChild(errCol);
         col.AddChild(_errorBox);
 
-        _status = ShellTheme.Text("", "Dim");
+        _status = ShellTheme.Text("", "Warn", wrap: true);
+        _status.Visible = false;
         col.AddChild(_status);
 
         col.AddChild(new HSeparator());
         var foot = ShellTheme.RowBox(8);
-        var note = ShellTheme.Text("Your token is kept on this PC only.", "Dim");
+        var note = ShellTheme.Text("Saved sign-in stays on this device.", "Dim");
         note.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         foot.AddChild(note);
         _mode = ShellTheme.Btn("", () => App.ToggleMode(), tooltip: "Switch between the Day and Snowy night styles");
@@ -112,7 +119,7 @@ public partial class LoginScreen : Control
         col.AddChild(foot);
 
         OnModeChanged();
-        (_token.Text.Length > 0 ? _signIn : (Control)_token).CallDeferred(Control.MethodName.GrabFocus);
+        _token.CallDeferred(Control.MethodName.GrabFocus);
     }
 
     public void OnModeChanged()
@@ -127,22 +134,20 @@ public partial class LoginScreen : Control
         PlaceholderText = placeholder,
         CaretBlink = true,
         SelectAllOnFocus = true,
-        CustomMinimumSize = new Vector2(0f, 34f),
+        CustomMinimumSize = new Vector2(0f, 38f),
     };
-
-    public void PrefillToken(string token)
-    {
-        if (_token != null) _token.Text = token ?? "";
-    }
 
     public void SetBusy(bool busy, string status)
     {
+        _busy = busy;
         _signIn.Disabled = busy;
         _guest.Disabled = busy;
+        _reveal.Disabled = busy;
         _server.Editable = !busy;
         _token.Editable = !busy;
         _guestName.Editable = !busy;
         _status.Text = status;
+        _status.Visible = busy;
     }
 
     public void ShowError(ApiOutcome outcome, string message)
@@ -170,7 +175,7 @@ public partial class LoginScreen : Control
         string url = ShellApi.Normalize(_server.Text);
         if (!ShellApi.IsValidBase(url))
         {
-            ShowError(ApiOutcome.Unavailable, "That server address is not valid. Example: http://129.153.17.72:8787");
+            ShowError(ApiOutcome.Unavailable, "Enter a Second Crown server address such as http://localhost:8787.");
             return false;
         }
         _server.Text = url;
@@ -180,6 +185,7 @@ public partial class LoginScreen : Control
 
     public async Task<ApiResult> SubmitToken(string token)
     {
+        if (_busy) return null;
         ClearError();
         token = (token ?? "").Trim();
         if (token.Length == 0)
@@ -190,7 +196,7 @@ public partial class LoginScreen : Control
         if (!UseServer()) return null;
         SetBusy(true, $"Checking the token with {App.Api.BaseUrl}…");
         var r = await App.Api.Me(token);
-        if (!IsInstanceValid(this)) return r;
+        if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
         SetBusy(false, "");
         LastOutcome = r.Outcome;
         if (r.IsOk) App.SignedIn(token, r.Body, null);
@@ -200,18 +206,17 @@ public partial class LoginScreen : Control
 
     public async Task<ApiResult> SubmitGuest(string name)
     {
+        if (_busy) return null;
         ClearError();
         if (!UseServer()) return null;
         name = (name ?? "").Trim();
         if (name.Length == 0) name = "Guest";
         SetBusy(true, $"Asking {App.Api.BaseUrl} for a guest account…");
         var r = await App.Api.Guest(name);
-        if (!IsInstanceValid(this)) return r;
+        if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
         SetBusy(false, "");
         LastOutcome = r.Outcome;
-        string token = ShellApi.Str(r.Body, "token");
-        if (r.IsOk && !string.IsNullOrEmpty(token)) App.SignedIn(token, r.Body, "guest");
-        else if (r.IsOk) ShowError(ApiOutcome.Unavailable, "The server answered without a token. Try again.");
+        if (r.IsOk) App.SignedIn(ShellApi.Str(r.Body, "token"), r.Body, "guest");
         else ShowError(r.Outcome, r.Message);
         return r;
     }
