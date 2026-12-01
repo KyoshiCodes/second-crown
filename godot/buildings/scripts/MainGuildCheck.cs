@@ -19,6 +19,9 @@ public partial class Main
         public Task<GuildReply> StartBuild(string actorId, string hallId) => service.StartBuild(actorId, hallId);
         public Task<GuildReply> UnlockTier(string actorId) => service.UnlockTier(actorId);
         public Task<GuildReply> ReportPresence(string actorId, string name, string action) => service.ReportPresence(actorId, name, action);
+        public Task<RaidReply> FetchRaids(string actorId) => service.FetchRaids(actorId);
+        public Task<RaidReply> DeclareRaid(string actorId, RaidFighter attacker, RaidTarget target) => service.DeclareRaid(actorId, attacker, target);
+        public Task<RaidReply> ClaimRaid(string actorId, string raidId) => service.ClaimRaid(actorId, raidId);
     }
 
     /// <summary>

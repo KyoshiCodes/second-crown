@@ -76,6 +76,11 @@ public partial class Main
         _visitShareButton = Btn(row, ShareVisitCard, "button only", "Share mine");
         _visitShareButton.Name = "VisitShare";
         _visitShareButton.Alignment = HorizontalAlignment.Center;
+        _visitRaidButton = Btn(row, RaidVisitedHold, "button only", "Raid");
+        _visitRaidButton.Name = "VisitRaid";
+        _visitRaidButton.Alignment = HorizontalAlignment.Center;
+        _visitRaidButton.SizeFlagsStretchRatio = 0.6f;
+        _visitRaidButton.Disabled = true;
         _visitShareButton.TooltipText = "Write a visit card (your board, hero and name) to the visits folder.\nSend that file to a friend; they put it in their own visits folder.";
 
         _visitText = HeroText("VisitText", 52f);
@@ -127,8 +132,8 @@ public partial class Main
         _visitGoButton.Text = away ? "Leave visit" : "Open snapshot";
         string text;
         if (away)
-            text = $"[color=#{gold}][b]Read-only snapshot[/b][/color]\nClick a tile to inspect it.\n" +
-                   $"[color=#{dim}]Esc returns home to play.[/color]";
+            text = $"[color=#{gold}][b]Read-only snapshot[/b][/color]\nClick a tile to inspect it." +
+                   (_visitRaidId == null ? " Raid declares a separate attack." : "") + $"\n[color=#{dim}]Esc returns home to play.[/color]";
         else if (src == null) text = $"[color=#{dim}]No saves to visit.[/color]";
         else
         {
@@ -332,6 +337,7 @@ public partial class Main
         if (_placing) StopPlacing();
         if (_training) StopTraining();
         _follow = null;
+        _visitRaidId = null; // ToggleRaidScout sets it again for a province
         _visit = v;
         _visitIsGuild = guild;
         _visitPick = null;
@@ -343,6 +349,7 @@ public partial class Main
         RefreshStoresUi();
         RefreshGuildUi();
         RefreshVisitView();
+        RefreshRaidUi();
         ReportGuildPresence(guild ? "in the guild hold" : $"visiting {v.Owner}"); // presence only; never a guild change
     }
 
@@ -354,6 +361,7 @@ public partial class Main
         _homeHidden.Clear();
         _visit = null;
         _visitIsGuild = false;
+        _visitRaidId = null;
         _visitPick = null;
         _camera.ResetView();
         MoveSelectRing();
@@ -361,6 +369,7 @@ public partial class Main
         RefreshStoresUi();
         RefreshGuildUi();
         RefreshVisitView();
+        RefreshRaidUi();
         RefreshUi();
         ReportGuildPresence("on their board");
     }
@@ -579,9 +588,10 @@ public partial class Main
         }
         else
         {
-            _selectionPanel.SetHeader("Visiting", $"[color=#{gold}]Read-only[/color] [color=#{dim}]· Esc home[/color]");
+            _selectionPanel.SetHeader(_visitRaidId != null ? "Scouting" : "Visiting", $"[color=#{gold}]Read-only[/color] [color=#{dim}]· Esc home[/color]");
             lines.Add($"[b][color=#{gold}]{EscapeBbcode(v.Owner)}[/color][/b]  [color=#{dim}]· {v.Source}[/color]");
-            lines.Add(v.Presence(UnixMsNow()));
+            lines.Add(_visitRaidId != null ? "Held province · drawn from the raid service" : v.Presence(UnixMsNow()));
+            if (RaidLedgerLine() is { } raided) lines.Add(raided); // MainRaid: the service's ledger, never the snapshot
             lines.Add($"[color=#{teal}]{VisitBonusLabel(v)} · {v.Modifiers.EffectText()}[/color]");
             if (v.Hero is { } h)
                 lines.Add($"Hero: total level {h.TotalLevel} · {h.Kills:N0} slain · {h.Style}" + (h.Gear.Count > 0 ? $" · {string.Join(", ", h.Gear.Take(2))}" : ""));

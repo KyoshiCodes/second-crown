@@ -31,6 +31,7 @@ namespace SecondCrownBuildings;
 ///              board's in <see cref="PublishKingdom"/> (<see cref="KingdomModifierSnapshot.Combine"/>), so the hero gets
 ///              one snapshot; Hero ▸ Kingdom lists the guild part in teal.
 ///   Hold       Halls ▸ View guild hold draws the guild kingdom on its own board (MainVisit), with tier pips.
+///   Raids      Guild ▸ Raid declares asynchronous PvP raids through the same service (MainRaid, IRaidService).
 /// Batch runs never read or write guild.json (their service keeps the guild in memory), so their numbers stay the
 /// board's alone; `-- --guild` opens its own file-backed service on a disposable file.
 /// </summary>
@@ -93,7 +94,8 @@ public partial class Main
         _guildMainView = new VBoxContainer { Name = "GuildMain" };
         _guildHallsView = new VBoxContainer { Name = "GuildHalls", Visible = false };
         _visitView = BuildVisitView(); // MainVisit
-        var all = new[] { _guildMainView, _guildHallsView, _visitView };
+        _raidView = BuildRaidView();   // MainRaid
+        var all = new[] { _guildMainView, _guildHallsView, _visitView, _raidView };
         var group = new ButtonGroup();
         void View(string title, string name, VBoxContainer show)
         {
@@ -105,8 +107,14 @@ public partial class Main
                     ScanVisitSources();
                     RefreshVisitView();
                 }
+                if (show == _raidView)
+                {
+                    RefreshRaidUi();
+                    if (!_raidBusy) SyncRaids();
+                }
                 RefreshGuildUi();
             }, fill: true);
+            if (show == _raidView) _raidViewButton = b;
             b.Name = name;
             b.Alignment = HorizontalAlignment.Center;
             b.ToggleMode = true;
@@ -118,6 +126,7 @@ public partial class Main
         View("Treasury", "GuildMainView", _guildMainView);
         View("Halls", "GuildHallsView", _guildHallsView);
         View("Visit", "GuildVisitView", _visitView);
+        View("Raid", "GuildRaidView", _raidView);
         foreach (var v in all)
         {
             v.AddThemeConstantOverride("separation", 3);
@@ -256,7 +265,7 @@ public partial class Main
 
     /// <summary>The stub on guild.json (or the check's file). <paramref name="clock"/> defaults to the shared clock.</summary>
     private LocalGuildService FileGuildService(System.Func<long> clock = null) =>
-        new(new GuildFileStore(GuildFileOnDisk), clock ?? (() => ClockNow));
+        new(new GuildFileStore(GuildFileOnDisk), clock ?? (() => ClockNow), new GuildFileStore(RaidFileOnDisk));
 
     /// <summary>Uses <paramref name="service"/> from now on and fetches the guild from it. True when there is a guild.</summary>
     private async Task<bool> OpenGuild(IGuildService service)
@@ -284,6 +293,7 @@ public partial class Main
         RefreshGuildHold(); // MainVisit
         RefreshGuildUi();
         if (_guild != null) ReportGuildPresence(Visiting ? null : "on their board");
+        OnRaidServiceChanged(); // MainRaid: raids ride on the same service
         return _guild != null;
     }
 
@@ -380,7 +390,11 @@ public partial class Main
     private bool FlushGuild() => _guildService is LocalGuildService local && local.Flush();
 
     /// <summary>Menu and quit: keep the guild.</summary>
-    private void SaveGuildOnLeave() => FlushGuild();
+    private void SaveGuildOnLeave()
+    {
+        FlushGuild();
+        FlushRaidLedger();
+    }
 
     /// <summary>
     /// Tells the service where you are ("in the guild hold", "visiting Rowan", "on their board"; null keeps the last
@@ -492,7 +506,7 @@ public partial class Main
     private void RefreshGuildFeedback()
     {
         if (_guildFeedback == null) return;
-        _guildFeedback.Visible = !_visitView.Visible;
+        _guildFeedback.Visible = !_visitView.Visible && !_raidView.Visible;
         const string retry = "Save pending · The guild service will retry";
         if (_guildPending.Length > 0)
         {

@@ -195,6 +195,9 @@ public partial class Main : Node3D
         // `-- --guild` checks the guild kingdom, its modifiers on the hero, the guild hold and read-only visits; quits.
         else if (args.Contains("--guild"))
             CallDeferred(MethodName.BatchGuild);
+        // `-- --raid` checks asynchronous PvP raids (declare, march, service resolution, replay, loot once); quits.
+        else if (args.Contains("--raid"))
+            CallDeferred(MethodName.BatchRaid);
         // `-- --bridge` (or `-- --bridge=Farm`) writes one building to exports/bridge/<Kind>.glb + .json, then quits.
         else if (args.Any(a => a.StartsWith("--bridge")))
             CallDeferred(MethodName.BatchBridge);
@@ -1529,6 +1532,7 @@ public partial class Main : Node3D
         // Like loading a save, catch up the hero against its prior snapshot before publishing completed halls.
         UpdateHero(delta);
         UpdateGuild(delta);
+        UpdateRaids(delta);
         UpdateKingdom(delta);
         _hudTimer -= (float)delta;
         if (_hudTimer <= 0f)

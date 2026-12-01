@@ -19,7 +19,7 @@ public partial class MainMenu : Control
     public const string BoardScene = "res://scenes/main.tscn";
     public const string MenuScene = "res://scenes/menu.tscn";
 
-    private static readonly string[] BoardFlags = { "--export", "--shots", "--skirmish", "--gallery", "--ui", "--build", "--train", "--stores", "--save", "--player", "--shared", "--login", "--hero", "--gear", "--guild", "--bridge" };
+    private static readonly string[] BoardFlags = { "--export", "--shots", "--skirmish", "--gallery", "--ui", "--build", "--train", "--stores", "--save", "--player", "--shared", "--login", "--hero", "--gear", "--guild", "--raid", "--bridge" };
     internal static bool IsBoardBatch(string[] args) => args.Any(a => BoardFlags.Contains(a) || a.StartsWith("--bridge="));
 
     private SubViewportContainer _view;

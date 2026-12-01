@@ -2,6 +2,15 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-11-30 — Raid other holds (Godot test bench)
+
+- **Guild ▸ Raid.** Pick a target with **◂ / ▸**: Greywater Ford (easy), Thornfield March or High Cairn (hard). Press **Declare raid**. Your raiders march for 30 seconds while your hero keeps fighting at home.
+- **The result comes from the "server".** When they arrive, the game asks the guild service to fight it out. You get **Victory** or **Repelled**, the loot, and a short replay with a time on each line. The same raid always plays out the same way.
+- **Loot lands once.** Won food, wood, stone and gold go into your stores automatically, exactly once.
+- **Raid someone you are visiting.** While you look around a kingdom from **Guild ▸ Visit**, press **Raid**. The visit stays look-only and the kingdom on screen does not change. The card adds a **Raided** line showing what the service now records for that hold.
+- **Scout** opens a province (look-only) so you can see the building your raid damaged.
+- One raid at a time, and 5 minutes before you can hit the same target again.
+
 ## 2026-11-30 — The guild now asks a "server" before anything changes (Godot test bench)
 
 - **Check the guild reply.** Treasury and Halls show **Waiting**, **Confirmed**, or **Declined** with the reason. Hover the status for details and recent activity. A donation holds stock while waiting and updates both balances when confirmed. **Save pending** means the local service accepted the action and will retry writing its file.

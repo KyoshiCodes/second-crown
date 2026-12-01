@@ -367,6 +367,22 @@ guild service, which today runs inside the game (see *Guild service* below), so 
   Camera controls, help, weather and your hero controls are still available. **Esc** or **Leave visit** returns to your running hold.
 - From home, **Share mine** writes a new card with your board, hero and name. If that name already has a card, the new file
   gets a numeric suffix. Send the `.json` to a friend to put in their visits folder.
+- **Raid** (enabled while you look at a snapshot) opens **Guild ▸ Raid** with that hold selected. The visit itself stays
+  read-only: a raid is a separate declared action, the snapshot on screen never changes, and the card adds a
+  **Raided · …** line with the service's record for that hold. See *Raids (asynchronous PvP)* below.
+
+**Raids (Guild tab ▸ Raid).** Declare a raid on a held province or on a kingdom you are visiting.
+
+- **◂ / ▸** pick a target: the three provinces the service holds (Greywater Ford · the Ashen Banner, weakest;
+  Thornfield March · House Varr; High Cairn · the Iron Pact, strongest) plus any snapshot you visit or have raided.
+  The card shows the holder, the garrison's Atk / Str / Def / HP, the stores a raid can take and any worn or damaged buildings.
+- **Declare raid** sends your hero's combat numbers as they are now (skills, gear, kingdom and guild bonuses, style).
+  The status line counts down the 30 s march (**Marching · 24s · 20:14:05**). Your hero keeps fighting at home.
+- On arrival the service fights it out and the view shows **Victory** or **Repelled**, the number of exchanges, the loot and a
+  short replay (declaration, arrival, first blood, half-HP moments, the final blow, the spoils), each line stamped with its time.
+- A won raid's loot is collected automatically and added to your stores once (**Loot · +50 Food …**).
+- **Scout** opens a province read-only, drawn from the service's copy, so you can see the building your raid damaged.
+- One raid at a time; 5 min before raiding the same target again; you cannot raid your own hold.
 
 **Dock footer.** A save, load or export message replaces the scout line for 10 s, so the dock never grows into the board.
 
@@ -716,8 +732,75 @@ Every response body is `GuildWire` JSON:
 
 If the service cannot be reached, **Unavailable** shows that the client is still drawing the last confirmed view.
 
+### Raids (asynchronous PvP)
+
+Raids ride on the guild service. `IGuildService` extends `IRaidService` (`godot/core/Game.Core/RaidService.cs`), so the
+same object (and the same `CreateGuildService()` swap point) handles both. Client: `scripts/MainRaid.cs`.
+
+| Method | What the service does |
+|---|---|
+| `FetchRaids(actor)` | resolves every raid whose arrival time has passed, returns targets and the actor's recent raids |
+| `DeclareRaid(actor, attacker, target)` | checks the rules, freezes the attacker and the target revision, starts a 30 s march on **its own clock** |
+| `ClaimRaid(actor, raidId)` | hands over a won raid's loot, once |
+
+A `RaidReply` holds a status (`Ok`, `Refused`, `Unavailable`, as for the guild), a message, the targets as the service holds
+them, the actor's raids newest first, a ledger **revision**, the loot handed over by this call and the raid ids it resolved.
+
+**How a raid is declared and resolved.**
+
+1. **Declare.** The client builds a `RaidFighter` from the hero (`RaidFighter.FromHero`: Attack / Strength / Defence levels,
+   max HP, gear + kingdom + guild bonuses, weapon speed, style) and sends it with the target. For a province only the id
+   matters. For a snapshot (`RaidTarget.FromVisit`) the service registers the hold the first time it sees it. After that its
+   own ledger is authoritative (a re-sent card cannot refill it). The service clamps the numbers (`RaidFighter.Sane`).
+   It refuses a second raid while yours marches, a target already under attack, a target inside its 5 min cooldown and
+   your own hold. Accepted: a `RaidRecord` with `DeclaredAtUnixMs = now` and `ArrivesAtUnixMs = now + 30 000` on the
+   service clock.
+2. **Resolve.** When the client sees the arrival time pass it calls `FetchRaids`. The service runs `RaidRules.Resolve`: the
+   hero's own combat maths (hit chance from attack vs defence rolls, max hit from strength, swings every *speed* ticks of
+   0.6 s, raiders first on a shared tick) for at most 150 ticks. If both sides still stand, the defender holds. The `Rng` seed is
+   FNV-1a of attacker id, target id, target revision and declaration time, so **the same declaration always gives the
+   same result and replay on every machine**. Victory takes 12% of each store (max 250 each) and wears one building one step
+   (clean → worn → damaged; groves, meadows and fields are never hit).
+3. **Confirm.** Only the service applies the result to the defender (`RaidRules.Apply`: stores less loot, damaged tile,
+   revision + 1). The client draws targets, results and the scouted province **only from replies**. A held, failed or
+   `Unavailable` reply leaves everything as last confirmed. A reply older than the ledger revision on screen is ignored.
+4. **Loot.** The client calls `ClaimRaid` for a won raid. Only an `Ok` claim adds the loot to the home strip, and the
+   service hands it over once (a second claim is refused, also after a restart).
+
+**The local stub.** `LocalGuildService` (partial, `RaidService.cs`) seeds the three provinces and keeps the ledger in
+`user://raids.json` (`GuildFileStore`, atomic write; batch runs use `MemoryGuildStore`). It saves after every confirmed change,
+on Menu and on quit. A damaged or unreadable ledger makes raids **Unavailable** for the session and is never overwritten.
+The guild half keeps working.
+
+**Swapping to the Oracle server.** The same steps as the guild above. Implement `FetchRaids` / `DeclareRaid` / `ClaimRaid` in
+the remote client and parse bodies with `RaidWire.FromJson`. Post declarations as `RaidWire.DeclarationToJson`. A real server
+should take the attacker from its own copy of the hero instead of trusting the client's numbers. It should also take the actor
+from the session. Suggested endpoints:
+
+| Request | Endpoint |
+|---|---|
+| FetchRaids | `GET /api/raids` |
+| DeclareRaid | `POST /api/raids` (body: `RaidWire.DeclarationToJson`) |
+| ClaimRaid | `POST /api/raids/{raidId}/claim` |
+
+```json
+{ "wire": 1, "status": "Ok", "message": "Raid on Greywater Ford declared", "revision": 4, "serverUnixMs": 1764500000000,
+  "persisted": true, "claimed": {}, "resolved": [],
+  "targets": [ { "kind": "Province", "id": "province:greywater", "name": "Greywater Ford", "holder": "the Ashen Banner",
+                 "defender": { "name": "Greywater Ford garrison", "att": 4, "str": 4, "def": 4, "hp": 28, "...": "..." },
+                 "stores": { "Food": 420, "Wood": 300, "Stone": 140, "Gold": 90 }, "tiles": [ "..." ], "revision": 1 } ],
+  "raids": [ { "id": "raid-1", "targetId": "province:greywater", "declaredAtUnixMs": 1764500000000,
+               "arrivesAtUnixMs": 1764500030000, "status": "Marching", "result": null, "claimed": false, "...": "..." } ] }
+```
+
+**Check.** `--path godot/buildings --resolution 1280x720 -- --raid` (windowed) drives the whole flow and writes `raid_*.png`
+to `exports/`. The pure-core raid checks run with `dotnet run --project godot/core/Game.Core.Check`.
+
+**Not done yet.** Provinces never repair or refill. There is no defender notification or defence log for the raided player.
+There is no troop loss: the raid is a war band copied from the hero. Numbers are placeholders.
+
 **Open decision.** The Oracle server (`server/index.mjs`) is Node, and ADR-011 says shared holds run `packages/sim` on the
-server. The guild rules here are C#. Before going live, choose between a small .NET service running `Game.Core` beside the
+server. The guild and raid rules here are C#. Before going live, choose between a small .NET service running `Game.Core` beside the
 Node server, or moving the guild rules into `packages/sim`. Do not copy the rules into `server/`.
 
 ## Shared time and the players list
@@ -1147,12 +1230,16 @@ scripts/MainGear.cs          Gear slots (wear from the stash), sets / sidegrade 
                              ActiveSkills (Quick Strike / Guard / Second Wind, the idle script's Swing), Equipment
                              also holds the stash, GearSets and sidegrade perks, Mastery (pool and checkpoints),
                              Guild (rules), GuildService (IGuildService, GuildView, LocalGuildService stub, presence),
-                             GuildWire (server reply JSON), GuildSave, Visit, Clock.
+                             GuildWire (server reply JSON), GuildSave, Visit, Clock, Raid (RaidFighter, RaidTarget,
+                             RaidRules.Resolve / Apply), RaidService (IRaidService, the stub's raid half, provinces),
+                             RaidWire (raid reply / declaration / raids.json JSON).
                              Referenced by SecondCrownBuildings.csproj
 ../core/Game.Core.Check/     Console self-check for the core, `offline <seconds> [seed]` summary runner and `balance`
 scripts/MainGuild.cs         Guild tab client (partial Main): holds the last confirmed GuildView, sends requests,
                              CreateGuildService() swap point, presence reports. MainGuildCheck.cs is the --guild check
 scripts/MainVisit.cs         Kingdom visits and the guild hold view (read-only snapshots, visit guard)
+scripts/MainRaid.cs          Guild ▸ Raid client (partial Main): targets, declare, poll on arrival, replay, loot claim,
+                             scouting. MainRaidCheck.cs is the --raid check
 scripts/GuildFileStore.cs    guild.json for the local guild service (atomic write)
 scripts/OracleHooks.cs       IOracleServer (shared time, Discord link / verify, staff check, presence) and the
                              no-op OfflineOracle used by the prototype

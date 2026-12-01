@@ -25,7 +25,13 @@ public sealed record HeroGlance(
     public static HeroGlance From(Hero h) => new(
         h.Skills.TotalLevel(), h.Kills, h.Foe.Name, h.Fighting, h.OfflineCombat, h.ExpeditionTrip.EndUnixMs, h.Expeditions,
         new ReadOnlyCollection<string>(Equipment.Slots.Select(s => h.Gear[s]?.Name).Where(n => n != null).Select(n => n!).ToList()),
-        h.MasteryPool, h.Style.ToString());
+        h.MasteryPool, h.Style.ToString())
+    {
+        Fighter = RaidFighter.FromHero("Hero", h),
+    };
+
+    /// <summary>The hero's combat numbers at save time (what a raid on this hold fights). Null when unknown.</summary>
+    public RaidFighter? Fighter { get; init; }
 }
 
 /// <summary>

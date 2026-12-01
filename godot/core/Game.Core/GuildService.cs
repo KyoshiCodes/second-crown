@@ -101,10 +101,12 @@ public sealed class GuildView
 /// <paramref name="actorId"/>: in the prototype the client says which member presses the button (the local stand-ins).
 /// A real server takes the actor from the signed-in session and ignores this value.
 ///
+/// Raids (asynchronous PvP) ride on the same service through <see cref="IRaidService"/>.
+///
 /// Implementations: <see cref="LocalGuildService"/> (in-process stub, today). Later an HTTP / socket client to the
 /// Oracle server, sending and receiving <see cref="GuildWire"/> JSON. Methods are async so a network call fits.
 /// </summary>
-public interface IGuildService
+public interface IGuildService : IRaidService
 {
     /// <summary>False for the in-process stub; true for a client that talks to a server.</summary>
     bool Remote { get; }
@@ -168,7 +170,7 @@ public sealed class MemoryGuildStore : IGuildStore
 /// keeps presence in memory. An unreadable store makes it <see cref="GuildReplyStatus.Unavailable"/>: it refuses
 /// everything and never overwrites what is there. Every reply completes synchronously.
 /// </summary>
-public sealed class LocalGuildService : IGuildService
+public sealed partial class LocalGuildService : IGuildService
 {
     public const long SaveEveryMs = 15_000;
 
@@ -181,12 +183,15 @@ public sealed class LocalGuildService : IGuildService
     private long _savedAt;
 
     /// <param name="store">Where the guild lives between runs.</param>
-    /// <param name="clock">The service's clock (Unix ms). Build times come only from here.</param>
-    public LocalGuildService(IGuildStore store, Func<long> clock)
+    /// <param name="clock">The service's clock (Unix ms). Build times and raid marches come only from here.</param>
+    /// <param name="raidStore">Where the raid ledger lives between runs (null = in memory only).</param>
+    public LocalGuildService(IGuildStore store, Func<long> clock, IGuildStore? raidStore = null)
     {
         _store = store;
         _clock = clock;
+        _raidStore = raidStore;
         Load();
+        LoadRaids();
     }
 
     public bool Remote => false;

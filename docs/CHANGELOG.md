@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-11-30 — Godot prototype: asynchronous PvP raids (asset work only)
+
+- **Core (`godot/core/Game.Core/Raid.cs`, `RaidService.cs`, `RaidWire.cs`):** `RaidFighter` (the hero's combat numbers, clamped by `Sane`), `RaidTarget` (province or snapshot, read-only, with a revision), `RaidRules.Resolve` (deterministic fight with the hero's maths on an FNV-1a seed of attacker, target, revision and declaration time; at most 150 ticks; defender holds on a draw; victory takes 12% of each store, max 250, and wears one building) and `RaidRules.Apply`. `IRaidService` (`FetchRaids`, `DeclareRaid`, `ClaimRaid`) is a thin extension of `IGuildService`. `LocalGuildService` gains the raid half: three seeded provinces, a 30 s march on the service clock, one raid per raider, no double attacks, a 5 min cooldown per target, own-hold refusal, loot handed over once, `user://raids.json` storage, Unavailable on a damaged ledger (never overwritten). `HeroGlance.Fighter` lets a visited hero defend its hold. `RaidWire` serializes replies, declarations and the ledger.
+- **Godot (`scripts/MainRaid.cs`):** **Guild ▸ Raid** view (target picker, Declare raid, march countdown and bar, scrolling result and replay), **Visit ▸ Raid**, **Scout** (read-only province redrawn from confirmed replies), a **Raided · …** line on the visit card from the service ledger, polling at arrival, automatic loot claim. The raid ledger is flushed on Menu and quit.
+- **Checks:** 42 new pure-core checks in `Game.Core.Check` (351 ok). New windowed `-- --raid` batch check (`MainRaidCheck.cs`, `raid_*.png`). `-- --guild`, `-- --hero`, `-- --gear`, `-- --save`, `-- --ui`, `-- --stores`, `-- --login`, `-- --player` and `-- --shared` pass unchanged. `packages/*` and `server/` untouched.
+
 ## 2026-11-30 — Godot guild service feedback and presence polish
 
 - Added one status line in Treasury and Halls for waiting, confirmed, declined, unavailable and save-pending requests. Reserved donations only debit the displayed home balance on confirmation.

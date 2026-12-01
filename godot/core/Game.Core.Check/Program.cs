@@ -1104,5 +1104,144 @@ foreach (var sc in scenarios)
     Check(HeroSave.FromJson(far.ToJsonString(), out _).ExpeditionLeftMs == (long)Expedition.BaseTicks * Hero.TickMs, "a hand-edited return time is trimmed");
 }
 
+// ---- asynchronous PvP: raids declared through the guild service, resolved offline with the hero's maths
+{
+    long t0 = 1_800_000_000_000;
+    Hero Veteran(int level, ulong seed = 9)
+    {
+        var h = new Hero(seed, t0);
+        foreach (var sk in SkillSet.All) h.Skills.Set(sk, XpTable.XpForLevel(level));
+        foreach (var id in new[] { "longsword", "round_shield", "mail" }) h.Gear.Equip(Items.Find(id)!);
+        return h;
+    }
+    var vet = RaidFighter.FromHero("Aster", Veteran(30));
+    var fresh = RaidFighter.FromHero("Aster", new Hero(1, t0));
+    var provinces = LocalGuildService.SeedProvinces();
+    var ford = provinces.First(p => p.Id == "province:greywater");
+    var cairn = provinces.First(p => p.Id == "province:high_cairn");
+
+    var h30 = Veteran(30);
+    Check(vet.MaxHit == h30.MaxHit && vet.EffectiveAttack == h30.EffectiveAttack && vet.MaxHp == h30.MaxHp && vet.Speed == h30.Gear.Speed,
+        "a raider's numbers are the hero's own (max hit, effective attack, max HP, weapon speed)");
+    string Fingerprint(RaidResult r) => $"{r.Seed}|{r.Summary}|{r.AttackerHpLeft}|{r.DefenderHpLeft}|{r.Damaged}|{string.Join("/", r.Replay.Select(l => $"{l.AtUnixMs}:{l.Text}"))}";
+    var a = RaidRules.Resolve("me", vet, ford, t0, t0 + RaidRules.MarchMs);
+    var b = RaidRules.Resolve("me", vet, ford, t0, t0 + RaidRules.MarchMs);
+    Check(Fingerprint(a) == Fingerprint(b), "the same declaration resolves to the same result, replay and timestamps");
+    Check(RaidRules.Seed("me", ford.Id, 1, t0) != RaidRules.Seed("me", ford.Id, 1, t0 + 1) && RaidRules.Seed("me", ford.Id, 1, t0) != RaidRules.Seed("me", ford.Id, 2, t0),
+        "the seed follows the declaration time and the target revision");
+    Check(RaidRules.Hash("") == 0xcbf29ce484222325UL, "FNV-1a 64 offset basis (machine-independent seed)");
+    int vetWins = 0, freshWins = 0;
+    for (long i = 0; i < 20; i++)
+    {
+        if (RaidRules.Resolve("me", vet, ford, t0 + i, t0 + i + RaidRules.MarchMs).Victory) vetWins++;
+        if (RaidRules.Resolve("me", fresh, cairn, t0 + i, t0 + i + RaidRules.MarchMs).Victory) freshWins++;
+    }
+    Check(vetWins >= 18 && freshWins == 0, $"a level-30 raider beats Greywater Ford ({vetWins}/20); a fresh hero never takes High Cairn ({freshWins}/20)");
+    Check(a.Victory && a.Loot["Food"] == ford.Stores["Food"] * RaidRules.LootPercent / 100 && a.Damaged is { State: BuildingState.Worn },
+        $"victory takes {RaidRules.LootPercent}% of each store and wears one building ({a.Summary})");
+    Check(a.Replay.Count <= RaidRules.ReplayLines && a.Replay[0].AtUnixMs == t0 && a.Replay[1].AtUnixMs == t0 + RaidRules.MarchMs
+          && a.Replay.Last().Text.StartsWith("Victory") && a.Replay.Zip(a.Replay.Skip(1)).All(p => p.First.AtUnixMs <= p.Second.AtUnixMs),
+        $"the replay is short, in time order, and ends with the outcome ({a.Replay.Count} lines)");
+    var applied = RaidRules.Apply(ford, a);
+    Check(applied.Stores["Food"] == ford.Stores["Food"] - a.Loot["Food"] && applied.Revision == ford.Revision + 1 && applied.Fallen == 1
+          && ford.Stores["Food"] == 420, "Apply returns a new target (stores less loot, revision + 1); the old one is untouched");
+    var lost = RaidRules.Resolve("me", fresh, cairn, t0, t0 + RaidRules.MarchMs);
+    Check(!lost.Victory && lost.Loot.Count == 0 && lost.Damaged == null && RaidRules.Apply(cairn, lost).Stores["Gold"] == cairn.Stores["Gold"],
+        "a repelled raid takes nothing and damages nothing");
+    Check(RaidRules.Label(new VisitTile("LumberCamp", 0, 0, BuildingState.Ready)) == "Lumber Camp" && RaidRules.Label(new VisitTile("WallsCorner", 0, 0, BuildingState.Ready)) == "Walls"
+          && RaidRules.Label(new VisitTile("Keep", 2, 2, BuildingState.Ready, 1, "Guildhall")) == "Guildhall", "tile names read as words");
+
+    // The service: declare → march → resolve on the service clock → confirmed result → loot handed over once.
+    long now = t0;
+    var guildStore = new MemoryGuildStore();
+    var raidStore = new MemoryGuildStore();
+    var svc = new LocalGuildService(guildStore, () => now, raidStore);
+    IGuildService asGuild = svc;
+    Check(asGuild is IRaidService, "every guild service is a raid service (thin extension)");
+    var first = svc.FetchRaids("me").Result;
+    Check(first.Ok && first.Targets.Count == 3 && first.Raids.Count == 0 && first.Target(ford.Id)!.Stores["Food"] == 420, "the stub starts with three held provinces");
+    Check(!svc.DeclareRaid("me", vet, RaidTarget.Create(RaidTargetKind.Province, "province:nowhere", "x", "y", vet, null, null)).Result.Ok, "an unknown province is refused");
+    var declared = svc.DeclareRaid("me", vet, ford).Result;
+    var raid = declared.Raids.Single();
+    Check(declared.Ok && raid.Marching && raid.ArrivesAtUnixMs == t0 + RaidRules.MarchMs && raid.DeclaredAtUnixMs == t0
+          && declared.Target(ford.Id)!.Stores["Food"] == 420, "a declared raid marches on the service clock; the defender is unchanged");
+    Check(svc.DeclareRaid("me", vet, cairn).Result.Message == "Your raiders are already marching", "one raid at a time per raider");
+    Check(svc.DeclareRaid("rival", vet with { Name = "Rival" }, ford).Result.Message == "Greywater Ford is already under attack", "a target under attack is refused to others");
+    var cheat = vet with { AttackLevel = 9999, MaxHp = 99999, Speed = 0 };
+    Check(cheat.Sane().AttackLevel == RaidFighter.MaxLevel && cheat.Sane().MaxHp == RaidFighter.MaxHpCap && cheat.Sane().Speed == RaidFighter.MinSpeed,
+        "the service clamps a client's numbers");
+    now = t0 + RaidRules.MarchMs - 1;
+    var early = svc.FetchRaids("me").Result;
+    Check(early.Raids.Single().Marching && early.Resolved.Count == 0 && early.Target(ford.Id)!.Revision == 1, "not resolved one millisecond before arrival");
+    Check(!svc.ClaimRaid("me", raid.Id).Result.Ok, "nothing to collect while marching");
+    now = t0 + RaidRules.MarchMs;
+    var arrived = svc.FetchRaids("me").Result;
+    var done = arrived.Raids.Single();
+    Check(arrived.Resolved.SequenceEqual(new[] { raid.Id }) && done.Result != null && Fingerprint(done.Result!) == Fingerprint(a),
+        "on arrival the service resolves it exactly as RaidRules.Resolve would offline");
+    Check(arrived.Target(ford.Id)!.Stores["Food"] == 420 - a.Loot["Food"] && arrived.Target(ford.Id)!.Revision == 2
+          && arrived.Target(ford.Id)!.Tiles.Any(t => t.State == BuildingState.Worn), "the defender changes only with the confirmed result");
+    Check(svc.FetchRaids("me").Result.Resolved.Count == 0, "a raid resolves once");
+    Check(svc.FetchRaids("rival").Result.Raids.Count == 0 && svc.FetchRaids("rival").Result.Target(ford.Id)!.Revision == 2,
+        "others see the defender's new state but not your raid list");
+    var claim = svc.ClaimRaid("me", raid.Id).Result;
+    Check(claim.Ok && claim.Claimed["Food"] == a.Loot["Food"] && claim.Raid(raid.Id)!.LootClaimed, "the loot is handed over");
+    var again = svc.ClaimRaid("me", raid.Id).Result;
+    Check(!again.Ok && again.Claimed.Count == 0 && again.Message == "Loot already collected", "and only once");
+    Check(!svc.ClaimRaid("rival", raid.Id).Result.Ok, "nobody else can collect it");
+    var cool = svc.DeclareRaid("me", vet, ford).Result;
+    Check(!cool.Ok && cool.Message.StartsWith("Raid Greywater Ford again in"), $"a cooldown per target ({cool.Message})");
+    now = t0 + RaidRules.CooldownMs;
+    Check(svc.DeclareRaid("me", vet, ford).Result.Ok, "after the cooldown the raider may return");
+    now += RaidRules.MarchMs;
+    var second = svc.FetchRaids("me").Result;
+    Check(second.Raids.Count == 2 && second.Raids[0].Result!.Seed != a.Seed && second.Target(ford.Id)!.Revision == 3,
+        "a second raid has its own seed (new time, new revision)");
+
+    // Snapshots: the visit is never changed; the service keeps the raided state.
+    var victimHero = new Hero(5, t0);
+    var visit = KingdomVisit.Create("Rowan", "visit card", t0 - 60_000,
+        new[] { new VisitTile("Keep", 2, 2, BuildingState.Ready), new VisitTile("Mint", 1, 4, BuildingState.Ready), new VisitTile("Grove", 5, 5, BuildingState.Ready) },
+        null, KingdomModifierSnapshot.None, HeroGlance.From(victimHero), new Dictionary<string, int> { ["Gold"] = 500, ["Food"] = 100 });
+    var snapTarget = RaidTarget.FromVisit(visit);
+    Check(snapTarget.Id == RaidTarget.FromVisit(visit).Id && snapTarget.Kind == RaidTargetKind.Snapshot && snapTarget.Defender.MaxHp == victimHero.MaxHp
+          && snapTarget.Defender.Name == "Rowan", "a snapshot has a stable target id and its saved hero defends it");
+    Check(!svc.DeclareRaid("me", vet with { Name = "Rowan" }, snapTarget).Result.Ok, "you cannot raid your own hold");
+    var svc2 = new LocalGuildService(new MemoryGuildStore(), () => now, null);
+    Check(svc2.DeclareRaid("me", vet, snapTarget).Result.Ok, "raid a visited snapshot");
+    now += RaidRules.MarchMs;
+    var snapDone = svc2.FetchRaids("me").Result;
+    var snapResult = snapDone.Raids.Single().Result!;
+    Check(snapResult.Victory && snapDone.Target(snapTarget.Id)!.Stores["Gold"] == 500 - snapResult.Loot["Gold"] && visit.Stores["Gold"] == 500
+          && visit.Tiles.All(t => t.State == BuildingState.Ready) && snapResult.Damaged is { Kind: not "Grove" },
+        "the service ledger holds the raided state; the visit snapshot stays as it was read (groves never damaged)");
+    now += RaidRules.CooldownMs;
+    var tampered = snapTarget with { Stores = new Dictionary<string, int> { ["Gold"] = 99_999 } };
+    svc2.DeclareRaid("me", vet, tampered).Wait();
+    Check(svc2.FetchRaids("me").Result.Target(snapTarget.Id)!.Stores["Gold"] == 500 - snapResult.Loot["Gold"],
+        "after first sight the ledger is authoritative (a re-sent snapshot cannot refill it)");
+
+    // Persistence and the wire.
+    Check(raidStore.Text != null && raidStore.Text.Contains("second-crown-raids"), "the stub stores the raid ledger");
+    var reopened = new LocalGuildService(guildStore, () => now, raidStore);
+    var back = reopened.FetchRaids("me").Result;
+    Check(back.Raids.Count == 2 && back.Target(ford.Id)!.Revision == 3 && back.Raids.All(r => r.Result != null)
+          && Fingerprint(back.Raids.Last().Result!) == Fingerprint(a) && back.Raids.Last().LootClaimed, "a restarted stub has the same raids, results and claims");
+    var wire = RaidWire.FromJson(RaidWire.ToJson(claim));
+    Check(wire.Ok && wire.Claimed["Food"] == claim.Claimed["Food"] && wire.Targets.Count == claim.Targets.Count && wire.Revision == claim.Revision
+          && Fingerprint(wire.Raid(raid.Id)!.Result!) == Fingerprint(a), "a reply survives the wire (what an Oracle client would parse)");
+    var (wa, wt) = RaidWire.DeclarationFromJson(RaidWire.DeclarationToJson(vet, ford));
+    Check(wa == vet && wt.Id == ford.Id && wt.Stores["Food"] == 420, "a declaration survives the wire");
+    bool threw;
+    try { RaidWire.FromJson("{ \"wire\": 9 }"); threw = false; } catch (FormatException) { threw = true; }
+    Check(threw, "an unsupported wire version is refused");
+    var bad = new MemoryGuildStore("{ not json");
+    var blocked = new LocalGuildService(new MemoryGuildStore(), () => now, bad);
+    Check(blocked.FetchRaids("me").Result.Status == GuildReplyStatus.Unavailable && blocked.DeclareRaid("me", vet, ford).Result.Status == GuildReplyStatus.Unavailable
+          && bad.Text == "{ not json" && !blocked.FlushRaids(), "an unreadable raid ledger makes raids unavailable and is never overwritten");
+    Check(blocked.Fetch("me").Result.Status == GuildReplyStatus.NoGuild, "the guild half still works when the raid ledger is unavailable");
+    Check(svc.Fetch("me").Result.Status == GuildReplyStatus.NoGuild && guildStore.Text == null, "raids never create or write a guild");
+}
+
 Console.WriteLine(failures == 0 ? "Game.Core check passed" : $"Game.Core check FAILED ({failures})");
 return failures == 0 ? 0 : 1;
