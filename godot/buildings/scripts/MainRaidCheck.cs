@@ -247,6 +247,7 @@ public partial class Main
         var snap = SelectedRaidTarget();
         Check(_raidView.Visible && snap.Kind == RaidTargetKind.Snapshot && snap.Holder == "Rowan of Ashford" && _raidTargetButton.Text.StartsWith("Rowan of Ashford's hold (1/"),
             "Plan raid opens Guild ▸ Raid with the visited hold selected");
+        Check(_visit.OwnerId == SampleOwnerId && snap.HolderId == SampleOwnerId, "the visited hold's account id rides on its raid target");
         Check(MarchingRaid == null && _raids.Target(snap.Id) == null && _raidStatusLabel.Text == "Snapshot raid target",
             "planning selects a target without declaring a raid");
         Check(_raidViewButton.ButtonPressed && !Find<Button>("GuildVisitView").ButtonPressed && !_visitView.Visible, "only the Raid tab is lit");
@@ -282,8 +283,13 @@ public partial class Main
         Check(NoticesShown.Count == 1 && stubNotice is { Local: true, Holder: "Rowan of Ashford" } && stubNotice.RaidId == snapDone.Id
               && stubNotice.Outcome == snapResult.Outcome && stubNotice.LootTaken == (snapResult.Victory && snapResult.LootTotal > 0),
             $"a resolved snapshot raid makes one local defender notice ({NoticesShown.Count})");
+        Check(stubNotice?.DefenderId == SampleOwnerId && snapDone.TargetHolderId == SampleOwnerId && !NoticeIsMine(stubNotice)
+              && NoticeIsMine(stubNotice with { DefenderId = MyGuildId }) && !NoticeIsMine(stubNotice with { DefenderId = "someone-else", Holder = _player.Name })
+              && NoticeIsMine(stubNotice with { DefenderId = "", Holder = _player.Name }),
+            "the stub addresses the notice by account id (a same name is not enough); older cards fall back to the name");
         string expectText = $"{snapDone.AttackerName} raided {snapDone.TargetName}. Your defenders {(snapResult.Victory ? "fell" : "held")}.";
         Check(_hud.NoticePanel.Visible && _hud.NoticePanel.TooltipText.Contains(expectText) && _hud.NoticeText.Contains("Local preview")
+              && _hud.NoticePanel.TooltipText.Contains($"account {SampleOwnerId}")
               && (snapResult.Damaged == null || _hud.NoticeText.Contains(RaidRules.Label(snapResult.Damaged.Value))),
             $"the notice says who raided, the result, loot and damage ({_hud.NoticeText.Replace('\n', '|')})");
         bool NoticeClear() => Clear(_hud.NoticePanel) && !_hud.NoticePanel.GetGlobalRect().Intersects(_hud.Dock.GetGlobalRect())

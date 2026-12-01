@@ -120,12 +120,17 @@ public static class RaidWire
             state, Math.Clamp((int)Long(o, "tier", 0), 0, Guild.MaxTier), Str(o, "label", ""));
     }
 
-    private static JsonNode TargetNode(RaidTarget t) => new JsonObject
+    private static JsonNode TargetNode(RaidTarget t)
     {
-        ["kind"] = t.Kind.ToString(), ["id"] = t.Id, ["name"] = t.Name, ["holder"] = t.Holder,
-        ["defender"] = FighterNode(t.Defender), ["stores"] = StoresNode(t.Stores),
-        ["tiles"] = Arr(t.Tiles.Select(TileNode)), ["revision"] = t.Revision, ["fallen"] = t.Fallen, ["held"] = t.Held,
-    };
+        var o = new JsonObject
+        {
+            ["kind"] = t.Kind.ToString(), ["id"] = t.Id, ["name"] = t.Name, ["holder"] = t.Holder,
+            ["defender"] = FighterNode(t.Defender), ["stores"] = StoresNode(t.Stores),
+            ["tiles"] = Arr(t.Tiles.Select(TileNode)), ["revision"] = t.Revision, ["fallen"] = t.Fallen, ["held"] = t.Held,
+        };
+        if (t.HolderId.Length > 0) o["holderId"] = t.HolderId; // left out when unknown (provinces, old cards)
+        return o;
+    }
 
     private static RaidTarget TargetFrom(JsonNode n)
     {
@@ -135,7 +140,7 @@ public static class RaidWire
         if (id.Length == 0) throw new FormatException("raid target has no id");
         return RaidTarget.Create(kind, id, Str(o, "name", ""), Str(o, "holder", ""), FighterFrom(Obj(o, "defender")),
             StoresFrom(o["stores"]), List(o, "tiles").Select(x => TileFrom(x.AsObject())),
-            Long(o, "revision", 1), (int)Long(o, "fallen", 0), (int)Long(o, "held", 0));
+            Long(o, "revision", 1), (int)Long(o, "fallen", 0), (int)Long(o, "held", 0), Str(o, "holderId", ""));
     }
 
     private static JsonNode ResultNode(RaidResult r) => new JsonObject
@@ -166,13 +171,18 @@ public static class RaidWire
         };
     }
 
-    private static JsonNode RecordNode(RaidRecord r) => new JsonObject
+    private static JsonNode RecordNode(RaidRecord r)
     {
-        ["id"] = r.Id, ["attackerId"] = r.AttackerId, ["attackerName"] = r.AttackerName, ["attacker"] = FighterNode(r.Attacker),
-        ["targetId"] = r.TargetId, ["targetName"] = r.TargetName, ["holder"] = r.TargetHolder, ["kind"] = r.Kind.ToString(),
-        ["targetRevision"] = r.TargetRevision, ["declaredAtUnixMs"] = r.DeclaredAtUnixMs, ["arrivesAtUnixMs"] = r.ArrivesAtUnixMs,
-        ["status"] = r.Status.ToString(), ["result"] = r.Result is { } res ? ResultNode(res) : null, ["claimed"] = r.LootClaimed,
-    };
+        var o = new JsonObject
+        {
+            ["id"] = r.Id, ["attackerId"] = r.AttackerId, ["attackerName"] = r.AttackerName, ["attacker"] = FighterNode(r.Attacker),
+            ["targetId"] = r.TargetId, ["targetName"] = r.TargetName, ["holder"] = r.TargetHolder, ["kind"] = r.Kind.ToString(),
+            ["targetRevision"] = r.TargetRevision, ["declaredAtUnixMs"] = r.DeclaredAtUnixMs, ["arrivesAtUnixMs"] = r.ArrivesAtUnixMs,
+            ["status"] = r.Status.ToString(), ["result"] = r.Result is { } res ? ResultNode(res) : null, ["claimed"] = r.LootClaimed,
+        };
+        if (r.TargetHolderId.Length > 0) o["holderId"] = r.TargetHolderId;
+        return o;
+    }
 
     private static RaidRecord RecordFrom(JsonNode n)
     {
@@ -185,7 +195,7 @@ public static class RaidWire
         {
             Id = Str(o, "id"), AttackerId = Str(o, "attackerId"), AttackerName = Str(o, "attackerName", ""),
             Attacker = FighterFrom(Obj(o, "attacker")), TargetId = Str(o, "targetId"), TargetName = Str(o, "targetName", ""),
-            TargetHolder = Str(o, "holder", ""), Kind = kind, TargetRevision = Long(o, "targetRevision", 1),
+            TargetHolder = Str(o, "holder", ""), TargetHolderId = DefenderMatch.Clean(Str(o, "holderId", "")), Kind = kind, TargetRevision = Long(o, "targetRevision", 1),
             DeclaredAtUnixMs = Long(o, "declaredAtUnixMs", 0), ArrivesAtUnixMs = Long(o, "arrivesAtUnixMs", 0),
             Status = status, Result = result, LootClaimed = o["claimed"]?.GetValue<bool>() ?? false,
         };

@@ -14,7 +14,9 @@ namespace SecondCrownBuildings;
 ///   Sending   <see cref="HttpGuildService"/> sets <see cref="RemoteGuildService.AccessToken"/>, so every guild and raid
 ///             request carries Authorization: Bearer &lt;token&gt;. The token goes only to the server it came from; the
 ///             local stub and other servers never see it. With no token, requests carry the profile id as "actor".
-///   Identity  while the token is in use, your guild id is the server's account id (<see cref="MyGuildId"/>).
+///   Identity  while the token is in use, your guild id is the server's account id (<see cref="MyGuildId"/>); without
+///             one it is the profile id. That same id is your account id on visit cards and presence reports, and
+///             raid-defender notices are addressed to it. Requests also carry the profile id as "localId".
 ///   Refused   a 401 (from GET /me at start or any guild / raid call) marks the token refused: the chip says Refused
 ///             and the guild shows Unavailable until you sign in again or sign out. Nothing changes silently.
 /// </summary>
@@ -54,6 +56,8 @@ public partial class Main
         var transport = new HttpGuildTransport(c.BaseUrl, c.TimeoutMs);
         var remote = new RemoteGuildService(transport);
         if (_gameSession?.For(c.BaseUrl) == true) remote.AccessToken = _gameSession.Token;
+        // The profile id (stable local fallback): while signed in, raid notices for cards shared offline still reach you.
+        remote.LocalId = _player?.Id;
         NoteNoticeSource(remote, transport); // MainNotices: defender notices ride on this transport's replies
         return remote;
     }

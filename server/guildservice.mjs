@@ -13,7 +13,8 @@
 //
 // Presence (presence.mjs) is written to presence.json and restored on start, so "last seen" survives a restart.
 // Raid-defender notices (notices.mjs) are recorded when a snapshot raid resolves, written to notices.json, and handed to
-// the defender as "notifications" on their next fetch / raid fetch (then marked read).
+// the defender as "notifications" on their next fetch / raid fetch (then marked read). The defender is found by
+// account id (the hold's holderId from the visit card); display names are only a fallback for old cards without one.
 //
 // Replies are already in the GuildWire / RaidWire JSON shape.
 // One guild per server, as in the stub: the protocol carries no guild id yet.
@@ -23,7 +24,7 @@ import * as R from "./raidrules.mjs";
 import { randomUUID } from "node:crypto";
 import { createPlayerStores } from "./playerstores.mjs";
 import { createPresenceLedger } from "./presence.mjs";
-import { createNoticeLedger, defenderKey } from "./notices.mjs";
+import { createNoticeLedger, addressedTo } from "./notices.mjs";
 
 export const MAX_RAIDS_KEPT = 40;
 export const RAIDS_PER_REPLY = 8;
@@ -43,7 +44,11 @@ export const SAVE_FAILED_RAID = "The raid server could not save that raid, so it
  *           nameOf?: (actorId: string) => string|undefined,
  *           clock: () => number }} deps
  * Without playerStores / presenceStore / noticeStore those live in memory only (tests). nameOf gives a signed-in
- * account's display name (index.mjs: the login token's account), used to find raid notices addressed to that name.
+ * account's display name (index.mjs: the login token's account), or undefined for an id that is not a token account.
+ * It is used to find old, name-addressed raid notices and to keep unsigned requests from claiming a token account.
+ *
+ * localId (fetch, reportStores, fetchRaids, declareRaid): the client's stable local fallback id (its profile id). A
+ * signed-in caller also receives notices for holds shared under that id while it was offline.
  */
 export function createGuildService({ guildStore, raidStore, clock, playerStores, presenceStore, noticeStore, nameOf }) {
   const stores = playerStores ?? createPlayerStores({ store: { read: () => null, write() {} } });
@@ -156,34 +161,48 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
     presence.touch(m.id, m.name, action, now, signedIn);
   }
 
-  /** The names a raid notice for actorId may be addressed to: token account, guild member and last presence name. */
-  function namesOf(actorId, signedIn) {
+  /**
+   * Who the caller is for raid notices: { ids, names }. ids: the actor's account id (the login token's account when
+   * signedIn, else the request's account id) plus, when signed in, its local fallback id. names: token account,
+   * guild member and last presence name (used only for old visit cards with no account id). An unsigned request for
+   * an id that belongs to a token account gets nothing: only the token proves that account.
+   */
+  function callerOf(actorId, signedIn, localId = "") {
+    const ids = new Set();
     const names = new Set();
+    const who = { ids, names };
     const add = (n) => { if (typeof n === "string" && n.trim() !== "") names.add(n); };
-    if (String(actorId ?? "").trim() === "") return names;
+    const id = R.accountIdText(actorId);
+    if (id === "") return who;
     let accountName;
-    try { accountName = nameOf?.(actorId); } catch { return names; }
-    const lastSeen = presence.get(actorId);
-    if (!signedIn && (accountName || lastSeen?.signedIn)) return names;
+    try { accountName = nameOf?.(id); } catch { return who; }
+    const lastSeen = presence.get(id);
+    if (!signedIn && (accountName || lastSeen?.signedIn)) return who;
+    ids.add(id);
+    const local = R.accountIdText(localId);
+    if (signedIn && local !== "" && local !== id) {
+      let localIsAccount;
+      try { localIsAccount = Boolean(nameOf?.(local)); } catch { localIsAccount = true; }
+      if (!localIsAccount && presence.get(local)?.signedIn !== true) ids.add(local);
+    }
     if (signedIn) add(accountName);
-    add(guild && G.member(guild, actorId)?.name);
+    add(guild && G.member(guild, id)?.name);
     add(lastSeen?.name);
-    return names;
+    return who;
   }
 
   /** Adds the actor's unread raid notices to a reply (and marks them read). */
-  function withNotices(reply, actorId, now, signedIn) {
-    const names = namesOf(actorId, signedIn);
+  function withNotices(reply, actorId, now, signedIn, localId) {
+    const who = callerOf(actorId, signedIn, localId);
     // A raid on the caller's own hold that has arrived is fought out first (from the clock alone, as on a raid fetch),
     // so a defender who only syncs the guild still hears about it when the raider has gone offline. Other raids are
     // left for the raider's own raid fetch, which reports them as "resolved".
-    const keys = new Set([...names].map(defenderKey));
-    if (raidUnavailableReason === null && keys.size > 0) {
-      const addressedToCaller = (r) => r.kind === "Snapshot" && keys.has(defenderKey(r.holder));
+    if (raidUnavailableReason === null && (who.ids.size > 0 || who.names.size > 0)) {
+      const addressedToCaller = (r) => r.kind === "Snapshot" && addressedTo(r.holderId, r.holder, who.ids, who.names);
       advanceRaids(now, addressedToCaller);
       if (raidDirty && raids.some((r) => pendingNoticeRaidIds.has(r.id) && addressedToCaller(r))) saveRaids(now);
     }
-    const list = notices.take(names, now);
+    const list = notices.take(who, now);
     return list.length > 0 ? { ...reply, notifications: list } : reply;
   }
 
@@ -196,8 +215,8 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
         guild: G.guildToSave(guild, now),
         presence: guild.members.map((m) => {
           const p = presence.get(m.id);
-          return p ? { id: m.id, name: m.name, lastActiveUnixMs: Math.min(p.lastActiveUnixMs, now), action: p.action }
-            : { id: m.id, name: m.name, lastActiveUnixMs: 0, action: "" };
+          return p ? { id: m.id, accountId: p.accountId || m.id, name: m.name, lastActiveUnixMs: Math.min(p.lastActiveUnixMs, now), action: p.action }
+            : { id: m.id, accountId: m.id, name: m.name, lastActiveUnixMs: 0, action: "" };
         }),
       };
     }
@@ -333,13 +352,13 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
     /** Every recorded defender notice (tests and diagnostics). */
     notices: () => notices.all(),
 
-    fetch(actorId, signedIn = false) {
+    fetch(actorId, signedIn = false, localId = "") {
       const no = blocked();
       if (no) return no;
       const now = clock();
       const finished = advance(now);
-      if (!guild) return withNotices(guildReply("NoGuild", "No guild yet", now, finished), actorId, now, signedIn);
-      return withNotices(guildReply("Ok", "", now, finished, keepOrRetry(now, finished)), actorId, now, signedIn);
+      if (!guild) return withNotices(guildReply("NoGuild", "No guild yet", now, finished), actorId, now, signedIn, localId);
+      return withNotices(guildReply("Ok", "", now, finished, keepOrRetry(now, finished)), actorId, now, signedIn, localId);
     },
 
     found(actorId, actorName, guildName) {
@@ -420,7 +439,7 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
      * (playerstores.mjs capGrowth). Answers like fetch, plus "stores" (the server's count). When the cap lowered a
      * store the reply also carries "clamped" (store names) and "storesNote" (text the client shows).
      */
-    reportStores(actorId, reported, signedIn = false) {
+    reportStores(actorId, reported, signedIn = false, localId = "") {
       const no = blocked() ?? storesBlocked();
       if (no) return no;
       const r = stores.report(actorId, reported, clock());
@@ -429,7 +448,7 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
           ? { wire: 1, status: "Unavailable", message: r.message, finished: [], persisted: false }
           : { wire: 1, status: "Refused", message: r.message, finished: [], persisted: true };
       }
-      const reply = withStores(api.fetch(actorId, signedIn), actorId);
+      const reply = withStores(api.fetch(actorId, signedIn, localId), actorId);
       return r.clamped.length > 0 ? { ...reply, clamped: [...r.clamped], storesNote: r.note } : reply;
     },
 
@@ -466,16 +485,17 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
       return guildReply("Ok", "", now, finished, keepOrRetry(now, finished));
     },
 
-    fetchRaids(actorId, signedIn = false) {
+    fetchRaids(actorId, signedIn = false, localId = "") {
       const no = raidBlocked();
       if (no) return no;
       const now = clock();
       const resolved = advanceRaids(now);
       const persisted = !raidDirty || saveRaids(now);
-      return withNotices(raidReply(actorId, "Ok", "", now, resolved, null, persisted), actorId, now, signedIn);
+      return withNotices(raidReply(actorId, "Ok", "", now, resolved, null, persisted), actorId, now, signedIn, localId);
     },
 
-    declareRaid(actorId, attackerIn, target) {
+    /** localId: the caller's local fallback id, so a hold shared under it while offline is still "your own hold". */
+    declareRaid(actorId, attackerIn, target, localId = "") {
       const blockedReply = raidBlocked();
       if (blockedReply) return blockedReply;
       const now = clock();
@@ -491,9 +511,12 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
         if (targets.filter((t) => t.kind === "Snapshot").length >= MAX_SNAPSHOT_TARGETS) return no("The raid ledger is full; try a province");
         // Prototype trust, as in the stub: the first sight of a snapshot registers it as sent.
         known = R.createTarget("Snapshot", target.id, String(target.name).slice(0, MAX_TARGET_TEXT),
-          String(target.holder).slice(0, MAX_TARGET_TEXT), target.defender, target.stores, target.tiles);
+          String(target.holder).slice(0, MAX_TARGET_TEXT), target.defender, target.stores, target.tiles, 1, 0, 0, target.holderId);
       }
-      if (known.kind === "Snapshot" && known.holder.toLowerCase() === attacker.name.toLowerCase()) return no("You cannot raid your own hold");
+      // Your own hold: by account id when the card carries one, else (old cards) by display name.
+      const ownIds = new Set([R.accountIdText(actorId), R.accountIdText(localId)].filter((x) => x !== ""));
+      if (known.kind === "Snapshot" && (known.holderId ? ownIds.has(known.holderId)
+        : known.holder.toLowerCase() === attacker.name.toLowerCase())) return no("You cannot raid your own hold");
       if (raids.some((r) => r.status === "Marching" && r.attackerId === actorId)) return no("Your raiders are already marching");
       if (raids.some((r) => r.status === "Marching" && r.targetId === known.id)) return no(`${known.name} is already under attack`);
       const last = raids.filter((r) => r.attackerId === actorId && r.targetId === known.id)
@@ -506,7 +529,8 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
       if (!targets.some((t) => t.id === known.id)) targets.push(known);
       raids.unshift({
         id: `raid-${nextRaidId++}`, attackerId: actorId, attackerName: attacker.name, attacker,
-        targetId: known.id, targetName: known.name, holder: known.holder, kind: known.kind,
+        targetId: known.id, targetName: known.name, holder: known.holder, ...(known.holderId ? { holderId: known.holderId } : {}),
+        kind: known.kind,
         targetRevision: known.revision, declaredAtUnixMs: now, arrivesAtUnixMs: now + R.MARCH_MS,
         status: "Marching", result: null, claimed: false,
       });

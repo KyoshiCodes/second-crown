@@ -2,10 +2,17 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-01 — Raid notices go to the right player
+
+- A visit card you share now records your account. If someone raids that hold, the notice goes to your account, even when another player uses the same display name.
+- If you were signed in to the server when you pressed **Share mine**, the card uses your server account. If you were offline, it uses this device's profile. Notices for that card still reach you after you sign in on the same device.
+- Visit cards shared before this update still work. For those cards, notices are matched by display name.
+- In local play, hover the preview card to see which account the notice is for.
+
 ## 2026-12-01 — Raid notices and last-seen status
 
 - The guild roster keeps each member's last-seen time and activity after a server restart.
-- When someone raids your shared hold snapshot, your next guild sync can show a top-left card with the result, loot taken and building damage. Sign in with the same display name you used to share the hold.
+- When someone raids your shared hold snapshot, your next guild sync can show a top-left card with the result, loot taken and building damage. (Since the account-id update, notices follow your account, not your display name.)
 - Hover over a card to read the full details and pause its timer. Click to close it, or let it advance after twelve seconds. The footer shows how many notices are waiting.
 - Unread notices survive a server restart. The server marks each notice read when it includes it in a reply.
 - In local play, the card previews what the owner of a visited hold would receive after your raid is saved. Raids on rival provinces have no defender notice.

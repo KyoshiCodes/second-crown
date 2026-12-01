@@ -52,7 +52,7 @@ Send `POST` with `Content-Type: application/json`. Guild endpoints return `Guild
 | `/api/guild/donate` | `{ "wire": 1, "actor": "p-1", "store": "Wood", "amount": 25 }` |
 | `/api/guild/build` | `{ "wire": 1, "actor": "p-1", "hall": "war_hall" }` |
 | `/api/guild/tier` | `{ "wire": 1, "actor": "p-1" }` |
-| `/api/guild/presence` | `{ "wire": 1, "actor": "p-1", "name": "Aster", "action": "in the guild hold" }` |
+| `/api/guild/presence` | `{ "wire": 1, "actor": "p-1", "accountId": "p-1", "name": "Aster", "action": "in the guild hold" }` |
 | `/api/guild/stores` | `{ "wire": 1, "actor": "p-1", "stores": { "Food": 120, "Wood": 75, "Stone": 0, "Gold": 10 } }` |
 | `/api/raids/fetch` | `{ "wire": 1, "actor": "p-1" }` |
 | `/api/raids/declare` | `{ "wire": 1, "actor": "p-1", "attacker": { fighter }, "target": { target } }` |
@@ -122,7 +122,7 @@ The HTTP 4xx cases carry a wire `Refused` body and the 500 case carries `Unavail
   Invoke-RestMethod -Uri "http://localhost:8787/me" -Headers @{ Authorization = "Bearer $t" }
   Invoke-RestMethod -Method Post -Uri "http://localhost:8787/api/guild/fetch" -Headers @{ Authorization = "Bearer $t" } -ContentType "application/json" -Body '{"wire":1}'
   ```
-- **Presence.** `POST /api/guild/presence` and confirmed guild actions record the latest activity and server wall-clock time in `DATA_DIR/guild/presence.json`. Startup restores the entries and the write interval. Changes save immediately. Identical activity reports coalesce on a 15-second interval and pending reports flush on SIGINT/SIGTERM. A damaged file is preserved and presence runs in memory.
+- **Presence.** Entries are keyed by account id and carry it as `accountId` (on disk and in each reply's `view.presence`). `POST /api/guild/presence` and confirmed guild actions record the latest activity and server wall-clock time in `DATA_DIR/guild/presence.json`. Startup restores the entries and the write interval. Changes save immediately. Identical activity reports coalesce on a 15-second interval and pending reports flush on SIGINT/SIGTERM. A damaged file is preserved and presence runs in memory.
 - **Raid-defender notices.** A resolved snapshot raid commits its pending notice ID with the result in `DATA_DIR/guild/raids.json`. The service saves the notice to `DATA_DIR/guild/notices.json` before delivery and recovers interrupted writes on startup. The defender's next `POST /api/guild/fetch`, `/api/guild/stores` or `/api/raids/fetch` reply can carry up to eight unread notices, oldest first. Example reply field:
 
   ```json
@@ -132,7 +132,8 @@ The HTTP 4xx cases carry a wire `Refused` body and the 500 case carries `Unavail
     "text": "Aster raided Bea's hold. Your defenders fell. Taken: 50 Food, 36 Wood. Farm was left worn." } ]
   ```
 
-  The field is absent when there is nothing new. Province raids produce no notice. A known registered or signed-in actor must send a valid bearer token to read their notices. The hold name from the visit card is matched case-insensitively against account, guild member and last presence names. The server marks included notices as read when it prepares the reply. A failed read-marker write can lead to redelivery after a restart. A damaged `notices.json` is preserved and notices pause until the file is repaired. From the repository root, run `node --test server/notices.test.mjs server/guild-http.test.mjs` to check write recovery and a real server restart.
+  The field is absent when there is nothing new. Province raids produce no notice. A known registered or signed-in actor must send a valid bearer token to read their notices.
+  **Matching rule (account id first).** A snapshot target from a visit card with `ownerId` carries it as `holderId`. The raid record copies it, and the notice stores it as `defenderId`. A notice with `defenderId` goes only to the caller whose identity is that id. Display names are not consulted, so a same-named player gets nothing. Old cards and old notices without an id fall back to the display name, matched case-insensitively against account, guild member and last presence names. Identity is the login token's account, else the body's `accountId`, else `actor`. A signed-in request may add `localId` (the client's profile id) and also receives notices addressed to it, unless that id is itself a token account. `declareRaid` refuses your own hold by `holderId` (actor or `localId`), or by name for old cards. `holderId` is omitted when unknown. See `server/defenderid.test.mjs`. The server marks included notices as read when it prepares the reply. A failed read-marker write can lead to redelivery after a restart. A damaged `notices.json` is preserved and notices pause until the file is repaired. From the repository root, run `node --test server/notices.test.mjs server/guild-http.test.mjs` to check write recovery and a real server restart.
 - **Code** lives in `guildhttp.mjs` for routing, `guildservice.mjs` for confirmed state, `playerstores.mjs` for the store copy, `presence.mjs` for presence, `notices.mjs` for defender notices, and `guildstore.mjs` for persistence. `guildrules.mjs` and `raidrules.mjs` hold the pure rules ported from the C# prototype.
 
 In Godot, open **Staff ▸ Server ▸ Guild service**, enter the Node base URL and press **Use HTTP**. You can also launch

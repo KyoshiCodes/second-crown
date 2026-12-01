@@ -43,6 +43,12 @@ public sealed record HeroGlance(
 public sealed record KingdomVisit
 {
     public string Owner { get; init; } = "Unknown";
+    /// <summary>
+    /// The owner's stable account id ("" = unknown: an old visit card, a bare save or the sample). The server account
+    /// id when the owner was signed in when sharing, else their local fallback id. Raid notices are addressed to it;
+    /// <see cref="Owner"/> is only for display (and the fallback match for cards without an id).
+    /// </summary>
+    public string OwnerId { get; init; } = "";
     /// <summary>Where the snapshot came from ("visit card", "board save", "hero save", "sample").</summary>
     public string Source { get; init; } = "";
     /// <summary>When the owner's save was written (unix ms; 0 = unknown).</summary>
@@ -60,9 +66,10 @@ public sealed record KingdomVisit
     /// <summary>Freezes caller-made lists so the snapshot cannot be changed through them later.</summary>
     public static KingdomVisit Create(string owner, string source, long lastActiveUnixMs, IEnumerable<VisitTile> tiles,
         IEnumerable<VisitUnit>? units, KingdomModifierSnapshot? modifiers, HeroGlance? hero,
-        IReadOnlyDictionary<string, int>? stores = null, string sky = "") => new()
+        IReadOnlyDictionary<string, int>? stores = null, string sky = "", string ownerId = "") => new()
     {
         Owner = string.IsNullOrWhiteSpace(owner) ? "Unknown" : owner.Trim(),
+        OwnerId = DefenderMatch.Clean(ownerId),
         Source = source,
         LastActiveUnixMs = Math.Max(0, lastActiveUnixMs),
         Tiles = new ReadOnlyCollection<VisitTile>(tiles.ToList()),

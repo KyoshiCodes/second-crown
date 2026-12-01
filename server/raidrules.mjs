@@ -126,7 +126,9 @@ export function garrison(name, level, kingdom, units = 0) {
 
 // ---------------------------------------------------------------- tiles and targets
 // A tile is { kind, row, col, state, tier, label }. A target is the RaidWire shape:
-// { kind, id, name, holder, defender, stores, tiles, revision, fallen, held }.
+// { kind, id, name, holder, holderId?, defender, stores, tiles, revision, fallen, held }.
+// holderId is the holder's account id (a snapshot from a visit card that carries one); it is left out when unknown
+// (provinces, old cards), so targets without one stay byte-identical to the C# parity fixtures.
 
 export const tile = (kind, row, col, state = "Ready", tier = 0, label = "") => ({ kind, row, col, state, tier, label });
 
@@ -136,7 +138,11 @@ export function saneTile(t) {
 }
 
 /** RaidTarget.Create: trims names, sanitises the defender, fills every store, floors the counters. */
-export function createTarget(kind, id, name, holder, defender, stores, tiles, revision = 1, fallen = 0, held = 0) {
+export const MAX_ACCOUNT_ID = 64;
+/** An account id as text: trimmed, at most MAX_ACCOUNT_ID characters, "" when missing. */
+export const accountIdText = (v) => (typeof v === "string" ? v.trim().slice(0, MAX_ACCOUNT_ID) : "");
+
+export function createTarget(kind, id, name, holder, defender, stores, tiles, revision = 1, fallen = 0, held = 0, holderId = "") {
   const all = {};
   for (const s of STORES) all[s] = Math.max(0, stores && Number.isFinite(stores[s]) ? Math.trunc(stores[s]) : 0);
   name = String(name ?? "").trim();
@@ -145,6 +151,7 @@ export function createTarget(kind, id, name, holder, defender, stores, tiles, re
     kind, id,
     name: name.length === 0 ? "Unknown hold" : name,
     holder: holder.length === 0 ? "Unknown" : holder,
+    ...(kind === "Snapshot" && accountIdText(holderId) ? { holderId: accountIdText(holderId) } : {}),
     defender: saneFighter(defender),
     stores: all,
     tiles: (tiles || []).map(saneTile),
@@ -275,7 +282,7 @@ export function applyRaid(t, r) {
   for (const [k, v] of Object.entries(t.stores)) stores[k] = Math.max(0, v - (r.loot[k] ?? 0));
   const d = r.damaged;
   const tiles = t.tiles.map((x) => (d && x.row === d.row && x.col === d.col ? d : x));
-  return createTarget(t.kind, t.id, t.name, t.holder, t.defender, stores, tiles, t.revision + 1, t.fallen + 1, t.held);
+  return createTarget(t.kind, t.id, t.name, t.holder, t.defender, stores, tiles, t.revision + 1, t.fallen + 1, t.held, t.holderId);
 }
 
 export const lootTotal = (r) => Object.values(r?.loot || {}).reduce((a, b) => a + b, 0);
@@ -364,7 +371,7 @@ export function targetFrom(o) {
   if (id.length === 0) throw new WireError("raid target has no id");
   return createTarget(kind, id, wStr(o, "name", ""), wStr(o, "holder", ""), fighterFrom(wObj(o, "defender")),
     storesFrom(o.stores), wList(o, "tiles", MAX_TILES).map(tileFrom),
-    wLong(o, "revision", 1), wInt(o, "fallen", 0), wInt(o, "held", 0));
+    wLong(o, "revision", 1), wInt(o, "fallen", 0), wInt(o, "held", 0), wStr(o, "holderId", ""));
 }
 
 function resultFrom(o) {
@@ -391,7 +398,9 @@ export function recordFrom(o) {
   return {
     id: wStr(o, "id"), attackerId: wStr(o, "attackerId"), attackerName: wStr(o, "attackerName", ""),
     attacker: fighterFrom(wObj(o, "attacker")), targetId: wStr(o, "targetId"), targetName: wStr(o, "targetName", ""),
-    holder: wStr(o, "holder", ""), kind: wEnum(wStr(o, "kind", "Province"), TARGET_KINDS, "Province"),
+    holder: wStr(o, "holder", ""),
+    ...(accountIdText(wStr(o, "holderId", "")) ? { holderId: accountIdText(wStr(o, "holderId", "")) } : {}),
+    kind: wEnum(wStr(o, "kind", "Province"), TARGET_KINDS, "Province"),
     targetRevision: wLong(o, "targetRevision", 1), declaredAtUnixMs: wLong(o, "declaredAtUnixMs", 0),
     arrivesAtUnixMs: wLong(o, "arrivesAtUnixMs", 0), status, result, claimed: o.claimed === true,
   };

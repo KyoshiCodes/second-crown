@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-01 — Account-based defender identity
+
+- **Visit cards and presence carry an account id.** **Share mine** writes `"ownerId"` into the visit card: the server account id while signed in, else the profile id from `player.json` (the stable local fallback). Your own board and hero saves use the same id. Presence reports send `"accountId"`, and presence records on the server and in guild replies carry `accountId`.
+- **Raid targets and records carry `holderId`.** `KingdomVisit.OwnerId` → `RaidTarget.HolderId` → `RaidRecord.TargetHolderId`, on the wire as `"holderId"`. The field is left out when unknown (provinces, old cards), so older shapes and the C# parity fixtures are unchanged. The snapshot target key does not include the id.
+- **Node matches defender notices by account id.** A notice from a card with an id gets `defenderId` and goes only to that account. A player with the same display name gets nothing. Name matching remains only for old cards and old notices without an id. "Your own hold" is also checked by account id.
+- **Identity order on the server:** login token → body `accountId` → body `actor`. An unsigned request cannot claim a token account. While signed in, the client also sends its profile id as `localId`, so notices for a card shared while offline still arrive. A signed-in caller cannot claim another token account's id this way.
+- **Local stub:** the same rule lives in `GameCore.DefenderMatch` (mirrors `notices.mjs addressedTo`). The sample hold has the account id `sample-rowan`, and the preview tooltip says which account the notice is addressed to.
+- **Tests:** new `server/defenderid.test.mjs` (10 cases), new `Game.Core.Check` checks, and new assertions in the Godot `-- --raid` and `-- --guild` batches.
+
 ## 2026-12-01 — Persistent presence and raid-defender notices
 
 - The Node server restores guild presence from `DATA_DIR/guild/presence.json`, including server timestamps and activity. Changed members save immediately. Repeat writes are coalesced on a 15-second interval that survives restart, with pending data flushed on graceful shutdown.

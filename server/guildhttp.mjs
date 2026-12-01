@@ -7,7 +7,7 @@
 //   POST /api/guild/donate    { "wire": 1, "actor": "p-1", "store": "Wood", "amount": 25 }
 //   POST /api/guild/build     { "wire": 1, "actor": "p-1", "hall": "war_hall" }
 //   POST /api/guild/tier      { "wire": 1, "actor": "p-1" }
-//   POST /api/guild/presence  { "wire": 1, "actor": "p-1", "name": "Aster", "action": "in the guild hold" }
+//   POST /api/guild/presence  { "wire": 1, "actor": "p-1", "accountId": "p-1", "name": "Aster", "action": "in the guild hold" }
 //   POST /api/guild/stores    { "wire": 1, "actor": "p-1", "stores": { "Food": 120, "Wood": 75, "Stone": 0, "Gold": 10 } }
 //   POST /api/raids/fetch     { "wire": 1, "actor": "p-1" }
 //   POST /api/raids/declare   { "wire": 1, "actor": "p-1", "attacker": { ...fighter }, "target": { ...target } }
@@ -21,8 +21,10 @@
 //
 // Service results use HTTP 200 with a GuildWire / RaidWire body, including rules refusals. HTTP request errors also
 // use the corresponding wire envelope, with "Refused" for 4xx and "Unavailable" for 5xx.
-// No request carries a time. "actor" is the prototype's stand-in for a signed-in player; when the request carries a
-// valid game token (Authorization: Bearer) the token's account id is used instead and "actor" is ignored.
+// No request carries a time. Identity, strongest first: a valid game token (Authorization: Bearer) gives the token's
+// account id and the body's ids are ignored; else the body's "accountId" (the client's stable account id: the server
+// account when signed in, a local fallback id when offline); else "actor" (older clients). "localId" (optional) is the
+// client's local fallback id; a signed-in caller also receives raid notices addressed to it (notices.mjs).
 
 import { WireError, fighterFrom, targetFrom } from "./raidrules.mjs";
 import { storesFrom } from "./playerstores.mjs";
@@ -85,10 +87,11 @@ export function handleGuildApi(service, method, rawPath, bodyText, accountId = n
     if (!Number.isInteger(wire)) throw new WireError("wire must be a whole number");
     if (wire !== WIRE) throw new WireError(`wire ${wire} is not supported`);
 
-    const actor = accountId ?? str(o, "actor").trim().slice(0, MAX_ACTOR);
+    const actor = accountId ?? (str(o, "accountId").trim() || str(o, "actor").trim()).slice(0, MAX_ACTOR);
+    const localId = str(o, "localId").trim().slice(0, MAX_ACTOR);
     let reply;
     switch (path) {
-      case "/api/guild/fetch": reply = service.fetch(actor, accountId !== null); break;
+      case "/api/guild/fetch": reply = service.fetch(actor, accountId !== null, localId); break;
       case "/api/guild/found": reply = service.found(actor, str(o, "name"), str(o, "guild")); break;
       case "/api/guild/donate": reply = service.donate(actor, str(o, "store"), int(o, "amount")); break;
       case "/api/guild/build": reply = service.startBuild(actor, str(o, "hall")); break;
@@ -96,15 +99,15 @@ export function handleGuildApi(service, method, rawPath, bodyText, accountId = n
       case "/api/guild/presence": reply = service.reportPresence(actor, str(o, "name"), str(o, "action"), accountId !== null); break;
       case "/api/guild/stores": {
         if (o.stores == null) throw new WireError("missing stores");
-        reply = service.reportStores(actor, storesFrom(o.stores), accountId !== null);
+        reply = service.reportStores(actor, storesFrom(o.stores), accountId !== null, localId);
         break;
       }
-      case "/api/raids/fetch": reply = service.fetchRaids(actor, accountId !== null); break;
+      case "/api/raids/fetch": reply = service.fetchRaids(actor, accountId !== null, localId); break;
       case "/api/raids/claim": reply = service.claimRaid(actor, str(o, "raid")); break;
       default: { // /api/raids/declare
         if (o.attacker == null) throw new WireError("missing attacker");
         if (o.target == null) throw new WireError("missing target");
-        reply = service.declareRaid(actor, fighterFrom(o.attacker), targetFrom(o.target));
+        reply = service.declareRaid(actor, fighterFrom(o.attacker), targetFrom(o.target), localId);
       }
     }
     return { status: 200, body: reply };

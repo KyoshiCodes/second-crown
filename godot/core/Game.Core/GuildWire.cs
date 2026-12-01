@@ -53,6 +53,7 @@ public static class GuildWire
                 ["presence"] = new JsonArray(v.Presence.Select(p => (JsonNode)new JsonObject
                 {
                     ["id"] = p.MemberId,
+                    ["accountId"] = p.Account,
                     ["name"] = p.Name,
                     ["lastActiveUnixMs"] = p.LastActiveUnixMs,
                     ["action"] = p.Action,
@@ -86,7 +87,9 @@ public static class GuildWire
                     if (guild.Member(id) is not { } m) continue; // presence only for members on the roster
                     string action = n!["action"]?.GetValue<string>() ?? "";
                     if (action.Length > GuildPresence.MaxActionLength) action = action[..GuildPresence.MaxActionLength];
-                    presence.Add(new GuildPresence(id, m.Name, Math.Max(0, n["lastActiveUnixMs"]?.GetValue<long>() ?? 0), action));
+                    string account = DefenderMatch.Clean(n["accountId"]?.GetValue<string>());
+                    presence.Add(new GuildPresence(id, m.Name, Math.Max(0, n["lastActiveUnixMs"]?.GetValue<long>() ?? 0), action,
+                        account.Length > 0 ? account : id));
                 }
                 view = new GuildView(guild, revision, at, presence);
             }

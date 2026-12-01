@@ -11,12 +11,13 @@ namespace SecondCrownBuildings;
 /// replies (server/notices.mjs), once each; <see cref="HttpGuildTransport"/> picks them out of the reply body.
 /// The local stub has no other players, so when one of your raids on a snapshot resolves, <see cref="FromRaid"/>
 /// builds the notice that hold's owner would get from a server (same fields and text) and marks it
-/// <see cref="Local"/>.
+/// <see cref="Local"/>. <see cref="DefenderId"/> is the account it is addressed to (the hold's account id from the
+/// visit card); "" for an older card, which is addressed by <see cref="Holder"/> name instead.
 /// </summary>
 public sealed record DefenderNotice(
     string Id, string RaidId, long AtUnixMs, string Raider, string Target, string Holder, RaidOutcome Outcome,
     bool LootTaken, IReadOnlyDictionary<string, int> Loot, string DamagedLabel, string DamagedState,
-    string Title, string Text, bool Local)
+    string Title, string Text, bool Local, string DefenderId = "")
 {
     public bool Victory => Outcome == RaidOutcome.Victory;
 
@@ -60,12 +61,15 @@ public sealed record DefenderNotice(
 
     /// <summary>
     /// The notice a server would record for a resolved raid on a snapshot (server/notices.mjs noticeFor). Null for a
-    /// province (its holder is a rival house, not a player) or a raid with no result.
+    /// province (its holder is a rival house, not a player), a raid with no result, or a hold with neither an account
+    /// id nor a known holder name.
     /// </summary>
     public static DefenderNotice FromRaid(RaidRecord raid)
     {
-        if (raid?.Result is not { } r || raid.Kind != RaidTargetKind.Snapshot || string.IsNullOrWhiteSpace(raid.TargetHolder)
-            || raid.TargetHolder.Trim().Equals("unknown", System.StringComparison.OrdinalIgnoreCase)) return null;
+        if (raid?.Result is not { } r || raid.Kind != RaidTargetKind.Snapshot) return null;
+        string defenderId = DefenderMatch.Clean(raid.TargetHolderId);
+        if (defenderId.Length == 0 && (string.IsNullOrWhiteSpace(raid.TargetHolder)
+            || raid.TargetHolder.Trim().Equals("unknown", System.StringComparison.OrdinalIgnoreCase))) return null;
         var loot = GameCore.Guild.Stores.Where(s => r.Victory && r.Loot.TryGetValue(s, out int v) && v > 0).ToDictionary(s => s, s => r.Loot[s]);
         bool lootTaken = loot.Count > 0;
         string damagedLabel = r.Victory && r.Damaged is { } tile ? RaidRules.Label(tile) : null;
@@ -80,8 +84,12 @@ public sealed record DefenderNotice(
         return new DefenderNotice(
             $"local:{raid.Id}:{raid.DeclaredAtUnixMs}", raid.Id, r.EndedAtUnixMs > 0 ? r.EndedAtUnixMs : raid.ArrivesAtUnixMs,
             raider, raid.TargetName, raid.TargetHolder, r.Outcome, lootTaken, loot, damagedLabel, damagedState,
-            r.Victory ? "Your hold was raided" : "Raid repelled", string.Join(" ", parts), Local: true);
+            r.Victory ? "Your hold was raided" : "Raid repelled", string.Join(" ", parts), Local: true, DefenderId: defenderId);
     }
+
+    /// <summary>True when this notice is for the player with these account ids / names (the server's rule).</summary>
+    public bool For(IEnumerable<string> accountIds, IEnumerable<string> names) =>
+        DefenderMatch.AddressedTo(DefenderId, Holder, accountIds, names);
 
     private static string Str(JsonObject o, string key) =>
         o[key] is JsonValue v && v.TryGetValue(out string s) ? s.Trim() : "";

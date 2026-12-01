@@ -1274,6 +1274,30 @@ static IReadOnlyDictionary<string, long> Funds(long each) => Guild.Stores.ToDict
     Check(snapTarget.Id == RaidTarget.FromVisit(visit).Id && snapTarget.Kind == RaidTargetKind.Snapshot && snapTarget.Defender.MaxHp == victimHero.MaxHp
           && snapTarget.Defender.Name == "Rowan", "a snapshot has a stable target id and its saved hero defends it");
     Check(!svc.DeclareRaid("me", vet with { Name = "Rowan" }, snapTarget).Result.Ok, "you cannot raid your own hold");
+
+    // Account-based defender identity: a card's account id rides on the target and the raid record; names are only
+    // the fallback for old cards without one.
+    var idVisit = KingdomVisit.Create("Rowan", "visit card", t0 - 60_000, visit.Tiles, null, KingdomModifierSnapshot.None,
+        visit.Hero, visit.Stores, ownerId: " acct-rowan ");
+    var idTarget = RaidTarget.FromVisit(idVisit);
+    Check(idVisit.OwnerId == "acct-rowan" && idTarget.HolderId == "acct-rowan" && idTarget.Id == snapTarget.Id && snapTarget.HolderId == "",
+        "a visit card's account id rides on its raid target (the target key is unchanged)");
+    Check(RaidTarget.Create(RaidTargetKind.Province, "province:x", "X", "Y", vet, null, null, holderId: "z").HolderId == "",
+        "provinces carry no account id");
+    Check(DefenderMatch.AddressedTo("acct-rowan", "Someone", new[] { "acct-rowan" }, Array.Empty<string>())
+          && !DefenderMatch.AddressedTo("acct-rowan", "Rowan", new[] { "acct-other" }, new[] { "Rowan" })
+          && DefenderMatch.AddressedTo("", "ROWAN", Array.Empty<string>(), new[] { "rowan" })
+          && !DefenderMatch.AddressedTo("", "Unknown", Array.Empty<string>(), new[] { "Unknown" }),
+        "defender match: the account id decides; display names only for cards without one");
+    var svcId = new LocalGuildService(new MemoryGuildStore(), () => now, null);
+    Check(!svcId.DeclareRaid("acct-rowan", vet, idTarget).Result.Ok, "your own hold is found by account id");
+    var sameName = svcId.DeclareRaid("acct-other", vet with { Name = "Rowan" }, idTarget).Result;
+    Check(sameName.Ok && sameName.Raids[0].TargetHolderId == "acct-rowan",
+        "a same-named stranger may raid it; the raid record keeps the holder's account id");
+    var idWire = RaidWire.FromJson(RaidWire.ToJson(sameName));
+    Check(idWire.Raids[0].TargetHolderId == "acct-rowan" && idWire.Target(idTarget.Id)!.HolderId == "acct-rowan"
+          && !RaidWire.DeclarationToJson(vet, snapTarget).Contains("holderId"),
+        "holderId survives the wire, and is left out when unknown (old shapes unchanged)");
     var svc2 = new LocalGuildService(new MemoryGuildStore(), () => now, null);
     Check(svc2.DeclareRaid("me", vet, snapTarget).Result.Ok, "raid a visited snapshot");
     now += RaidRules.MarchMs;
@@ -1433,6 +1457,20 @@ static IReadOnlyDictionary<string, long> Funds(long each) => Guild.Stores.ToDict
           && signedIn.FetchRaids("me").Result.Status == GuildReplyStatus.Unavailable, "a refused token (401) never confirms a change and says sign-in was refused");
     signedIn.AccessToken = null;
     Check(signedIn.Fetch("me").Result.Ok && !signedIn.SignInRefused && bearers.Last() == null, "clearing the token goes back to the actor field");
+    // Account ids on the wire: presence names the account; LocalId rides on every body; Handle prefers accountId.
+    var bodies = new List<string>();
+    var withLocal = new RemoteGuildService(new FuncTransport("http://local.test", async r =>
+    {
+        bodies.Add(r.Body);
+        return await GuildApi.Handle(server, r.Path, r.Body);
+    })) { LocalId = "profile-1" };
+    withLocal.ReportPresence("me", "Aster", "idle").Wait();
+    withLocal.FetchRaids("me").Wait();
+    Check(bodies.Count == 2 && bodies[0].Contains("\"accountId\":\"me\"") && bodies.All(b => b.Contains("\"localId\":\"profile-1\"")),
+        "presence reports carry the account id; every request carries the local fallback id");
+    var picked = GuildApi.Handle(server, GuildApi.FetchPath, "{\"wire\":1,\"actor\":\"nobody\",\"accountId\":\"me\"}").Result;
+    Check(GuildWire.FromJson(picked.Body).View?.PresenceOf("me")?.Account == "me" && picked.Status == 200,
+        "the body's account id is the identity when no token is sent");
     var timeout = new RemoteGuildService(new FuncTransport("http://slow.test", _ => throw new TaskCanceledException()));
     Check(timeout.Fetch("me").Result.Status == GuildReplyStatus.Unavailable
         && timeout.FailureCaption == "Connection timed out", "a timeout can be shown separately from a refused connection");

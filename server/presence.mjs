@@ -2,7 +2,9 @@
 // Unix ms) and doing what. Written whole through createTextFileStore (temp file + rename), the same as guild.json.
 //
 // Identity is the actor id the HTTP layer resolved: the login token's account id when the request carried a valid
-// bearer token, else the body's "actor". An entry remembers whether its last report came with a token ("signedIn").
+// bearer token, else the body's "accountId" (or "actor"). Each entry carries that id as "accountId" (the same value
+// as "id": presence is keyed by account, never by display name). An entry remembers whether its last report came
+// with a token ("signedIn").
 //
 // Writes are coalesced: a new member, a changed action or name, or a token change is written at once; a repeat of
 // the same action is written at most every PRESENCE_WRITE_EVERY_MS (flush() writes anything still pending, and
@@ -22,7 +24,7 @@ const text = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
  * @param {{ store: { read(): string|null, write(text: string): void }, clock: () => number }} deps
  */
 export function createPresenceLedger({ store, clock }) {
-  const entries = new Map(); // id -> { id, name, lastActiveUnixMs, action, signedIn }
+  const entries = new Map(); // id -> { id, accountId, name, lastActiveUnixMs, action, signedIn }
   let unavailableReason = null;
   let dirty = false;
   let lastWriteMs = 0;
@@ -43,7 +45,7 @@ export function createPresenceLedger({ store, clock }) {
         if (!id) continue;
         let at = Number.isSafeInteger(e.lastActiveUnixMs) && e.lastActiveUnixMs > 0 ? e.lastActiveUnixMs : 0;
         if (at > now) at = now; // the OS clock was set back since the save: never "seen in the future"
-        entries.set(id, { id, name: text(e.name, MAX_NAME), lastActiveUnixMs: at, action: text(e.action, MAX_ACTION), signedIn: e.signedIn === true });
+        entries.set(id, { id, accountId: id, name: text(e.name, MAX_NAME), lastActiveUnixMs: at, action: text(e.action, MAX_ACTION), signedIn: e.signedIn === true });
       }
       trim();
       loadedFromFile = true;
@@ -95,7 +97,7 @@ export function createPresenceLedger({ store, clock }) {
       if (!id) return;
       const before = entries.get(id);
       const next = {
-        id, name: text(name, MAX_NAME) || before?.name || "", lastActiveUnixMs: Math.max(now, before?.lastActiveUnixMs ?? 0),
+        id, accountId: id, name: text(name, MAX_NAME) || before?.name || "", lastActiveUnixMs: Math.max(now, before?.lastActiveUnixMs ?? 0),
         action: text(action, MAX_ACTION) || "active",
         signedIn: signedIn === undefined ? before?.signedIn === true : signedIn === true,
       };

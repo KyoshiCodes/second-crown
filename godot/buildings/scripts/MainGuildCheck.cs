@@ -447,6 +447,7 @@ public partial class Main
         Click(_visitGoButton);
         await Frames(8);
         Check(Visiting && _visit.Owner == _player.Name && _visit.Source == "visit card" && _visit.Hero != null, "your visit card opens as a snapshot");
+        Check(_visit.OwnerId == MyGuildId && cardText.Contains($"\"ownerId\": \"{MyGuildId}\""), "the visit card carries your account id");
         var mint = _visit.Tiles.FirstOrDefault(t => t.Kind == "Mint");
         Check(mint.State == BuildingState.Damaged, "the card carries the board's wear (damaged Mint)");
         Check(_visit.Modifiers.SameEffect(boardOnly with { }) || _visit.Modifiers.SameEffect(ReadKingdom()), "the card's kingdom bonus is the board's own (no guild part)");

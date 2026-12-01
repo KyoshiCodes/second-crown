@@ -42,7 +42,7 @@ public interface IGuildTransport
 /// POST /api/guild/donate    { "wire": 1, "actor": "p-1", "store": "Wood", "amount": 25 }
 /// POST /api/guild/build     { "wire": 1, "actor": "p-1", "hall": "war_hall" }
 /// POST /api/guild/tier      { "wire": 1, "actor": "p-1" }
-/// POST /api/guild/presence  { "wire": 1, "actor": "p-1", "name": "Aster", "action": "in the guild hold" }
+/// POST /api/guild/presence  { "wire": 1, "actor": "p-1", "accountId": "p-1", "name": "Aster", "action": "in the guild hold" }
 /// POST /api/guild/stores    { "wire": 1, "actor": "p-1", "stores": { "Food": 120, "Wood": 75, "Stone": 0, "Gold": 10 } }
 /// POST /api/raids/fetch     { "wire": 1, "actor": "p-1" }
 /// POST /api/raids/declare   { "wire": 1, "actor": "p-1", "attacker": { ...RaidWire fighter... }, "target": { ...RaidWire target... } }
@@ -53,7 +53,10 @@ public interface IGuildTransport
 /// "actor" is the prototype's stand-in for a signed-in session. When the request carries a game token
 /// (<c>Authorization: Bearer &lt;token&gt;</c>, see <see cref="RemoteGuildService.AccessToken"/>) the Node server takes the
 /// player from the token and ignores "actor"; a token it does not know is answered <c>401</c>. With no token the
-/// server (and <see cref="Handle"/>) uses "actor", which keeps the local stub and offline tests working. A malformed body or an unsupported wire answers <c>400</c>, an unknown path <c>404</c> (plain text).
+/// server (and <see cref="Handle"/>) uses "accountId" when the body has one, else "actor", which keeps the local stub
+/// and offline tests working. Identity is never a display name. <see cref="RemoteGuildService.LocalId"/> adds
+/// "localId" (the client's stable local fallback id) to every body, so a signed-in player still receives raid notices
+/// for a visit card they shared under that id while offline. A malformed body or an unsupported wire answers <c>400</c>, an unknown path <c>404</c> (plain text).
 /// </summary>
 public static class GuildApi
 {
@@ -74,7 +77,9 @@ public static class GuildApi
     public static GuildHttpRequest Donate(string actor, string store, int amount) => new(DonatePath, Body(actor, ("store", store), ("amount", amount)));
     public static GuildHttpRequest StartBuild(string actor, string hall) => new(BuildPath, Body(actor, ("hall", hall)));
     public static GuildHttpRequest UnlockTier(string actor) => new(TierPath, Body(actor));
-    public static GuildHttpRequest Presence(string actor, string name, string action) => new(PresencePath, Body(actor, ("name", name), ("action", action)));
+    /// <summary>The presence report carries the account id explicitly (the same id as "actor"; a token still wins).</summary>
+    public static GuildHttpRequest Presence(string actor, string name, string action) =>
+        new(PresencePath, Body(actor, ("accountId", actor ?? ""), ("name", name), ("action", action)));
     public static GuildHttpRequest ReportStores(string actor, IReadOnlyDictionary<string, long> stores)
     {
         var so = new JsonObject();
@@ -124,7 +129,9 @@ public static class GuildApi
         }
         try
         {
-            string actor = accountId ?? Str(o, "actor");
+            // Identity: the verified token's account, else the body's account id, else "actor" (older clients).
+            string bodyAccount = Str(o, "accountId").Trim();
+            string actor = accountId ?? (bodyAccount.Length > 0 ? bodyAccount : Str(o, "actor"));
             switch (path)
             {
                 case FetchPath: return Ok(await service.Fetch(actor));
@@ -218,6 +225,13 @@ public sealed class RemoteGuildService : IGuildService, IDisposable
     /// </summary>
     public string? AccessToken { get; set; }
 
+    /// <summary>
+    /// The client's stable local fallback id (its profile id), sent as "localId" with every request when set. While
+    /// signed in the actor is the server account; this lets the server also match raid notices addressed to the id
+    /// the player used offline. Null or empty sends nothing.
+    /// </summary>
+    public string? LocalId { get; set; }
+
     /// <summary>The last call was answered 401: the server did not accept <see cref="AccessToken"/>. Cleared by a good reply.</summary>
     public bool SignInRefused { get; private set; }
 
@@ -255,6 +269,11 @@ public sealed class RemoteGuildService : IGuildService, IDisposable
     {
         GuildHttpResponse response;
         if (!string.IsNullOrEmpty(AccessToken)) request = request with { Bearer = AccessToken };
+        if (!string.IsNullOrWhiteSpace(LocalId) && JsonNode.Parse(request.Body) is JsonObject withLocal)
+        {
+            withLocal["localId"] = DefenderMatch.Clean(LocalId);
+            request = request with { Body = withLocal.ToJsonString() };
+        }
         try
         {
             response = await _transport.Send(request);

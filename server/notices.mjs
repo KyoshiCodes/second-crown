@@ -2,16 +2,20 @@
 // gets one short notice: who raided, the result, whether loot was taken and which building was damaged. Written
 // whole through createTextFileStore (temp file + rename), the same as guild.json.
 //
-// Who is the defender: a snapshot target only knows its holder's display name (visit cards carry no account id yet),
-// so a notice is addressed to that name, compared without case. A province's holder is a rival house, not a player,
-// so province raids make no notice. The first account whose known name matches (token account name, guild member
-// name or last presence name) receives it on its next guild or raid fetch; it is then marked read and never sent
-// again. If the "read" write fails, a restart can send the notice again. The client skips IDs it has already shown.
+// Who is the defender: the raided hold's account id (raid.holderId, copied from the visit card the raider saw). A
+// notice with an account id ("defenderId") goes only to the caller whose identity is that id: the login token's
+// account when signed in, else the request's account id (the client's stable local fallback id). Display names are
+// not used for it, so two players with the same name never get each other's notices.
+// Fallback for old visit cards that carry no account id: the notice is addressed to the holder's display name,
+// compared without case, and the first account whose known name matches (token account name, guild member name or
+// last presence name) receives it. A province's holder is a rival house, not a player, so province raids make no
+// notice. A notice is sent once on the defender's next guild or raid fetch and then marked read. If the "read" write
+// fails, a restart can send it again; the client skips IDs it has already shown.
 //
 // A notice is keyed by its raid (id + declaration time), so a raid that is resolved again after a restart (its
 // raids.json write had failed) never makes a second one. No game rule lives here; the text follows the raid result.
 
-import { tileLabel } from "./raidrules.mjs";
+import { tileLabel, accountIdText } from "./raidrules.mjs";
 import { STORES } from "./guildrules.mjs";
 
 export const NOTICES_VERSION = 1;
@@ -22,6 +26,20 @@ export const NOTICES_PER_REPLY = 8;
 
 export const defenderKey = (name) => String(name ?? "").trim().toLowerCase();
 const NOBODY = new Set(["", "unknown"]);
+
+/**
+ * The matching rule (one place for notices and for the guild service's "is this raid on the caller's hold"):
+ * a hold with an account id matches only that id; a hold without one (old visit card) matches by display name.
+ * ids: the caller's account ids; names: the caller's known display names.
+ */
+export function addressedTo(holderId, holderName, ids, names) {
+  const id = accountIdText(holderId);
+  if (id) return ids.has(id);
+  const key = defenderKey(holderName);
+  if (NOBODY.has(key)) return false;
+  for (const n of names) if (defenderKey(n) === key) return true;
+  return false;
+}
 
 /** The notice text for a resolved raid (the Godot stub builds the same text in DefenderNotice.cs). */
 export function noticeFor(raid) {
@@ -112,24 +130,26 @@ export function createNoticeLedger({ store }) {
     record(raid) {
       if (unavailableReason !== null || raid?.status !== "Resolved" || !raid.result || raid.kind !== "Snapshot") return false;
       const defender = defenderKey(raid.holder);
-      if (NOBODY.has(defender)) return false;
+      const defenderId = accountIdText(raid.holderId);
+      if (!defenderId && NOBODY.has(defender)) return false;
       if (notices.some((n) => n.raidId === raid.id && n.declaredAtUnixMs === raid.declaredAtUnixMs)) return false;
-      notices.push({ id: `notice-${nextId++}`, defender, read: false, readAtUnixMs: 0, ...noticeFor(raid) });
+      notices.push({ id: `notice-${nextId++}`, defender, ...(defenderId ? { defenderId } : {}), read: false, readAtUnixMs: 0,
+        ...noticeFor(raid) });
       trim();
       dirty = true;
       return true;
     },
 
     /**
-     * Unread notices addressed to any of names (oldest first, at most NOTICES_PER_REPLY), marked read and written.
+     * Unread notices for the caller (oldest first, at most NOTICES_PER_REPLY), marked read and written. ids: the
+     * caller's account ids; names: their display names (used only for notices without a defenderId).
      * A failed write still returns them (at-least-once) and leaves the ledger dirty for the next call.
      */
-    take(names, now) {
+    take({ ids = new Set(), names = [] }, now) {
       if (unavailableReason !== null) return [];
       if (dirty && !save(now)) return [];
-      const keys = new Set([...names].map(defenderKey).filter((k) => !NOBODY.has(k)));
-      if (keys.size === 0) return [];
-      const mine = notices.filter((n) => !n.read && keys.has(n.defender)).slice(0, NOTICES_PER_REPLY);
+      if (ids.size === 0 && [...names].every((n) => NOBODY.has(defenderKey(n)))) return [];
+      const mine = notices.filter((n) => !n.read && addressedTo(n.defenderId, n.defender, ids, names)).slice(0, NOTICES_PER_REPLY);
       for (const n of mine) { n.read = true; n.readAtUnixMs = now; }
       if (mine.length > 0) save(now);
       return mine.map(wireNotice);

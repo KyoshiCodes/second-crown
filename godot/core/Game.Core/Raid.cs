@@ -88,6 +88,8 @@ public sealed record RaidTarget
     public string Name { get; init; } = "";
     /// <summary>Who holds it ("the Ashen Banner", or the snapshot's owner).</summary>
     public string Holder { get; init; } = "";
+    /// <summary>The snapshot owner's account id from the visit card ("" for provinces and old cards without one).</summary>
+    public string HolderId { get; init; } = "";
     public RaidFighter Defender { get; init; } = RaidFighter.Garrison("Garrison", 1, null);
     public IReadOnlyDictionary<string, int> Stores { get; init; } = new ReadOnlyDictionary<string, int>(new Dictionary<string, int>());
     public IReadOnlyList<VisitTile> Tiles { get; init; } = Array.Empty<VisitTile>();
@@ -98,12 +100,13 @@ public sealed record RaidTarget
 
     public static RaidTarget Create(RaidTargetKind kind, string id, string name, string holder, RaidFighter defender,
         IReadOnlyDictionary<string, int>? stores, IEnumerable<VisitTile>? tiles,
-        long revision = 1, int fallen = 0, int held = 0) => new()
+        long revision = 1, int fallen = 0, int held = 0, string holderId = "") => new()
     {
         Kind = kind,
         Id = id,
         Name = string.IsNullOrWhiteSpace(name) ? "Unknown hold" : name.Trim(),
         Holder = string.IsNullOrWhiteSpace(holder) ? "Unknown" : holder.Trim(),
+        HolderId = kind == RaidTargetKind.Snapshot ? DefenderMatch.Clean(holderId) : "",
         Defender = defender.Sane(),
         Stores = new ReadOnlyDictionary<string, int>(Guild.Stores.ToDictionary(s => s,
             s => Math.Max(0, stores != null && stores.TryGetValue(s, out int v) ? v : 0))),
@@ -115,15 +118,16 @@ public sealed record RaidTarget
 
     /// <summary>
     /// The raid target for a visited snapshot. The key comes from the owner, the source and the save time, so the same
-    /// card always names the same hold. The defender is the saved hero when there is one, else a garrison sized by
-    /// the hold's units. The snapshot itself is only read.
+    /// card always names the same hold (the account id is not part of the key, so old and new cards keep their keys).
+    /// The defender is the saved hero when there is one, else a garrison sized by the hold's units. The holder's
+    /// account id (<see cref="KingdomVisit.OwnerId"/>) rides along for the defender notice. The snapshot is only read.
     /// </summary>
     public static RaidTarget FromVisit(KingdomVisit v)
     {
         string id = "snap:" + RaidRules.Hash($"{v.Owner}|{v.Source}|{v.LastActiveUnixMs}").ToString("x16");
         var defender = v.Hero?.Fighter is { } f ? f with { Name = v.Owner }
             : RaidFighter.Garrison($"{v.Owner}'s garrison", 4 + 2 * v.Units.Count, v.Modifiers, v.Units.Count);
-        return Create(RaidTargetKind.Snapshot, id, $"{v.Owner}'s hold", v.Owner, defender, v.Stores, v.Tiles);
+        return Create(RaidTargetKind.Snapshot, id, $"{v.Owner}'s hold", v.Owner, defender, v.Stores, v.Tiles, holderId: v.OwnerId);
     }
 }
 
@@ -332,7 +336,7 @@ public static class RaidRules
         if (!r.Victory) return t with { Revision = t.Revision + 1, Held = t.Held + 1 };
         var stores = t.Stores.ToDictionary(kv => kv.Key, kv => Math.Max(0, kv.Value - (r.Loot.TryGetValue(kv.Key, out int v) ? v : 0)));
         var tiles = t.Tiles.Select(x => r.Damaged is { } d && x.Row == d.Row && x.Col == d.Col ? d : x).ToList();
-        return RaidTarget.Create(t.Kind, t.Id, t.Name, t.Holder, t.Defender, stores, tiles, t.Revision + 1, t.Fallen + 1, t.Held);
+        return RaidTarget.Create(t.Kind, t.Id, t.Name, t.Holder, t.Defender, stores, tiles, t.Revision + 1, t.Fallen + 1, t.Held, t.HolderId);
     }
 
     /// <summary>Only buildings take raid damage (groves, meadows and fields do not).</summary>
@@ -350,5 +354,32 @@ public static class RaidRules
             sb.Append(kind[i]);
         }
         return sb.ToString();
+    }
+}
+
+/// <summary>
+/// Who a raid on a snapshot hold is addressed to (the same rule as server/notices.mjs addressedTo). A hold with an
+/// account id matches only that id, so two players with the same display name never get each other's notices. A hold
+/// without one (an old visit card) falls back to its display name, compared without case; "Unknown" matches nobody.
+/// </summary>
+public static class DefenderMatch
+{
+    public const int MaxAccountId = 64;
+
+    /// <summary>An account id as stored: trimmed, at most <see cref="MaxAccountId"/> characters, "" when missing.</summary>
+    public static string Clean(string? id)
+    {
+        string t = (id ?? "").Trim();
+        return t.Length > MaxAccountId ? t[..MaxAccountId] : t;
+    }
+
+    /// <summary>True when a hold (account id, display name) belongs to a player with these account ids and names.</summary>
+    public static bool AddressedTo(string? holderId, string? holderName, IEnumerable<string?> ids, IEnumerable<string?> names)
+    {
+        string id = Clean(holderId);
+        if (id.Length > 0) return ids.Any(x => Clean(x) == id);
+        string name = (holderName ?? "").Trim();
+        if (name.Length == 0 || name.Equals("unknown", StringComparison.OrdinalIgnoreCase)) return false;
+        return names.Any(n => string.Equals((n ?? "").Trim(), name, StringComparison.OrdinalIgnoreCase));
     }
 }

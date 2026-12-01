@@ -27,6 +27,8 @@ public sealed record RaidRecord
     public string TargetId { get; init; } = "";
     public string TargetName { get; init; } = "";
     public string TargetHolder { get; init; } = "";
+    /// <summary>The raided hold's account id ("" for provinces and old visit cards); its defender notice goes there.</summary>
+    public string TargetHolderId { get; init; } = "";
     public RaidTargetKind Kind { get; init; }
     public long TargetRevision { get; init; }
     public long DeclaredAtUnixMs { get; init; }
@@ -184,9 +186,10 @@ public sealed partial class LocalGuildService
             if (target.Kind != RaidTargetKind.Snapshot || !target.Id.StartsWith("snap:")) return Task.FromResult(No("No such province"));
             // Stub trust: the first sight of a snapshot registers it as sent (a server would hold the snapshot itself).
             known = RaidTarget.Create(RaidTargetKind.Snapshot, target.Id, target.Name, target.Holder, target.Defender,
-                target.Stores, target.Tiles);
+                target.Stores, target.Tiles, holderId: target.HolderId);
         }
-        if (known.Kind == RaidTargetKind.Snapshot && string.Equals(known.Holder, attacker.Name, StringComparison.OrdinalIgnoreCase))
+        // Your own hold: by account id when the card carries one, else (old cards) by display name.
+        if (known.Kind == RaidTargetKind.Snapshot && DefenderMatch.AddressedTo(known.HolderId, known.Holder, new[] { actorId }, new[] { attacker.Name }))
             return Task.FromResult(No("You cannot raid your own hold"));
         if (_raids.Any(r => r.Marching && r.AttackerId == actorId)) return Task.FromResult(No("Your raiders are already marching"));
         if (_raids.Any(r => r.Marching && r.TargetId == known.Id)) return Task.FromResult(No($"{known.Name} is already under attack"));
@@ -204,6 +207,7 @@ public sealed partial class LocalGuildService
             TargetId = known.Id,
             TargetName = known.Name,
             TargetHolder = known.Holder,
+            TargetHolderId = known.HolderId,
             Kind = known.Kind,
             TargetRevision = known.Revision,
             DeclaredAtUnixMs = now,

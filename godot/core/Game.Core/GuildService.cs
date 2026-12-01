@@ -21,11 +21,16 @@ public enum GuildReplyStatus
 
 /// <summary>
 /// Where a guild member is and what they are doing, as the service last heard it. <see cref="LastActiveUnixMs"/> is the
-/// service's own clock (0 = not seen since the service started).
+/// service's own clock (0 = not seen since the service started). <see cref="AccountId"/> is the account the entry
+/// belongs to (the server account when signed in, else the local fallback id); "" from an older server means the
+/// member id, which is the same value.
 /// </summary>
-public sealed record GuildPresence(string MemberId, string Name, long LastActiveUnixMs, string Action)
+public sealed record GuildPresence(string MemberId, string Name, long LastActiveUnixMs, string Action, string AccountId = "")
 {
     public const int MaxActionLength = 40;
+
+    /// <summary>The account this presence belongs to (never the display name).</summary>
+    public string Account => AccountId.Length > 0 ? AccountId : MemberId;
 
     /// <summary>"Bryn · donating Stone · 3m ago", or "Odo · not seen yet".</summary>
     public string Line(long nowUnixMs) => LastActiveUnixMs <= 0
@@ -434,7 +439,7 @@ public sealed partial class LocalGuildService : IGuildService
         action = (action ?? "").Trim();
         if (action.Length == 0) action = "active";
         if (action.Length > GuildPresence.MaxActionLength) action = action[..GuildPresence.MaxActionLength];
-        _presence[m.Id] = new GuildPresence(m.Id, m.Name, now, action);
+        _presence[m.Id] = new GuildPresence(m.Id, m.Name, now, action, m.Id);
     }
 
     private bool Save(long now)

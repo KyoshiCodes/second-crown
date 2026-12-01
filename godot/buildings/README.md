@@ -970,7 +970,8 @@ and `raid_replay_*.png` in `exports/`. Run `dotnet run --project godot/core/Game
 the arrival boundary, and claim recovery after a failed write.
 
 **Defender notices.** The next guild, stores or raid reply can carry an unread notice when a raid on your shared hold
-snapshot resolves. Sign in with the display name used on the visit card. The card under the top-left toast shows the
+snapshot resolves. The notice is addressed to the account on the visit card, not to the display name (see
+**Account ids** below). The card under the top-left toast shows the
 result, raider, loot and damage. The footer shows server time and how many notices are waiting. Hover to read the full
 details and pause the twelve-second timer. Click to close the card. The local stub previews the same notice once it
 saves the raid result. Rival province raids have no defender notice.
@@ -981,8 +982,18 @@ Run the windowed `-- --raid` batch to check the preview and HTTP reply parsing. 
 **Presence on the server.** Guild roster activity and last-seen times are restored from
 `DATA_DIR/guild/presence.json` at startup. Confirmed snapshot raids also retain unread notices across restarts.
 
-**Not done yet.** Provinces never repair or refill. There is no defence log beyond the notice card, and notices are
-addressed by name until visit cards carry an account id.
+**Account ids (matching rule).** **Share mine** writes `"ownerId"` into the visit card. While you are signed in to the
+game server it is your server account id. Otherwise it is your profile id from `player.json`, a local fallback that
+stays the same for that profile. Your own board and hero saves use the same id. The id travels as the raid target's
+and raid record's `holderId`. The server sends the notice only to that account: the login token's account, or the
+request's `accountId` when no token is sent. Another player with the same display name gets nothing. Cards without
+`ownerId` (written before this change) fall back to display-name matching. While signed in, requests also carry your
+profile id as `localId`, so a card you shared while offline still reaches you. "You cannot raid your own hold" uses the
+same rule. Presence reports send `accountId`, and roster presence carries it back. The local stub applies the same rule
+(`GameCore.DefenderMatch`). The sample hold's account is `sample-rowan`, and the preview tooltip names the account.
+
+**Not done yet.** Provinces never repair or refill. There is no defence log beyond the notice card. Visit cards are
+not signed, so a hand-edited `ownerId` can misaddress a notice. The notice grants nothing.
 There is no troop loss: the raid is a war band copied from the hero. Numbers are placeholders.
 
 **Decided (2026-11-30).** The owner chose Node: the guild and raid rules are ported into standalone files in `server/`

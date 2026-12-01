@@ -10,7 +10,10 @@ namespace SecondCrownBuildings;
 ///
 ///   Sources    Guild ▸ Visit lists: a built-in sample hold, every .json in user://visits/ (visit cards, board saves or
 ///              hero saves someone sent you), and your own last board / hero save. "Share mine" writes a visit card
-///              (your board + hero + name) to user://visits/ so you can send the file to a friend.
+///              (your board + hero + name + account id) to user://visits/ so you can send the file to a friend.
+///   Account    a card carries "ownerId": your server account id when signed in, else your profile id (the stable
+///              local fallback in player.json). A raid on that hold notifies that account, not whoever shares the
+///              display name. Cards without it (older cards) still open; the server then matches by name.
 ///   Snapshot   a file is read once into a <see cref="KingdomVisit"/> (pure core): frozen tiles, units, modifiers, a hero
 ///              glance and the save time. Board saves go through the same checks as F6 (<see cref="ReadSave"/>), hero
 ///              saves through <see cref="HeroSave.FromJson"/>. The file is only ever read.
@@ -141,7 +144,8 @@ public partial class Main
             try
             {
                 var v = LoadVisit(src);
-                text = $"[b]{EscapeBbcode(v.Owner)}[/b] [color=#{dim}]· {v.Source}[/color]\n" +
+                string oldCard = v.Source == "visit card" && v.OwnerId.Length == 0 ? " · older card, no account id" : "";
+                text = $"[b]{EscapeBbcode(v.Owner)}[/b] [color=#{dim}]· {v.Source}{oldCard}[/color]\n" +
                        $"[color=#{GuildHex}]{VisitBonusLabel(v)} · {v.Modifiers.EffectText()}[/color]\n{v.Presence(UnixMsNow())}";
             }
             catch (System.Exception e) when (e is SaveFormatException or System.FormatException or System.IO.IOException or System.UnauthorizedAccessException)
@@ -158,9 +162,10 @@ public partial class Main
 
     // ---------------------------------------------------------------- reading a snapshot (never writes)
 
-    private KingdomVisit LoadVisit(VisitSource src) => src.Sample ? SampleVisit() : ReadVisitFile(src.Path, src.Label);
+    /// <summary>Your own saves are your hold: they carry your account id. Other bare saves have none.</summary>
+    private KingdomVisit LoadVisit(VisitSource src) => src.Sample ? SampleVisit() : ReadVisitFile(src.Path, src.Label, src.Own ? MyGuildId : "");
 
-    private KingdomVisit ReadVisitFile(string path, string label)
+    private KingdomVisit ReadVisitFile(string path, string label, string ownerId = "")
     {
         if (!System.IO.File.Exists(path)) throw new SaveFormatException("the file is gone", "Visit not found");
         string text = System.IO.File.ReadAllText(path);
@@ -173,17 +178,19 @@ public partial class Main
             int version = Int(Field(d, "version"), "version");
             if (version < 1 || version > VisitCardVersion) throw new SaveFormatException($"visit card version {version} is not supported");
             string owner = Str(Field(d, "owner"), "owner");
+            // Optional: cards written before account ids have none (the server then falls back to the name).
+            string cardOwnerId = d.TryGetValue("ownerId", out var idv) ? Str(idv, "ownerId") : "";
             long savedAt = (long)Num(Field(d, "savedAtUnixMs"), "savedAtUnixMs");
             var board = d.TryGetValue("board", out var bv) ? ReadSave(bv) : null;
             GameCore.Hero hero = d.TryGetValue("hero", out var hv) ? HeroSave.FromJson(Str(hv, "hero"), out _) : null;
-            return MakeVisit(owner, "visit card", savedAt, board, hero);
+            return MakeVisit(owner, "visit card", savedAt, board, hero, cardOwnerId);
         }
         if (d.ContainsKey("buildings") && d.ContainsKey("stores"))
-            return MakeVisit(label, "board save", modified, ReadSave(json.Data), null);
+            return MakeVisit(label, "board save", modified, ReadSave(json.Data), null, ownerId);
         if (d.ContainsKey("rng") && d.ContainsKey("style"))
         {
             var hero = HeroSave.FromJson(text, out long at);
-            return MakeVisit(label, "hero save · default hold shown", at > 0 ? at : modified, null, hero);
+            return MakeVisit(label, "hero save · default hold shown", at > 0 ? at : modified, null, hero, ownerId);
         }
         throw new SaveFormatException("not a board save, hero save or visit card");
     }
@@ -206,7 +213,7 @@ public partial class Main
     private static string KindName(string kind) => kind == "WallsCorner" ? "Walls" : kind;
 
     /// <summary>A board save (or the default layout when only a hero is known) plus a hero, frozen into a snapshot.</summary>
-    private static KingdomVisit MakeVisit(string owner, string source, long lastActive, BoardSave board, GameCore.Hero hero)
+    private static KingdomVisit MakeVisit(string owner, string source, long lastActive, BoardSave board, GameCore.Hero hero, string ownerId = "")
     {
         var tiles = new Dictionary<(int, int), VisitTile>();
         for (int r = 0; r < Rows; r++)
@@ -226,7 +233,7 @@ public partial class Main
             : hero?.Kingdom ?? KingdomModifierSnapshot.None;
         return KingdomVisit.Create(owner, source, lastActive, ordered,
             board?.Units.Select(u => new VisitUnit(u.Kind, u.Row, u.Col)), modifiers,
-            hero == null ? null : HeroGlance.From(hero), board?.Stores, board == null ? "" : board.Weather.ToString().ToLower());
+            hero == null ? null : HeroGlance.From(hero), board?.Stores, board == null ? "" : board.Weather.ToString().ToLower(), ownerId);
     }
 
     /// <summary>A built-in neighbour so visiting works with no files: a worn Barracks, a damaged Chapel, an Academy, a
@@ -243,14 +250,17 @@ public partial class Main
                 new("Infirmary", 5, 3, 1f, WearStage.Worn),
             },
             new List<SavedUnit> { new("Knight", 5, 0, 1f, null), new("Archer", 5, 4, 1f, null) });
-        var pre = MakeVisit("Rowan of Ashford", "sample", 0, board, null);
+        var pre = MakeVisit("Rowan of Ashford", "sample", 0, board, null, SampleOwnerId);
         var hero = new GameCore.Hero(77, UnixMsNow() - 25_000 - 2500L * GameCore.Hero.TickMs);
         hero.SetKingdom(pre.Modifiers);
         hero.SetFoe("grey_wolf");
         hero.Run(2500, null);
         hero.StartExpedition();
-        return MakeVisit("Rowan of Ashford", "sample", UnixMsNow() - 25_000, board, hero);
+        return MakeVisit("Rowan of Ashford", "sample", UnixMsNow() - 25_000, board, hero, SampleOwnerId);
     }
+
+    /// <summary>The sample neighbour's account id (a fixed stand-in, so the stub exercises account-based matching).</summary>
+    private const string SampleOwnerId = "sample-rowan";
 
     // ---------------------------------------------------------------- share (writes only your own card)
 
@@ -269,6 +279,7 @@ public partial class Main
             ["kind"] = VisitCardKind,
             ["version"] = VisitCardVersion,
             ["owner"] = name,
+            ["ownerId"] = MyGuildId, // server account when signed in, else the profile id (stable local fallback)
             ["color"] = $"#{(_player?.Color ?? UiTheme.Gold).ToHtml(false)}",
             ["savedAtUnixMs"] = now,
             ["board"] = BoardSaveData(),

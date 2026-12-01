@@ -46,10 +46,10 @@ test("presence: written to presence.json and restored after a restart", () => {
   const saved = JSON.parse(presenceStore.text);
   assert.equal(saved.version, 1);
   assert.deepEqual(saved.entries.find((e) => e.id === "me"),
-    { id: "me", name: "Aster", lastActiveUnixMs: T0 + 5000, action: "in the guild hold", signedIn: true });
+    { id: "me", accountId: "me", name: "Aster", lastActiveUnixMs: T0 + 5000, action: "in the guild hold", signedIn: true });
   clock.now += 60_000;
   const after = make().fetch("me").view.presence.find((p) => p.id === "me");
-  assert.deepEqual(after, { id: "me", name: "Aster", lastActiveUnixMs: T0 + 5000, action: "in the guild hold" },
+  assert.deepEqual(after, { id: "me", accountId: "me", name: "Aster", lastActiveUnixMs: T0 + 5000, action: "in the guild hold" },
     "last seen and activity survive the restart (wall-clock ms)");
 });
 

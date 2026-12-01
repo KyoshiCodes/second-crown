@@ -279,7 +279,7 @@ test("presence and rename", () => {
   const p = svc.reportPresence("me", "Aster the Bold", "  in the guild hold  ");
   assert.equal(p.status, "Ok");
   const mine = p.view.presence.find((x) => x.id === "me");
-  assert.deepEqual(mine, { id: "me", name: "Aster the Bold", lastActiveUnixMs: T0, action: "in the guild hold" });
+  assert.deepEqual(mine, { id: "me", accountId: "me", name: "Aster the Bold", lastActiveUnixMs: T0, action: "in the guild hold" });
   assert.equal(p.view.presence.find((x) => x.id === "local-member").lastActiveUnixMs, 0);
   const rev = p.view.revision;
   assert.equal(svc.reportPresence("me", "Aster the Bold", "idle").view.revision, rev);
