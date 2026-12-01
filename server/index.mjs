@@ -11,11 +11,11 @@ import { createJoinableHolds } from "./join.mjs";
 import { createHoldStore } from "./keep.mjs";
 import { createAddressCap, MAX_GUESTS_PER_ADDRESS, MAX_NEW_HOLDS_PER_ADDRESS, GUEST_CAP } from "./cap.mjs";
 import { isNonce, nonceCookie, clearNonceCookie, stateMatches, callbackHash, BAD_STATE } from "./nonce.mjs";
-import { safeDecode, guardRoute, BAD_ADDRESS } from "./guard.mjs";
+import { safeDecode, guardRoute, BAD_ADDRESS, ROUTE_FAILED } from "./guard.mjs";
 import { claimGuestId, GUEST_ID_TAKEN } from "./guestid.mjs";
 import { createStaticServer } from "./static.mjs";
 import { createGuildService } from "./guildservice.mjs";
-import { handleGuildApi, isGuildApiPath, MAX_GUILD_BODY } from "./guildhttp.mjs";
+import { guildApiError, handleGuildApi, isGuildApiPath, MAX_GUILD_BODY } from "./guildhttp.mjs";
 import { createTextFileStore, monotonicClock } from "./guildstore.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -44,13 +44,14 @@ function readUsers() {
 function writeUsers(u) {
   fs.writeFileSync(USERS, JSON.stringify(u, null, 2));
 }
-function json(res, code, body) {
+function json(res, code, body, headers) {
   const data = JSON.stringify(body);
   res.writeHead(code, {
     "Content-Type": "application/json",
     "Access-Control-Allow-Origin": ORIGIN,
     "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Hold-Key",
     "Access-Control-Allow-Methods": "GET,POST,PUT,OPTIONS",
+    ...headers,
   });
   res.end(data);
 }
@@ -84,7 +85,7 @@ function clientAddress(req) {
 function newCode() {
   return crypto.randomBytes(3).toString("hex");
 }
-function readBody(req, limit = MAX_SAVE_BYTES) {
+function readBody(req, limit = MAX_SAVE_BYTES, destroyOnOverflow = true) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
@@ -92,7 +93,8 @@ function readBody(req, limit = MAX_SAVE_BYTES) {
       size += c.length;
       if (size > limit) {
         reject(new SaveGateError(413, "Request is too large."));
-        req.destroy();
+        if (destroyOnOverflow) req.destroy();
+        else req.pause(); // The caller sends Connection: close after the error reply.
         return;
       }
       chunks.push(c);
@@ -207,6 +209,34 @@ const joinable = createJoinableHolds({
   store: createHoldStore(SAVES),
   holdCap: createAddressCap({ max: MAX_NEW_HOLDS_PER_ADDRESS }),
 });
+
+async function serveGuildApi(req, res, pathname) {
+  const headers = { "Cache-Control": "no-store" };
+  let reply;
+  try {
+    const authorization = req.headers.authorization;
+    const token = /^Bearer (\S+)$/i.exec(authorization ?? "")?.[1];
+    const account = token ? userFromToken(token) : null;
+    if (authorization !== undefined && !account) {
+      return json(res, 401, guildApiError(pathname, 401, "Game sign-in was refused. Check the bearer token.").body,
+        { ...headers, "WWW-Authenticate": "Bearer" });
+    }
+    const body = req.method === "POST" ? await readBody(req, MAX_GUILD_BODY, false) : "";
+    reply = handleGuildApi(guilds, req.method, pathname, body, account?.id ?? null);
+  } catch (e) {
+    if (res.destroyed) return;
+    if (e instanceof SaveGateError && e.status === 413) {
+      return json(res, 413, guildApiError(pathname, 413, "The JSON body exceeds the 32 KiB limit.").body,
+        { ...headers, Connection: "close" });
+    }
+    console.error(`Guild API failed (${req.method} ${pathname}):`, e);
+    reply = guildApiError(pathname, 500, ROUTE_FAILED);
+  }
+  if (typeof reply.body === "string") return text(res, reply.status, reply.body, "text/plain; charset=utf-8");
+  if (reply.allow) headers.Allow = reply.allow;
+  return json(res, reply.status, reply.body, headers);
+}
+
 // wave/realtime-guard: a route that throws or rejects is answered 500 by guardRoute, not left to end the process.
 const server = http.createServer(guardRoute(async (req, res) => {
   let url;
@@ -217,22 +247,7 @@ const server = http.createServer(guardRoute(async (req, res) => {
     return json(res, 200, { ok: true, discord: Boolean(DISCORD_CLIENT_ID) });
   }
 
-  if (isGuildApiPath(url.pathname)) {
-    // A valid game token names the player; without one the body's "actor" does (prototype stand-in).
-    const token = bearer(req);
-    const account = token ? userFromToken(token) : null;
-    if (token && !account) return json(res, 401, { error: "unauthorized" });
-    let body = "";
-    if (req.method === "POST") {
-      try { body = await readBody(req, MAX_GUILD_BODY); } catch (e) {
-        if (e instanceof SaveGateError) return json(res, e.status, { error: e.message });
-        throw e;
-      }
-    }
-    const reply = handleGuildApi(guilds, req.method, url.pathname, body, account ? account.id : null);
-    if (typeof reply.body === "string") return text(res, reply.status, reply.body, "text/plain; charset=utf-8");
-    return json(res, reply.status, reply.body);
-  }
+  if (isGuildApiPath(url.pathname)) return serveGuildApi(req, res, url.pathname);
 
   if (req.method === "GET" && url.pathname === "/board") {
     return json(res, 200, { board: buildBoard() });
@@ -463,5 +478,7 @@ const server = http.createServer(guardRoute(async (req, res) => {
 }));
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`second-crown cloud on :${PORT} discord=${Boolean(DISCORD_CLIENT_ID)} dist=${fs.existsSync(DIST)}`);
+  const port = server.address().port;
+  console.log(`second-crown cloud on :${port} discord=${Boolean(DISCORD_CLIENT_ID)} dist=${fs.existsSync(DIST)}`);
+  console.log(`Godot guild base URL: http://localhost:${port} (endpoint list: /api)`);
 });

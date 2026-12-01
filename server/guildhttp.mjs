@@ -12,8 +12,8 @@
 //   POST /api/raids/declare   { "wire": 1, "actor": "p-1", "attacker": { ...fighter }, "target": { ...target } }
 //   POST /api/raids/claim     { "wire": 1, "actor": "p-1", "raid": "raid-3" }
 //
-// Every answer to a readable request is 200 with a GuildWire / RaidWire body, refusals included. A malformed body or
-// an unsupported wire is 400 with a "Refused" wire body; an unknown path under the API is 404 (plain text).
+// Service results use HTTP 200 with a GuildWire / RaidWire body, including rules refusals. HTTP request errors also
+// use the corresponding wire envelope, with "Refused" for 4xx and "Unavailable" for 5xx.
 // No request carries a time. "actor" is the prototype's stand-in for a signed-in player; when the request carries a
 // valid game token (Authorization: Bearer) the token's account id is used instead and "actor" is ignored.
 
@@ -29,16 +29,18 @@ export const MAX_GUILD_BODY = 32 * 1024;
 const MAX_ACTOR = 64;
 
 /** True for any path this module answers (the nine endpoints and anything else under them). */
-export const isGuildApiPath = (p) => p === "/api" || p === "/api/" || p.startsWith("/api/guild") || p.startsWith("/api/raids");
+export const isGuildApiPath = (p) => p === "/api" || p === "/api/" || /^\/api\/(?:guild|raids)(?:\/|$)/.test(p);
 
-export const INDEX_TEXT = "Second Crown guild server (Node)\nPOST JSON to:\n" + GUILD_API_PATHS.join("\n") + "\n";
+export const INDEX_TEXT = "Second Crown guild and raid API (wire 1)\n" +
+  "Use this server's origin as the Godot base URL. Leave /api off the base URL.\n" +
+  "POST application/json to:\n" + GUILD_API_PATHS.join("\n") + "\n";
 
-const isRaid = (p) => p.startsWith("/api/raids/");
-
-function refusedBody(path, message) {
-  return isRaid(path)
-    ? { wire: WIRE, status: "Refused", message, revision: 0, serverUnixMs: 0, persisted: true, targets: [], raids: [], claimed: {}, resolved: [] }
-    : { wire: WIRE, status: "Refused", message, finished: [], persisted: true };
+export function guildApiError(path, status, message, allow) {
+  const envelope = { wire: WIRE, status: status >= 500 ? "Unavailable" : "Refused", message, persisted: status < 500 };
+  const body = path === "/api/raids" || path.startsWith("/api/raids/")
+    ? { ...envelope, revision: 0, serverUnixMs: 0, targets: [], raids: [], claimed: {}, resolved: [] }
+    : { ...envelope, finished: [] };
+  return { status, body, allow };
 }
 
 function str(o, key) {
@@ -62,22 +64,19 @@ function int(o, key) {
  */
 export function handleGuildApi(service, method, rawPath, bodyText, accountId = null) {
   const path = rawPath.length > 1 ? rawPath.replace(/\/+$/, "") : rawPath;
-  if (method === "GET" && (path === "/api" || path === "/" || path === "")) return { status: 200, body: INDEX_TEXT };
-  if (!GUILD_API_PATHS.includes(path)) return { status: 404, body: `unknown endpoint ${path}` };
-  if (method !== "POST") return { status: 405, body: "use POST" };
+  if (path === "/api") return method === "GET" ? { status: 200, body: INDEX_TEXT }
+    : guildApiError(path, 405, "Use GET to list the guild and raid endpoints.", "GET");
+  if (!GUILD_API_PATHS.includes(path)) return guildApiError(path, 404, "Unknown endpoint. See GET /api for the available routes.");
+  if (method !== "POST") return guildApiError(path, 405, "Use POST with a JSON body.", "POST");
 
-  let o;
   try {
-    try { o = JSON.parse(bodyText ?? ""); } catch (e) { throw new WireError(e.message); }
+    let o;
+    try { o = JSON.parse(bodyText ?? ""); } catch { throw new WireError("the body is not valid JSON"); }
     if (o === null || typeof o !== "object" || Array.isArray(o)) throw new WireError("the body must be a JSON object");
     const wire = o.wire ?? 0;
-    if (!Number.isInteger(wire) || wire < 1 || wire > WIRE) throw new WireError(`wire ${wire} is not supported`);
-  } catch (e) {
-    if (e instanceof WireError) return { status: 400, body: refusedBody(path, `Bad request: ${e.message}`) };
-    throw e;
-  }
+    if (!Number.isInteger(wire)) throw new WireError("wire must be a whole number");
+    if (wire !== WIRE) throw new WireError(`wire ${wire} is not supported`);
 
-  try {
     const actor = accountId ?? str(o, "actor").trim().slice(0, MAX_ACTOR);
     let reply;
     switch (path) {
@@ -90,14 +89,14 @@ export function handleGuildApi(service, method, rawPath, bodyText, accountId = n
       case "/api/raids/fetch": reply = service.fetchRaids(actor); break;
       case "/api/raids/claim": reply = service.claimRaid(actor, str(o, "raid")); break;
       default: { // /api/raids/declare
-        const attacker = fighterFrom(o.attacker ?? (() => { throw new WireError("missing attacker"); })());
-        const target = targetFrom(o.target ?? (() => { throw new WireError("missing target"); })());
-        reply = service.declareRaid(actor, attacker, target);
+        if (o.attacker == null) throw new WireError("missing attacker");
+        if (o.target == null) throw new WireError("missing target");
+        reply = service.declareRaid(actor, fighterFrom(o.attacker), targetFrom(o.target));
       }
     }
     return { status: 200, body: reply };
   } catch (e) {
-    if (e instanceof WireError) return { status: 400, body: refusedBody(path, `Bad request: ${e.message}`) };
+    if (e instanceof WireError) return guildApiError(path, 400, `Bad request: ${e.message}`);
     throw e;
   }
 }

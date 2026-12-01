@@ -335,9 +335,9 @@ public partial class Main
 
             if (_guildSaveBlocked) _guildStatus = _guildNote = "";
             _guildSaveBlocked = false;
-            _guildPersisted = r.Persisted;
             if (r.View != null || r.Status == GuildReplyStatus.NoGuild)
             {
+                _guildPersisted = r.Persisted;
                 _guild = r.View;
                 _guildViewReceivedAt = ClockNow;
                 PublishKingdom();

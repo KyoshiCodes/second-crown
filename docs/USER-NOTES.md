@@ -2,13 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
-## 2026-11-30 — The live server now runs the guild and raids (Godot test bench)
+## 2026-11-30 — Connecting to the Node guild and raid server (Godot test bench)
 
-- **Play the guild on the Oracle server.** In the Godot test bench open **Staff tools ▸ Server ▸ Guild service**, press **Oracle** (it fills `http://129.153.17.72:8787`), then **Use HTTP**. Or start Godot with `-- --guild-url=http://129.153.17.72:8787`.
+- **Connect locally.** Run `node server/index.mjs` from the repo root. In **Staff tools ▸ Server ▸ Guild service**, paste the base URL printed by Node (usually `http://localhost:8787`) and press **Use HTTP**. Visit `http://localhost:8787/api` to check the route list. The **Oracle** preset fills the hosted address for a deployed server.
 - **Everyone on that server shares one guild.** The first player to found it is the Guild Master. Others can see it; joining is not built yet.
 - **The server keeps the time.** Hall builds take 20 s per tier and raids march 30 s on the server's clock, whatever your PC clock says. Nothing counts until the server confirms it.
-- **If the server has a problem saving,** the dock says **Unavailable** and nothing changes. Try again.
-- The web game is unchanged.
+- **If the first connection fails,** **Fallback on connect** switches the session to local saves and shows why. After a successful connection the dock keeps the last confirmed view and retries on the same server. A refusal such as an oversized request shows its reason.
 
 ## 2026-11-30 — The guild can talk to a real server (Godot test bench)
 

@@ -220,7 +220,7 @@ public sealed class RemoteGuildService : IGuildService, IDisposable
         }
 
         bool success = response.Status is >= 200 and < 300;
-        if (!success && response.Status != 400)
+        if (!success && response.Status is not (400 or 413))
             return HttpError<T>(response.Status);
 
         T? reply = null;
@@ -241,8 +241,18 @@ public sealed class RemoteGuildService : IGuildService, IDisposable
         return (reply, null);
     }
 
-    private (T? Reply, string? Error) HttpError<T>(int status) where T : class =>
-        Fail<T>(status == 404 ? "API missing (404)" : $"HTTP {status}", $"The guild server at {Endpoint} answered HTTP {status}.");
+    private (T? Reply, string? Error) HttpError<T>(int status) where T : class
+    {
+        string caption = status switch
+        {
+            401 => "Sign-in refused (401)",
+            404 => "API missing (404)",
+            405 => "API method refused (405)",
+            413 => "Request too large (413)",
+            _ => $"HTTP {status}",
+        };
+        return Fail<T>(caption, $"The guild server at {Endpoint} answered HTTP {status}.");
+    }
 
     private (T? Reply, string? Error) Fail<T>(string caption, string error) where T : class
     {

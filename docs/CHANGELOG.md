@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-11-30 — Node guild and raid API polish
+
+- The Node startup log prints the local Godot base URL, and `GET /api` lists all nine POST routes. HTTP request errors use the same guild or raid JSON envelope as service replies. Method refusals include `Allow`, and a body over 32 KiB receives a readable HTTP 413 before the connection closes.
+- The Godot adapter displays request-level refusal messages without replacing the last confirmed ledger. Guild changes and raid payouts still require a confirmed reply. All clocks used for guild and raid actions come from the Node service.
+- The Node HTTP check exercises all nine routes, wall-clock timestamps, restart, and the existing static app, board, account and Discord redirect routes. It also checks that the test server emits no errors.
+
 ## 2026-11-30 — Oracle server: guild and raid endpoints for the Godot prototype
 
 - **Server (`server/`):** nine POST endpoints (`/api/guild/fetch|found|donate|build|tier|presence`, `/api/raids/fetch|declare|claim`) answering `GuildWire` / `RaidWire` JSON, plus `GET /api` (plain-text index). Malformed body or unsupported `wire` → 400 with a `Refused` wire body; unknown path under `/api/guild` or `/api/raids` → 404; other methods → 405; body limit 32 KB.

@@ -199,6 +199,8 @@ public partial class Main
                 SetRaidStatus("Unavailable", GuildRetryNote(service, r.Message), GameHud.RefuseColor);
                 return r;
             }
+            // A request-level refusal explains the rejected action without sending a ledger.
+            if (r.Status == GuildReplyStatus.Refused && r.ServerUnixMs == 0) return r;
             // A matching claim can carry a payout even if its ledger view is older than the view on screen.
             CreditRaidLoot(r, claimId, actor);
             if (_raids != null && (r.Revision < _raids.Revision

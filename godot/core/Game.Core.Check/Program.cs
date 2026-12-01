@@ -1333,6 +1333,10 @@ foreach (var sc in scenarios)
     var protocolRefusal = new RemoteGuildService(new FuncTransport("http://refused.test", _ => Task.FromResult(badWire)));
     Check(protocolRefusal.Fetch("me").Result.Status == GuildReplyStatus.Refused && protocolRefusal.EverConnected
         && !protocolRefusal.Unreachable, "a protocol 400 with a wire refusal stays distinct from a failed exchange");
+    var tooLarge = new RemoteGuildService(new FuncTransport("http://limit.test", _ => Task.FromResult(new GuildHttpResponse(413,
+        RaidWire.ToJson(RaidReply.Unavailable("The JSON body exceeds the 32 KiB limit.") with { Status = GuildReplyStatus.Refused })))));
+    Check(tooLarge.DeclareRaid("me", vet, ford).Result is { Status: GuildReplyStatus.Refused, Message: "The JSON body exceeds the 32 KiB limit." }
+        && !tooLarge.Unreachable, "a wire 413 names the size limit without treating it as a lost connection");
     var partial = new RemoteGuildService(new FuncTransport("http://partial.test", _ => Task.FromResult(new GuildHttpResponse(200,
         "{\"wire\":1,\"status\":\"Ok\"}"))));
     Check(partial.Donate("me", "Wood", 25).Result.Status == GuildReplyStatus.Unavailable

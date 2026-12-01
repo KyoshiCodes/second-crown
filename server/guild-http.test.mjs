@@ -15,15 +15,21 @@ async function startServer(t) {
   fs.writeFileSync(path.join(dir, "users.json"), JSON.stringify({
     discord_a: { id: "discord_a", token: "alice", kind: "discord", name: "Alice" },
   }));
+  const dist = path.join(dir, "dist");
+  fs.mkdirSync(dist);
+  fs.writeFileSync(path.join(dist, "index.html"), "<main>Second Crown test app</main>");
   const probe = net.createServer();
   await new Promise((resolve) => probe.listen(0, "127.0.0.1", resolve));
   const port = probe.address().port;
   await new Promise((resolve) => probe.close(resolve));
+  const stderr = [];
   const start = () => {
     const child = spawn(process.execPath, [fileURLToPath(new URL("./index.mjs", import.meta.url))], {
-      env: { ...process.env, PORT: String(port), DATA_DIR: dir, APP_DIST: path.join(dir, "no-dist") },
+      env: { ...process.env, PORT: String(port), DATA_DIR: dir, APP_DIST: dist,
+        DISCORD_CLIENT_ID: "test-client", DISCORD_REDIRECT: `http://localhost:${port}/auth/discord/callback` },
       stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
     });
+    child.stderr.setEncoding("utf8").on("data", (chunk) => stderr.push(chunk));
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error("Server startup timed out")), 10000);
       child.stdout.once("data", () => { clearTimeout(timeout); resolve(child); });
@@ -36,6 +42,7 @@ async function startServer(t) {
     await stop();
     assert.ok(path.resolve(dir).startsWith(path.resolve(os.tmpdir()) + path.sep + "sc-guild-http-"));
     fs.rmSync(dir, { recursive: true, force: true });
+    assert.equal(stderr.join(""), "", "Node must log no unexpected errors");
   });
   return { base: `http://127.0.0.1:${port}`, dir, restart: async () => { await stop(); child = await start(); } };
 }
@@ -45,30 +52,45 @@ test("guild + raid endpoints on the live server", async (t) => {
   const post = async (p, body, headers = {}) => {
     const res = await fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json", ...headers },
       body: typeof body === "string" ? body : JSON.stringify(body) });
-    const text = await res.text();
-    let json = null;
-    try { json = JSON.parse(text); } catch { /* plain text */ }
-    return { status: res.status, json, text };
+    return { status: res.status, json: await res.json(), headers: res.headers };
   };
 
   // existing routes still answer
-  assert.equal((await fetch(base + "/health")).status, 200);
+  assert.deepEqual(await (await fetch(base + "/health")).json(), { ok: true, discord: true });
   assert.equal((await fetch(base + "/board")).status, 200);
+  assert.match(await (await fetch(base + "/")).text(), /Second Crown test app/);
+  assert.match(await (await fetch(base + "/api/guild-notes")).text(), /Second Crown test app/);
+  const me = await fetch(base + "/me", { headers: { Authorization: "Bearer alice" } });
+  assert.equal((await me.json()).id, "discord_a");
+  const nonce = "m6cvGsDFwnzrpxi-UF_CPA";
+  const login = await fetch(base + "/auth/discord?state=" + nonce, { redirect: "manual" });
+  assert.equal(login.status, 302);
+  const discord = new URL(login.headers.get("location"));
+  assert.equal(discord.origin, "https://discord.com");
+  assert.equal(discord.searchParams.get("state"), nonce);
+  assert.match(login.headers.get("set-cookie"), /sc_login=.*HttpOnly/);
+  assert.equal((await fetch(base + "/auth/discord/callback?state=" + nonce)).status, 400);
 
   const index = await fetch(base + "/api");
   assert.equal(index.status, 200);
   const indexText = await index.text();
   for (const p of GUILD_API_PATHS) assert.ok(indexText.includes(p), p);
-  assert.equal((await post("/api/guild/nope", { wire: 1 })).status, 404);
-  assert.equal((await fetch(base + "/api/guild/fetch")).status, 405);
+  const unknown = await post("/api/guild/nope", { wire: 1 });
+  assert.deepEqual([unknown.status, unknown.json.wire, unknown.json.status], [404, 1, "Refused"]);
+  const wrongMethod = await fetch(base + "/api/raids/fetch");
+  assert.deepEqual([wrongMethod.status, wrongMethod.headers.get("allow"), (await wrongMethod.json()).raids], [405, "POST", []]);
+  assert.equal((await post("/api", { wire: 1 })).headers.get("allow"), "GET");
 
   const bad = await post("/api/guild/fetch", "not json");
   assert.equal(bad.status, 400);
-  assert.equal(bad.json.status, "Refused");
+  assert.deepEqual([bad.json.status, bad.json.message], ["Refused", "Bad request: the body is not valid JSON"]);
   assert.equal((await post("/api/guild/fetch", { wire: 2, actor: "me" })).json.message, "Bad request: wire 2 is not supported");
   assert.equal((await post("/api/guild/donate", { wire: 1, actor: "me", store: "Wood", amount: "25" })).status, 400);
   const badRaid = await post("/api/raids/declare", { wire: 1, actor: "me", attacker: {} });
   assert.deepEqual([badRaid.status, badRaid.json.status, badRaid.json.serverUnixMs], [400, "Refused", 0]);
+  const oversized = await post("/api/raids/declare", { wire: 1, padding: "a".repeat(33 * 1024) });
+  assert.deepEqual([oversized.status, oversized.json.status, oversized.json.raids, oversized.headers.get("connection")],
+    [413, "Refused", [], "close"]);
 
   assert.equal((await post("/api/guild/fetch", { wire: 1, actor: "me" })).json.status, "NoGuild");
   const before = Date.now();
@@ -79,13 +101,20 @@ test("guild + raid endpoints on the live server", async (t) => {
   for (const s of ["Food", "Wood", "Stone", "Gold"]) {
     assert.equal((await post("/api/guild/donate", { wire: 1, actor: "me", store: s, amount: 300 })).json.status, "Ok");
   }
+  const tier = await post("/api/guild/tier", { wire: 1, actor: "me" });
+  assert.deepEqual([tier.status, tier.json.status, tier.json.view.guild.tier], [200, "Ok", 2]);
   const build = await post("/api/guild/build", { wire: 1, actor: "me", hall: "war_hall", buildDoneUnixMs: 1 });
   const hall = build.json.view.guild.halls.war_hall;
   assert.equal(hall.buildDoneUnixMs - hall.buildStartUnixMs, 20_000);
+  assert.equal(hall.buildStartUnixMs, build.json.view.serverUnixMs);
   assert.ok(hall.buildStartUnixMs >= before);
 
   // a signed-in token names the player; a bad token is refused
-  assert.equal((await post("/api/guild/presence", { wire: 1, actor: "me", name: "X", action: "y" }, { Authorization: "Bearer nope" })).status, 401);
+  const rejected = await post("/api/guild/presence", { wire: 1, actor: "me", name: "X", action: "y" }, { Authorization: "Bearer nope" });
+  assert.deepEqual([rejected.status, rejected.json.status, rejected.headers.get("www-authenticate")], [401, "Refused", "Bearer"]);
+  const presence = await post("/api/guild/presence", { wire: 1, actor: "me", name: "Aster", action: "in the guild hold", lastActiveUnixMs: 1 });
+  const member = presence.json.view.presence.find((p) => p.id === "me");
+  assert.deepEqual([presence.json.status, member.action, member.lastActiveUnixMs], ["Ok", "in the guild hold", presence.json.view.serverUnixMs]);
   const asAlice = await post("/api/guild/donate", { wire: 1, actor: "me", store: "Wood", amount: 5 }, { Authorization: "Bearer alice" });
   assert.equal(asAlice.json.message, "Not a guild member");
 
@@ -93,10 +122,14 @@ test("guild + raid endpoints on the live server", async (t) => {
   assert.equal(raids.json.targets.length, 3);
   const declare = await post("/api/raids/declare", { wire: 1, actor: "me",
     attacker: { name: "Aster", att: 20, str: 20, def: 20, hp: 60, attB: 5, strB: 5, defB: 5, speed: 4, style: "Attack" },
-    target: raids.json.targets[0] });
+    target: raids.json.targets[0], declaredAtUnixMs: 1, arrivesAtUnixMs: 2 });
   assert.equal(declare.json.status, "Ok");
   const r = declare.json.raids[0];
+  assert.equal(r.declaredAtUnixMs, declare.json.serverUnixMs);
   assert.equal(r.arrivesAtUnixMs - r.declaredAtUnixMs, 30_000);
+  const claim = await post("/api/raids/claim", { wire: 1, actor: "me", raid: r.id });
+  assert.deepEqual([claim.status, claim.json.status, claim.json.message, claim.json.claimed],
+    [200, "Refused", "The raid has not returned yet", {}]);
 
   // state is on disk and survives a restart
   assert.ok(fs.existsSync(path.join(dir, "guild", "guild.json")));
@@ -105,7 +138,7 @@ test("guild + raid endpoints on the live server", async (t) => {
   await restart();
   const after = await post("/api/guild/fetch", { wire: 1, actor: "me" });
   assert.equal(after.json.view.revision, rev);
-  assert.equal(after.json.view.guild.treasury.Gold, 300 - 20); // War Hall I costs 20 Gold
+  assert.equal(after.json.view.guild.treasury.Gold, 300 - 100 - 20); // Tier 2 and War Hall I
   assert.equal((await post("/api/raids/fetch", { wire: 1, actor: "me" })).json.raids[0].id, r.id);
 });
 

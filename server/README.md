@@ -1,33 +1,49 @@
 # Second Crown cloud (playtest)
 
-Stores player saves. Does not run the game simulation (`packages/sim`) for solo play.
-Also runs the guild and raids for the Godot prototype (see *Guild and raid API* below).
+Hosts the web playtest and stores player saves. Solo simulation runs in the browser. The same server process serves the Godot prototype's guild and raid API.
 
 ## Run locally
 
-```bash
-cd server
-node index.mjs
+```powershell
+# From the repository root
+node server/index.mjs
 ```
 
-Default: http://localhost:8787
+The startup log prints the local Godot base URL, normally `http://localhost:8787`.
+Open `http://localhost:8787/api` to list the guild and raid routes. Use the base URL without `/api` in Godot.
+
+For a separate local test with fresh saves, start the server from a new PowerShell window.
+
+```powershell
+$env:PORT = "8791"
+$env:DATA_DIR = Join-Path $env:TEMP ("second-crown-guild-" + [Guid]::NewGuid())
+node server/index.mjs
+```
+
+In another PowerShell window, fetch the guild status.
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "http://localhost:8791/api/guild/fetch" -ContentType "application/json" -Body '{"wire":1,"actor":"local-test"}'
+```
+
+An empty test server returns HTTP 200 with `status: NoGuild`. Press Ctrl+C in the server window to stop it.
 
 ## Environment
 
 | Name | Purpose |
 |---|---|
-| PORT | listen port (Render/Fly set this) |
+| PORT | Listen port, defaults to `8787` |
 | CORS_ORIGIN | your Pages URL, or * for playtest |
 | DISCORD_CLIENT_ID | from Discord Developer Portal |
 | DISCORD_CLIENT_SECRET | from Discord Developer Portal |
 | DISCORD_REDIRECT | `{server}/auth/discord/callback` |
-| PUBLIC_APP_URL | game URL (Pages or localhost:5173) |
-| DATA_DIR | where JSON is written |
+| PUBLIC_APP_URL | Web app URL used for Discord and watch links |
+| DATA_DIR | JSON data directory, defaults to `server/data` |
 
 ## Guild and raid API (Godot prototype)
 
-The Godot test bench's `RemoteGuildService` talks to these endpoints. Every request is `POST` with a JSON body; every
-readable request gets `200` with a `GuildWire` (guild) or `RaidWire` (raids) body, refusals included.
+Send `POST` with `Content-Type: application/json`. Guild endpoints return `GuildWire` and raid endpoints return
+`RaidWire`. Both carry `wire`, `status`, and `message`. Send at most 32 KiB.
 
 | Path | Body |
 |---|---|
@@ -41,15 +57,27 @@ readable request gets `200` with a `GuildWire` (guild) or `RaidWire` (raids) bod
 | `/api/raids/declare` | `{ "wire": 1, "actor": "p-1", "attacker": { fighter }, "target": { target } }` |
 | `/api/raids/claim` | `{ "wire": 1, "actor": "p-1", "raid": "raid-3" }` |
 
-- `GET /api` lists the endpoints (quick "is it up?" check). Bad JSON or `wire` ≠ 1 → `400` with a `Refused` body; unknown path → `404`.
-- **Time:** builds and raid marches use this server's clock only. No request carries a time.
-- **Confirmed means saved:** a change is written to `DATA_DIR/guild/guild.json` / `raids.json` before the reply says `Ok`. A failed write answers `Unavailable` and changes nothing. A damaged file makes that half `Unavailable` and is left untouched (fix or delete it, then `pm2 restart sc-cloud`).
-- **Who is acting:** `actor` in the body, unless the request has `Authorization: Bearer <game token>`, which wins.
-- **One guild per server** (the protocol has no guild id yet). To reset the guild, stop the server and delete `DATA_DIR/guild/`.
-- **Code:** `guildrules.mjs`, `raidrules.mjs` (pure rules, ported from `godot/core/Game.Core`), `guildservice.mjs` (state), `guildhttp.mjs` (routing), `guildstore.mjs` (files).
+| HTTP | Meaning |
+|---|---|
+| 200 | Read `status`: `Ok`, `NoGuild`, `Refused` with the rule explanation, or `Unavailable` with the service explanation |
+| 400 | Invalid JSON, unsupported wire version, or invalid fields |
+| 401 | The supplied bearer credential was refused |
+| 404 | The requested guild or raid route is absent |
+| 405 | Wrong method. The `Allow` header gives the method to use |
+| 413 | The request exceeded 32 KiB |
+| 500 | Unexpected server failure |
 
-Point the Godot game at this server: **Staff ▸ Server ▸ Guild service ▸ Oracle ▸ Use HTTP**, or launch Godot with
-`-- --guild-url=http://129.153.17.72:8787` (local: `http://localhost:8787`). Full steps: `godot/buildings/README.md`.
+The HTTP 4xx cases carry a wire `Refused` body and the 500 case carries `Unavailable`. An HTTP error cannot confirm a mutation.
+
+- **Time** comes from the Node process. Client timestamps cannot set build, presence, or raid deadlines. Confirmed timestamps are Unix milliseconds.
+- **Confirmation** follows the write to `DATA_DIR/guild/guild.json` or `raids.json` for persistent player actions. Failed writes roll those actions back. Raid loot is credited only after the ledger write succeeds. A timer-driven update can report `persisted: false` while its write is pending. A damaged file is preserved and the affected service reports `Unavailable`.
+- **Identity** comes from a valid `Authorization: Bearer <game token>` when supplied. With no authorization header the prototype uses the body actor. Godot currently sends its local player ID. Each server has one guild.
+- **Code** lives in `guildhttp.mjs` for routing, `guildservice.mjs` for confirmed state, and `guildstore.mjs` for persistence. `guildrules.mjs` and `raidrules.mjs` hold the pure rules ported from the C# prototype.
+
+In Godot, open **Staff ▸ Server ▸ Guild service**, enter the Node base URL and press **Use HTTP**. You can also launch
+with `-- --guild-url=http://localhost:8787`. For a deployed Oracle instance, **Oracle** fills in the hosted address.
+**Fallback on connect** uses the local guild and raid saves if the first fetch cannot reach a compatible API. An
+established HTTP session retries on the same server and keeps the last confirmed view. [Godot setup](../godot/buildings/README.md#guild-service-local-stub-or-http-adapter)
 
 ## Discord app (you create this once)
 
@@ -58,7 +86,7 @@ Point the Godot game at this server: **Staff ▸ Server ▸ Guild service ▸ Or
 3. Copy Client ID and Secret into the host env vars.
 4. Scopes: `identify` only.
 
-## Host (easiest free path)
+## Hosted setup
 
-Render / Fly / Railway: root command `node server/index.mjs`, start directory `server`.
-Keep the disk or use a persistent volume so saves survive restarts.
+Use the repository root as the working directory and `node server/index.mjs` as the start command.
+Use a persistent volume for `DATA_DIR` so saves survive restarts.

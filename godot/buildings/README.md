@@ -770,31 +770,29 @@ Open `http://localhost:8790/` in a browser to check it is up (it lists the endpo
 Use `-- --port 8791 --dir C:\temp\guild` for another port or data folder. The guild and raid ledger stay in the data
 folder between runs (`guild-server-data\` is created in the folder you ran the command from).
 
-**Playing on the Oracle server (Node).** The live server (`server/index.mjs` in this repo) serves the nine endpoints below.
-Point the game at it in one of these ways:
+**Connecting to the Node server.** From the repository root, run `node server/index.mjs`. Open
+`http://localhost:8787/api` to check the route list. In **Staff ▸ Server ▸ Guild service**, enter
+`http://localhost:8787` and press **Use HTTP**. If you set a different `PORT`, use the base URL printed at startup.
+For a deployed Oracle instance, the **Oracle** button fills in its address.
 
 ```powershell
 # one run
-& "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe" --path godot/buildings -- --guild-url=http://129.153.17.72:8787
+& "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe" --path godot/buildings -- --guild-url=http://localhost:8787
 # every run from this window
-$env:SC_GUILD_URL = "http://129.153.17.72:8787"
+$env:SC_GUILD_URL = "http://localhost:8787"
 ```
 
-Or in the game: **Staff ▸ Server ▸ Guild service ▸ Oracle**, then **Use HTTP** (this also saves `guild_service.json`).
-Check the server is up by opening `http://129.153.17.72:8787/api` in a browser: it lists the endpoints. To run the same
-Node server on your PC instead: `node server/index.mjs` from the repo root, then use `http://localhost:8787`.
+The dock remembers the selection in `guild_service.json`. Leave `/api` off the base URL. The [server README](../../server/README.md#guild-and-raid-api-godot-prototype) gives a separate data folder setup and a request you can try in PowerShell.
 
 How the Node server behaves: one guild for the whole server (the first player to found it is Guild Master); build and
-march times come from the server clock only; a change is saved to `DATA_DIR/guild/guild.json` or `raids.json` before it
-is confirmed, and a failed save answers **Unavailable** with nothing changed. The raid fight gives exactly the same
-result as `RaidRules.Resolve` in C#. Code: `server/guildrules.mjs`, `server/raidrules.mjs`, `server/guildservice.mjs`,
-`server/guildhttp.mjs`. A route that returns HTTP 404 appears as **API missing (404)** (an older server).
+march times come from the server clock. Persistent actions are saved under `DATA_DIR/guild/` before confirmation.
+The raid fight uses the same rules as `RaidRules.Resolve` in C#. The dock shows **API missing (404)** when a required
+route is absent. A compatible server that reports a rules refusal or a storage problem stays selected.
 
-**Expected endpoints.** Every request is `POST {baseUrl}{path}` with `Content-Type: application/json`. Every reply is
-`200` with a `GuildWire` body (guild endpoints) or a `RaidWire` body (raid endpoints), refusals included
-(`"status": "Refused"`). A malformed request or unsupported `wire` gets `400` with a Refused reply. HTTP errors cannot
-confirm a mutation. The client reads the HTTP 400 refusal message when it has a valid wire body. Serve the endpoints
-directly because the adapter does not follow redirects.
+**Expected endpoints.** Send `POST {baseUrl}{path}` with `Content-Type: application/json`. Service replies use HTTP 200
+with a `GuildWire` body for guild endpoints and a `RaidWire` body for raids. Rules refusals are `status: Refused`.
+The client displays wire refusal messages for HTTP 400 and 413. Other HTTP errors show the connection or API status.
+Only a valid success reply can confirm a change. Serve the endpoints directly so the adapter can post without a redirect.
 
 | Method | Path | Body |
 |---|---|---|
