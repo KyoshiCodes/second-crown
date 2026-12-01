@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-01 — Research UI and confirmation polish
+
+- The Research tab separates cost, reward and real-time duration. The countdown keeps the remaining time prominent and shows the service deadline on hover. An early claim explains why it was declined.
+- Start and Claim require an explicitly saved reply for the selected technology. The HUD keeps the last confirmed research view when a reply is incomplete, and a successful fetch can restore a claim already saved by the service.
+- Board saves, loads, donations and service changes wait for a pending research payment. A service switch also waits for a claim reply.
+
 ## 2026-12-01 — Research trees (server-confirmed, wall-clock)
 
 - **Shared tree.** New `godot/core/Game.Core/research.json` (six techs: Field Drills, Herb Lore, Tempered Steel, Scribes' Ledger, Watch Rota, Royal Library), embedded in Game.Core (`ResearchTree`) and read by Node (`server/researchrules.mjs`). `ResearchProgress` (C#) and `researchrules.mjs` apply the same rules and return the same messages.

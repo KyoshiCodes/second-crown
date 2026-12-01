@@ -46,6 +46,12 @@ public sealed record ResearchReply(
     IReadOnlyDictionary<string, long>? Stores = null, string? ShortStore = null, string? Claimed = null)
 {
     public bool Ok => Status == GuildReplyStatus.Ok;
+    public bool Confirmed => Ok && Persisted && ServerUnixMs > 0 && View != null;
+
+    public bool ConfirmsStart(string techId) => Confirmed && View?.Active is { } active && active.TechId == techId
+        && LocalGuildService.StoresProblem(Stores) == null;
+
+    public bool ConfirmsClaim(string techId) => Confirmed && Claimed == techId && View?.IsDone(techId) == true;
 
     public static ResearchReply Unavailable(string message) => new(GuildReplyStatus.Unavailable, message, null, 0);
 }
@@ -134,7 +140,7 @@ public static class ResearchWire
             string? claimed = o["claimed"]?.GetValue<string>();
             if (claimed != null && ResearchTree.Find(claimed) == null) throw new FormatException($"research reply claimed an unknown tech '{claimed}'");
             return new ResearchReply(status, o["message"]?.GetValue<string>() ?? "", view, at,
-                o["persisted"]?.GetValue<bool>() ?? true, stores, o["shortStore"]?.GetValue<string>(), claimed);
+                o["persisted"]?.GetValue<bool>() ?? false, stores, o["shortStore"]?.GetValue<string>(), claimed);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {

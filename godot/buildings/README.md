@@ -1022,8 +1022,9 @@ when it starts and its bonus applies once you claim it after the timer ends.
 
 **Using it.** **◂** and the tech button cycle through the six techs. The list shows each one as researched (✓), ready to
 claim (★), under way (◷ with time left), available (•, with cost and time) or locked (○, with what it needs). The big
-button reads **Start**, **Claim**, **Under way**, **Researched** or **Locked**. Hover it to see why it is off. The status
-line shows the countdown and the finish time on the service clock. A **Research ready** toast appears when the timer ends.
+button reads **Start**, **Claim**, **Under way**, **Researched** or **Locked**. Hover it to see why it is off. Costs and
+rewards sit on separate lines. The status shows real time remaining. Hover the status for the service deadline.
+A **Research ready** toast appears when the timer ends.
 The footer line shows the total research bonus. **Hero ▸ Kingdom** lists it in violet above your board's sources.
 
 **Rules.**
@@ -1035,8 +1036,9 @@ The footer line shows the total research bonus. **Hero ▸ Kingdom** lists it in
   sync), then asks. The service checks the tree rules, then its copy of your stores, deducts the cost and saves before
   it answers **Ok**. The strip holds the cost while the request is out and takes it off only after that reply. A
   refusal takes nothing (`Declined · Need 80 Stone · server counts 10`).
-- **Confirmation before apply.** A bonus comes only from a confirmed view in which the tech is claimed. The HTTP client
-  treats an Ok start without the new balances, or an Ok claim that does not name the tech, as unconfirmed.
+- **Confirmation before apply.** Start requires a saved reply naming the requested running tech and its updated balances.
+  Claim requires a saved reply naming the requested completed tech. A successful fetch restores previously claimed techs.
+  An incomplete reply keeps the last confirmed research view. Save, load and service switches wait for a pending payment.
 - **Identity.** The same as guild and raids: the login token's account when signed in (the body is ignored), else the
   profile id.
 - **Local stub.** The in-process service runs the same rules on the shared clock and stores progress in

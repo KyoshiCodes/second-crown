@@ -269,8 +269,8 @@ public sealed class RemoteGuildService : IGuildService, IResearchService, IDispo
     public Task<RaidReply> DeclareRaid(string actorId, RaidFighter attacker, RaidTarget target) => Raid(GuildApi.Declare(actorId, attacker, target));
     public Task<RaidReply> ClaimRaid(string actorId, string raidId) => Raid(GuildApi.Claim(actorId, raidId));
     public Task<ResearchReply> FetchResearch(string actorId) => Research(GuildApi.FetchResearch(actorId));
-    public Task<ResearchReply> StartResearch(string actorId, string techId) => Research(GuildApi.StartResearch(actorId, techId));
-    public Task<ResearchReply> ClaimResearch(string actorId, string techId) => Research(GuildApi.ClaimResearch(actorId, techId));
+    public Task<ResearchReply> StartResearch(string actorId, string techId) => Research(GuildApi.StartResearch(actorId, techId), techId);
+    public Task<ResearchReply> ClaimResearch(string actorId, string techId) => Research(GuildApi.ClaimResearch(actorId, techId), techId);
 
     private async Task<GuildReply> Guild(GuildHttpRequest request)
     {
@@ -294,12 +294,12 @@ public sealed class RemoteGuildService : IGuildService, IResearchService, IDispo
     /// A research request. An Ok start must come back saved, with the research under way and the store balances after
     /// the cost; an Ok claim must name the claimed tech. Anything less is treated as unconfirmed (nothing applied).
     /// </summary>
-    private async Task<ResearchReply> Research(GuildHttpRequest request)
+    private async Task<ResearchReply> Research(GuildHttpRequest request, string? techId = null)
     {
         var (reply, error) = await Exchange(request, ResearchWire.FromJson);
-        if (reply is { Ok: true } && (!reply.Persisted || reply.View == null
-            || (request.Path == GuildApi.ResearchStartPath && (reply.View.Active == null || LocalGuildService.StoresProblem(reply.Stores) != null))
-            || (request.Path == GuildApi.ResearchClaimPath && (reply.Claimed == null || !reply.View.IsDone(reply.Claimed)))))
+        if (reply is { Ok: true } && (!reply.Confirmed
+            || (request.Path == GuildApi.ResearchStartPath && !reply.ConfirmsStart(techId!))
+            || (request.Path == GuildApi.ResearchClaimPath && !reply.ConfirmsClaim(techId!))))
         {
             (reply, error) = Fail<ResearchReply>("Research unconfirmed", "The server did not return a saved research change.");
         }

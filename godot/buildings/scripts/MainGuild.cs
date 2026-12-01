@@ -781,8 +781,9 @@ public partial class Main
             string store = GameCore.Guild.Stores[i];
             int stock = _hud.Available(store), amount = GameCore.Guild.DonateStep;
             var b = _donateButtons[i];
-            b.Disabled = _guild == null || stock < amount || GuildActionLocked || _raidClaimingLoot;
+            b.Disabled = _guild == null || stock < amount || GuildActionLocked || _raidClaimingLoot || _researchSpending;
             b.TooltipText = _raidClaimingLoot ? "Wait for raid loot to reach your stores."
+                : _researchSpending ? "Wait for the research payment to finish."
                 : GuildActionRestriction ?? $"Donate {amount} {store} from your stores. Every rank can donate.\nYour {store} · {stock:N0}";
         }
     }

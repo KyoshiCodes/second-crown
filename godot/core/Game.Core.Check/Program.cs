@@ -1560,6 +1560,15 @@ static IReadOnlyDictionary<string, long> Funds(long each) => Guild.Stores.ToDict
         "{\"wire\":1,\"status\":\"Ok\",\"message\":\"\",\"persisted\":true,\"serverUnixMs\":5,\"research\":{\"completed\":[],\"active\":null}}"))));
     Check(forged.ClaimResearch("me", "herb_lore").Result.Status == GuildReplyStatus.Unavailable && forged.FailureCaption == "Research unconfirmed",
         "an Ok claim that does not name a completed tech is not applied");
+    using var mismatched = new RemoteGuildService(new FuncTransport("http://local.test", r => System.Threading.Tasks.Task.FromResult(
+        new GuildHttpResponse(200, ResearchWire.ToJson(r.Path == GuildApi.ResearchStartPath ? started : claimed)))));
+    Check(mismatched.StartResearch("me", "herb_lore").Result.Status == GuildReplyStatus.Unavailable
+        && mismatched.ClaimResearch("me", "herb_lore").Result.Status == GuildReplyStatus.Unavailable,
+        "a stored result for a different tech cannot confirm the requested start or claim");
+    var missingPersistence = System.Text.Json.Nodes.JsonNode.Parse(ResearchWire.ToJson(claimed))!.AsObject();
+    missingPersistence.Remove("persisted");
+    Check(!ResearchWire.FromJson(missingPersistence.ToJsonString()).ConfirmsClaim("field_drills"),
+        "a claim without explicit persistence confirmation stays unconfirmed");
     var bad = GuildApi.Handle(stub, GuildApi.ResearchStartPath, "[]").Result;
     Check(bad.Status == 400 && ResearchWire.FromJson(bad.Body).Status == GuildReplyStatus.Refused, "a malformed research request is a 400 research envelope");
 }

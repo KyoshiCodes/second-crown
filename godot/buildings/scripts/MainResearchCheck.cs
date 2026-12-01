@@ -146,6 +146,8 @@ public partial class Main
             "the six player tabs and Staff fit the dock");
         Check(Fits(_researchActionButton) && Fits(_researchPrevButton) && _researchActionButton.Text == "Start" && !_researchActionButton.Disabled,
             "Start shows its whole label and is enabled for Field Drills");
+        Check(_researchCost.Text == "Start cost · 60 Food · 40 Wood" && _researchDetail.Text == "Reward · +2 Attack"
+              && _researchStatusLabel.Text == "30s · real time", "cost, reward and real-time duration have separate labels");
         CycleResearch(2);
         Check(PickedTech.Id == "tempered_steel" && _researchActionButton.Text == "Locked" && _researchActionButton.Disabled
             && _researchStatusLabel.Text == "Needs Field Drills", $"a locked tech says what it needs ({_researchStatusLabel.Text})");
@@ -161,6 +163,7 @@ public partial class Main
         Check(_researchSpending && _researchStatusLabel.Text == "Waiting · Starting Field Drills", $"the start is pending ({_researchStatusLabel.Text})");
         Check(Near(_hud.Get("Food"), food0) && _hud.Available("Food") <= _hud.Get("Food") - 60 && _research.Active == null,
             "while pending the strip still shows the cost (held) and nothing is under way");
+        Check(!SaveBoard() && !LoadBoard() && GuildSwitchBlocked(), "board saves, loads and service switches wait for the payment reply");
         held.Release();
         await Frames(4);
         Check(!_researchSpending && _research.Active?.TechId == "field_drills" && _hud.Available("Food") == _hud.Get("Food"),

@@ -194,7 +194,10 @@ The HTTP 4xx cases carry a wire `Refused` body and the 500 case carries `Unavail
   Invoke-RestMethod -Method Post -Uri "http://localhost:8787/api/research/claim" -Headers $h -ContentType "application/json" -Body '{"wire":1,"tech":"field_drills"}'
   ```
 
-  The claim is refused until 30 seconds have passed. Then it returns `Ok` with `"claimed": "field_drills"`.
+  Try the claim immediately to see `Refused`, then repeat it once the returned `finishesAtUnixMs` has passed.
+  Field Drills deducts 60 Food and 40 Wood at Start. A successful Claim includes `persisted: true`,
+  `"claimed": "field_drills"` and `field_drills` in `research.completed`. Godot checks those fields before applying
+  the bonus. Restarting the server keeps the deducted balances and the deadline.
 - **Code** lives in `guildhttp.mjs` for routing, `guildservice.mjs` for confirmed state, `playerstores.mjs` for the store copy, `presence.mjs` for presence, `notices.mjs` for defender notices, `research.mjs` for research, and `guildstore.mjs` for persistence. `guildrules.mjs` and `raidrules.mjs` hold the pure rules ported from the C# prototype. `researchrules.mjs` holds the research rules and reads the shared tree file.
 
 In Godot, open **Staff ▸ Server ▸ Guild service**, enter the Node base URL and press **Use HTTP**. You can also launch

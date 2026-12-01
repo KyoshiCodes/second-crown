@@ -212,8 +212,8 @@ public partial class Main
             _hud.Toast("Store report pending", "Switch services after the store report returns.", null);
             return true;
         }
-        if (_guildPending.Length == 0 && _raidPending.Length == 0) return false;
-        _hud.Toast("Waiting for the current action", "Switch services once the guild or raid reply arrives.", null);
+        if (!_researchSpending && _researchPending.Length == 0 && _guildPending.Length == 0 && _raidPending.Length == 0) return false;
+        _hud.Toast("Waiting for the current action", "Switch services once the reply arrives.", null);
         return true;
     }
 

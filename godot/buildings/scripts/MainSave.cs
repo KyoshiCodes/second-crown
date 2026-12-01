@@ -129,9 +129,10 @@ public partial class Main
     private bool SaveBoard()
     {
         if (VisitRefuses()) return false;
-        if (_guildDonating || _guildReportingStores)
+        if (_researchSpending || _guildDonating || _guildReportingStores)
         {
-            _hud.Toast(_guildDonating ? "Donation pending" : "Store report pending", "Save after the guild replies.", null);
+            _hud.Toast(_researchSpending ? "Research payment pending" : _guildDonating ? "Donation pending" : "Store report pending",
+                "Save after the service replies.", null);
             return false;
         }
         var data = BoardSaveData();
@@ -167,9 +168,10 @@ public partial class Main
     private bool LoadBoard()
     {
         if (VisitRefuses()) return false;
-        if (_guildDonating || _guildReportingStores)
+        if (_researchSpending || _guildDonating || _guildReportingStores)
         {
-            _hud.Toast(_guildDonating ? "Donation pending" : "Store report pending", "Load after the guild replies.", null);
+            _hud.Toast(_researchSpending ? "Research payment pending" : _guildDonating ? "Donation pending" : "Store report pending",
+                "Load after the service replies.", null);
             return false;
         }
         string path = SaveFileOnDisk;

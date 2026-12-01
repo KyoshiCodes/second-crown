@@ -43,7 +43,7 @@ public partial class Main
 
     private VBoxContainer _researchPage;
     private Button _researchPrevButton, _researchPickButton, _researchActionButton;
-    private Label _researchStatusLabel, _researchDetail, _researchBonus;
+    private Label _researchStatusLabel, _researchCost, _researchDetail, _researchBonus;
     private ProgressBar _researchBar;
     private RichTextLabel _researchList;
 
@@ -64,7 +64,7 @@ public partial class Main
     {
         var page = _researchPage = _hud.AddTab("Research");
         page.Name = "ResearchPage";
-        page.AddThemeConstantOverride("separation", 3);
+        page.AddThemeConstantOverride("separation", 1);
 
         var pick = GameHud.Row(page);
         _researchPrevButton = UiTheme.Button(pick, "◂", () => CycleResearch(-1), "button only");
@@ -96,14 +96,21 @@ public partial class Main
         _researchBar = Bar(ResearchColor, 6f);
         cell.AddChild(_researchBar);
 
-        _researchDetail = UiTheme.Caption("", UiTheme.Small);
+        _researchCost = UiTheme.Caption("", 13);
+        _researchCost.Name = "ResearchCost";
+        _researchCost.AddThemeColorOverride("font_color", UiTheme.Text);
+        _researchDetail = UiTheme.Caption("", 13);
         _researchDetail.Name = "ResearchDetail";
-        _researchDetail.ClipText = true;
-        _researchDetail.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        _researchDetail.MouseFilter = Control.MouseFilterEnum.Pass;
-        page.AddChild(_researchDetail);
+        _researchDetail.AddThemeColorOverride("font_color", ResearchColor);
+        foreach (var label in new[] { _researchCost, _researchDetail })
+        {
+            label.ClipText = true;
+            label.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            label.MouseFilter = Control.MouseFilterEnum.Pass;
+            page.AddChild(label);
+        }
 
-        _researchList = HeroText("ResearchList", 58f);
+        _researchList = HeroText("ResearchList", 42f);
         _researchList.ScrollActive = true;
         _researchList.MouseFilter = Control.MouseFilterEnum.Stop;
         _researchList.MouseForcePassScrollEvents = false;
@@ -143,14 +150,18 @@ public partial class Main
         RefreshResearchUi();
     }
 
-    private async void SyncResearch() => await ResearchCall(s => s.FetchResearch(MyGuildId));
+    private async void SyncResearch()
+    {
+        if (!_researchSpending) await ResearchCall(s => s.FetchResearch(MyGuildId));
+    }
 
     /// <summary>
     /// Sends one research request and applies what the service confirmed: a view at least as new as ours replaces it
     /// (bonuses follow through <see cref="PublishKingdom"/>), and the service's store count is remembered. Returns null
     /// when nothing was received or the reply was for another service or player.
     /// </summary>
-    private async Task<ResearchReply> ResearchCall(System.Func<IResearchService, Task<ResearchReply>> request, string pending = "")
+    private async Task<ResearchReply> ResearchCall(System.Func<IResearchService, Task<ResearchReply>> request, string pending = "",
+        System.Func<ResearchReply, bool> confirms = null)
     {
         if (_researchBusy || ResearchService is not { } service || _guildOpening || GameTokenRefused
             || (pending.Length > 0 && _gameSigningIn)) return null;
@@ -164,6 +175,8 @@ public partial class Main
             var r = await request(service);
             if (!ReferenceEquals(owner, _guildService) || !IsInsideTree() || actor != MyGuildId) return null;
             NoteGuildAuth(owner); // MainAccount: a 401 marks the token refused
+            if (r.Ok && (!r.Confirmed || confirms?.Invoke(r) == false))
+                r = ResearchReply.Unavailable("The service did not confirm this research request.");
             if (r.Status == GuildReplyStatus.Unavailable)
             {
                 _researchUnavailable = true;
@@ -173,8 +186,8 @@ public partial class Main
             if (r.Status == GuildReplyStatus.Refused && r.ServerUnixMs == 0) return r; // a request-level refusal
             if (_researchUnavailable) _researchStatus = "";
             _researchUnavailable = false;
-            if (r.Stores != null) NoteServerStores(actor, r.Stores); // MainGuild: what the service counts now
-            if (r.View != null && (_research == null || r.View.ServerUnixMs >= _research.ServerUnixMs))
+            if (r.Persisted) NoteServerStores(actor, r.Stores); // MainGuild: what the service counts now
+            if (r.Confirmed && (_research == null || r.View.ServerUnixMs >= _research.ServerUnixMs))
             {
                 _research = r.View;
                 _researchReceivedAt = ClockNow;
@@ -243,8 +256,8 @@ public partial class Main
     private string ResearchRestriction => Visiting && !_visitIsGuild ? "Return home to research"
         : GameTokenRefused ? "Server sign-in paused · open You" : _gameSigningIn ? "Checking server sign-in"
         : ResearchService == null ? "Research needs a game service"
-        : _researchUnavailable && _research == null ? "Research service unavailable"
-        : _researchBusy || _guildOpening || _guildBusy || _guildDonating || _raidClaimingLoot ? "Waiting for a reply"
+        : _researchUnavailable ? "Research service unavailable"
+        : _researchBusy || _researchSpending || _guildOpening || _guildBusy || _guildDonating || _raidClaimingLoot ? "Waiting for a reply"
         : _research == null ? "Loading research" : null;
 
     /// <summary>
@@ -272,6 +285,8 @@ public partial class Main
         var owner = _guildService;
         ResearchReply r = null;
         _researchSpending = true;
+        RefreshGuildDonations();
+        RefreshResearchUi();
         try
         {
             if (StoresChangedFor(me))
@@ -287,13 +302,15 @@ public partial class Main
                     return;
                 }
             }
-            r = await ResearchCall(s => s.StartResearch(me, t.Id), $"Starting {t.Name}");
+            r = await ResearchCall(s => s.StartResearch(me, t.Id), $"Starting {t.Name}", reply => reply.ConfirmsStart(t.Id));
         }
         finally
         {
-            bool confirmed = r is { Ok: true, Persisted: true, Stores: not null } && IsInsideTree() && ReferenceEquals(owner, _guildService);
+            bool confirmed = r?.ConfirmsStart(t.Id) == true && IsInsideTree() && ReferenceEquals(owner, _guildService) && me == MyGuildId;
             foreach (var (s, a) in held) _hud.SettleDonation(s, a, confirmed);
             _researchSpending = false;
+            RefreshGuildDonations();
+            RefreshResearchUi();
         }
         if (r == null || !IsInsideTree()) return;
         if (r.Ok)
@@ -303,8 +320,9 @@ public partial class Main
             SetResearchStatus("Confirmed", r.Message, GameHud.GainColor);
             RefreshStoresUi();
         }
-        else if (r.Status == GuildReplyStatus.Refused && r.ShortStore is { } store && r.Stores != null && r.Stores.TryGetValue(store, out long counted))
-            SetResearchStatus("Declined", $"Need {t.Cost[store]:N0} {store} · server counts {counted:N0}", GameHud.RefuseColor);
+        else if (r.Status == GuildReplyStatus.Refused && r.ShortStore is { } store && t.Cost.TryGetValue(store, out long cost)
+            && r.Stores != null && r.Stores.TryGetValue(store, out long counted))
+            SetResearchStatus("Declined", $"Need {cost:N0} {store} · server counts {counted:N0}", GameHud.RefuseColor);
         else if (r.Status == GuildReplyStatus.Refused) SetResearchStatus("Declined", r.Message, GameHud.RefuseColor);
     }
 
@@ -312,16 +330,20 @@ public partial class Main
     private async void ClaimResearchTech(ResearchTech t)
     {
         if (ResearchRestriction != null) return;
-        var r = await ResearchCall(s => s.ClaimResearch(MyGuildId, t.Id), $"Claiming {t.Name}");
+        var r = await ResearchCall(s => s.ClaimResearch(MyGuildId, t.Id), $"Claiming {t.Name}", reply => reply.ConfirmsClaim(t.Id));
         if (r == null || !IsInsideTree()) return;
-        if (r is { Ok: true, Persisted: true } && r.Claimed == t.Id && _research?.IsDone(t.Id) == true)
+        if (r.ConfirmsClaim(t.Id) && _research?.IsDone(t.Id) == true)
         {
             _researchClaimsApplied++;
             _hud.Toast("Research complete", $"{t.Name} · {t.Summary}", true);
             SetResearchStatus("Confirmed", r.Message, GameHud.GainColor);
             AddHeroLog($"[color=#{ResearchHex}]Research: {EscapeBbcode(t.Name)} · {EscapeBbcode(t.Summary)}.[/color]");
         }
-        else if (r.Status == GuildReplyStatus.Refused) SetResearchStatus("Claim declined", r.Message, GameHud.RefuseColor);
+        else if (r.Status == GuildReplyStatus.Refused)
+        {
+            SetResearchStatus("Claim declined", r.Message, GameHud.RefuseColor);
+            _hud.Toast("Claim declined", r.Message, false);
+        }
     }
 
     /// <summary>"Atk +2 · Str +3 · Library": the effect text plus the Library unlock (which EffectText leaves out).</summary>
@@ -383,12 +405,12 @@ public partial class Main
         else if (_researchUnavailable && _researchStatus.Length > 0) { status = _researchStatus; statusColor = _researchStatusColor; }
         else if (active != null && active.TechId == t.Id)
         {
-            status = active.Done(now) ? "Ready · press Claim" : $"{WallTimer.Countdown(active.LeftMs(now))} left · {ClockTime(active.FinishesAtUnixMs)}";
+            status = active.Done(now) ? "Ready · press Claim" : $"{WallTimer.Countdown(active.LeftMs(now))} left";
             statusColor = active.Done(now) ? GameHud.GainColor : UiTheme.Gold;
         }
         else if (_researchStatus.Length > 0) { status = _researchStatus; statusColor = _researchStatusColor; }
         else if (why != null) { status = why; statusColor = UiTheme.Dim; }
-        else { status = $"{t.CostText} · {OfflineSummary.Duration(t.DurationMs)}"; statusColor = UiTheme.Dim; }
+        else { status = $"{WallTimer.Countdown(t.DurationMs)} · real time"; statusColor = UiTheme.Text; }
         if (_researchStatusLabel.Text != status) _researchStatusLabel.Text = status;
         _researchStatusLabel.AddThemeColorOverride("font_color", statusColor);
         _researchStatusLabel.TooltipText = (active != null
@@ -396,10 +418,12 @@ public partial class Main
             : status) + $"\n{GuildConnectionDetails()}";
         _researchBar.Value = active != null && active.TechId == t.Id ? active.Permille(now) : state == ResearchStatus.Done ? 1000 : 0;
 
-        string detail = $"{t.Summary} · {t.CostText} · {OfflineSummary.Duration(t.DurationMs)}";
+        string costText = $"Start cost · {t.CostText}";
+        if (_researchCost.Text != costText) _researchCost.Text = costText;
+        _researchCost.TooltipText = costText + $"\nDuration · {WallTimer.Countdown(t.DurationMs)} of real time";
+        string detail = $"Reward · {t.Summary}";
         if (_researchDetail.Text != detail) _researchDetail.Text = detail;
         _researchDetail.TooltipText = detail;
-        _researchDetail.AddThemeColorOverride("font_color", ResearchColor);
 
         var lines = new List<string>();
         for (int i = 0; i < ResearchTree.Techs.Count; i++)
