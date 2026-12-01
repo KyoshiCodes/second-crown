@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-01 — Godot shell living backgrounds
+
+- **New `SceneBackdrop.cs`** replaces the flat gradient behind the shell. It has seven code-drawn scenes, each with a Day (dusk) and a Snowy night palette: Login (valley, keep, lanterns, leaves or snow, stars), Hold (courtyard, keep, curtain wall, swaying banners, torches, fireflies or motes, chimney smoke), Research (shelves, arched window on the sky, floating pages, twinkling stars), Guild (pillars, long banners, hearth, rising embers), Combat (forest or mountain pass with drifting mist and a camp fire), Skills (the forest) and Settings (a study with a window, desk candle and dust in the light).
+- **Performance.** Three layers: a still layer redrawn only when the scene, style or window size changes, a motion layer with fewer than 70 small shapes per frame, and a fixed vignette. Glows are single textured quads. Randomness is seeded.
+- **Wiring.** `ShellApp.SetScene` picks the scene. The login screen uses Login, and `AppShell.Open` maps each sidebar section to its scene. The shared snowfall shows only on outdoor scenes at night. Indoor scenes show snow through their windows. A new `CombatPanel` adds Forest / Mountain pass zone preview buttons. The choice is not saved and is never sent anywhere.
+- **Readability.** The Content panel is 86% opaque, the Detail panel 92%, and the top bar, sidebar, bottom bar and cards are unchanged. A dark vignette and a short fade on scene changes keep the panels in front. The self-check now requires at least 7:1 dim-text contrast over the content panel on every scene in both styles (lowest measured: 7.5:1).
+- **Check.** It walks every background in both styles, confirms switching backgrounds sends no request and keeps the confirmed view, and passes 70/70. The login, Home refresh and Research start/claim confirmation checks are unchanged and still pass.
+- No changes to `packages/*`, `server/`, `godot/buildings/` or `godot/core/`.
+
 ## 2026-12-01 — Godot shell polish
 
 - Grouped Home and Research under **Hold**, improved the resource strip and added clearer focus, selection and button states in Day and Snowy night.

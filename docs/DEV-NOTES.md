@@ -1,3 +1,10 @@
+## 2026-12-01 — Shell living backgrounds
+
+- `SceneBackdrop.cs` (`BackdropScene`: Login, Hold, Research, Guild, Combat, Skills, Settings; `BackdropZone`: Forest, Mountain) is a `Control` with four children. `Still` is redrawn on scene, style or size changes. `Motion` is redrawn each frame and draws particles, lights and banners. `Veil` is a radial vignette texture. `Fade` gives a 0.45 s dip on scene changes. All coordinates are normalized to the window. Fixtures (lights, banners, windows, stars) and motes are rebuilt in `Configure()` from a seeded RNG, so screenshots are stable.
+- Each scene has a `Palette` record for each mode, separate for indoor and outdoor scenes. To add a scene, add an enum value, a `Configure` case (fixtures and motes) and a `PaintStill` case (silhouettes). The motion layer needs no changes for the existing mote kinds (Leaf, Firefly, Page, Ember, Mist, Dust, Smoke, WindowSnow).
+- `ShellApp.SetScene(scene, zone?)` is purely visual. It also toggles `SnowLayer` (night and outdoor only). `AppShell.SceneFor(id)` maps sidebar ids to scenes. `CombatPanel` subclasses `PlaceholderPanel` and adds the zone preview.
+- Readability is now covered by a test. `ShellTheme` sets Content to 0.86 alpha and Detail to 0.92. `ShellCheck.ExpectReadable` samples three empty patches along the bottom of the content panel in each screenshot and requires the theme's `Dim` colour to reach at least 7:1 (WCAG relative luminance) against the brightest sampled pixel. At 0.82 alpha, a passing snowflake took Combat at night down to 7.0:1, so 0.86 is the floor. `ShellTheme.Backdrop()` was removed because nothing used it.
+
 ## 2026-12-01 — Shell presentation and research confirmations
 
 - `ShellTheme.cs` holds both palettes and the keyboard focus styles. `AppShell.cs` groups Home and Research and displays server feedback below the content. `LoginScreen.cs` keeps account errors visible until the next attempt.

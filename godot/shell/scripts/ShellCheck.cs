@@ -12,6 +12,8 @@ namespace SecondCrownShell;
 /// PC is untouched. Walks the real screens against the real server:
 ///   login (day + night) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
 ///   saved-token sign-in · Home refresh · Research start · early claim refused · confirmed claim · log out.
+/// It also walks every living background (login, hold, research, guild, combat forest/mountain, skills, settings) in
+/// both styles and measures the dim-text contrast over the content panel on each one (at least 7:1, WCAG AAA).
 /// It reports test stores (POST /api/guild/stores) to the loopback server so a start can be paid.
 /// Screenshots go to godot/shell/exports/shell_*.png. Prints "SHELL CHECK ok n/n" and quits (exit 1 on any failure).
 /// </summary>
@@ -20,6 +22,7 @@ public partial class ShellCheck : Node
     private readonly ShellApp _app;
     private readonly string _url;
     private int _ok, _total;
+    private Image _lastShot;
 
     public ShellCheck() { }
 
@@ -50,6 +53,7 @@ public partial class ShellCheck : Node
         string dir = ProjectSettings.GlobalizePath("res://exports");
         DirAccess.MakeDirRecursiveAbsolute(dir);
         var image = GetViewport().GetTexture().GetImage();
+        _lastShot = image;
         var result = image.SavePng($"{dir}/shell_{name}.png");
         Expect(result == Error.Ok, $"capture exports/shell_{name}.png");
     }
@@ -73,6 +77,7 @@ public partial class ShellCheck : Node
 
         // ---- login, both styles
         var login = _app.ShowLogin();
+        Expect(_app.Backdrop.Scene == BackdropScene.Login && _app.Backdrop.Mode == ShellMode.Day, "login shows the dusk login scene");
         await Shot("login_day");
         _app.ApplyMode(ShellMode.Night);
         await Shot("login_night");
@@ -116,13 +121,17 @@ public partial class ShellCheck : Node
         Expect(r?.IsOk == true && shell.View.HasView, "Home refresh confirms a view");
         Expect(shell.View.Stores != null && shell.View.Have("Food") == 400 &&
             shell.FindChild("HomeFood", recursive: true, owned: false) is Label { Text: "400" }, "Home shows the server's stores");
+        Expect(_app.Backdrop.Scene == BackdropScene.Hold, "Home shows the hold courtyard");
         await Shot("home_day");
+        ExpectReadable(shell, "Home (day)");
         _app.ApplyMode(ShellMode.Night);
         await Shot("home_night");
+        ExpectReadable(shell, "Home (night)");
 
         // ---- Research
         Click(shell, "Navresearch");
         await Frames();
+        Expect(_app.Backdrop.Scene == BackdropScene.Research, "Research shows the library scene");
         Expect(ResearchTree.Techs.Count == 6, "research.json lists six techs");
         await Shot("research_night");
         Click(shell, "PrimaryAction");
@@ -159,11 +168,7 @@ public partial class ShellCheck : Node
             "Claim confirms the unlock without another charge");
         await Shot("research_claimed_day");
 
-        shell.Open("settings");
-        await Shot("settings_day");
-        shell.Open("skills");
-        _app.ApplyMode(ShellMode.Night);
-        await Shot("skills_night");
+        await Backgrounds(shell);
 
         _app.Api.Token = "not-a-real-token";
         var rejected = await shell.Refresh();
@@ -176,6 +181,69 @@ public partial class ShellCheck : Node
         _app.SignOut();
         await Frames();
         Expect(_app.Screen is LoginScreen && !_app.Session.HasToken, "log out returns to sign-in and forgets the token");
+    }
+
+    /// <summary>Every section's living background, both styles. Purely visual: the confirmed view must not move.</summary>
+    private async Task Backgrounds(AppShell shell)
+    {
+        long confirmed = shell.View.ConfirmedAtMs;
+        long food = shell.View.Have("Food");
+        foreach (var mode in new[] { ShellMode.Day, ShellMode.Night })
+        {
+            _app.ApplyMode(mode);
+            string style = mode == ShellMode.Day ? "day" : "night";
+            foreach (var (id, scene) in new[] { ("guild", BackdropScene.Guild), ("combat", BackdropScene.Combat), ("skills", BackdropScene.Skills), ("settings", BackdropScene.Settings) })
+            {
+                Click(shell, "Nav" + id);
+                await Frames();
+                Expect(_app.Backdrop.Scene == scene, $"{id} shows its own background ({style})");
+                await Shot($"{id}_{style}");
+                ExpectReadable(shell, $"{id} ({style})");
+            }
+            Click(shell, "Navcombat");
+            Click(shell, "ZoneMountain");
+            await Frames();
+            Expect(_app.Backdrop.Scene == BackdropScene.Combat && _app.Backdrop.Zone == BackdropZone.Mountain, $"combat zone preview switches to the mountain pass ({style})");
+            await Shot($"combat_mountain_{style}");
+            ExpectReadable(shell, $"combat mountain ({style})");
+            Click(shell, "ZoneForest");
+            Click(shell, "Navresearch");
+            await Shot($"research_scene_{style}");
+        }
+        Expect(shell.View.ConfirmedAtMs == confirmed && shell.View.Have("Food") == food && !shell.Busy,
+            "switching backgrounds sends nothing and keeps the confirmed view");
+        Click(shell, "Navhome");
+    }
+
+    /// <summary>
+    /// Dim text must keep WCAG AAA contrast (7:1) over the content panel with the background showing through.
+    /// Samples three empty patches along the bottom of the content panel in the last screenshot.
+    /// </summary>
+    private void ExpectReadable(AppShell shell, string what)
+    {
+        if (_lastShot == null || shell.FindChild("Content", recursive: true, owned: false) is not Control content) { Expect(false, $"{what}: no screenshot to measure"); return; }
+        var view = GetViewport().GetVisibleRect().Size;
+        var scale = new Vector2(_lastShot.GetWidth() / view.X, _lastShot.GetHeight() / view.Y);
+        var r = content.GetGlobalRect();
+        var dim = shell.GetThemeColor("font_color", "Dim");
+        float worstBg = 0f;
+        foreach (float fx in new[] { 0.06f, 0.5f, 0.9f })
+            for (int dy = 0; dy < 20; dy += 2)
+                for (int dx = 0; dx < 40; dx += 2)
+                {
+                    int x = (int)((r.Position.X + r.Size.X * fx - 20 + dx) * scale.X);
+                    int y = (int)((r.End.Y - 34 + dy) * scale.Y);
+                    if (x < 0 || y < 0 || x >= _lastShot.GetWidth() || y >= _lastShot.GetHeight()) continue;
+                    worstBg = Mathf.Max(worstBg, Luminance(_lastShot.GetPixel(x, y)));
+                }
+        float ratio = (Luminance(dim) + 0.05f) / (worstBg + 0.05f);
+        Expect(ratio >= 7f, $"{what}: dim text contrast over the content panel {ratio:0.0}:1");
+    }
+
+    private static float Luminance(Color c)
+    {
+        static float Lin(float v) => v <= 0.04045f ? v / 12.92f : Mathf.Pow((v + 0.055f) / 1.055f, 2.4f);
+        return 0.2126f * Lin(c.R) + 0.7152f * Lin(c.G) + 0.0722f * Lin(c.B);
     }
 
     private async Task WaitForIdle(AppShell shell)

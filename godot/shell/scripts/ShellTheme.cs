@@ -54,13 +54,6 @@ public static class ShellTheme
             Button: new Color(0.15f, 0.19f, 0.26f), ButtonHover: new Color(0.21f, 0.26f, 0.35f),
             Rim: new Color(BrightGold, 0.82f), Text: new Color(0.94f, 0.95f, 0.98f), Dim: new Color(0.71f, 0.75f, 0.82f));
 
-    /// <summary>Background gradient colours (centre, edge) for the backdrop behind every screen.</summary>
-    public static (Color centre, Color edge) Backdrop(ShellMode mode)
-    {
-        var t = For(mode);
-        return (t.Back, t.BackEdge);
-    }
-
     private static Font _serif;
 
     /// <summary>Serif titles (Georgia first), like the prototype's UiTheme.</summary>
@@ -95,8 +88,8 @@ public static class ShellTheme
         Panel(th, "TopBar", Box(t.Bar, t.Rim, 0, 0, 16, 8, bottom: 2));
         Panel(th, "BottomBar", Box(t.Bar, t.Rim, 0, 0, 16, 8, top: 1));
         Panel(th, "SideBar", Box(t.Bar, new Color(t.Rim, 0.55f), 1, 6, 10, 10));
-        Panel(th, "Content", Box(t.Panel, new Color(t.Rim, 0.48f), 1, 6, 18, 16));
-        Panel(th, "Detail", Box(t.PanelAlt, new Color(t.Rim, 0.55f), 1, 6, 16, 14));
+        Panel(th, "Content", Box(new Color(t.Panel, 0.86f), new Color(t.Rim, 0.48f), 1, 6, 18, 16));
+        Panel(th, "Detail", Box(new Color(t.PanelAlt, 0.92f), new Color(t.Rim, 0.55f), 1, 6, 16, 14));
         Panel(th, "Card", Box(t.PanelAlt, new Color(t.Rim, 0.45f), 1, 6, 14, 12));
         Panel(th, "Row", Box(new Color(t.Field, 0.75f), new Color(t.Rim, 0.18f), 1, 4, 10, 7));
         Panel(th, "RowSelected", Box(t.Field, BrightGold, 1, 4, 10, 7, left: 4));

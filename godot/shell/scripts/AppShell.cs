@@ -66,8 +66,7 @@ public partial class AppShell : Control
         AddPanel("guild", new PlaceholderPanel("Guild", "The server guild (treasury, halls, roster) will move here.",
             new[] { ("Treasury", "Donations paid from your server stores"), ("Halls", "War Hall, Sanctum, Hospice, Bastion"), ("Roster", "Members, ranks and last seen") }));
         AddPanel("research", new ResearchPanel());
-        AddPanel("combat", new PlaceholderPanel("Combat", "Hero fights, expeditions and raids will live here.",
-            new[] { ("Hero", "Attack, Strength, Defence, Hitpoints"), ("Expeditions", "Timed trips on the server clock"), ("Raids", "Asynchronous raids on other holds") }));
+        AddPanel("combat", new CombatPanel());
         AddPanel("settings", new SettingsPanel());
 
         OnModeChanged();
@@ -220,9 +219,21 @@ public partial class AppShell : Control
         // SetPressedNoSignal bypasses the ButtonGroup, so set every entry explicitly.
         foreach (var (key, button) in _nav) button.SetPressedNoSignal(key == id);
         Current = panel;
+        App.SetScene(SceneFor(id));
         SetDetail(null);
         panel.OnShown();
     }
+
+    /// <summary>Each sidebar section has its own living background (see <see cref="SceneBackdrop"/>).</summary>
+    public static BackdropScene SceneFor(string id) => id switch
+    {
+        "research" => BackdropScene.Research,
+        "guild" => BackdropScene.Guild,
+        "combat" => BackdropScene.Combat,
+        "skills" => BackdropScene.Skills,
+        "settings" => BackdropScene.Settings,
+        _ => BackdropScene.Hold,
+    };
 
     /// <summary>Puts a control in the right detail panel, or hides the panel when null.</summary>
     public void SetDetail(Control content)

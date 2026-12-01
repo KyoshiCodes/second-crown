@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-01 — Living backgrounds in the Godot client
+
+- The sign-in screen now opens on a valley at dusk with a distant keep and glowing lanterns. Leaves drift by day, and snow falls under the stars at night.
+- Each menu section has its own moving scene behind the panels. **Home** shows the hold courtyard with banners and torches. **Research** shows a library with floating pages and stars in the window. **Guild** shows a hall with a crackling hearth. **Combat** shows a misty forest or mountain pass. **Settings** shows a quiet study.
+- Under **Combat**, **Forest** and **Mountain pass** preview the two zone backgrounds. The choice is only a look for now.
+- The panels and text stay easy to read. Nothing about your stores or research changes when the background changes.
+
 ## 2026-12-01 — Clearer Godot sign-in and Research
 
 - **Home** and **Research** are together under **Hold**. The top bar shows Food, Wood, Stone and Gold. Use **Style** to switch between warm Day and Snowy night.

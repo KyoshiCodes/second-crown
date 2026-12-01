@@ -6,7 +6,7 @@ using Godot;
 namespace SecondCrownShell;
 
 /// <summary>
-/// Root of the shell (scenes/app.tscn). Owns the session, the API client, the theme and the backdrop, and swaps
+/// Root of the shell (scenes/app.tscn). Owns the session, the API client, the theme and the living backdrop, and swaps
 /// between the two screens: <see cref="LoginScreen"/> (scenes/login.tscn) and <see cref="AppShell"/> (scenes/shell.tscn).
 ///
 /// Launch flags (after <c>--</c>): <c>--server=URL</c> sets the server address; <c>--night</c> / <c>--day</c> pick the
@@ -19,8 +19,9 @@ public partial class ShellApp : Control
     public ShellMode Mode { get; private set; }
     public Control Screen { get; private set; }
 
-    private TextureRect _backdrop;
-    private Gradient _gradient;
+    /// <summary>The living background behind every screen; screens pick its scene with <see cref="SetScene"/>.</summary>
+    public SceneBackdrop Backdrop { get; private set; }
+
     private SnowLayer _snow;
     private Control _screenHost;
 
@@ -40,25 +41,8 @@ public partial class ShellApp : Control
         if (args.Contains("--day")) Session.Night = false;
         Api = new ShellApi(Session.BaseUrl) { Token = Session.Token };
 
-        _gradient = new Gradient();
-        _backdrop = new TextureRect
-        {
-            Name = "Backdrop",
-            Texture = new GradientTexture2D
-            {
-                Gradient = _gradient,
-                Fill = GradientTexture2D.FillEnum.Radial,
-                FillFrom = new Vector2(0.5f, 0.35f),
-                FillTo = new Vector2(1.15f, 1.2f),
-                Width = 256,
-                Height = 256,
-            },
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.Scale,
-            MouseFilter = MouseFilterEnum.Ignore,
-        };
-        _backdrop.SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(_backdrop);
+        Backdrop = new SceneBackdrop { Name = "Backdrop" };
+        AddChild(Backdrop);
         _snow = new SnowLayer { Name = "Snow" };
         _snow.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(_snow);
@@ -77,18 +61,26 @@ public partial class ShellApp : Control
         else ShowLogin();
     }
 
-    /// <summary>Restyles every screen: theme, backdrop gradient, snow on or off.</summary>
+    /// <summary>Restyles every screen: theme, backdrop palette, snow on or off.</summary>
     public void ApplyMode(ShellMode mode)
     {
         Mode = mode;
         Theme = ShellTheme.Build(mode);
-        var (centre, edge) = ShellTheme.Backdrop(mode);
-        _gradient.Colors = new[] { centre, edge };
-        _gradient.Offsets = new[] { 0f, 1f };
-        _snow.Visible = mode == ShellMode.Night;
+        Backdrop.SetMode(mode);
+        UpdateSnow();
         if (Screen is AppShell shell) shell.OnModeChanged();
         if (Screen is LoginScreen login) login.OnModeChanged();
     }
+
+    /// <summary>Switches the living background. Purely visual: it never touches the session or the server view.</summary>
+    public void SetScene(BackdropScene scene, BackdropZone? zone = null)
+    {
+        Backdrop.ShowScene(scene, zone);
+        UpdateSnow();
+    }
+
+    /// <summary>The shared snowfall shows on outdoor scenes at night; indoor scenes show snow in their windows.</summary>
+    private void UpdateSnow() => _snow.Visible = Mode == ShellMode.Night && Backdrop.Outdoor;
 
     public void SetMode(ShellMode mode)
     {
@@ -122,6 +114,7 @@ public partial class ShellApp : Control
     {
         var login = GD.Load<PackedScene>("res://scenes/login.tscn").Instantiate<LoginScreen>();
         login.App = this;
+        SetScene(BackdropScene.Login);
         SwapScreen(login);
         if (error != null) login.ShowError(why ?? ApiOutcome.Refused, error);
         return login;

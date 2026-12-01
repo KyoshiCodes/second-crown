@@ -4,7 +4,7 @@ A fresh Godot 4.7.2 (.NET / C#) client shell. It has a sign-in screen, an idle-g
 that talk to the existing Node server. It is a separate Godot project. It does not load or change `godot/buildings/`
 (the old prototype), `godot/core/`, `packages/*` or `server/`.
 
-**Day** uses dusk-brown panels. **Snowy night** uses slate panels with snow falling behind them. Both styles
+**Day** uses dusk-brown panels over dusk scenes. **Snowy night** uses slate panels over night scenes, with snow outside and in the windows. Both styles
 use gold keyboard focus and selection accents, with a green primary action. The top bar shows the account and
 confirmed balances. Open **Home** or **Research** under **Hold** on the left. Research details sit to the right,
 with actions and server messages along the bottom.
@@ -29,13 +29,35 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 
 | Scene | Script | What it is |
 |---|---|---|
-| `scenes/app.tscn` (main) | `ShellApp.cs` | Root. Owns the session, API client, theme, backdrop and snow, and swaps the two screens below. |
+| `scenes/app.tscn` (main) | `ShellApp.cs` | Root. Owns the session, API client, theme, living backdrop (`SceneBackdrop.cs`) and snow, and swaps the two screens below. |
 | `scenes/login.tscn` | `LoginScreen.cs` | Centred sign-in modal: server address, game token, or guest. |
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
-Panels (plain C# nodes inside the shell): `HomePanel`, `ResearchPanel`, `SettingsPanel`, and `PlaceholderPanel` for
-Skills, Guild and Combat. Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
+Panels (plain C# nodes inside the shell): `HomePanel`, `ResearchPanel`, `SettingsPanel`, `CombatPanel` (placeholder plus zone
+preview), and `PlaceholderPanel` for Skills and Guild. Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
+
+## Living backgrounds
+
+`SceneBackdrop.cs` draws an animated scene behind every screen, in code (no image assets), with a Day (dusk) and a
+Snowy night palette. Each sidebar section has its own scene.
+
+| Screen | Scene | Motion |
+|---|---|---|
+| Sign-in | Valley at dusk or night, distant keep, lantern posts | Falling leaves (day) or snow (night), twinkling stars, lantern flicker |
+| Home | Hold courtyard: keep, curtain wall, gate, well | Swaying banners, flickering torches, fireflies or dust, chimney smoke |
+| Research | Library and observatory: shelves, telescope, arched window on the sky | Floating pages, twinkling stars, candle glow, snow in the window at night |
+| Guild | Great hall: pillars, long banners, hearth | Rising embers, hearth flicker, swaying banners |
+| Combat | Forest or mountain pass. Pick with **Forest** / **Mountain pass** on the Combat page (preview only, not saved) | Drifting mist, leaves or fireflies, camp fire |
+| Skills | The forest | Lighter mist, leaves or fireflies |
+| Settings | Quiet study: window, desk, candle | Dust in the light, slow candle flicker |
+
+- **Layers.** The still layer is redrawn only when the scene, style or window size changes. The motion layer draws
+  under 70 small shapes per frame, and the vignette is fixed. Glows are single textured quads. Randomness is seeded.
+- **Readability.** The top bar, sidebar, bottom bar and cards stay opaque. Content is 86% opaque and Detail 92%. The
+  self-check measures dim-text contrast over the content panel on every scene in both styles and requires at least 7:1.
+- **Purely visual.** Switching backgrounds never calls the server or changes the confirmed view.
+- **Snow.** At night, outdoor scenes use the shared `SnowLayer`. Indoor scenes show snow through their windows instead.
 
 ## Sign-in
 
@@ -88,7 +110,7 @@ dotnet build godot/shell/SecondCrownShell.csproj
 & "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe" --path godot/shell --resolution 1280x720 -- --shell-check=http://localhost:8799
 ```
 
-The windowed check covers both styles, a wrong token, an unreachable server, guest and saved-token sign-in,
+The windowed check covers both styles, every living background (with a contrast measurement on each), a wrong token, an unreachable server, guest and saved-token sign-in,
 Home refresh, Field Drills' confirmed cost, an early refusal and a successful claim after the 30-second server
 timer. It also checks that incomplete confirmations leave the prior stores and research intact. The check requires
 a loopback address and uses `user://shell_check_session.json`.
@@ -100,5 +122,6 @@ first PowerShell window to stop Node.
 
 - Skills, Guild and Combat are placeholders.
 - There is no Discord sign-in. Use a token from the web game or a guest.
-- There are no image assets. The crown is drawn in code.
+- There are no image assets. The crown and the backgrounds are drawn in code.
+- The Combat zone background is a manual preview until combat zones exist on the server.
 - Changing the server address requires logging out.

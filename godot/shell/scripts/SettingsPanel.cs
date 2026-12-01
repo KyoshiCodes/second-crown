@@ -28,7 +28,7 @@ public partial class SettingsPanel : ShellPanel
             row.AddChild(b);
         }
         style.AddChild(row);
-        style.AddChild(ShellTheme.Text("Day uses dusk-brown panels. Snowy night uses night-slate panels with snowfall behind them.", "Dim", wrap: true));
+        style.AddChild(ShellTheme.Text("Day uses dusk-brown panels over dusk scenes. Snowy night uses night-slate panels, with snow outside and in the windows.", "Dim", wrap: true));
 
         var (accountCard, account) = Card("Server and account");
         accountCard.SizeFlagsVertical = SizeFlags.ShrinkBegin;
