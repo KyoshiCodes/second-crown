@@ -265,6 +265,7 @@ public partial class AppShell : Control
     public void OnModeChanged()
     {
         if (_mode != null) _mode.Text = App.Mode == ShellMode.Day ? "Style: Day" : "Style: Snowy night";
+        if (Current is SettingsPanel settings) settings.OnModeChanged();
     }
 
     // ------------------------------------------------------------------ server calls

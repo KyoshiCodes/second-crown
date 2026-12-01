@@ -52,12 +52,13 @@ Snowy night palette. Each sidebar section has its own scene.
 | Skills | The forest | Lighter mist, leaves or fireflies |
 | Settings | Quiet study: window, desk, candle | Dust in the light, slow candle flicker |
 
-- **Layers.** The still layer is redrawn only when the scene, style or window size changes. The motion layer draws
-  under 70 small shapes per frame, and the vignette is fixed. Glows are single textured quads. Randomness is seeded.
-- **Readability.** The top bar, sidebar, bottom bar and cards stay opaque. Content is 86% opaque and Detail 92%. The
-  self-check measures dim-text contrast over the content panel on every scene in both styles and requires at least 7:1.
+- **Layers.** The still layer redraws on scene, style or window size changes. The backdrop and outdoor snow update
+  at most 30 times per second. Glows and soft mist use one textured quad each, and the vignette stays fixed.
+- **Readability.** The sign-in form, bars, sidebar and cards are opaque. Content is 89% opaque and Detail is 95%.
+  Scene transitions use a light 0.30-second fade behind the controls.
 - **Purely visual.** Switching backgrounds never calls the server or changes the confirmed view.
-- **Snow.** At night, outdoor scenes use the shared `SnowLayer`. Indoor scenes show snow through their windows instead.
+- **Snow.** Outdoor night scenes use 72 small flakes in the shared `SnowLayer`. The layer stops processing in Day
+  and indoors. Indoor night scenes draw snow inside their windows.
 
 ## Sign-in
 
@@ -110,10 +111,11 @@ dotnet build godot/shell/SecondCrownShell.csproj
 & "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe" --path godot/shell --resolution 1280x720 -- --shell-check=http://localhost:8799
 ```
 
-The windowed check covers both styles, every living background (with a contrast measurement on each), a wrong token, an unreachable server, guest and saved-token sign-in,
-Home refresh, Field Drills' confirmed cost, an early refusal and a successful claim after the 30-second server
-timer. It also checks that incomplete confirmations leave the prior stores and research intact. The check requires
-a loopback address and uses `user://shell_check_session.json`.
+The windowed check captures every background in both styles after the scene fade settles. It checks panel contrast
+of at least 7:1, enabled button labels of at least 4.5:1, and the motion redraw cap. It also checks wrong-token and
+connection errors, guest and saved-token sign-in, Home refresh, Field Drills' confirmed cost, an early refusal
+and a successful claim after the 30-second server timer. It requires a loopback address and uses
+`user://shell_check_session.json`.
 
 Look for `SHELL CHECK ok`. Screenshots are saved to `godot/shell/exports/shell_*.png`. Press **Ctrl+C** in the
 first PowerShell window to stop Node.

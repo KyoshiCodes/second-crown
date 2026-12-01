@@ -7,7 +7,8 @@ Newest first. Plain language for playtesters.
 - The sign-in screen now opens on a valley at dusk with a distant keep and glowing lanterns. Leaves drift by day, and snow falls under the stars at night.
 - Each menu section has its own moving scene behind the panels. **Home** shows the hold courtyard with banners and torches. **Research** shows a library with floating pages and stars in the window. **Guild** shows a hall with a crackling hearth. **Combat** shows a misty forest or mountain pass. **Settings** shows a quiet study.
 - Under **Combat**, **Forest** and **Mountain pass** preview the two zone backgrounds. The choice is only a look for now.
-- The panels and text stay easy to read. Nothing about your stores or research changes when the background changes.
+- Quieter lanterns, thinner snowfall and softer mist keep the focus on the menu. You can still see the scenery through the main panels, while the sign-in form and smaller cards have solid backgrounds.
+- Switch between **Day** and **Snowy night** with **Style**. Both looks show the same confirmed stores and research.
 
 ## 2026-12-01 — Clearer Godot sign-in and Research
 

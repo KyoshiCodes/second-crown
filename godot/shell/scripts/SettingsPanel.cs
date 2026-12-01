@@ -20,6 +20,8 @@ public partial class SettingsPanel : ShellPanel
         var group = new ButtonGroup();
         _day = ShellTheme.Btn("Day", () => Shell.App.SetMode(ShellMode.Day));
         _night = ShellTheme.Btn("Snowy night", () => Shell.App.SetMode(ShellMode.Night));
+        _day.Name = "StyleDay";
+        _night.Name = "StyleNight";
         foreach (var b in new[] { _day, _night })
         {
             b.ToggleMode = true;
@@ -44,8 +46,15 @@ public partial class SettingsPanel : ShellPanel
     public override void OnShown()
     {
         Shell.SetPrimary(null, null);
-        (Shell.App.Mode == ShellMode.Day ? _day : _night).SetPressedNoSignal(true);
+        OnModeChanged();
         var s = Shell.App.Session;
         _server.Text = $"Server: {Shell.App.Api.BaseUrl}\nSigned in as {s.Name} ({(s.Kind.Length > 0 ? s.Kind : "account")} · {s.AccountId})";
+    }
+
+    public void OnModeChanged()
+    {
+        bool night = Shell.App.Mode == ShellMode.Night;
+        _day.SetPressedNoSignal(!night);
+        _night.SetPressedNoSignal(night);
     }
 }

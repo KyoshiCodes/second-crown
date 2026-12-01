@@ -80,7 +80,7 @@ public partial class ShellApp : Control
     }
 
     /// <summary>The shared snowfall shows on outdoor scenes at night; indoor scenes show snow in their windows.</summary>
-    private void UpdateSnow() => _snow.Visible = Mode == ShellMode.Night && Backdrop.Outdoor;
+    private void UpdateSnow() => _snow.SetActive(Mode == ShellMode.Night && Backdrop.Outdoor);
 
     public void SetMode(ShellMode mode)
     {

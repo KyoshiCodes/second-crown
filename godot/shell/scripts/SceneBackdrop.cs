@@ -23,7 +23,7 @@ public enum BackdropZone { Forest, Mountain }
 ///
 /// Everything is drawn in code (no image assets), in three layers:
 ///   * Still  · sky, silhouettes, furniture. Redrawn only when the scene, mode or window size changes.
-///   * Motion · particles, lights, banners. Redrawn each frame, under 70 small shapes.
+///   * Motion · particles, lights, banners. Updated at most 30 times per second.
 ///   * Veil   · a fixed vignette that darkens the edges and pulls the whole scene down behind the panels.
 /// Seeded random numbers, so self-check screenshots match run to run. Mouse input passes straight through.
 /// Indoor scenes show the night snow through their windows; outdoor scenes use the shared <see cref="SnowLayer"/>.
@@ -39,7 +39,7 @@ public partial class SceneBackdrop : Control
 
     private enum MoteKind { Leaf, Firefly, Page, Ember, Mist, Dust, Smoke, WindowSnow }
 
-    private struct Mote { public MoteKind Kind; public Vector2 P, V; public float R, Phase, Spin; public Color C; }
+    private struct Mote { public MoteKind Kind; public Vector2 P, V; public float R, Phase, Spin; public Color C; public Rect2 Window; }
     private struct Light { public Vector2 P; public float R; public Color C; public float Phase, Flicker; }
     private struct Banner { public Vector2 Top; public float W, H; public Color Cloth, Trim; public float Phase; }
     private struct Star { public Vector2 P; public float R, Phase; }
@@ -49,9 +49,17 @@ public partial class SceneBackdrop : Control
     private readonly List<Banner> _banners = new();
     private readonly List<Star> _stars = new();
     private readonly List<Rect2> _windows = new();
+    private static readonly Vector2[] Leaf = { new(-1f, 0f), new(0f, -0.45f), new(1f, 0f), new(0f, 0.45f) };
+    private const int BannerSegments = 8;
+    private readonly Vector2[] _bannerLeft = new Vector2[BannerSegments + 1];
+    private readonly Vector2[] _bannerRight = new Vector2[BannerSegments + 1];
+    private readonly Vector2[] _bannerCloth = new Vector2[(BannerSegments + 1) * 2 + 1];
     private Rect2 _starField;
-    private Control _still, _motion, _fade;
+    private Control _still, _motion;
+    private ColorRect _fade;
+    private Tween _sceneFade;
     private TextureRect _veil;
+    private double _motionElapsed;
     private float _time;
     private Palette _pal;
 
@@ -107,11 +115,15 @@ public partial class SceneBackdrop : Control
         };
         _veil.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(_veil);
-        // A short dip to black when the scene changes, so a swap never pops.
+        // A light fade behind the UI when the scene changes.
         _fade = new ColorRect { Name = "Fade", Color = new Color(0f, 0f, 0f, 0f), MouseFilter = MouseFilterEnum.Ignore };
         _fade.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(_fade);
-        Resized += () => _still.QueueRedraw();
+        Resized += () =>
+        {
+            _still.QueueRedraw();
+            _motion.QueueRedraw();
+        };
         Configure();
     }
 
@@ -133,8 +145,10 @@ public partial class SceneBackdrop : Control
         Configure();
         if (_fade != null)
         {
-            ((ColorRect)_fade).Color = new Color(0f, 0f, 0f, 0.55f);
-            CreateTween().TweenProperty(_fade, "color:a", 0f, 0.45f);
+            _sceneFade?.Kill();
+            _fade.Color = new Color(0f, 0f, 0f, 0.18f);
+            _sceneFade = CreateTween();
+            _sceneFade.TweenProperty(_fade, "color:a", 0f, 0.30f);
         }
     }
 
@@ -163,13 +177,13 @@ public partial class SceneBackdrop : Control
         {
             case BackdropScene.Login:
                 _starField = new Rect2(0f, 0f, 1f, 0.45f);
-                Stars(rng, night ? 46 : 14);
+                Stars(rng, night ? 28 : 8);
                 AddLight(0.11f, 0.66f, 0.055f, lamp, rng);
                 AddLight(0.24f, 0.70f, 0.045f, lamp, rng);
                 AddLight(0.83f, 0.41f, 0.018f, lamp, rng); // keep windows
                 AddLight(0.87f, 0.385f, 0.014f, lamp, rng);
                 AddLight(0.795f, 0.445f, 0.014f, lamp, rng);
-                if (!night) Motes(rng, MoteKind.Leaf, 22);
+                if (!night) Motes(rng, MoteKind.Leaf, 14);
                 break;
             case BackdropScene.Hold:
                 AddLight(0.17f, 0.52f, 0.05f, lamp, rng);
@@ -179,35 +193,35 @@ public partial class SceneBackdrop : Control
                 AddBanner(0.30f, 0.50f, 0.035f, 0.17f, new Color(0.45f, 0.10f, 0.10f), rng);
                 AddBanner(0.70f, 0.50f, 0.035f, 0.17f, new Color(0.45f, 0.10f, 0.10f), rng);
                 AddBanner(0.50f, 0.25f, 0.018f, 0.07f, new Color(0.14f, 0.30f, 0.18f), rng);
-                Motes(rng, night ? MoteKind.Dust : MoteKind.Firefly, night ? 10 : 16);
-                Motes(rng, MoteKind.Smoke, 6);
+                Motes(rng, night ? MoteKind.Dust : MoteKind.Firefly, night ? 8 : 10);
+                Motes(rng, MoteKind.Smoke, 4);
                 break;
             case BackdropScene.Research:
                 _windows.Add(new Rect2(0.38f, 0.10f, 0.24f, 0.46f));
                 _starField = _windows[0];
-                Stars(rng, night ? 34 : 18);
+                Stars(rng, night ? 20 : 8);
                 AddLight(0.27f, 0.62f, 0.035f, lamp, rng);
                 AddLight(0.73f, 0.62f, 0.035f, lamp, rng);
-                Motes(rng, MoteKind.Page, 9);
-                Motes(rng, MoteKind.Dust, 8);
+                Motes(rng, MoteKind.Page, 5);
+                Motes(rng, MoteKind.Dust, 6);
                 break;
             case BackdropScene.Guild:
                 _windows.Add(new Rect2(0.43f, 0.08f, 0.14f, 0.30f));
                 foreach (float x in new[] { 0.15f, 0.36f, 0.64f, 0.85f })
                     AddBanner(x, 0.06f, 0.045f, 0.34f, x < 0.5f ? new Color(0.42f, 0.09f, 0.10f) : new Color(0.13f, 0.20f, 0.36f), rng);
-                AddLight(0.50f, 0.80f, 0.16f, new Color(1f, 0.55f, 0.22f), rng, flicker: 0.22f); // hearth
+                AddLight(0.50f, 0.80f, 0.14f, new Color(1f, 0.55f, 0.22f), rng, flicker: 0.07f); // hearth
                 AddLight(0.255f, 0.50f, 0.03f, lamp, rng);
                 AddLight(0.745f, 0.50f, 0.03f, lamp, rng);
-                Motes(rng, MoteKind.Ember, 18);
+                Motes(rng, MoteKind.Ember, 11);
                 break;
             case BackdropScene.Combat:
             case BackdropScene.Skills:
                 bool forest = Scene == BackdropScene.Skills || Zone == BackdropZone.Forest;
-                if (night) { _starField = new Rect2(0f, 0f, 1f, 0.35f); Stars(rng, 30); }
-                Motes(rng, MoteKind.Mist, Scene == BackdropScene.Skills ? 3 : 5);
-                if (forest) Motes(rng, night ? MoteKind.Firefly : MoteKind.Leaf, night ? 10 : 16);
+                if (night) { _starField = new Rect2(0f, 0f, 1f, 0.35f); Stars(rng, 20); }
+                Motes(rng, MoteKind.Mist, Scene == BackdropScene.Skills ? 2 : 3);
+                if (forest) Motes(rng, night ? MoteKind.Firefly : MoteKind.Leaf, night ? 7 : 10);
                 else if (!night) Motes(rng, MoteKind.Dust, 8);
-                if (Scene == BackdropScene.Combat) AddLight(0.20f, 0.755f, 0.032f, new Color(1f, 0.58f, 0.25f), rng, flicker: 0.25f); // camp fire
+                if (Scene == BackdropScene.Combat) AddLight(0.20f, 0.755f, 0.032f, new Color(1f, 0.58f, 0.25f), rng, flicker: 0.08f); // camp fire
                 break;
             case BackdropScene.Settings:
                 _windows.Add(new Rect2(0.62f, 0.14f, 0.15f, 0.30f));
@@ -221,6 +235,7 @@ public partial class SceneBackdrop : Control
                     _motes.Add(new Mote
                     {
                         Kind = MoteKind.WindowSnow,
+                        Window = w,
                         P = new Vector2(w.Position.X + rng.Randf() * w.Size.X, w.Position.Y + rng.Randf() * w.Size.Y),
                         V = new Vector2(0f, rng.RandfRange(0.012f, 0.03f)),
                         R = rng.RandfRange(0.8f, 1.8f),
@@ -230,7 +245,7 @@ public partial class SceneBackdrop : Control
         _motion.QueueRedraw();
     }
 
-    private void AddLight(float x, float y, float r, Color c, RandomNumberGenerator rng, float flicker = 0.12f) =>
+    private void AddLight(float x, float y, float r, Color c, RandomNumberGenerator rng, float flicker = 0.045f) =>
         _lights.Add(new Light { P = new Vector2(x, y), R = r, C = c, Phase = rng.Randf() * Mathf.Tau, Flicker = flicker });
 
     private void AddBanner(float x, float y, float w, float h, Color cloth, RandomNumberGenerator rng) =>
@@ -257,9 +272,9 @@ public partial class SceneBackdrop : Control
             {
                 case MoteKind.Leaf:
                     m.V = new Vector2(rng.RandfRange(0.008f, 0.022f), rng.RandfRange(0.02f, 0.045f));
-                    m.R = rng.RandfRange(3.5f, 6f);
+                    m.R = rng.RandfRange(2.5f, 4.5f);
                     m.C = new[] { new Color(0.78f, 0.42f, 0.16f), new Color(0.66f, 0.30f, 0.12f), new Color(0.82f, 0.62f, 0.22f) }[rng.RandiRange(0, 2)];
-                    m.C.A = 0.75f;
+                    m.C.A = 0.5f;
                     break;
                 case MoteKind.Firefly:
                     m.P.Y = rng.RandfRange(0.45f, 0.92f);
@@ -268,8 +283,8 @@ public partial class SceneBackdrop : Control
                     break;
                 case MoteKind.Page:
                     m.V = new Vector2(rng.RandfRange(0.004f, 0.012f), -rng.RandfRange(0.006f, 0.016f));
-                    m.R = rng.RandfRange(7f, 11f);
-                    m.C = night ? new Color(0.80f, 0.84f, 0.92f, 0.55f) : new Color(0.93f, 0.86f, 0.70f, 0.55f);
+                    m.R = rng.RandfRange(5f, 8f);
+                    m.C = night ? new Color(0.80f, 0.84f, 0.92f, 0.27f) : new Color(0.93f, 0.86f, 0.70f, 0.32f);
                     break;
                 case MoteKind.Ember:
                     m.P = new Vector2(rng.RandfRange(0.42f, 0.58f), rng.RandfRange(0.45f, 0.85f));
@@ -302,7 +317,8 @@ public partial class SceneBackdrop : Control
     public override void _Process(double delta)
     {
         if (!IsVisibleInTree()) return;
-        float dt = (float)delta;
+        float dt = MotionStep(ref _motionElapsed, delta);
+        if (dt == 0f) return;
         _time += dt;
         for (int i = 0; i < _motes.Count; i++)
         {
@@ -338,13 +354,24 @@ public partial class SceneBackdrop : Control
                     break;
                 case MoteKind.WindowSnow:
                     m.P.Y += m.V.Y * dt;
-                    foreach (var w in _windows)
-                        if (w.HasPoint(new Vector2(m.P.X, w.Position.Y)) && m.P.Y > w.End.Y) m.P.Y = w.Position.Y;
+                    if (m.P.Y > m.Window.End.Y) m.P.Y = m.Window.Position.Y;
                     break;
             }
             _motes[i] = m;
         }
         _motion.QueueRedraw();
+    }
+
+    // Decorative motion advances at its own rate. Skip catch-up after a long frame.
+    internal static float MotionStep(ref double elapsed, double delta)
+    {
+        const double interval = 1.0 / 30.0;
+        elapsed += delta;
+        if (elapsed < interval) return 0f;
+        double remainder = elapsed % interval;
+        float step = (float)System.Math.Min(elapsed - remainder, interval * 2);
+        elapsed = remainder;
+        return step * 0.65f;
     }
 
     // ------------------------------------------------------------------ palettes
@@ -362,9 +389,9 @@ public partial class SceneBackdrop : Control
                     new Color(0.19f, 0.14f, 0.10f), new Color(0.27f, 0.20f, 0.14f), new Color(1f, 0.70f, 0.38f), new Color(0.84f, 0.66f, 0.30f), 0.92f);
         return night
             ? new Palette(new Color(0.04f, 0.06f, 0.12f), new Color(0.17f, 0.22f, 0.33f), new Color(0.15f, 0.19f, 0.28f),
-                new Color(0.10f, 0.13f, 0.20f), new Color(0.06f, 0.08f, 0.13f), new Color(0.60f, 0.66f, 0.76f),
+                new Color(0.10f, 0.13f, 0.20f), new Color(0.06f, 0.08f, 0.13f), new Color(0.48f, 0.54f, 0.65f),
                 new Color(0.12f, 0.15f, 0.22f), new Color(0.20f, 0.24f, 0.32f), new Color(1f, 0.78f, 0.45f), new Color(0.80f, 0.86f, 0.96f), 0.95f)
-            : new Palette(new Color(0.17f, 0.11f, 0.20f), new Color(0.78f, 0.45f, 0.24f), new Color(0.36f, 0.22f, 0.22f),
+            : new Palette(new Color(0.17f, 0.11f, 0.20f), new Color(0.66f, 0.40f, 0.25f), new Color(0.36f, 0.22f, 0.22f),
                 new Color(0.22f, 0.14f, 0.14f), new Color(0.12f, 0.08f, 0.07f), new Color(0.15f, 0.11f, 0.07f),
                 new Color(0.25f, 0.18f, 0.14f), new Color(0.34f, 0.25f, 0.18f), new Color(1f, 0.72f, 0.38f), new Color(0.98f, 0.70f, 0.38f), 0.9f);
     }
@@ -441,8 +468,8 @@ public partial class SceneBackdrop : Control
                 }
                 else
                 {
-                    Peaks(c, 0.30f, 0.30f, 5, 1.3f, p.Far, night ? new Color(0.78f, 0.84f, 0.94f) : new Color(0.86f, 0.66f, 0.56f));
-                    Peaks(c, 0.50f, 0.26f, 4, 6.1f, p.Mid, night ? new Color(0.62f, 0.68f, 0.80f) : new Color(0.62f, 0.45f, 0.40f));
+                    Peaks(c, 0.30f, 0.30f, 5, 1.3f, p.Far, night ? new Color(0.64f, 0.71f, 0.82f) : new Color(0.74f, 0.58f, 0.50f));
+                    Peaks(c, 0.50f, 0.26f, 4, 6.1f, p.Mid, night ? new Color(0.52f, 0.58f, 0.69f) : new Color(0.55f, 0.40f, 0.36f));
                     Ridge(c, 0.76f, 0.05f, 9.7f, p.Near);
                     Rect(c, 0f, 0.88f, 1f, 0.12f, night ? p.Ground.Darkened(0.68f) : p.Near.Darkened(0.4f));
                 }
@@ -684,16 +711,26 @@ public partial class SceneBackdrop : Control
     private void Moon(CanvasItem c, Vector2 at, float r)
     {
         Glow(c, at, r * 4f, new Color(0.75f, 0.82f, 1f, 0.16f));
-        c.DrawCircle(at, r, new Color(0.88f, 0.91f, 0.98f, 0.85f));
+        c.DrawCircle(at, r, new Color(0.82f, 0.87f, 0.96f, 0.65f), antialiased: true);
         c.DrawCircle(at + new Vector2(r * 0.3f, -r * 0.15f), r * 0.85f, new Color(_pal.SkyTop, 0.55f));
     }
 
     private void Sun(CanvasItem c, Vector2 at, float r, Color col)
     {
-        Glow(c, at, r * 2f, new Color(col, 0.30f));
+        Glow(c, at, r * 2f, new Color(col, 0.20f));
     }
 
     // ------------------------------------------------------------------ motion layer
+
+    private bool InsideWindow(Rect2 window, Vector2 at, float radius)
+    {
+        var bounds = new Rect2(window.Position * _size, window.Size * _size);
+        if (!bounds.Grow(-radius).HasPoint(at)) return false;
+        float archRadius = bounds.Size.X * 0.5f;
+        var archCenter = bounds.Position + new Vector2(archRadius, archRadius);
+        float insetRadius = archRadius - radius;
+        return at.Y >= archCenter.Y || at.DistanceSquaredTo(archCenter) < insetRadius * insetRadius;
+    }
 
     private void PaintMotion()
     {
@@ -703,8 +740,10 @@ public partial class SceneBackdrop : Control
 
         foreach (var s in _stars)
         {
-            float a = 0.35f + 0.45f * (0.5f + 0.5f * Mathf.Sin(_time * 1.3f + s.Phase));
-            c.DrawCircle(P(s.P.X, s.P.Y), s.R, new Color(0.92f, 0.95f, 1f, a * (night ? 1f : 0.45f)));
+            var at = P(s.P.X, s.P.Y);
+            if (Scene == BackdropScene.Research && !InsideWindow(_starField, at, s.R)) continue;
+            float a = 0.32f + 0.11f * Mathf.Sin(_time * 0.85f + s.Phase);
+            c.DrawCircle(at, s.R, new Color(0.92f, 0.95f, 1f, a * (night ? 1f : 0.45f)), antialiased: true);
         }
 
         foreach (var m in _motes)
@@ -713,22 +752,22 @@ public partial class SceneBackdrop : Control
             switch (m.Kind)
             {
                 case MoteKind.Leaf:
-                    c.DrawSetTransform(at, _time * m.Spin + m.Phase, Vector2.One);
-                    c.DrawColoredPolygon(new[] { new Vector2(-m.R, 0f), new Vector2(0f, -m.R * 0.45f), new Vector2(m.R, 0f), new Vector2(0f, m.R * 0.45f) }, m.C);
+                    c.DrawSetTransform(at, _time * m.Spin + m.Phase, Vector2.One * m.R);
+                    c.DrawColoredPolygon(Leaf, m.C);
                     c.DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
                     break;
                 case MoteKind.Firefly:
                 {
-                    var wander = at + new Vector2(Mathf.Sin(_time * 0.7f + m.Phase) * 22f, Mathf.Cos(_time * 0.9f + m.Phase * 1.7f) * 12f);
-                    float a = 0.25f + 0.6f * Mathf.Max(0f, Mathf.Sin(_time * 1.6f + m.Phase));
+                    var wander = at + new Vector2(Mathf.Sin(_time * 0.7f + m.Phase) * 14f, Mathf.Cos(_time * 0.9f + m.Phase * 1.7f) * 8f);
+                    float a = 0.28f + 0.19f * Mathf.Sin(_time * 1.1f + m.Phase);
                     Glow(c, wander, m.R * 4f, new Color(m.C, a * 0.35f));
                     c.DrawCircle(wander, m.R, new Color(m.C, a));
                     break;
                 }
                 case MoteKind.Page:
                 {
-                    float bob = Mathf.Sin(_time * 1.1f + m.Phase) * 6f;
-                    c.DrawSetTransform(at + new Vector2(0f, bob), Mathf.Sin(_time * 0.5f + m.Phase) * 0.5f, new Vector2(1f, 0.75f + 0.25f * Mathf.Sin(_time * 1.7f + m.Phase)));
+                    float bob = Mathf.Sin(_time * 1.1f + m.Phase) * 3f;
+                    c.DrawSetTransform(at + new Vector2(0f, bob), Mathf.Sin(_time * 0.5f + m.Phase) * 0.28f, new Vector2(1f, 0.85f + 0.15f * Mathf.Sin(_time * 1.3f + m.Phase)));
                     c.DrawRect(new Rect2(-m.R, -m.R * 0.65f, m.R * 2f, m.R * 1.3f), m.C);
                     c.DrawLine(new Vector2(0f, -m.R * 0.65f), new Vector2(0f, m.R * 0.65f), new Color(0f, 0f, 0f, 0.15f), 1f);
                     c.DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
@@ -737,15 +776,16 @@ public partial class SceneBackdrop : Control
                 case MoteKind.Ember:
                 {
                     float life = Mathf.Clamp((m.P.Y - 0.42f) / 0.44f, 0f, 1f);
-                    float a = life * (0.6f + 0.4f * Mathf.Sin(_time * 9f + m.Phase));
+                    float a = life * (0.40f + 0.14f * Mathf.Sin(_time * 2.5f + m.Phase));
                     c.DrawCircle(at, m.R, new Color(m.C, a));
                     break;
                 }
                 case MoteKind.Mist:
-                    c.DrawSetTransform(at, 0f, new Vector2(2.6f, 0.45f));
-                    for (int i = 3; i >= 1; i--) c.DrawCircle(Vector2.Zero, m.R * _size.Y * i / 3f, m.C);
-                    c.DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+                {
+                    var spread = new Vector2(2.3f, 0.40f) * (m.R * _size.Y);
+                    c.DrawTextureRect(GlowTex, new Rect2(at - spread, spread * 2f), false, m.C);
                     break;
+                }
                 case MoteKind.Dust:
                     c.DrawCircle(at, m.R, new Color(m.C, m.C.A * (0.5f + 0.5f * Mathf.Sin(_time * 0.8f + m.Phase))));
                     break;
@@ -756,7 +796,9 @@ public partial class SceneBackdrop : Control
                     break;
                 }
                 case MoteKind.WindowSnow:
-                    c.DrawCircle(at + new Vector2(Mathf.Sin(_time * 0.8f + m.Phase) * 3f, 0f), m.R, new Color(0.92f, 0.95f, 1f, 0.75f));
+                    at.X += Mathf.Sin(_time * 0.8f + m.Phase) * 2f;
+                    if (InsideWindow(m.Window, at, m.R))
+                        c.DrawCircle(at, m.R, new Color(0.92f, 0.95f, 1f, 0.48f), antialiased: true);
                     break;
             }
         }
@@ -765,33 +807,33 @@ public partial class SceneBackdrop : Control
 
         foreach (var l in _lights)
         {
-            float f = 1f + l.Flicker * (0.6f * Mathf.Sin(_time * 7.3f + l.Phase) + 0.4f * Mathf.Sin(_time * 13.1f + l.Phase * 2f));
+            float f = 1f + l.Flicker * Mathf.Sin(_time * 2.8f + l.Phase);
             var at = P(l.P.X, l.P.Y);
             float r = l.R * _size.Y * f;
-            Glow(c, at, r * 1.6f, new Color(l.C, 0.42f));
-            c.DrawCircle(at, Mathf.Max(2.5f, r * 0.12f), new Color(l.C.Lightened(0.3f), 0.9f));
+            Glow(c, at, r * 1.6f, new Color(l.C, 0.30f));
+            c.DrawCircle(at, Mathf.Clamp(r * 0.10f, 1.6f, 5f), new Color(l.C.Lightened(0.18f), 0.69f), antialiased: true);
         }
     }
 
     private void PaintBanner(CanvasItem c, Banner b)
     {
-        const int seg = 8;
+        const int seg = BannerSegments;
         float w = b.W * _size.X, h = b.H * _size.Y;
         var top = P(b.Top.X, b.Top.Y);
-        var left = new Vector2[seg + 1];
-        var right = new Vector2[seg + 1];
+        var left = _bannerLeft;
+        var right = _bannerRight;
         for (int i = 0; i <= seg; i++)
         {
             float t = i / (float)seg;
-            float sway = Mathf.Sin(_time * 1.4f + b.Phase + t * 2.4f) * 6f * t;
+            float sway = Mathf.Sin(_time + b.Phase + t * 2.4f) * 3.5f * t;
             left[i] = top + new Vector2(-w / 2 + sway, t * h);
             right[i] = top + new Vector2(w / 2 + sway, t * h);
+            _bannerCloth[i] = left[i];
+            _bannerCloth[2 * seg + 2 - i] = right[i];
         }
-        var poly = new List<Vector2>(left);
         // swallow-tail at the bottom
-        poly.Add(left[seg] + new Vector2(w / 2, -h * 0.12f));
-        for (int i = seg; i >= 0; i--) poly.Add(right[i]);
-        c.DrawColoredPolygon(poly.ToArray(), b.Cloth);
+        _bannerCloth[seg + 1] = left[seg] + new Vector2(w / 2, -h * 0.12f);
+        c.DrawColoredPolygon(_bannerCloth, b.Cloth);
         c.DrawPolyline(left, new Color(b.Trim, 0.8f), 2f, true);
         c.DrawPolyline(right, new Color(b.Trim, 0.8f), 2f, true);
         c.DrawLine(top + new Vector2(-w * 0.65f, 0f), top + new Vector2(w * 0.65f, 0f), b.Trim.Darkened(0.2f), 4f);

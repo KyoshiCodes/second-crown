@@ -2,7 +2,7 @@ using Godot;
 
 namespace SecondCrownShell;
 
-/// <summary>A sidebar category that is not built yet: a short line and greyed rows of what will live there.</summary>
+/// <summary>A sidebar category that is not built yet: a short line and rows marked Soon.</summary>
 public partial class PlaceholderPanel : ShellPanel
 {
     private readonly string _title, _subtitle;
@@ -27,7 +27,7 @@ public partial class PlaceholderPanel : ShellPanel
         AddChild(card);
         foreach (var (name, note) in _rows)
         {
-            var row = new PanelContainer { ThemeTypeVariation = "Row", Modulate = new Color(1f, 1f, 1f, 0.7f) };
+            var row = new PanelContainer { ThemeTypeVariation = "Row" };
             var line = ShellTheme.RowBox(10);
             var n = ShellTheme.Text(name, "Subheading");
             n.CustomMinimumSize = new Vector2(150f, 0f);

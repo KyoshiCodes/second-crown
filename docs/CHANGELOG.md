@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-01 — Softer Godot shell backgrounds
+
+- Toned down snow, stars, drifting pages, lanterns and hearth light. The forest and mountain pass use softer mist, and scene changes use a lighter, shorter fade.
+- Gave the sign-in form and inner cards opaque fills. The content and detail panels retain the scene at 89% and 95% opacity.
+- Kept Settings' style buttons in sync with the active Day or Snowy night palette.
+- Capped decorative redraws at 30 per second, stopped the outdoor snow process indoors and in Day, and reused the leaf and banner geometry buffers.
+- Extended the windowed check to sample sign-in, all section panels and Research details, check enabled button styles, and count redraws indoors and outdoors.
+
 ## 2026-12-01 — Godot shell living backgrounds
 
 - **New `SceneBackdrop.cs`** replaces the flat gradient behind the shell. It has seven code-drawn scenes, each with a Day (dusk) and a Snowy night palette: Login (valley, keep, lanterns, leaves or snow, stars), Hold (courtyard, keep, curtain wall, swaying banners, torches, fireflies or motes, chimney smoke), Research (shelves, arched window on the sky, floating pages, twinkling stars), Guild (pillars, long banners, hearth, rising embers), Combat (forest or mountain pass with drifting mist and a camp fire), Skills (the forest) and Settings (a study with a window, desk candle and dust in the light).

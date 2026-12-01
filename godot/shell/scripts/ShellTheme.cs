@@ -37,18 +37,16 @@ public static class ShellTheme
     };
 
     private readonly record struct Tones(
-        Color Back, Color BackEdge, Color Panel, Color PanelAlt, Color Bar, Color Field,
+        Color Panel, Color PanelAlt, Color Bar, Color Field,
         Color Button, Color ButtonHover, Color Rim, Color Text, Color Dim);
 
     private static Tones For(ShellMode mode) => mode == ShellMode.Day
         ? new Tones(
-            Back: new Color(0.22f, 0.16f, 0.11f), BackEdge: new Color(0.08f, 0.06f, 0.045f),
             Panel: new Color(0.125f, 0.095f, 0.07f, 0.96f), PanelAlt: new Color(0.17f, 0.13f, 0.095f, 0.97f),
             Bar: new Color(0.12f, 0.087f, 0.063f), Field: new Color(0.07f, 0.052f, 0.038f),
             Button: new Color(0.23f, 0.175f, 0.12f), ButtonHover: new Color(0.31f, 0.235f, 0.15f),
             Rim: new Color(DeepGold, 0.78f), Text: new Color(0.97f, 0.93f, 0.85f), Dim: new Color(0.76f, 0.70f, 0.61f))
         : new Tones(
-            Back: new Color(0.13f, 0.17f, 0.24f), BackEdge: new Color(0.04f, 0.055f, 0.085f),
             Panel: new Color(0.085f, 0.11f, 0.155f, 0.96f), PanelAlt: new Color(0.115f, 0.145f, 0.20f, 0.98f),
             Bar: new Color(0.078f, 0.099f, 0.145f), Field: new Color(0.045f, 0.06f, 0.085f),
             Button: new Color(0.15f, 0.19f, 0.26f), ButtonHover: new Color(0.21f, 0.26f, 0.35f),
@@ -88,16 +86,16 @@ public static class ShellTheme
         Panel(th, "TopBar", Box(t.Bar, t.Rim, 0, 0, 16, 8, bottom: 2));
         Panel(th, "BottomBar", Box(t.Bar, t.Rim, 0, 0, 16, 8, top: 1));
         Panel(th, "SideBar", Box(t.Bar, new Color(t.Rim, 0.55f), 1, 6, 10, 10));
-        Panel(th, "Content", Box(new Color(t.Panel, 0.86f), new Color(t.Rim, 0.48f), 1, 6, 18, 16));
-        Panel(th, "Detail", Box(new Color(t.PanelAlt, 0.92f), new Color(t.Rim, 0.55f), 1, 6, 16, 14));
-        Panel(th, "Card", Box(t.PanelAlt, new Color(t.Rim, 0.45f), 1, 6, 14, 12));
+        Panel(th, "Content", Box(new Color(t.Panel, 0.89f), new Color(t.Rim, 0.48f), 1, 6, 18, 16));
+        Panel(th, "Detail", Box(new Color(t.PanelAlt, 0.95f), new Color(t.Rim, 0.55f), 1, 6, 16, 14));
+        Panel(th, "Card", Box(new Color(t.PanelAlt, 1f), new Color(t.Rim, 0.45f), 1, 6, 14, 12));
         Panel(th, "Row", Box(new Color(t.Field, 0.75f), new Color(t.Rim, 0.18f), 1, 4, 10, 7));
         Panel(th, "RowSelected", Box(t.Field, BrightGold, 1, 4, 10, 7, left: 4));
         Panel(th, "Chip", Box(t.Field, new Color(t.Rim, 0.45f), 1, 6, 12, 5));
         Panel(th, "ErrorBox", Box(t.Field.Lerp(Bad, 0.10f), Bad, 1, 4, 12, 9, left: 3));
         Panel(th, "OkBox", Box(new Color(Good, 0.10f), new Color(Good, 0.8f), 1, 4, 12, 9));
         // WoW-style modal: thick bright rim, soft drop shadow, roomy padding.
-        var modal = Box(new Color(t.Panel, 0.985f), BrightGold, 2, 8, 26, 22);
+        var modal = Box(new Color(t.Panel, 1f), BrightGold, 2, 8, 26, 22);
         modal.ShadowColor = new Color(0f, 0f, 0f, 0.55f);
         modal.ShadowSize = 18;
         Panel(th, "Modal", modal);

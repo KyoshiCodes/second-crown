@@ -12,8 +12,7 @@ namespace SecondCrownShell;
 /// PC is untouched. Walks the real screens against the real server:
 ///   login (day + night) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
 ///   saved-token sign-in · Home refresh · Research start · early claim refused · confirmed claim · log out.
-/// It also walks every living background (login, hold, research, guild, combat forest/mountain, skills, settings) in
-/// both styles and measures the dim-text contrast over the content panel on each one (at least 7:1, WCAG AAA).
+/// It also checks contrast on every living background in both styles and measures decorative redraws.
 /// It reports test stores (POST /api/guild/stores) to the loopback server so a start can be paid.
 /// Screenshots go to godot/shell/exports/shell_*.png. Prints "SHELL CHECK ok n/n" and quits (exit 1 on any failure).
 /// </summary>
@@ -48,6 +47,8 @@ public partial class ShellCheck : Node
 
     private async Task Shot(string name)
     {
+        var fade = _app.Backdrop.GetNode<ColorRect>("Fade");
+        while (fade.Color.A > 0.001f) await Frames(1);
         await Frames(4);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         string dir = ProjectSettings.GlobalizePath("res://exports");
@@ -79,8 +80,12 @@ public partial class ShellCheck : Node
         var login = _app.ShowLogin();
         Expect(_app.Backdrop.Scene == BackdropScene.Login && _app.Backdrop.Mode == ShellMode.Day, "login shows the dusk login scene");
         await Shot("login_day");
+        ExpectReadable(login, "LoginCard", "sign-in (Day)");
+        ExpectReadableButtons(login, "Day");
         _app.ApplyMode(ShellMode.Night);
         await Shot("login_night");
+        ExpectReadable(login, "LoginCard", "sign-in (Snowy night)");
+        ExpectReadableButtons(login, "Snowy night");
 
         var r = await login.SubmitToken("not-a-real-token");
         Expect(r?.Outcome == ApiOutcome.SignIn && login.LastOutcome == ApiOutcome.SignIn, "wrong token shows 'Wrong token'");
@@ -123,10 +128,10 @@ public partial class ShellCheck : Node
             shell.FindChild("HomeFood", recursive: true, owned: false) is Label { Text: "400" }, "Home shows the server's stores");
         Expect(_app.Backdrop.Scene == BackdropScene.Hold, "Home shows the hold courtyard");
         await Shot("home_day");
-        ExpectReadable(shell, "Home (day)");
+        ExpectReadable(shell, "Content", "Home (Day)");
         _app.ApplyMode(ShellMode.Night);
         await Shot("home_night");
-        ExpectReadable(shell, "Home (night)");
+        ExpectReadable(shell, "Content", "Home (Snowy night)");
 
         // ---- Research
         Click(shell, "Navresearch");
@@ -198,46 +203,119 @@ public partial class ShellCheck : Node
                 await Frames();
                 Expect(_app.Backdrop.Scene == scene, $"{id} shows its own background ({style})");
                 await Shot($"{id}_{style}");
-                ExpectReadable(shell, $"{id} ({style})");
+                ExpectReadable(shell, "Content", $"{id} ({style})");
+                if (scene == BackdropScene.Settings)
+                {
+                    Expect(StyleSelected(shell, mode), $"Settings highlights only the {style} style");
+                    var other = mode == ShellMode.Day ? ShellMode.Night : ShellMode.Day;
+                    _app.ApplyMode(other);
+                    Expect(StyleSelected(shell, other), "Settings reflects a style change while open");
+                    _app.ApplyMode(mode);
+                }
             }
             Click(shell, "Navcombat");
             Click(shell, "ZoneMountain");
             await Frames();
-            Expect(_app.Backdrop.Scene == BackdropScene.Combat && _app.Backdrop.Zone == BackdropZone.Mountain, $"combat zone preview switches to the mountain pass ({style})");
+            Expect(_app.Backdrop.Scene == BackdropScene.Combat && _app.Backdrop.Zone == BackdropZone.Mountain &&
+                shell.FindChild("ZoneMountain", recursive: true, owned: false) is Button { ButtonPressed: true },
+                $"combat zone preview selects and shows the mountain pass ({style})");
             await Shot($"combat_mountain_{style}");
-            ExpectReadable(shell, $"combat mountain ({style})");
+            ExpectReadable(shell, "Content", $"combat mountain ({style})");
+            await ExpectMotionCadence($"Combat mountain ({style})", outdoorSnow: mode == ShellMode.Night);
             Click(shell, "ZoneForest");
             Click(shell, "Navresearch");
             await Shot($"research_scene_{style}");
+            ExpectReadable(shell, "Content", $"Research ({style})");
+            ExpectReadable(shell, "Detail", $"Research details ({style})");
+            if (mode == ShellMode.Night)
+                await ExpectMotionCadence("Research (Snowy night)", outdoorSnow: false);
         }
         Expect(shell.View.ConfirmedAtMs == confirmed && shell.View.Have("Food") == food && !shell.Busy,
             "switching backgrounds sends nothing and keeps the confirmed view");
         Click(shell, "Navhome");
     }
 
-    /// <summary>
-    /// Dim text must keep WCAG AAA contrast (7:1) over the content panel with the background showing through.
-    /// Samples three empty patches along the bottom of the content panel in the last screenshot.
-    /// </summary>
-    private void ExpectReadable(AppShell shell, string what)
+    private static bool StyleSelected(AppShell shell, ShellMode mode) =>
+        shell.FindChild("StyleDay", recursive: true, owned: false) is Button day &&
+        shell.FindChild("StyleNight", recursive: true, owned: false) is Button night &&
+        day.ButtonPressed == (mode == ShellMode.Day) && night.ButtonPressed == (mode == ShellMode.Night);
+
+    /// <summary>Sample the rendered panel's inner margins, where the backdrop is visible through the fill.</summary>
+    private void ExpectReadable(Control screen, string panelName, string what)
     {
-        if (_lastShot == null || shell.FindChild("Content", recursive: true, owned: false) is not Control content) { Expect(false, $"{what}: no screenshot to measure"); return; }
+        if (_lastShot == null || screen.FindChild(panelName, recursive: true, owned: false) is not Control panel)
+        {
+            Expect(false, $"{what}: no rendered panel to measure");
+            return;
+        }
         var view = GetViewport().GetVisibleRect().Size;
         var scale = new Vector2(_lastShot.GetWidth() / view.X, _lastShot.GetHeight() / view.Y);
-        var r = content.GetGlobalRect();
-        var dim = shell.GetThemeColor("font_color", "Dim");
+        var r = panel.GetGlobalRect().Grow(-9f);
         float worstBg = 0f;
-        foreach (float fx in new[] { 0.06f, 0.5f, 0.9f })
-            for (int dy = 0; dy < 20; dy += 2)
-                for (int dx = 0; dx < 40; dx += 2)
-                {
-                    int x = (int)((r.Position.X + r.Size.X * fx - 20 + dx) * scale.X);
-                    int y = (int)((r.End.Y - 34 + dy) * scale.Y);
-                    if (x < 0 || y < 0 || x >= _lastShot.GetWidth() || y >= _lastShot.GetHeight()) continue;
-                    worstBg = Mathf.Max(worstBg, Luminance(_lastShot.GetPixel(x, y)));
-                }
+        void Sample(float x, float y)
+        {
+            int px = (int)(x * scale.X), py = (int)(y * scale.Y);
+            if (px >= 0 && py >= 0 && px < _lastShot.GetWidth() && py < _lastShot.GetHeight())
+                worstBg = Mathf.Max(worstBg, Luminance(_lastShot.GetPixel(px, py)));
+        }
+        for (float x = r.Position.X; x <= r.End.X; x += 4)
+        {
+            Sample(x, r.Position.Y);
+            Sample(x, r.End.Y);
+        }
+        for (float y = r.Position.Y; y <= r.End.Y; y += 4)
+        {
+            Sample(r.Position.X, y);
+            Sample(r.End.X, y);
+        }
+        var dim = screen.GetThemeColor("font_color", "Dim");
         float ratio = (Luminance(dim) + 0.05f) / (worstBg + 0.05f);
-        Expect(ratio >= 7f, $"{what}: dim text contrast over the content panel {ratio:0.0}:1");
+        Expect(worstBg > 0f && ratio >= 7f, $"{what}: sampled panel contrast {ratio:0.0}:1");
+    }
+
+    private void ExpectReadableButtons(Control screen, string style)
+    {
+        float lowest = float.PositiveInfinity;
+        foreach (string type in new[] { "Button", "Primary", "Danger", "Sidebar" })
+            foreach (var (state, font) in new[] { ("normal", "font_color"), ("hover", "font_hover_color"), ("pressed", "font_pressed_color") })
+            {
+                var fill = (StyleBoxFlat)screen.GetThemeStylebox(state, type);
+                var panel = (StyleBoxFlat)screen.GetThemeStylebox("panel", "SideBar");
+                Color background = panel.BgColor.Lerp(fill.BgColor, fill.BgColor.A);
+                float text = Luminance(screen.GetThemeColor(font, type));
+                lowest = Mathf.Min(lowest, (text + 0.05f) / (Luminance(background) + 0.05f));
+            }
+        Expect(lowest >= 4.5f, $"{style}: enabled button labels {lowest:0.0}:1 or better");
+    }
+
+    private async Task ExpectMotionCadence(string scene, bool outdoorSnow)
+    {
+        var still = _app.Backdrop.GetNode<Control>("Still");
+        var motion = _app.Backdrop.GetNode<Control>("Motion");
+        var snow = _app.GetNode<SnowLayer>("Snow");
+        int stillDraws = 0, motionDraws = 0, snowDraws = 0;
+        void CountStill() => stillDraws++;
+        void CountMotion() => motionDraws++;
+        void CountSnow() => snowDraws++;
+        still.Draw += CountStill;
+        motion.Draw += CountMotion;
+        snow.Draw += CountSnow;
+        ulong from = Time.GetTicksMsec();
+        ulong frames = Engine.GetProcessFrames();
+        try { await ToSignal(GetTree().CreateTimer(1.0), SceneTreeTimer.SignalName.Timeout); }
+        finally
+        {
+            still.Draw -= CountStill;
+            motion.Draw -= CountMotion;
+            snow.Draw -= CountSnow;
+        }
+        double seconds = (Time.GetTicksMsec() - from) / 1000.0;
+        double budget = Math.Ceiling(seconds * 30) + 1;
+        bool snowState = outdoorSnow ? snow.IsProcessing() && snowDraws > 0 && snowDraws <= budget
+            : !snow.IsProcessing() && snowDraws == 0;
+        double fps = (Engine.GetProcessFrames() - frames) / seconds;
+        Expect(stillDraws == 0 && motionDraws > 0 && motionDraws <= budget && snowState,
+            $"{scene}: {stillDraws} still, {motionDraws} motion, {snowDraws} outdoor snow redraws over {seconds:0.00}s ({fps:0} FPS)");
     }
 
     private static float Luminance(Color c)
@@ -257,6 +335,7 @@ public partial class ShellCheck : Node
         if (shell.FindChild(name, recursive: true, owned: false) is not Button { Disabled: false } button ||
             !button.IsVisibleInTree())
             throw new InvalidOperationException($"{name} is not available.");
+        if (button.ToggleMode) button.ButtonPressed = true;
         button.EmitSignal(Button.SignalName.Pressed);
     }
 
