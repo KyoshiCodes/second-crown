@@ -181,6 +181,9 @@ public sealed partial class LocalGuildService
         if (attacker == null || target == null || string.IsNullOrEmpty(target.Id)) return Task.FromResult(No("No target"));
         attacker = attacker.Sane();
         var known = _targets.FirstOrDefault(t => t.Id == target.Id);
+        // Snapshot keys predate holder ids. A reused key must still refer to the saved defender.
+        if (known?.Kind == RaidTargetKind.Snapshot && known.HolderId != DefenderMatch.Clean(target.HolderId))
+            return Task.FromResult(No("That card's defender differs from the saved hold. Open a freshly shared visit card."));
         if (known == null)
         {
             if (target.Kind != RaidTargetKind.Snapshot || !target.Id.StartsWith("snap:")) return Task.FromResult(No("No such province"));

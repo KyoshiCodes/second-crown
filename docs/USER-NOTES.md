@@ -6,7 +6,8 @@ Newest first. Plain language for playtesters.
 
 - A visit card you share now records your account. If someone raids that hold, the notice goes to your account, even when another player uses the same display name.
 - If you were signed in to the server when you pressed **Share mine**, the card uses your server account. If you were offline, it uses this device's profile. Notices for that card still reach you after you sign in on the same device.
-- Visit cards shared before this update still work. For those cards, notices are matched by display name.
+- Older visit cards still work. The Visit tab says when raid notices use the holder's display name. If two people share that name, either can receive a notice from an old card. Use **Share mine** while signed in to share an account-addressed card.
+- If the Raid tab asks for a freshly shared card, you can still look around the current snapshot. Ask its owner to share a new copy, then open that file before declaring a raid.
 - In local play, hover the preview card to see which account the notice is for.
 
 ## 2026-12-01 — Raid notices and last-seen status

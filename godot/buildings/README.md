@@ -979,6 +979,10 @@ saves the raid result. Rival province raids have no defender notice.
 Run the windowed `-- --raid` batch to check the preview and HTTP reply parsing. Its day and night captures use the
 `exports/raid_notice_*.png` prefix.
 
+If the Raid tab says **Open a freshly shared visit card**, the service already has that snapshot key under a
+different defender ID. Ask the owner for a new copy from **Share mine**. The current snapshot still opens for
+read-only visiting.
+
 **Presence on the server.** Guild roster activity and last-seen times are restored from
 `DATA_DIR/guild/presence.json` at startup. Confirmed snapshot raids also retain unread notices across restarts.
 
@@ -987,10 +991,11 @@ game server it is your server account id. Otherwise it is your profile id from `
 stays the same for that profile. Your own board and hero saves use the same id. The id travels as the raid target's
 and raid record's `holderId`. The server sends the notice only to that account: the login token's account, or the
 request's `accountId` when no token is sent. Another player with the same display name gets nothing. Cards without
-`ownerId` (written before this change) fall back to display-name matching. While signed in, requests also carry your
-profile id as `localId`, so a card you shared while offline still reaches you. "You cannot raid your own hold" uses the
-same rule. Presence reports send `accountId`, and roster presence carries it back. The local stub applies the same rule
-(`GameCore.DefenderMatch`). The sample hold's account is `sample-rowan`, and the preview tooltip names the account.
+`ownerId` fall back to case-insensitive display-name matching. The Visit tab tells you when this applies, and a
+same-named holder may receive the notice for an older card. While signed in, requests also carry your profile ID
+as `localId`, so a card you shared while offline still reaches you on the same profile. The own-hold check and the
+local stub apply the same matching rule (`GameCore.DefenderMatch`). Presence reports send `accountId`, and roster
+presence carries it back. The sample hold's account is `sample-rowan`, and the preview tooltip names the account.
 
 **Not done yet.** Provinces never repair or refill. There is no defence log beyond the notice card. Visit cards are
 not signed, so a hand-edited `ownerId` can misaddress a notice. The notice grants nothing.

@@ -125,7 +125,8 @@ public partial class Main
     private List<RaidTarget> RaidTargets()
     {
         var list = new List<RaidTarget>();
-        if (VisitRaidTarget() is { } v) list.Add(_raids?.Target(v.Id) ?? v); // the ledger's copy wins once the service has one
+        if (VisitRaidTarget() is { } v)
+            list.Add(HasSavedDefenderMismatch(v) ? v : _raids?.Target(v.Id) ?? v);
         if (_raids != null)
             list.AddRange(_raids.Targets.Where(t => list.All(x => x.Id != t.Id)));
         return list;
@@ -133,6 +134,9 @@ public partial class Main
 
     /// <summary>The snapshot you are visiting as a raid target (null at home, in the guild hold or scouting a province).</summary>
     private RaidTarget VisitRaidTarget() => Visiting && !_visitIsGuild && _visitRaidId == null ? RaidTarget.FromVisit(_visit) : null;
+
+    private bool HasSavedDefenderMismatch(RaidTarget target) => target?.Kind == RaidTargetKind.Snapshot
+        && _raids?.Target(target.Id) is { } saved && saved.HolderId != target.HolderId;
 
     private RaidTarget SelectedRaidTarget()
     {
@@ -293,6 +297,7 @@ public partial class Main
     private async void DeclareRaid()
     {
         if (_raidBusy || _raidUnavailable || _guildService == null || _hero == null || MarchingRaid != null || SelectedRaidTarget() is not { } target) return;
+        if (HasSavedDefenderMismatch(target)) return;
         var attacker = RaidFighter.FromHero(_player?.Name ?? "You", _hero);
         var r = await RaidCall(s => s.DeclareRaid(MyGuildId, attacker, target), $"Declaring raid on {target.Name}");
         if (r == null || !IsInsideTree()) return;
@@ -394,7 +399,9 @@ public partial class Main
         string why = GameTokenRefused ? "Sign-in paused · open You" : _gameSigningIn ? "Checking server sign-in"
             : _raidUnavailable ? "Raid service unavailable" : _guildOpening || _raidBusy ? "Waiting for a reply" : _hero == null ? "No hero"
             : marching != null ? "Your raiders are already marching" : t == null ? "Pick a target" : null;
-        var last = t == null ? null : _raids?.Raids.Where(r => r.TargetId == t.Id).OrderByDescending(r => r.DeclaredAtUnixMs).FirstOrDefault();
+        bool defenderMismatch = HasSavedDefenderMismatch(t);
+        if (why == null && defenderMismatch) why = "Open a freshly shared visit card";
+        var last = t == null || defenderMismatch ? null : _raids?.Raids.Where(r => r.TargetId == t.Id).OrderByDescending(r => r.DeclaredAtUnixMs).FirstOrDefault();
         long coolLeft = last == null ? 0 : RaidRules.CooldownMs - (now - last.DeclaredAtUnixMs);
         if (why == null && coolLeft > 0) why = $"Raid again in {WallTimer.Countdown(coolLeft)}";
         _raidDeclareButton.Disabled = why != null;
@@ -477,7 +484,7 @@ public partial class Main
     /// <summary>The service's ledger for the snapshot you are visiting, for the visit card (null when it has none).</summary>
     private string RaidLedgerLine()
     {
-        if (VisitRaidTarget() is not { } v || _raids?.Target(v.Id) is not { } t) return null;
+        if (VisitRaidTarget() is not { } v || HasSavedDefenderMismatch(v) || _raids?.Target(v.Id) is not { } t) return null;
         var raid = _raids.Raids.FirstOrDefault(r => r.TargetId == t.Id);
         string state = raid?.Marching == true ? "Marching" : raid?.Result is { } result ? result.Outcome.ToString() : $"{t.Fallen} fallen · {t.Held} held";
         return $"[color=#{RaidHex}]Service raid · {state}[/color]";

@@ -5,7 +5,7 @@
 // Who is the defender: the raided hold's account id (raid.holderId, copied from the visit card the raider saw). A
 // notice with an account id ("defenderId") goes only to the caller whose identity is that id: the login token's
 // account when signed in, else the request's account id (the client's stable local fallback id). Display names are
-// not used for it, so two players with the same name never get each other's notices.
+// not used for an account-addressed notice.
 // Fallback for old visit cards that carry no account id: the notice is addressed to the holder's display name,
 // compared without case, and the first account whose known name matches (token account name, guild member name or
 // last presence name) receives it. A province's holder is a rival house, not a player, so province raids make no
@@ -29,7 +29,7 @@ const NOBODY = new Set(["", "unknown"]);
 
 /**
  * The matching rule (one place for notices and for the guild service's "is this raid on the caller's hold"):
- * a hold with an account id matches only that id; a hold without one (old visit card) matches by display name.
+ * A present holder id is decisive, even when it doesn't match. Only a missing id permits display-name matching.
  * ids: the caller's account ids; names: the caller's known display names.
  */
 export function addressedTo(holderId, holderName, ids, names) {
@@ -143,7 +143,7 @@ export function createNoticeLedger({ store }) {
     /**
      * Unread notices for the caller (oldest first, at most NOTICES_PER_REPLY), marked read and written. ids: the
      * caller's account ids; names: their display names (used only for notices without a defenderId).
-     * A failed write still returns them (at-least-once) and leaves the ledger dirty for the next call.
+     * A failed read-marker write leaves the notice eligible for redelivery after a restart.
      */
     take({ ids = new Set(), names = [] }, now) {
       if (unavailableReason !== null) return [];

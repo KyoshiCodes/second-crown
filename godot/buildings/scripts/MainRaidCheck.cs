@@ -344,6 +344,13 @@ public partial class Main
         _sky.JumpTo(DayPhase.Day);
         _sky.SetWeather(Weather.Clear);
         await Shot("visit_raided_day");
+        var savedVisit = _visit;
+        _visit = savedVisit with { OwnerId = "different-account" };
+        RefreshRaidUi();
+        Check(SelectedRaidTarget()?.HolderId == "different-account" && _raidDeclareButton.Disabled
+              && _raidDeclareButton.TooltipText.Contains("freshly shared visit card") && RaidLedgerLine() == null,
+            "the raid view keeps the opened card and does not use another defender's saved hold");
+        _visit = savedVisit;
         KeyPress(Key.Escape);
         await Frames(3);
         Check(!Visiting && HomeShown(), "home again");

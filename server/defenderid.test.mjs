@@ -64,6 +64,22 @@ test("the notice goes to the card's account, not to another player with the same
   assert.equal(svc.fetch("acct-bea", true).notifications, undefined, "sent once");
 });
 
+test("a saved snapshot key keeps its defender when another visit card reuses the key", () => {
+  const { svc, clock, make } = setup({ "acct-bea": "Bea", "acct-other": "Bea" });
+  const original = hold("Bea", "acct-bea");
+  assert.equal(svc.declareRaid("cole", STRONG, original).status, "Ok");
+  clock.now += MARCH_MS;
+  const restarted = make();
+  for (const card of [hold("Bea", "acct-other"), hold("Bea", "")]) {
+    const refused = restarted.declareRaid("different-raider", STRONG, card);
+    assert.equal(refused.status, "Refused");
+    assert.match(refused.message, /freshly shared visit card/);
+    assert.equal(refused.targets.find((target) => target.id === original.id).holderId, "acct-bea");
+  }
+  assert.equal(restarted.fetch("acct-other", true).notifications, undefined);
+  assert.equal(restarted.fetch("acct-bea", true).notifications.length, 1);
+});
+
 test("the defender's next sync fights the raid out and delivers, even after a restart", () => {
   const { svc, clock, make } = setup({ "acct-bea": "Bea" });
   svc.declareRaid("cole", STRONG, hold("Bea", "acct-bea"));

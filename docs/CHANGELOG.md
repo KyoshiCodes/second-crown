@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-01 — Defender matching polish
+
+- Node and the local stub refuse a raid when an opened card and the saved snapshot share a key but have different holder IDs. Existing history, cooldowns and the saved defender stay with the original key.
+- The Godot Visit tab explains when raid notices use a holder's display name. A conflicting card stays open for reading and the Raid tab asks for a freshly shared card.
+- The Node restart test checks two signed-in players with the same display name. The saved notice goes only to the account on the raid, and the guild roster retains its last-seen timestamp.
+
 ## 2026-12-01 — Account-based defender identity
 
 - **Visit cards and presence carry an account id.** **Share mine** writes `"ownerId"` into the visit card: the server account id while signed in, else the profile id from `player.json` (the stable local fallback). Your own board and hero saves use the same id. Presence reports send `"accountId"`, and presence records on the server and in guild replies carry `accountId`.

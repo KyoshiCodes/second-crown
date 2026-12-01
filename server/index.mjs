@@ -192,7 +192,7 @@ const guilds = createGuildService({
   // Who was last seen doing what (restored on start) and raid-defender notices (sent once, then marked read).
   presenceStore: createTextFileStore(path.join(GUILD_DIR, "presence.json")),
   noticeStore: createTextFileStore(path.join(GUILD_DIR, "notices.json")),
-  // A login token's account name: raid notices are addressed to the raided hold's holder name.
+  // Registered account names identify token accounts and match notices from legacy name-only visit cards.
   nameOf: (id) => readUsers()[id]?.name,
   clock: monotonicClock(),
 });

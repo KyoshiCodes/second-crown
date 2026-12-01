@@ -505,6 +505,11 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
       if (!attackerIn || !target || !target.id) return no("No target");
       const attacker = R.saneFighter(attackerIn);
       let known = targets.find((t) => t.id === target.id);
+      // Snapshot keys predate holderId. Keep the saved target authoritative, but refuse a card with a different
+      // address (including legacy vs. account-based) so its raid cannot notify the holder of another card.
+      if (known?.kind === "Snapshot" && R.accountIdText(known.holderId) !== R.accountIdText(target.holderId)) {
+        return no("That card's defender differs from the saved hold. Open a freshly shared visit card.");
+      }
       if (!known) {
         if (target.kind !== "Snapshot" || !target.id.startsWith("snap:")) return no("No such province");
         if (target.id.length > MAX_TARGET_ID) return no("That hold's key is too long");
@@ -515,8 +520,8 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
       }
       // Your own hold: by account id when the card carries one, else (old cards) by display name.
       const ownIds = new Set([R.accountIdText(actorId), R.accountIdText(localId)].filter((x) => x !== ""));
-      if (known.kind === "Snapshot" && (known.holderId ? ownIds.has(known.holderId)
-        : known.holder.toLowerCase() === attacker.name.toLowerCase())) return no("You cannot raid your own hold");
+      if (known.kind === "Snapshot" && addressedTo(known.holderId, known.holder, ownIds, [attacker.name]))
+        return no("You cannot raid your own hold");
       if (raids.some((r) => r.status === "Marching" && r.attackerId === actorId)) return no("Your raiders are already marching");
       if (raids.some((r) => r.status === "Marching" && r.targetId === known.id)) return no(`${known.name} is already under attack`);
       const last = raids.filter((r) => r.attackerId === actorId && r.targetId === known.id)

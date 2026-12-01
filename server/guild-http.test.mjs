@@ -237,20 +237,20 @@ test("a signed-in donation spends the token owner's stores and keeps the shortfa
   assert.equal(saved.pendingDonation, undefined);
 });
 
-test("the Node server restores guild presence and an unread defender notice after restart", async (t) => {
+test("the Node server restores presence and delivers a saved raid notice to its account after restart", async (t) => {
   const { base, dir, restart } = await startServer(t, (data) => {
     const writes = { read: () => null, write() {} };
     const fixture = createGuildService({ guildStore: writes, raidStore: createTextFileStore(path.join(data, "guild", "raids.json")),
       clock: () => Date.now() - MARCH_MS - 1000 });
     const declared = fixture.declareRaid("attacker", seedProvinces()[0].defender, {
-      ...seedProvinces()[0], kind: "Snapshot", id: "snap:alice", name: "Alice's hold", holder: "Alice",
+      ...seedProvinces()[0], kind: "Snapshot", id: "snap:alice", name: "Alice's hold", holder: "Alice", holderId: "discord_a",
     });
     assert.equal(declared.status, "Ok");
   });
-  const post = async (route, fields, signedIn = true) => {
+  const post = async (route, fields, token = "alice") => {
     const response = await fetch(base + "/api/" + route, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(signedIn ? { Authorization: "Bearer alice" } : {}) },
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ wire: 1, actor: "different-profile", ...fields }),
     });
     assert.equal(response.status, 200);
@@ -260,18 +260,25 @@ test("the Node server restores guild presence and an unread defender notice afte
   assert.equal((await post("guild/found", { name: "Alice", guild: "Crown" })).status, "Ok");
   const marked = await post("guild/presence", { name: "Alice", action: "visiting the coast" });
   const seen = marked.view.presence.find((p) => p.id === "discord_a");
+  assert.equal(seen.accountId, "discord_a");
   assert.ok(seen.lastActiveUnixMs >= before);
   assert.equal(seen.action, "visiting the coast");
-  const attack = await post("raids/fetch", { actor: "attacker" }, false);
+  const attack = await post("raids/fetch", { actor: "attacker" }, null);
   assert.equal(attack.raids[0].status, "Resolved");
+  assert.equal(attack.raids[0].holderId, "discord_a");
   const saved = JSON.parse(fs.readFileSync(path.join(dir, "guild", "notices.json"), "utf8")).notices[0];
   assert.equal(saved.read, false);
+  assert.equal(saved.defenderId, "discord_a");
 
   await restart();
-  const anonymous = await post("guild/fetch", { actor: "discord_a" }, false);
+  const anonymous = await post("guild/fetch", { actor: "discord_a" }, null);
   assert.deepEqual(anonymous.view.presence.find((p) => p.id === "discord_a"), seen);
   assert.equal(anonymous.notifications, undefined);
-  const defender = await post("guild/fetch", {});
+  const otherAlice = await (await fetch(base + "/guest?name=Alice", { method: "POST" })).json();
+  assert.equal(otherAlice.name, "Alice");
+  assert.notEqual(otherAlice.id, seen.accountId);
+  assert.equal((await post("guild/fetch", {}, otherAlice.token)).notifications, undefined);
+  const defender = await post("guild/fetch", { accountId: otherAlice.id });
   assert.deepEqual(defender.view.presence.find((p) => p.id === "discord_a"), seen);
   assert.deepEqual(defender.notifications.map((n) => n.id), [saved.id]);
   assert.equal(defender.notifications[0].atUnixMs, attack.raids[0].result.endedAtUnixMs);

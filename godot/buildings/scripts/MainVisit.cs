@@ -137,14 +137,15 @@ public partial class Main
         string text;
         if (away)
             text = $"[color=#{gold}][b]Read-only snapshot[/b][/color]\nClick a tile to inspect it. Esc goes home." +
-                   (_visitRaidId == null ? $"\n[color=#{dim}]Plan raid opens the Raid view.[/color]" : "");
+                   (_visitRaidId == null ? $"\n[color=#{dim}]Plan raid opens the Raid view.[/color]" : "") +
+                   (_visit.Source == "visit card" && _visit.OwnerId.Length == 0 ? $"\n[color=#{dim}]Raid notices use the holder's name.[/color]" : "");
         else if (src == null) text = $"[color=#{dim}]No saves to visit.[/color]";
         else
         {
             try
             {
                 var v = LoadVisit(src);
-                string oldCard = v.Source == "visit card" && v.OwnerId.Length == 0 ? " · older card, no account id" : "";
+                string oldCard = v.Source == "visit card" && v.OwnerId.Length == 0 ? " · raid notices use name" : "";
                 text = $"[b]{EscapeBbcode(v.Owner)}[/b] [color=#{dim}]· {v.Source}{oldCard}[/color]\n" +
                        $"[color=#{GuildHex}]{VisitBonusLabel(v)} · {v.Modifiers.EffectText()}[/color]\n{v.Presence(UnixMsNow())}";
             }

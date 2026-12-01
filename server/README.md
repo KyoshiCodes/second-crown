@@ -106,12 +106,12 @@ The HTTP 4xx cases carry a wire `Refused` body and the 500 case carries `Unavail
 - **Identity.** Each server has one guild. The server works out who you are like this:
   1. **A valid game token wins.** `Authorization: Bearer <token>` (the token from `POST /guest` or Discord sign-in, the
      same one the web game keeps) makes the request play as that account id (`guest_…` or `discord_…`). The body's
-     `actor` is ignored.
+     `accountId` and `actor` are ignored.
   2. **A bad token is refused.** Any `Authorization` header the server cannot match to an account gets **401** with a
      wire `Refused` body and `WWW-Authenticate: Bearer`. Examples include a token from a different database, an empty
      `Bearer `, and a non-Bearer scheme. Rejection happens before the request reaches guild or raid rules.
-  3. **No header means `actor`.** With no `Authorization` header at all the body `actor` is used. That path is for the local
-     stub and offline tests only.
+  3. **Without a token**, the server uses the body's `accountId` when present and `actor` for older clients.
+     Reading a signed-in account's notices still requires its token.
 - **Godot sign-in** uses two existing routes. `POST /guest?name=Aster` returns `{ id, token, name }`, and the route is
   rate-limited per address. `GET /me` with the bearer token returns `{ id, name, kind }`, or 401. Godot keeps the
   token in `user://game_session.json` and binds it to the normalized base URL including any path prefix. The Godot
@@ -133,7 +133,21 @@ The HTTP 4xx cases carry a wire `Refused` body and the 500 case carries `Unavail
   ```
 
   The field is absent when there is nothing new. Province raids produce no notice. A known registered or signed-in actor must send a valid bearer token to read their notices.
-  **Matching rule (account id first).** A snapshot target from a visit card with `ownerId` carries it as `holderId`. The raid record copies it, and the notice stores it as `defenderId`. A notice with `defenderId` goes only to the caller whose identity is that id. Display names are not consulted, so a same-named player gets nothing. Old cards and old notices without an id fall back to the display name, matched case-insensitively against account, guild member and last presence names. Identity is the login token's account, else the body's `accountId`, else `actor`. A signed-in request may add `localId` (the client's profile id) and also receives notices addressed to it, unless that id is itself a token account. `declareRaid` refuses your own hold by `holderId` (actor or `localId`), or by name for old cards. `holderId` is omitted when unknown. See `server/defenderid.test.mjs`. The server marks included notices as read when it prepares the reply. A failed read-marker write can lead to redelivery after a restart. A damaged `notices.json` is preserved and notices pause until the file is repaired. From the repository root, run `node --test server/notices.test.mjs server/guild-http.test.mjs` to check write recovery and a real server restart.
+
+  **Account matching.** A visit card's `ownerId` becomes `holderId` on its target and raid record, then `defenderId`
+  on its notice. An account-addressed notice requires an exact ID match. A signed-in request can also receive notices
+  for its profile ID (`localId`) when that ID belongs to an offline profile. Older cards and notices without an ID fall
+  back to comparing the holder's display name with account, guild member and last presence names, ignoring case.
+
+  **Saved targets.** `declareRaid` checks whether the hold belongs to the caller using the same account-first rule.
+  When the snapshot key is already in the ledger, a declaration with a different holder ID returns `Refused` and
+  asks for a freshly shared card. This covers a missing ID on either card. The original target and its history stay
+  in the ledger.
+
+  The server marks included notices as read when it prepares the reply. A failed read-marker write can cause
+  redelivery after a restart. A damaged `notices.json` is preserved and notices pause until the file is repaired.
+  From the repository root, run `node --test server/defenderid.test.mjs server/notices.test.mjs server/guild-http.test.mjs`
+  to check account routing, legacy name matching and a real server restart.
 - **Code** lives in `guildhttp.mjs` for routing, `guildservice.mjs` for confirmed state, `playerstores.mjs` for the store copy, `presence.mjs` for presence, `notices.mjs` for defender notices, and `guildstore.mjs` for persistence. `guildrules.mjs` and `raidrules.mjs` hold the pure rules ported from the C# prototype.
 
 In Godot, open **Staff ▸ Server ▸ Guild service**, enter the Node base URL and press **Use HTTP**. You can also launch

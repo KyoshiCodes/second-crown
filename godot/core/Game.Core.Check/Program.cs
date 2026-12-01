@@ -1294,6 +1294,13 @@ static IReadOnlyDictionary<string, long> Funds(long each) => Guild.Stores.ToDict
     var sameName = svcId.DeclareRaid("acct-other", vet with { Name = "Rowan" }, idTarget).Result;
     Check(sameName.Ok && sameName.Raids[0].TargetHolderId == "acct-rowan",
         "a same-named stranger may raid it; the raid record keeps the holder's account id");
+    foreach (var conflicting in new[] { snapTarget, idTarget with { HolderId = "acct-other-rowan" } })
+    {
+        var refused = svcId.DeclareRaid("other-raider", vet, conflicting).Result;
+        Check(!refused.Ok && refused.Message.Contains("freshly shared visit card")
+              && refused.Target(idTarget.Id)!.HolderId == "acct-rowan",
+            "a reused snapshot key with a different defender is refused and the saved target keeps its holder");
+    }
     var idWire = RaidWire.FromJson(RaidWire.ToJson(sameName));
     Check(idWire.Raids[0].TargetHolderId == "acct-rowan" && idWire.Target(idTarget.Id)!.HolderId == "acct-rowan"
           && !RaidWire.DeclarationToJson(vet, snapTarget).Contains("holderId"),
