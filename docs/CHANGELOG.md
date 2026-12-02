@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Skills XP bars and progress lines
+
+- **XP bars** (`godot/shell/scripts/SkillsPanel.cs`). Each skill card gets a horizontal `ProgressBar` (`SkillXp<Kind>`, theme variation `XpBar`: dark well, thin rim, gold fill) with an XP caption (`SkillXpText<Kind>`). The fill comes from `SkillsView.XpFraction`, a placeholder that returns 0 until the server has skill data.
+- **Progress lines** (`SkillProgress<Kind>`). The line under each blurb reads **Preview · not confirmed** (dim) until a confirmed sign-in check, then **Not started** (green). The caption goes from **— XP** to **0 XP** at the same moment. Both come only from `SkillsView`, so pending and failed reads leave them unchanged.
+- **Check.** The windowed check asserts the Preview lines and empty bars on open and during a pending read, **Not started**/**0 XP** only after the confirmed reply, and retention through an outage (`371/371`).
+
 ## 2026-12-02 — Godot shell Combat preview and icon polish
 
 - Labelled the local action **Preview** and marked the active card **Previewing**. The cards stay aligned after switching and report the confirmed sign-in time. A separate **Account check** card explains what **Refresh status** verifies.

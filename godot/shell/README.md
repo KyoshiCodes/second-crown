@@ -34,7 +34,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
 Panels (plain C# nodes inside the shell): `CharacterPanel` (hero summary with a `HeroPortrait` living portrait, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards for stores and vault items with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone cards with `ZoneIcon` living icons and
-confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, with `SkillsView`), `GuildPanel` (status line and member list, with `GuildView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
+confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, progress lines and placeholder XP bars, with `SkillsView`), `GuildPanel` (status line and member list, with `GuildView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
 ## Living backgrounds
@@ -205,10 +205,12 @@ Confirming clears the saved account and token and leaves the server address and 
   Motto and crest must be strings when present. Pending or failed reads leave the profile and portrait banner as
   last confirmed. A 401 returns to sign-in. Level, Might, Guard and Renown are marked as a stats preview.
 - **Skills** shows a three-column preview of Farming, Woodcutting, Mining, Combat and Research. Each card has
-  a living icon, a skill name and a short description. **Check sign-in** in the panel or footer refreshes the
-  confirmation time through read-only `GET /me` with the login Bearer token. A complete HTTP 200 reply for that
-  account with the server's HTTP `Date` updates the time. Pending reads and outages preserve the last confirmed
-  time, and a 401 returns to sign-in. Skills keeps its own check time. The cards are static pending a skills endpoint.
+  a living icon, a skill name, a short description, a progress line and a thin gold XP bar with an XP caption.
+  **Check sign-in** in the panel or footer refreshes the confirmation time through read-only `GET /me` with the
+  login Bearer token. A complete HTTP 200 reply for that account with the server's HTTP `Date` updates the time
+  and turns the cards from **Preview · not confirmed** / **— XP** to **Not started** / **0 XP**. Pending reads and
+  outages preserve the last confirmed lines, and a 401 returns to sign-in. Skills keeps its own check time. The
+  bars stay empty (`SkillsView.XpFraction` returns 0) until a skills endpoint exists.
 - **Guild** shows **Roster unavailable in the shell** and the planned Ranks, Treasury and Halls. **Check sign-in**
   in the panel or footer refreshes the login account through read-only `GET /me` with the Bearer token. HTTP 200
   with the same account ID, a nonblank name and the server's HTTP `Date` confirms the name and time. Pending reads
@@ -254,7 +256,7 @@ including during a pending status check, and keeps the confirmed data. It verifi
 and server `Date` validation, and both zones' card and icon contrast and redraws in both styles.
 For Character it checks the unconfirmed first view, a profile edit on the disposable Node account, and the refresh
 and outage behavior. It verifies reply validation and portrait contrast and redraws in both styles.
-For Skills it verifies confirmed sign-in, outage retention, card and icon contrast and the redraw cap. For Guild
+For Skills it verifies that the progress lines and empty XP bars stay at Preview until the confirmed sign-in, then read Not started and 0 XP, outage retention, card and icon contrast and the redraw cap. For Guild
 it checks account confirmation, roster availability, outage retention, card contrast and the redraw cap in both
 styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
 keyboard cancellation and saved-session clearing. It captures the cards and dialog in both styles and checks
@@ -279,7 +281,7 @@ first PowerShell window to stop Node.
 
 - Guild has no roster yet: Members stays empty until the server has a read-only roster route. Combat previews zones and lists planned features.
 - Character stats (Level, Might, Guard, Renown) are placeholders until the server has a hero route.
-- Skills is a training preview. Levels and XP await a server skills route.
+- Skills is a training preview. The XP bars are empty placeholders; levels and XP await a server skills route.
 - Bank is read-only: no enrol, list, buy or cancel yet. A guest account has no ledger.
 - There is no Discord sign-in. Use a token from the web game or a guest.
 - There are no image assets. The crown and the backgrounds are drawn in code.

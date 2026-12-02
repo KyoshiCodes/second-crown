@@ -1,3 +1,10 @@
+## 2026-12-02 — Shell Skills XP bars
+
+- **Panel.** `SkillsPanel.SkillCard` adds `SkillProgress<Kind>` (Label), and a row with `SkillXp<Kind>` (`ProgressBar`, `MinValue` 0, `MaxValue` 1, `ShowPercentage` off, `XpBar` variation) and `SkillXpText<Kind>`. `OnViewChanged` is the only place that writes them.
+- **View.** `SkillsView.ProgressLine` and `SkillsView.XpCaption` read only `HasView`. `SkillsView.XpFraction(Kind)` is the one placeholder (returns 0). When a skills route exists, store the confirmed XP in `SkillsView.Apply` and return it there; the panel already redraws the bars on `OnViewChanged`.
+- **Theme.** `ShellTheme.Build` defines `XpBar` (`background`: field colour with a 40% rim; `fill`: `DeepGold` with a `BrightGold` rim).
+- **Check.** `ShellCheck.Skills` has a `Progress(line, xp)` helper that checks every card's line, caption and bar value (0). Identity still comes from the login Bearer token through `CheckAccount`.
+
 ## 2026-12-02 — Shell Combat zone cards
 
 - **Panel.** `CombatPanel` builds Forest and Mountain pass cards from `CombatPanel.Zones`. `ZoneForest` and `ZoneMountain` set the local backdrop, update the selected frame and switch between **Preview** and **Previewing**. The `CombatStatus` card contains the account-check explanation, `CombatRefresh` and `CombatReadStatus`.

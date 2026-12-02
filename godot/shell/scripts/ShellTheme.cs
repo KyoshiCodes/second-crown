@@ -154,6 +154,11 @@ public static class ShellTheme
         th.SetColor("font_pressed_color", "ZoneButton", BrightGold);
         th.SetColor("font_hover_pressed_color", "ZoneButton", BrightGold);
 
+        // ---- XP bars (Skills): a dark well with a thin rim and a gold fill.
+        th.SetTypeVariation("XpBar", "ProgressBar");
+        th.SetStylebox("background", "XpBar", Box(t.Field, new Color(t.Rim, 0.40f), 1, 3, 0, 0));
+        th.SetStylebox("fill", "XpBar", Box(DeepGold, new Color(BrightGold, 0.85f), 1, 3, 0, 0));
+
         // ---- text fields
         th.SetStylebox("normal", "LineEdit", Box(t.Field, new Color(t.Rim, 0.35f), 1, 4, 10, 7));
         th.SetStylebox("focus", "LineEdit", Box(new Color(0, 0, 0, 0), BrightGold, 2, 4, 10, 7));
