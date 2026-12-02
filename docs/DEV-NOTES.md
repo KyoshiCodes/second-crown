@@ -1,6 +1,13 @@
+## 2026-12-02 — Shell Inventory item descriptions and confirmed-change glow
+
+- **Panel.** `InventoryPanel.ItemCard` adds a `Dim` wrapped description label (`InventoryDescription_<item>`) from the static `InventoryPanel.Descriptions` map, between the name row and the amount. The icon uses `Edge = InventoryPanel.IconEdge` (60 px). Other node names are unchanged.
+- **Rim.** `VaultTrend.Observe` now returns true on a new `LedgerView.Vault` reference, like `StoreTrend.Observe`. `OnViewChanged` pulses store icons only when the stores snapshot is fresh and vault icons only when the vault snapshot is fresh, passing `change ?? 0`. A first snapshot or unchanged item never lights a rim, and `ResourceIcon.Pulse` ignores hidden icons.
+- **Read.** Unchanged: `AppShell.RefreshInventory` with the Bearer token on `POST /api/research/fetch` and `GET /auction`.
+- **Check.** `AllInventoryCards` also checks the description text, the 60 px icon size and that no rim is lit on open. `Inventory(shell)` checks that the Gold icon stays unlit while the refresh is pending, that Gold alone glows green after the confirmed gain and that the outage refresh lights nothing.
+
 ## 2026-12-02 — Shell Home card labels and confirmed-change glow
 
-- **Panel.** `HomePanel.ResourceCard` uses a `Chip` inset for the **In store** caption and confirmed amount. The balance and role nodes retain their names. Home uses a 64 px well and Inventory uses 56 px. Pending feedback appears in `StoresNote` and preserves `StoresConfirmed`.
+- **Panel.** `HomePanel.ResourceCard` uses a `Chip` inset for the **In store** caption and confirmed amount. The balance and role nodes retain their names. Home uses a 64 px well and Inventory uses 60 px (56 px before the Inventory description slice). Pending feedback appears in `StoresNote` and preserves `StoresConfirmed`.
 - **Rim.** `StoreTrend.Observe` returns true on a new confirmed `ServerView.Stores` reference, including replies that share a timestamp. Home uses that signal to update each rim. A nonzero change pulses the visible icon rim for 1.15 s, and zero clears any earlier pulse. `NotificationVisibilityChanged` clears a pulse when Home is hidden. The fade uses the existing `MotionStep` budget.
 - **Read.** Unchanged: `POST /api/research/fetch` with the Bearer token. `GET /me` has no stores, and `/api/guild/fetch` marks notices read (see *Why Home uses research/fetch*).
 - **Check.** The windowed flow uses the local server to confirm a Stone gain and decrease, checks that leaving Home clears the highlight, and verifies pending and outage retention. The contrast check samples the margins of each balance inset and the rendered icon marks in both styles.

@@ -351,7 +351,7 @@ public partial class ShellCheck : Node
             InventoryAmount(shell, "Banners") == "—" && InventoryStatus(shell, "Relics") == "Requires Discord" &&
             shell.LastInventoryRead == null && !shell.Busy &&
             shell.FindChild("Refresh", recursive: true, owned: false) is Button { Text: "Refresh inventory" },
-            "Inventory shows six item cards with living icons, the confirmed stores, and sends nothing on open");
+            "Inventory shows six item cards with descriptions, unlit 60 px living icons, the confirmed stores, and sends nothing on open");
 
         var raised = await _app.Api.Call("/api/guild/stores", new JsonObject
         {
@@ -371,17 +371,20 @@ public partial class ShellCheck : Node
         while (shell.InventoryRefreshing)
         {
             held &= shell.View.Have("Gold") == 300 && HomeAmount(shell, "Gold") == "300" &&
-                InventoryAmount(shell, "Gold") == "300";
+                InventoryAmount(shell, "Gold") == "300" && !InventoryIcon(shell, "Gold").Pulsing;
             await Frames(1);
         }
         await WaitForIdle(shell);
-        Expect(held, "Inventory holds the shared store view through both requests");
+        Expect(held, "Inventory holds the shared store view and leaves the Gold icon unlit through both requests");
         var read = shell.LastInventoryRead;
         Expect(_app.Api.RequestsStarted == requests + 2 && read?.Stores.IsOk == true && shell.View.ConfirmedAtMs > storesAt &&
             InventoryAmount(shell, "Gold") == "320" && InventoryStatus(shell, "Gold") == "+20 since last update" &&
             shell.FindChild("InventoryStatus_Gold", recursive: true, owned: false) is Label { ThemeTypeVariation: var goldTone } && goldTone == "Good" &&
             InventoryStatus(shell, "Stone") == "No change since last update" && HomeAmount(shell, "Gold") == "320",
             "a confirmed Inventory Refresh updates the Gold card and Home together");
+        Expect(InventoryIcon(shell, "Gold") is { Pulsing: true, PulseGain: true } && !InventoryIcon(shell, "Stone").Pulsing &&
+            !InventoryIcon(shell, "Banners").Pulsing && !InventoryIcon(shell, "Relics").Pulsing,
+            "only the confirmed Gold gain lights its Inventory icon rim green");
         Expect(read?.Vault?.Outcome == ApiOutcome.Refused && shell.LastLedgerRead == read.Vault && !shell.Ledger.HasView &&
             InventoryAmount(shell, "Banners") == "—" && InventoryStatus(shell, "Banners") == "Requires Discord" &&
             InventoryStatus(shell, "Relics") == "Requires Discord" &&
@@ -417,12 +420,13 @@ public partial class ShellCheck : Node
         _app.Api.SetBase(_url);
         Expect(shell.LastInventoryRead is { Stores.Outcome: ApiOutcome.Unavailable, Vault.Outcome: ApiOutcome.Unavailable } &&
             shell.View.ConfirmedAtMs == storesAt && InventoryAmount(shell, "Gold") == "320" &&
+            InventoryPanel.Items.All(i => !InventoryIcon(shell, i.Item).Pulsing) &&
             InventoryStatus(shell, "Gold") == "+20 since last update" &&
             InventoryStatus(shell, "Relics") == "Requires Discord" &&
             shell.FindChild("Status", recursive: true, owned: false) is Label { Text: var line } &&
             line.StartsWith("Stores unavailable", StringComparison.Ordinal) &&
             shell.FindChild("InventoryRefresh", recursive: true, owned: false) is Button { Disabled: false },
-            "an unavailable footer Refresh keeps every Inventory card and allows a retry");
+            "an unavailable footer Refresh keeps every Inventory card, lights no icon and allows a retry");
         _app.ApplyMode(ShellMode.Night);
     }
 
@@ -432,10 +436,15 @@ public partial class ShellCheck : Node
     private static string InventoryStatus(AppShell shell, string item) =>
         (shell.FindChild("InventoryStatus_" + item, recursive: true, owned: false) as Label)?.Text ?? "";
 
+    private static ResourceIcon InventoryIcon(AppShell shell, string item) =>
+        shell.FindChild("InventoryIcon_" + item, recursive: true, owned: false) as ResourceIcon;
+
     private static bool AllInventoryCards(AppShell shell) => InventoryPanel.Items.All(i =>
         shell.FindChild("InventoryName_" + i.Item, recursive: true, owned: false) is Label { Text: var n } && n == i.Item &&
-        shell.FindChild("InventoryIcon_" + i.Item, recursive: true, owned: false) is ResourceIcon icon && icon.IsVisibleInTree() &&
-        icon.Store == i.Item);
+        shell.FindChild("InventoryDescription_" + i.Item, recursive: true, owned: false) is Label { Text: var d } &&
+        d == InventoryPanel.Descriptions[i.Item] && d.Length > 0 &&
+        InventoryIcon(shell, i.Item) is { } icon && icon.IsVisibleInTree() && icon.Store == i.Item &&
+        icon.Size.X >= InventoryPanel.IconEdge - 0.5f && !icon.Pulsing);
 
     /// <summary>Fixture vault replies through the ledger gate: amounts and changes appear only from confirmed reads.</summary>
     private void CheckVaultTrend()

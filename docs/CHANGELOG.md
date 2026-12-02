@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Inventory item descriptions and confirmed-change glow
+
+- **Clearer cards** (`godot/shell/scripts/InventoryPanel.cs`). Each of the six item cards keeps its name, **Store** or **Vault** badge, confirmed amount and change line. A new short description sits under the name (`InventoryDescription_<item>`, from `InventoryPanel.Descriptions`). The card tooltip repeats it. The icon well grows from 56 to 60 px (`InventoryPanel.IconEdge`). Home stays at 64 px.
+- **Living icons** (`ResourceIcon.cs`, unchanged motifs). Inventory now calls `ResourceIcon.Pulse` when a fresh confirmed snapshot arrives. A gain lights the rim green and spending lights it amber for 1.15 s. Store items follow `StoreTrend.Observe` and vault items follow `VaultTrend.Observe`, which now also returns true only for a new confirmed snapshot. Pending, refused and failed reads and plain redraws never light a rim.
+- **Confirmation.** Unchanged. Both **Refresh inventory** buttons send the login Bearer token on read-only `POST /api/research/fetch` and `GET /auction`. Cards change only through the validated `ServerView` and `LedgerView`.
+- **Check.** The Inventory step now also checks every description and the 60 px wells on open. It checks that the Gold icon stays unlit through both pending requests, that only Gold glows green after the confirmed 300 → 320, and that a footer refresh during an outage lights nothing. Godot 4.7.2 passed all 598 windowed checks against local Node (the optional Discord-token bank path was not run). Inventory cards measured 7.6:1 in Day and 8.3:1 in Snowy night, icon marks 7.6:1 or better, and icons stayed at 29 redraws per second. The login, Home, Research, Bank, Character, Combat, Skills, Guild, Quests, Events, Map and Settings checks pass unchanged. `packages/*`, `server/`, `godot/buildings/` and `godot/core/` are untouched.
+
 ## 2026-12-02 — Godot shell Home balance and confirmation polish
 
 - The confirmed resource amounts sit in dark **In store** insets. The pending message sits beside **Refresh stores** while the confirmed time, balances and changes stay in place.

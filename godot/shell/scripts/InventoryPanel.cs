@@ -9,8 +9,9 @@ namespace SecondCrownShell;
 public sealed record InventoryRead(ApiResult Stores, ApiResult Vault);
 
 /// <summary>
-/// Inventory: a Melvor-style grid of item cards, each with a living <see cref="ResourceIcon"/>, the confirmed amount
-/// and a short status line. Food, Wood, Stone and Gold come from the confirmed store copy (<see cref="ServerView"/>);
+/// Inventory: a Melvor-style grid of item cards. Each card has a living <see cref="ResourceIcon"/>, the item name with a
+/// Store or Vault badge, a short description of what the item is for, the confirmed amount and a status line. When a
+/// fresh confirmed snapshot changes an item, its icon rim glows (green for a gain, amber for spending). Food, Wood, Stone and Gold come from the confirmed store copy (<see cref="ServerView"/>);
 /// Banners and Relics come from the confirmed practice vault (<see cref="LedgerView.Vault"/>). "Refresh inventory"
 /// (here and in the bottom bar) runs <see cref="AppShell.RefreshInventory"/>: both reads use the login token as the
 /// Bearer identity, and each card draws from its own confirmed source.
@@ -18,6 +19,8 @@ public sealed record InventoryRead(ApiResult Stores, ApiResult Vault);
 public partial class InventoryPanel : ShellPanel
 {
     public const int Columns = 3;
+    /// <summary>Inventory's icon well: a little larger than before so the item reads at a glance, still smaller than Home's.</summary>
+    public const float IconEdge = 60f;
 
     /// <summary>Item cards in display order, with where each one's amount comes from.</summary>
     public static readonly (string Item, bool FromVault)[] Items =
@@ -25,7 +28,19 @@ public partial class InventoryPanel : ShellPanel
         ("Food", false), ("Wood", false), ("Stone", false), ("Gold", false), ("Banners", true), ("Relics", true),
     };
 
+    /// <summary>The short description under each item's name.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Descriptions = new Dictionary<string, string>
+    {
+        ["Food"] = "Grain and stores that feed your people and soldiers.",
+        ["Wood"] = "Timber for halls, carts and bows.",
+        ["Stone"] = "Cut blocks for walls, towers and roads.",
+        ["Gold"] = "Coin for research, trade and wages.",
+        ["Banners"] = "War standards kept in the practice vault.",
+        ["Relics"] = "Rare keepsakes kept in the practice vault.",
+    };
+
     private readonly Dictionary<string, Label> _amounts = new();
+    private readonly Dictionary<string, ResourceIcon> _icons = new();
     private readonly Dictionary<string, Label> _status = new();
     private readonly StoreTrend _stores = new();
     private readonly VaultTrend _vault = new();
@@ -76,13 +91,15 @@ public partial class InventoryPanel : ShellPanel
             Name = "InventoryCard_" + item,
             ThemeTypeVariation = "Card",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            TooltipText = fromVault ? $"{item} in the practice vault, as the server last confirmed it"
-                : $"{item} in your stores, as the server last confirmed it",
+            TooltipText = (fromVault ? $"{item} in the practice vault, as the server last confirmed it"
+                : $"{item} in your stores, as the server last confirmed it") + $"\n{Descriptions[item]}",
         };
         var row = ShellTheme.RowBox(10);
         row.MouseFilter = MouseFilterEnum.Ignore;
         box.AddChild(row);
-        row.AddChild(new ResourceIcon(item) { Name = "InventoryIcon_" + item, Mode = () => Shell.App.Mode });
+        var icon = new ResourceIcon(item) { Name = "InventoryIcon_" + item, Edge = IconEdge, Mode = () => Shell.App.Mode };
+        _icons[item] = icon;
+        row.AddChild(icon);
 
         var col = ShellTheme.Column(0);
         col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -103,6 +120,10 @@ public partial class InventoryPanel : ShellPanel
         top.AddChild(badge);
         col.AddChild(top);
 
+        var description = ShellTheme.Text(Descriptions[item], "Dim", wrap: true);
+        description.Name = "InventoryDescription_" + item;
+        col.AddChild(description);
+
         var amount = ShellTheme.Text("—", "ResourceAmount");
         amount.Name = "InventoryAmount_" + item;
         _amounts[item] = amount;
@@ -113,7 +134,7 @@ public partial class InventoryPanel : ShellPanel
         _status[item] = status;
         col.AddChild(status);
 
-        foreach (var l in new Control[] { name, source, amount, status }) l.MouseFilter = MouseFilterEnum.Ignore;
+        foreach (var l in new Control[] { name, source, description, amount, status }) l.MouseFilter = MouseFilterEnum.Ignore;
         return box;
     }
 
@@ -128,8 +149,9 @@ public partial class InventoryPanel : ShellPanel
         var v = Shell.View;
         var ledger = Shell.Ledger;
         bool guest = Shell.App.Session.Kind == "guest";
-        _stores.Observe(v);
-        _vault.Observe(ledger);
+        // Only a fresh confirmed snapshot lights an icon; redraws and pending reads keep the same snapshot objects.
+        bool freshStores = _stores.Observe(v);
+        bool freshVault = _vault.Observe(ledger);
         _refresh.Disabled = Shell.Busy;
         _refresh.Text = Shell.InventoryRefreshing ? "Refreshing inventory…" : "Refresh inventory";
 
@@ -138,6 +160,7 @@ public partial class InventoryPanel : ShellPanel
             long? amount = fromVault ? VaultAmount(ledger, item) : v.Stores == null ? null : v.Have(item);
             _amounts[item].Text = amount?.ToString("N0") ?? "—";
             long? change = fromVault ? _vault.Change(item) : _stores.Change(item);
+            if (fromVault ? freshVault : freshStores) _icons[item].Pulse(change ?? 0);
             string idle = fromVault ? VaultIdle(ledger, guest)
                 : v.Stores != null ? "First confirmed update" : v.HasView ? "No server stores yet" : "Not confirmed yet";
             (_status[item].Text, _status[item].ThemeTypeVariation) = change switch
@@ -170,12 +193,16 @@ public sealed class VaultTrend
 {
     private IReadOnlyDictionary<string, string> _latest, _previous;
 
-    /// <summary>Each confirmed read gives the ledger a new vault dictionary, so its reference marks a new snapshot.</summary>
-    public void Observe(LedgerView ledger)
+    /// <summary>
+    /// Each confirmed read gives the ledger a new vault dictionary, so its reference marks a new snapshot. Returns true
+    /// only when a new confirmed snapshot arrived.
+    /// </summary>
+    public bool Observe(LedgerView ledger)
     {
-        if (ReferenceEquals(ledger.Vault, _latest)) return;
+        if (ReferenceEquals(ledger.Vault, _latest)) return false;
         _previous = _latest;
         _latest = ledger.Vault;
+        return true;
     }
 
     public long? Change(string item)

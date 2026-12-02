@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-02 — Clearer Inventory item cards (Godot client)
+
+- Each **Inventory** card now says in a few words what the item is for, under its name and **Store** or **Vault** badge.
+- The item icons are a little larger. When a confirmed refresh changes an item, its icon rim briefly lights green for a gain or amber for spending, just like Home.
+- Press **Refresh inventory** on the page or in the footer. The cards change only after the server confirms the read.
+
 ## 2026-12-02 — Clearer Home resource cards (Godot client)
 
 - The **Home** resource cards show what each resource is for and put the confirmed balance in a dark **In store** inset.

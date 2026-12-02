@@ -33,7 +33,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/login.tscn` | `LoginScreen.cs` | Centred sign-in modal: server address, game token, or guest. |
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
-Panels (plain C# nodes inside the shell): `CharacterPanel` (hero summary with a `HeroPortrait` living portrait, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards for stores and vault items with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (ledger cards with `InkPip` living ink pips, with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone cards with `ZoneIcon` living icons and
+Panels (plain C# nodes inside the shell): `CharacterPanel` (hero summary with a `HeroPortrait` living portrait, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards with short descriptions for stores and vault items, with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (ledger cards with `InkPip` living ink pips, with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone cards with `ZoneIcon` living icons and
 confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, progress lines and placeholder XP bars, with `SkillsView`), `GuildPanel` (status line and placeholder roster cards with `GuildBanner` living banners, with `GuildView`), `QuestsPanel` (account check and placeholder quest cards with `QuestScroll` living scrolls, with `QuestsView`), `EventsPanel` (account check and placeholder notice cards with `EventOmen` living omens, with `EventsView`), `MapPanel` (account check and placeholder region cards with `RegionIcon` living region icons, with `MapView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
@@ -192,9 +192,10 @@ well with a 4.5:1 target in both styles.
 ## Living resource icons
 
 `ResourceIcon.cs` draws one icon per Home resource card and Inventory item card in the same opaque gold-rimmed well as the skill and tech icons.
-Home uses a 64 px well (`HomePanel.IconEdge`). Inventory uses 56 px. When a confirmed change arrives on Home,
-that icon's rim fades over 1.15 seconds (`ResourceIcon.Pulse`), green for a gain or amber for spending. Leaving
-Home clears the highlight, as does a later confirmed snapshot with no change for that store.
+Home uses a 64 px well (`HomePanel.IconEdge`). Inventory uses 60 px (`InventoryPanel.IconEdge`). When a confirmed
+change arrives on Home or Inventory, that icon's rim fades over 1.15 seconds (`ResourceIcon.Pulse`), green for a gain
+or amber for spending. Leaving the panel clears the highlight, as does a later confirmed snapshot with no change for
+that item.
 
 | Store | Icon | Motion |
 |---|---|---|
@@ -273,8 +274,9 @@ Confirming clears the saved account and token and leaves the server address and 
 - Sign in with a game token from a Discord-linked account to access the practice ledger. A guest's refresh gets
   a 403 with the reason below the vault balances. An enrolled account gets balances. A 401 returns to sign-in.
 - **Inventory** under **Hold** shows six item cards in a three-column grid. Food, Wood, Stone and Gold use
-  **Store** badges. Banners and Relics use **Vault** badges. Each card shows a living icon, the confirmed amount
-  and the signed change between the two latest confirmed snapshots. **Refresh inventory**
+  **Store** badges. Banners and Relics use **Vault** badges. Each card shows a living icon, a short description of
+  the item, the confirmed amount and the signed change between the two latest confirmed snapshots. A confirmed
+  change briefly lights that icon's rim. **Refresh inventory**
   in the panel or footer sends the login Bearer token on read-only `POST /api/research/fetch`, then read-only
   `GET /auction`. The cards keep their previous values until both requests finish. The shell applies each confirmed
   reply to its shared view, so Inventory, Home and Bank see the same balances. A failed reply leaves that source's
@@ -353,7 +355,8 @@ connection errors and guest and saved-token sign-in. For Home it checks pending 
 spending, rim clearing when Home is hidden, equal-timestamp replies, and a footer refresh outage. It measures the
 card, balance inset and icon contrast and the icon redraw cap in both styles.
 For Inventory it checks that the shared Gold balance waits through both requests, then updates even if the guest
-vault is refused. It checks a footer-refresh outage, vault fixtures and all six cards and icons in both styles.
+vault is refused. It checks the item descriptions, that only the Gold icon glows after the confirmed gain and none
+while pending or during a footer-refresh outage, vault fixtures and all six cards and icons in both styles.
 The optional Discord-linked account also checks that a failed refresh retains confirmed vault cards.
 For Research it presses Start and Claim on Field Drills, checks missing or short stores, confirms the cost,
 checks an early refusal and retries a failed claim after the 30-second server timer. It samples every tech card
