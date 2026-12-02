@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Events readability and sign-in feedback
+
+- The Storm, Festival and Raid cards describe notice categories. Both refresh controls now read **Check sign-in** and update only the confirmed account name and time.
+- The storm bolt stays steady over slower, softer rain. The festival sparks and raid smoke are dimmer, the flame and banner move less, and the banner stripe has stronger contrast against the cloth.
+- The windowed check samples the raid stripe against both the icon well and the cloth in Day and Snowy night. It verifies that Events keeps its preview cards through refreshes and outages and preserves the other confirmed panel views.
+- Verified with Godot 4.7.2 and local Node. The windowed shell passed 555 checks. Notice card contrast measured 7.6:1 in Day and 8.3:1 in Snowy night. The raid stripe measured 3.5:1 against the cloth in both styles. All 13 Node regression tests passed with zero unexpected errors in the local server logs.
+
 ## 2026-12-02 — Godot shell Events panel and living omens
 
 - **Events panel** (new `godot/shell/scripts/EventsPanel.cs`, `EventsView.cs`). New sidebar entry **Events · soon** under **Realm**, on the Hold courtyard backdrop. An **Account check** card (`EventsStatus`) shows the last confirmed check and a **Refresh** button (`EventsRefresh`). A **Notice board preview** card (`EventsBoard`) labels live events as unavailable and holds a three-column grid (`EventsGrid`) of cards (`Notice_<id>`): **Storm**, **Festival** and **Raid**, each with a title (`NoticeTitle_<id>`), a short status line (`NoticeStatus_<id>`) and a living omen (`EventOmen_<id>`). The slots come from the static `EventsPanel.Notices` list.

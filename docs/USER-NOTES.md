@@ -4,9 +4,9 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-02 — Events page with living omens in the Godot client
 
-- Open **Events** under **Realm** to see the **Notice board preview**: **Storm**, **Festival** and **Raid**, each with a one-line status. Live events are not on the server yet, so these are placeholders.
-- Each notice has a small moving omen: a storm cloud with rain and a lightning bolt, a festival fire with rising sparks, or a raid banner rippling in the wind. They are easy to read in both **Day** and **Snowy night**.
-- Press **Refresh** on the page or in the footer. **Account check** only changes after the server confirms your account. If the server is down, the last confirmed time stays and the page says why.
+- Open **Events** under **Realm** to preview **Storm**, **Festival** and **Raid** notices. Live events are unavailable in the shell.
+- In **Day** and **Snowy night**, the storm bolt stays steady, the festival fire sways gently, and the raid banner has a clearer stripe.
+- Use **Check sign-in** on the page or in the footer. A successful check updates **Account check**. If the server is down, the last confirmed name and time stay visible and the notice previews stay in place.
 - The sidebar entries are a little shorter so everything, including the footer, fits on screen.
 
 ## 2026-12-02 — Quests page with living scrolls in the Godot client

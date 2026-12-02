@@ -147,15 +147,15 @@ ink to 4.5:1 against the parchment and the seal to 3:1 against the well, in both
 
 | Notice | Omen | Motion |
 |---|---|---|
-| Storm | Pale cloud over a yellow lightning bolt | The cloud drifts, rain streaks fall beside the bolt, and a soft flash lights the well behind the cloud every six seconds |
-| Festival | Gold flame with a cream core in a bronze brazier | The flame tip sways and flickers, and sparks rise and fade |
-| Raid | Ivory swallowtail war banner with a crimson stripe on a wooden pole | The cloth ripples away from the pole while faint smoke drifts behind |
+| Storm | Pale cloud over a steady yellow lightning bolt | The cloud drifts and faint rain falls beside the bolt |
+| Festival | Gold flame with a cream core in a bronze brazier | The flame tip sways gently as dim sparks rise and fade |
+| Raid | Ivory swallowtail war banner with a crimson stripe on a wooden pole | The cloth ripples gently while faint smoke drifts behind |
 
 The main mark (cloud, flame or cloth) and the accent (bolt, core or stripe) are always drawn solid in the same colours
-in every style. Only the rain, flash, sparks and smoke fade. Each omen's loop is staggered by the signed-in account ID
+in every style. The rain, sparks and smoke fade behind them. Each omen's loop is staggered by the signed-in account ID
 (from the login token) plus the notice ID. Snowy night adds one faint flake near the well's edge. Omens redraw at most
 30 times per second, pause while Events is hidden and send no requests. The self-check holds the main mark to 4.5:1
-and the accent to 3:1 against the well, in both styles.
+and the accent to 3:1 against the well. It also checks the raid stripe against the cloth at 3:1 in both styles.
 
 ## Living skill icons
 
@@ -289,8 +289,8 @@ Confirming clears the saved account and token and leaves the server address and 
   HTTP `Date` confirms the name and time in **Account check**. Pending reads and outages preserve the previous
   confirmation, and a 401 returns to sign-in. Quest progress awaits a server quest route.
 - **Events** under **Realm** (Hold courtyard backdrop) has a **Notice board preview** with **Storm**, **Festival** and
-  **Raid** cards, each with a living omen and a short status line. The board labels live events as unavailable.
-  **Refresh** in the panel or footer sends the login Bearer token on read-only `GET /me`. HTTP 200 with the same
+  **Raid** cards, each with a living omen and a short description of the notice category. Live events are unavailable.
+  **Check sign-in** in the panel or footer sends the login Bearer token on read-only `GET /me`. HTTP 200 with the same
   account ID, a nonblank name and the server's HTTP `Date` confirms the name and time in **Account check**. Pending
   reads and outages preserve the previous confirmation, and a 401 returns to sign-in. The notices never change with a
   reply. Live events await a server events route.
@@ -339,9 +339,9 @@ outline and label contrast alongside card and icon readability in both styles. F
 it checks account confirmation, roster-card retention through refresh and outage, and the card, cloth and trim
 contrast and redraw caps in both styles. For Quests it checks the first view, both sign-in controls, outage retention
 and the unchanged preview cards. It measures the rendered parchment, ink and seals and the scroll redraw cap in
-both styles. For Events it checks the first view, both Refresh controls, outage retention, the unchanged notice
-cards and that an Events read leaves every other panel's confirmation alone. It measures the cards, each omen's main
-mark and accent and the omen redraw cap in both styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
+both styles. For Events it checks the first view, both sign-in controls, outage retention, and that Events keeps the
+notice cards and other panel confirmations intact. It measures card and omen contrast, the Raid stripe against the
+cloth, and the omen redraw cap in both styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
 keyboard cancellation and saved-session clearing. It captures the cards and dialog in both styles and checks
 the redraw cap. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It builds three sample ledger cards (open,

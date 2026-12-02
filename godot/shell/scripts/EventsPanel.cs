@@ -4,7 +4,7 @@ using Godot;
 namespace SecondCrownShell;
 
 /// <summary>
-/// Events shows placeholder notice cards (each with a living <see cref="EventOmen"/>). Refresh confirms the account
+/// Events shows placeholder notice cards (each with a living <see cref="EventOmen"/>). Check sign-in confirms the account
 /// through read-only <c>GET /me</c> (see <see cref="EventsView"/>); the notices wait for an events route.
 /// </summary>
 public partial class EventsPanel : ShellPanel
@@ -17,9 +17,9 @@ public partial class EventsPanel : ShellPanel
     /// <summary>Placeholder notices. Fixed text: none of it comes from or goes to the server.</summary>
     public static readonly NoticeSlot[] Notices =
     {
-        new("storm", "Storm", "Dark clouds gather over the hills.", OmenKind.Storm),
-        new("festival", "Festival", "The hold lights its harvest fires.", OmenKind.Festival),
-        new("raid", "Raid", "War banners seen on the border.", OmenKind.Raid),
+        new("storm", "Storm", "Severe weather alerts.", OmenKind.Storm),
+        new("festival", "Festival", "Celebrations in your hold.", OmenKind.Festival),
+        new("raid", "Raid", "Warnings of attacks on your hold.", OmenKind.Raid),
     };
 
     private Button _refresh;
@@ -39,7 +39,7 @@ public partial class EventsPanel : ShellPanel
         _confirmed.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _confirmed.VerticalAlignment = VerticalAlignment.Center;
         foot.AddChild(_confirmed);
-        _refresh = ShellTheme.Btn("Refresh", () => _ = Shell.RefreshEvents(),
+        _refresh = ShellTheme.Btn("Check sign-in", () => _ = Shell.RefreshEvents(),
             tooltip: "Verify this account with the server");
         _refresh.Name = "EventsRefresh";
         _refresh.CustomMinimumSize = new Vector2(138f, 36f);

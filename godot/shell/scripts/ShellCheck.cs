@@ -19,7 +19,7 @@ namespace SecondCrownShell;
 ///   (guest refusal and fixture replies through the confirmation gate; ledger cards with living ink pips) · Combat zone cards with living icons (Select sends nothing;
 ///   Refresh status waits for GET /me) · Character hero summary (GET /me) with a living portrait · Skills sign-in check with living icons, progress lines and placeholder XP bars · Guild sign-in check and placeholder roster cards with living banners · Quests
 ///   account check (Check sign-in waits for GET /me) and placeholder quest cards with living scrolls · Events account check
-///   (Refresh waits for GET /me) and placeholder notice cards with living omens · Settings account
+///   (Check sign-in waits for GET /me) and placeholder notice cards with living omens · Settings account
 ///   summary, sign-in check and confirmed log out.
 /// A local Discord test token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN also checks confirmed reads and outage retention.
 /// It also checks contrast on every living background in both styles and measures decorative redraws.
@@ -964,6 +964,7 @@ public partial class ShellCheck : Node
     private async Task Events(AppShell shell)
     {
         long research = shell.View.ConfirmedAtMs;
+        long character = shell.Character.ConfirmedAtMs;
         long combat = shell.Combat.ConfirmedAtMs;
         long skills = shell.Skills.ConfirmedAtMs;
         long guild = shell.Guild.ConfirmedAtMs;
@@ -979,15 +980,15 @@ public partial class ShellCheck : Node
         bool CardsUnchanged() => NoticeCardsShown(shell) && grid.GetChildren().SequenceEqual(cards);
         Expect(_app.Backdrop.Scene == BackdropScene.Hold && !shell.Events.HasView && !shell.Busy &&
             _app.Api.RequestsStarted == requests && line.Text == "Sign-in not checked yet" && CardsUnchanged() &&
-            shell.FindChild("EventsRefresh", recursive: true, owned: false) is Button { Text: "Refresh" } &&
-            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Text: "Refresh" },
+            shell.FindChild("EventsRefresh", recursive: true, owned: false) is Button { Text: "Check sign-in" } &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Text: "Check sign-in" },
             "Events opens the notice board preview and sends no request");
 
         Click(shell, "EventsRefresh");
         Expect(shell.EventsRefreshing && !shell.Events.HasView && _app.Api.RequestsStarted == requests + 1 &&
             line.Text == "Sign-in not checked yet" && CardsUnchanged() &&
             shell.FindChild("EventsRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
-            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh" },
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Check sign-in" },
             "both Events refresh controls wait for the server reply");
         await WaitForIdle(shell);
         Expect(shell.LastEventsRead is { IsOk: true, ServerDateMs: > 0 } reply && shell.Events.HasView &&
@@ -1018,10 +1019,10 @@ public partial class ShellCheck : Node
         Expect(line.Text == latestLine && CardsUnchanged() && _app.Api.RequestsStarted == afterRefresh &&
             shell.FindChild("Status", recursive: true, owned: false) is Label { Text: "" },
             "reopening Events clears an unrelated footer message and keeps its confirmation");
-        Expect(shell.View.ConfirmedAtMs == research && shell.Combat.ConfirmedAtMs == combat &&
+        Expect(shell.View.ConfirmedAtMs == research && shell.Character.ConfirmedAtMs == character && shell.Combat.ConfirmedAtMs == combat &&
             shell.Skills.ConfirmedAtMs == skills && shell.Guild.ConfirmedAtMs == guild && shell.Quests.ConfirmedAtMs == quests &&
             shell.Settings.ConfirmedAtMs == settings && shell.Ledger.Revision == ledger,
-            "Events reads leave stores, research, Combat, Skills, Guild, Quests and Settings checks and the ledger alone");
+            "Events reads leave stores, research, Character, Combat, Skills, Guild, Quests and Settings checks and the ledger alone");
 
         var gate = new EventsView();
         string me = _app.Session.AccountId;
@@ -1537,6 +1538,8 @@ public partial class ShellCheck : Node
                         {
                             ExpectReadableMark(omen, omen.KeyColor, omen.WellColor, $"{n.Title} omen ({style})");
                             ExpectReadableMark(omen, omen.AccentColor, omen.WellColor, $"{n.Title} omen accent ({style})", minimumContrast: 3f);
+                            if (omen.Kind == OmenKind.Raid)
+                                ExpectReadableMark(omen, omen.AccentColor, omen.KeyColor, $"Raid stripe against the cloth ({style})", minimumContrast: 3f);
                         }
                         else Expect(false, $"{n.Title} omen ({style}): nothing rendered to measure");
                     }
