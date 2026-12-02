@@ -18,7 +18,8 @@ namespace SecondCrownShell;
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
 ///   (guest refusal and fixture replies through the confirmation gate; ledger cards with living ink pips) · Combat zone cards with living icons (Select sends nothing;
 ///   Refresh status waits for GET /me) · Character hero summary (GET /me) with a living portrait · Skills sign-in check with living icons, progress lines and placeholder XP bars · Guild sign-in check and placeholder roster cards with living banners · Quests
-///   account check (Check sign-in waits for GET /me) and placeholder quest cards with living scrolls · Settings account
+///   account check (Check sign-in waits for GET /me) and placeholder quest cards with living scrolls · Events account check
+///   (Refresh waits for GET /me) and placeholder notice cards with living omens · Settings account
 ///   summary, sign-in check and confirmed log out.
 /// A local Discord test token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN also checks confirmed reads and outage retention.
 /// It also checks contrast on every living background in both styles and measures decorative redraws.
@@ -274,6 +275,7 @@ public partial class ShellCheck : Node
         await Skills(shell);
         await Guild(shell);
         await Quests(shell);
+        await Events(shell);
         await Settings(shell);
         await Backgrounds(shell);
 
@@ -957,6 +959,96 @@ public partial class ShellCheck : Node
             shell.FindChild("QuestScroll_" + q.Id, recursive: true, owned: false) is QuestScroll scroll && scroll.IsVisibleInTree());
 
     /// <summary>
+    /// Events confirms the account through read-only GET /me; the placeholder notice cards never change with a reply.
+    /// </summary>
+    private async Task Events(AppShell shell)
+    {
+        long research = shell.View.ConfirmedAtMs;
+        long combat = shell.Combat.ConfirmedAtMs;
+        long skills = shell.Skills.ConfirmedAtMs;
+        long guild = shell.Guild.ConfirmedAtMs;
+        long quests = shell.Quests.ConfirmedAtMs;
+        long settings = shell.Settings.ConfirmedAtMs;
+        int ledger = shell.Ledger.Revision;
+        int requests = _app.Api.RequestsStarted;
+        Click(shell, "Navevents");
+        await Frames();
+        var line = (Label)shell.FindChild("EventsConfirmed", recursive: true, owned: false);
+        var grid = (GridContainer)shell.FindChild("EventsGrid", recursive: true, owned: false);
+        var cards = grid.GetChildren().ToArray();
+        bool CardsUnchanged() => NoticeCardsShown(shell) && grid.GetChildren().SequenceEqual(cards);
+        Expect(_app.Backdrop.Scene == BackdropScene.Hold && !shell.Events.HasView && !shell.Busy &&
+            _app.Api.RequestsStarted == requests && line.Text == "Sign-in not checked yet" && CardsUnchanged() &&
+            shell.FindChild("EventsRefresh", recursive: true, owned: false) is Button { Text: "Refresh" } &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Text: "Refresh" },
+            "Events opens the notice board preview and sends no request");
+
+        Click(shell, "EventsRefresh");
+        Expect(shell.EventsRefreshing && !shell.Events.HasView && _app.Api.RequestsStarted == requests + 1 &&
+            line.Text == "Sign-in not checked yet" && CardsUnchanged() &&
+            shell.FindChild("EventsRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh" },
+            "both Events refresh controls wait for the server reply");
+        await WaitForIdle(shell);
+        Expect(shell.LastEventsRead is { IsOk: true, ServerDateMs: > 0 } reply && shell.Events.HasView &&
+            ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Events.AccountName == _app.Session.Name &&
+            line.Text == $"Signed in as {shell.Events.AccountName} · checked at {ShellTheme.Clock(reply.ServerDateMs)}" &&
+            CardsUnchanged(), "the same-account reply updates the Events check and preserves the notice cards");
+
+        long confirmed = shell.Events.ConfirmedAtMs;
+        string confirmedLine = line.Text;
+        _app.Api.SetBase("http://127.0.0.1:9");
+        var down = await shell.RefreshEvents();
+        _app.Api.SetBase(_url);
+        Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Events.ConfirmedAtMs == confirmed &&
+            line.Text == confirmedLine && CardsUnchanged() &&
+            shell.FindChild("EventsReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
+            status.Text.Contains("last confirmed sign-in time"), "outage preserves the Events check and explains why");
+        Click(shell, "Refresh");
+        Expect(shell.EventsRefreshing && shell.Events.ConfirmedAtMs == confirmed && line.Text == confirmedLine &&
+            CardsUnchanged(), "footer keeps the confirmed Events check and cards while waiting");
+        await WaitForIdle(shell);
+        Expect(shell.LastEventsRead?.IsOk == true && shell.Events.ConfirmedAtMs >= confirmed && CardsUnchanged(),
+            "the footer confirms the Events check");
+        string latestLine = line.Text;
+        int afterRefresh = _app.Api.RequestsStarted;
+        Click(shell, "Navhome");
+        shell.SetStatus("Synced stores");
+        Click(shell, "Navevents");
+        Expect(line.Text == latestLine && CardsUnchanged() && _app.Api.RequestsStarted == afterRefresh &&
+            shell.FindChild("Status", recursive: true, owned: false) is Label { Text: "" },
+            "reopening Events clears an unrelated footer message and keeps its confirmation");
+        Expect(shell.View.ConfirmedAtMs == research && shell.Combat.ConfirmedAtMs == combat &&
+            shell.Skills.ConfirmedAtMs == skills && shell.Guild.ConfirmedAtMs == guild && shell.Quests.ConfirmedAtMs == quests &&
+            shell.Settings.ConfirmedAtMs == settings && shell.Ledger.Revision == ledger,
+            "Events reads leave stores, research, Combat, Skills, Guild, Quests and Settings checks and the ledger alone");
+
+        var gate = new EventsView();
+        string me = _app.Session.AccountId;
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        ApiResult Reply(string id, long at, ApiOutcome outcome = ApiOutcome.Ok, int http = 200, string name = "Shell Check") =>
+            new(outcome, http, new JsonObject { ["id"] = id, ["name"] = name }, "") { ServerDateMs = at };
+        Expect(!gate.Apply(Reply("someone-else", now), me) && !gate.Apply(Reply(me, 0), me) &&
+            !gate.Apply(Reply(me, now, ApiOutcome.Refused, 403), me) && !gate.HasView && gate.AccountName == "",
+            "Events ignores other accounts, undated and refused replies");
+        Expect(gate.Apply(Reply(me, now), me) && gate.ConfirmedAtMs == now && gate.AccountName == "Shell Check" &&
+            !gate.Apply(Reply("someone-else", now + 1000), me) && !gate.Apply(Reply(me, now + 2000, name: " "), me) &&
+            gate.ConfirmedAtMs == now && gate.AccountName == "Shell Check",
+            "a complete account reply confirms Events and invalid identity or blank name preserves it");
+        Click(shell, "Navhome");
+    }
+
+    /// <summary>Every placeholder notice card shows its fixed title, its status line and a living omen, whatever the
+    /// server confirmed.</summary>
+    private static bool NoticeCardsShown(AppShell shell) =>
+        shell.FindChild("EventsGrid", recursive: true, owned: false) is GridContainer { Columns: EventsPanel.Columns } grid &&
+        grid.GetChildCount() == EventsPanel.Notices.Length && EventsPanel.Notices.All(q =>
+            shell.FindChild("NoticeTitle_" + q.Id, recursive: true, owned: false) is Label title && title.Text == q.Title &&
+            title.IsVisibleInTree() &&
+            shell.FindChild("NoticeStatus_" + q.Id, recursive: true, owned: false) is Label line && line.Text == q.Status &&
+            shell.FindChild("EventOmen_" + q.Id, recursive: true, owned: false) is EventOmen omen && omen.IsVisibleInTree() && omen.Kind == q.Omen);
+
+    /// <summary>
     /// Settings shows the account summary seeded from the sign-in reply, replaces it only after a confirmed GET /me,
     /// keeps it through an outage, and asks before Log out clears anything.
     /// </summary>
@@ -1360,6 +1452,7 @@ public partial class ShellCheck : Node
         long skills = shell.Skills.ConfirmedAtMs;
         long guild = shell.Guild.ConfirmedAtMs;
         long quests = shell.Quests.ConfirmedAtMs;
+        long events = shell.Events.ConfirmedAtMs;
         long settings = shell.Settings.ConfirmedAtMs;
         long character = shell.Character.ConfirmedAtMs;
         int requests = _app.Api.RequestsStarted;
@@ -1367,7 +1460,7 @@ public partial class ShellCheck : Node
         {
             _app.ApplyMode(mode);
             string style = mode == ShellMode.Day ? "day" : "night";
-            foreach (var (id, scene) in new[] { ("character", BackdropScene.Guild), ("guild", BackdropScene.Guild), ("quests", BackdropScene.Research), ("combat", BackdropScene.Combat), ("skills", BackdropScene.Skills), ("settings", BackdropScene.Settings), ("bank", BackdropScene.Bank) })
+            foreach (var (id, scene) in new[] { ("character", BackdropScene.Guild), ("guild", BackdropScene.Guild), ("quests", BackdropScene.Research), ("events", BackdropScene.Hold), ("combat", BackdropScene.Combat), ("skills", BackdropScene.Skills), ("settings", BackdropScene.Settings), ("bank", BackdropScene.Bank) })
             {
                 Click(shell, "Nav" + id);
                 await Frames();
@@ -1430,6 +1523,25 @@ public partial class ShellCheck : Node
                     }
                     await ExpectIconCadence(QuestsPanel.Quests.Select(q => shell.FindChild("QuestScroll_" + q.Id, recursive: true, owned: false) as Control).ToArray(),
                         QuestsPanel.Quests.Length, $"Quest scrolls ({style})");
+                }
+                if (id == "events")
+                {
+                    ExpectReadable(shell, "EventsStatus", $"Events status card ({style})");
+                    ExpectReadable(shell, "EventsBoard", $"Notice board preview ({style})");
+                    ExpectReadableButtons(shell, $"Events ({style})");
+                    Expect(NoticeCardsShown(shell), $"Event placeholder notices ({style})");
+                    foreach (var n in EventsPanel.Notices)
+                    {
+                        ExpectReadable(shell, "Notice_" + n.Id, $"{n.Title} notice card ({style})");
+                        if (shell.FindChild("EventOmen_" + n.Id, recursive: true, owned: false) is EventOmen omen)
+                        {
+                            ExpectReadableMark(omen, omen.KeyColor, omen.WellColor, $"{n.Title} omen ({style})");
+                            ExpectReadableMark(omen, omen.AccentColor, omen.WellColor, $"{n.Title} omen accent ({style})", minimumContrast: 3f);
+                        }
+                        else Expect(false, $"{n.Title} omen ({style}): nothing rendered to measure");
+                    }
+                    await ExpectIconCadence(EventsPanel.Notices.Select(n => shell.FindChild("EventOmen_" + n.Id, recursive: true, owned: false) as Control).ToArray(),
+                        EventsPanel.Notices.Length, $"Event omens ({style})");
                 }
                 if (scene == BackdropScene.Skills)
                 {
@@ -1507,7 +1619,7 @@ public partial class ShellCheck : Node
         Expect(_app.Api.RequestsStarted == requests && shell.View.ConfirmedAtMs == confirmed &&
             shell.View.Have("Food") == food && shell.Combat.ConfirmedAtMs == combat && shell.Skills.ConfirmedAtMs == skills &&
             shell.Guild.ConfirmedAtMs == guild && shell.Quests.ConfirmedAtMs == quests &&
-            shell.Settings.ConfirmedAtMs == settings && shell.Character.ConfirmedAtMs == character && !shell.Busy,
+            shell.Events.ConfirmedAtMs == events && shell.Settings.ConfirmedAtMs == settings && shell.Character.ConfirmedAtMs == character && !shell.Busy,
             "switching backgrounds sends nothing and keeps the confirmed view");
         Click(shell, "Navhome");
     }

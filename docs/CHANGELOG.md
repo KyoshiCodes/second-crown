@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Events panel and living omens
+
+- **Events panel** (new `godot/shell/scripts/EventsPanel.cs`, `EventsView.cs`). New sidebar entry **Events · soon** under **Realm**, on the Hold courtyard backdrop. An **Account check** card (`EventsStatus`) shows the last confirmed check and a **Refresh** button (`EventsRefresh`). A **Notice board preview** card (`EventsBoard`) labels live events as unavailable and holds a three-column grid (`EventsGrid`) of cards (`Notice_<id>`): **Storm**, **Festival** and **Raid**, each with a title (`NoticeTitle_<id>`), a short status line (`NoticeStatus_<id>`) and a living omen (`EventOmen_<id>`). The slots come from the static `EventsPanel.Notices` list.
+- **Refresh.** **Refresh** in the panel or footer runs `AppShell.RefreshEvents`, which sends the login Bearer token on read-only `GET /me` through the shared `CheckAccount`. Only a dated HTTP 200 reply for the same account ID with a nonblank name updates the check. Pending and failed reads keep the last confirmation and explain why. A 401 returns to sign-in. The notices are fixed text and never change with a reply.
+- **Living omens** (new `godot/shell/scripts/EventOmen.cs`). A 48 px opaque gold-rimmed well. Storm: a pale cloud drifts over a solid yellow bolt, rain falls beside it, and a soft flash glows behind the cloud. Festival: a gold flame with a cream core sways over a bronze brazier while sparks rise. Raid: an ivory swallowtail banner with a crimson stripe ripples on its pole while smoke drifts behind. Snowy night adds one faint flake. Each loop is staggered by the login account ID plus the notice ID. Redraws at most 30 times per second, pauses while hidden, sends no requests.
+- **Sidebar.** Rows are 35 px (was 39 px) so the twelfth entry does not push the footer bar off a 1280×720 window.
+- **Check.** New `ShellCheck.Events` covers the unchecked first view, pending panel and footer refresh, the confirmed reply, outage retention, footer clearing on reopen, that no other panel's confirmation moves, and the `EventsView` reply gate. `Backgrounds` adds Events in both styles. `SHELL CHECK ok 528/528`. Notice cards 7.6:1 (Day) and 8.3:1 (Snowy night). Omen main marks 10.9:1 to 15.2:1, accents 4.9:1 to 17.2:1 against the well. Omens redraw 27 times per second.
+- No changes to `packages/*`, `server/`, `godot/buildings/` or `godot/core/`.
+
 ## 2026-12-02 — Godot shell Quests readability and confirmation polish
 
 - Clarified the fixed Tutorial, Daily and Story previews and labelled both account-refresh buttons **Check sign-in**.

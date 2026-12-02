@@ -1,3 +1,11 @@
+## 2026-12-02 — Shell Events panel and living omens
+
+- **Panel.** `EventsPanel` copies the Quests shape: an Account check card, then a card grid built once in `Build` from the static `EventsPanel.Notices` list of `NoticeSlot(Id, Title, Status, Omen)`. `OnViewChanged` only touches the check line, button and read status, so no reply or failure can change the notices. Sidebar id `events`, backdrop `BackdropScene.Hold` (no new scene). Both buttons read **Refresh**, as requested; the check line says it is a sign-in check.
+- **Identity.** `AppShell.RefreshEvents` is `CheckAccount(Events, …)`: the login Bearer token on read-only `GET /me`. `EventsView.Apply` reuses `CombatView.ConfirmedTime` and needs a nonblank name. Each omen's seed is `Session.AccountId + ":" + slot.Id`. When an events route exists, give `EventsView` the parsed notices and rebuild the cards from it.
+- **Omen.** `EventOmen(kind, seed)` follows `QuestScroll`: 30 Hz `SceneBackdrop.MotionStep` cap and a theme-following opaque 48 px well. `KeyColor` (cloud, flame, cloth) and `AccentColor` (bolt, core, stripe) are always drawn opaque so the rendered-pixel check finds them; rain, flash, sparks and smoke use alpha and are drawn before the marks. The raid cloth is drawn as convex quad strips (no concave triangulation), with the stripe as one strip.
+- **Sidebar.** `Nav` rows are 35 px (was 39). At 39 px the twelfth entry made the sidebar taller than the space and pushed the footer bar below 720 px.
+- **Check.** `NoticeCardsShown` is the card invariant used through `ShellCheck.Events` (node references compared, and each omen's `Kind`). `Backgrounds` adds per-card `ExpectReadable`, key and accent `ExpectReadableMark` and `ExpectIconCadence` in both styles. The request-count and confirmed-time assertions now include Events.
+
 ## 2026-12-02 — Shell Quests panel and living scrolls
 
 - **Panel.** `QuestsPanel` builds the three preview cards from `QuestsPanel.Quests` once. The board labels progress as unavailable. `OnViewChanged` updates the Account check controls and status from `QuestsView`.

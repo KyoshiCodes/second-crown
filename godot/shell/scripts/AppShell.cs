@@ -14,7 +14,7 @@ namespace SecondCrownShell;
 ///   └ bottom bar: status line ·························· primary action · Refresh   ┘
 ///
 /// The shell owns the one <see cref="ServerView"/> (last confirmed stores and research) and the one
-/// <see cref="LedgerView"/> (last confirmed practice ledger, for Bank), the Character, Combat, Skills, Guild, Quests and Settings checks, and runs every server call, one at a time. A reply that carries a confirmed view replaces it; a failure keeps it and shows why in the status
+/// <see cref="LedgerView"/> (last confirmed practice ledger, for Bank), the Character, Combat, Skills, Guild, Quests, Events and Settings checks, and runs every server call, one at a time. A reply that carries a confirmed view replaces it; a failure keeps it and shows why in the status
 /// line. A 401 sends the player back to the login screen with the reason.
 /// </summary>
 public partial class AppShell : Control
@@ -41,6 +41,10 @@ public partial class AppShell : Control
     public QuestsView Quests { get; } = new();
     public ApiResult LastQuestsRead { get; private set; }
     public bool QuestsRefreshing { get; private set; }
+    /// <summary>The last confirmed account check from the Events panel (GET /me; no events route yet).</summary>
+    public EventsView Events { get; } = new();
+    public ApiResult LastEventsRead { get; private set; }
+    public bool EventsRefreshing { get; private set; }
     /// <summary>The Character hero summary: empty until a confirmed GET /me, refreshed only by one.</summary>
     public CharacterView Character { get; } = new();
     public ApiResult LastCharacterRead { get; private set; }
@@ -99,6 +103,7 @@ public partial class AppShell : Control
         AddPanel("skills", new SkillsPanel());
         AddPanel("guild", new GuildPanel());
         AddPanel("quests", new QuestsPanel());
+        AddPanel("events", new EventsPanel());
         AddPanel("research", new ResearchPanel());
         AddPanel("bank", new BankPanel());
         AddPanel("inventory", new InventoryPanel());
@@ -236,7 +241,7 @@ public partial class AppShell : Control
             b.ToggleMode = true;
             b.ButtonGroup = group;
             b.Alignment = HorizontalAlignment.Left;
-            b.CustomMinimumSize = new Vector2(0f, 39f);
+            b.CustomMinimumSize = new Vector2(0f, 35f);
             _nav[id] = b;
             col.AddChild(b);
         }
@@ -251,6 +256,7 @@ public partial class AppShell : Control
         Section("REALM");
         Nav("guild", "Guild", soon: true);
         Nav("quests", "Quests", soon: true);
+        Nav("events", "Events", soon: true);
         Nav("combat", "Combat", soon: true);
         Section("OTHER");
         Nav("settings", "Settings");
@@ -285,6 +291,7 @@ public partial class AppShell : Control
             else if (Current is SkillsPanel) _ = RefreshSkills();
             else if (Current is GuildPanel) _ = RefreshGuild();
             else if (Current is QuestsPanel) _ = RefreshQuests();
+            else if (Current is EventsPanel) _ = RefreshEvents();
             else if (Current is SettingsPanel) _ = RefreshSettings();
             else _ = Refresh();
         });
@@ -323,6 +330,7 @@ public partial class AppShell : Control
             InventoryPanel => "Refresh inventory",
             CharacterPanel => "Refresh character",
             CombatPanel => "Refresh status",
+            EventsPanel => "Refresh",
             SkillsPanel or GuildPanel or QuestsPanel or SettingsPanel => "Check sign-in",
             _ => "Refresh",
         };
@@ -330,7 +338,7 @@ public partial class AppShell : Control
             : panel is InventoryPanel ? "Fetch the confirmed stores and practice vault from the server"
             : panel is CharacterPanel ? "Fetch your confirmed hero summary from the server"
             : panel is CombatPanel ? "Verify your sign-in with the server"
-            : panel is SkillsPanel or GuildPanel or QuestsPanel or SettingsPanel ? "Verify this account with the server"
+            : panel is SkillsPanel or GuildPanel or QuestsPanel or EventsPanel or SettingsPanel ? "Verify this account with the server"
             : "Fetch the confirmed stores and research from the server";
         App.SetScene(SceneFor(id));
         SetDetail(null);
@@ -341,6 +349,7 @@ public partial class AppShell : Control
     public static BackdropScene SceneFor(string id) => id switch
     {
         "research" or "quests" => BackdropScene.Research,
+        "events" => BackdropScene.Hold,
         "bank" => BackdropScene.Bank,
         "guild" or "character" => BackdropScene.Guild,
         "combat" => BackdropScene.Combat,
@@ -504,6 +513,10 @@ public partial class AppShell : Control
     /// <summary>Checks the account from Quests through GET /me with the login token. The quest cards are fixed previews.</summary>
     public Task<ApiResult> RefreshQuests() =>
         CheckAccount(Quests, on => QuestsRefreshing = on, r => LastQuestsRead = r);
+
+    /// <summary>Checks the account from Events through GET /me with the login token. The notice cards are fixed previews.</summary>
+    public Task<ApiResult> RefreshEvents() =>
+        CheckAccount(Events, on => EventsRefreshing = on, r => LastEventsRead = r);
 
     /// <summary>Refreshes the Settings account summary through GET /me with the login token.</summary>
     public Task<ApiResult> RefreshSettings() =>
