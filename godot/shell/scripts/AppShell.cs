@@ -14,7 +14,7 @@ namespace SecondCrownShell;
 ///   └ bottom bar: status line ·························· primary action · Refresh   ┘
 ///
 /// The shell owns the one <see cref="ServerView"/> (last confirmed stores and research) and the one
-/// <see cref="LedgerView"/> (last confirmed practice ledger, for Bank), the Combat, Skills, Guild and Settings checks, and runs every server call, one at a time. A reply that carries a confirmed view replaces it; a failure keeps it and shows why in the status
+/// <see cref="LedgerView"/> (last confirmed practice ledger, for Bank), the Character, Combat, Skills, Guild and Settings checks, and runs every server call, one at a time. A reply that carries a confirmed view replaces it; a failure keeps it and shows why in the status
 /// line. A 401 sends the player back to the login screen with the reason.
 /// </summary>
 public partial class AppShell : Control
@@ -37,6 +37,10 @@ public partial class AppShell : Control
     public GuildView Guild { get; } = new();
     public ApiResult LastGuildRead { get; private set; }
     public bool GuildRefreshing { get; private set; }
+    /// <summary>The Character hero summary: empty until a confirmed GET /me, refreshed only by one.</summary>
+    public CharacterView Character { get; } = new();
+    public ApiResult LastCharacterRead { get; private set; }
+    public bool CharacterRefreshing { get; private set; }
     /// <summary>The Settings account summary: seeded from the sign-in reply, refreshed only by a confirmed GET /me.</summary>
     public SettingsView Settings { get; } = new();
     public ApiResult LastSettingsRead { get; private set; }
@@ -87,6 +91,7 @@ public partial class AppShell : Control
         root.AddChild(BuildBottomBar());
 
         AddPanel("home", new HomePanel());
+        AddPanel("character", new CharacterPanel());
         AddPanel("skills", new SkillsPanel());
         AddPanel("guild", new GuildPanel());
         AddPanel("research", new ResearchPanel());
@@ -236,6 +241,7 @@ public partial class AppShell : Control
         Nav("bank", "Bank");
         Nav("inventory", "Inventory");
         Section("TRAINING");
+        Nav("character", "Character");
         Nav("skills", "Skills");
         Section("REALM");
         Nav("guild", "Guild", soon: true);
@@ -268,6 +274,7 @@ public partial class AppShell : Control
         {
             if (Current is BankPanel) _ = RefreshLedger();
             else if (Current is InventoryPanel) _ = RefreshInventory();
+            else if (Current is CharacterPanel) _ = RefreshCharacter();
             else if (Current is CombatPanel) _ = RefreshCombat();
             else if (Current is SkillsPanel) _ = RefreshSkills();
             else if (Current is GuildPanel) _ = RefreshGuild();
@@ -307,11 +314,13 @@ public partial class AppShell : Control
             HomePanel => "Refresh stores",
             BankPanel => "Refresh ledger",
             InventoryPanel => "Refresh inventory",
+            CharacterPanel => "Refresh character",
             CombatPanel or SkillsPanel or GuildPanel or SettingsPanel => "Check sign-in",
             _ => "Refresh",
         };
         _refresh.TooltipText = panel is BankPanel ? "Fetch the confirmed practice ledger from the server"
             : panel is InventoryPanel ? "Fetch the confirmed stores and practice vault from the server"
+            : panel is CharacterPanel ? "Fetch your confirmed hero summary from the server"
             : panel is CombatPanel or SkillsPanel or GuildPanel or SettingsPanel ? "Verify this account with the server"
             : "Fetch the confirmed stores and research from the server";
         App.SetScene(SceneFor(id));
@@ -324,7 +333,7 @@ public partial class AppShell : Control
     {
         "research" => BackdropScene.Research,
         "bank" => BackdropScene.Bank,
-        "guild" => BackdropScene.Guild,
+        "guild" or "character" => BackdropScene.Guild,
         "combat" => BackdropScene.Combat,
         "skills" => BackdropScene.Skills,
         "settings" => BackdropScene.Settings,
@@ -466,6 +475,10 @@ public partial class AppShell : Control
         foreach (var p in _panels.Values) p.OnViewChanged();
         return read;
     }
+
+    /// <summary>Refreshes the Character hero summary through GET /me with the login token.</summary>
+    public Task<ApiResult> RefreshCharacter() =>
+        CheckAccount(Character, on => CharacterRefreshing = on, r => LastCharacterRead = r);
 
     /// <summary>Checks sign-in from Combat through GET /me with the login token.</summary>
     public Task<ApiResult> RefreshCombat() =>

@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-02 — Character page in the Godot client
+
+- Open **Character** under **Training**. A small animated portrait of your hero breathes in front of a banner in both **Day** and **Snowy night**.
+- Press **Refresh character** on the page or in the footer. Your name, account type, motto, crest and last confirmed sign-in appear only after the server confirms them. The banner then takes your crest's colour.
+- If the server is down, the page keeps the last confirmed details and says why. Level, Might, Guard and Renown show **Soon** for now.
+- Set your name, motto and crest in the web game.
+
 ## 2026-12-02 — Inventory in the Godot client
 
 - Open **Inventory** under **Hold**. The **Store** badges mark Food, Wood, Stone and Gold, and the **Vault** badges mark Banners and Relics. The pennant and gem animate more gently in **Day** and **Snowy night**.

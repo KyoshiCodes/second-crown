@@ -6,7 +6,7 @@ that talk to the existing Node server. It is a separate Godot project. It does n
 
 **Day** uses dusk-brown panels over dusk scenes. **Snowy night** uses slate panels over night scenes, with snow outside and in the windows. Both styles
 use gold keyboard focus and selection accents, with a green primary action. The top bar shows the account and
-confirmed balances. Open **Home**, **Research**, **Bank** or **Inventory** under **Hold**, **Skills** under **Training**, or **Guild** under **Realm**, and **Settings** under **Other**, on the left. Research details sit to the right,
+confirmed balances. Open **Home**, **Research**, **Bank** or **Inventory** under **Hold**, **Character** or **Skills** under **Training**, or **Guild** under **Realm**, and **Settings** under **Other**, on the left. Research details sit to the right,
 with actions and server messages along the bottom.
 
 ## Open and run
@@ -33,7 +33,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/login.tscn` | `LoginScreen.cs` | Centred sign-in modal: server address, game token, or guest. |
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
-Panels (plain C# nodes inside the shell): `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards for stores and vault items with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone switcher and
+Panels (plain C# nodes inside the shell): `CharacterPanel` (hero summary with a `HeroPortrait` living portrait, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards for stores and vault items with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone switcher and
 confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, with `SkillsView`), `GuildPanel` (status line and member list, with `GuildView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
@@ -47,7 +47,7 @@ Snowy night palette. Each sidebar section has its own scene.
 | Sign-in | Valley at dusk or night, distant keep, lantern posts | Falling leaves (day) or snow (night), twinkling stars, lantern flicker |
 | Home | Hold courtyard: keep, curtain wall, gate, well | Swaying banners, flickering torches, fireflies or dust, chimney smoke |
 | Research | Library and observatory: shelves, telescope, arched window on the sky | Floating pages, twinkling stars, candle glow, snow in the window at night |
-| Guild | Great hall with pillars, long banners and a still ember bed | Short, softly fading ember trails, a steady hearth glow and subtle banner sway |
+| Guild, Character | Great hall with pillars, long banners and a still ember bed | Short, softly fading ember trails, a steady hearth glow and subtle banner sway |
 | Combat | Forest or mountain pass. Pick with the zone switcher for the current session | Soft mist, sparse leaves or fireflies, subdued campfire |
 | Skills | The forest | Lighter mist, leaves or fireflies |
 | Settings | Quiet study with a draped window, wall shelf and desk | Four slow dust motes, a dim candle and four faint window flakes in Snowy night |
@@ -61,6 +61,23 @@ Snowy night palette. Each sidebar section has its own scene.
 - **Purely visual.** Switching backgrounds never calls the server or changes the confirmed view.
 - **Snow.** Outdoor night scenes use 72 small flakes in the shared `SnowLayer`. The layer stops processing in Day
   and indoors. Indoor night scenes draw snow inside their windows.
+
+## Living hero portrait
+
+`HeroPortrait.cs` draws the Character portrait in a 150×180 opaque gold-rimmed well: an armoured bust with a gold
+circlet in front of a swallowtail banner.
+
+| Part | Motion |
+|---|---|
+| Chest and shoulders | A slow breath on a 4.2-second cycle; the head rises a little less |
+| Cloak and banner | The cloak hem sways and the banner edges ripple, with a soft fold drifting across |
+| Circlet | A soft glint passes along the band every few seconds |
+| Eyes | An occasional blink |
+
+The banner colour comes from the confirmed crest (sun, moon, wolf and oak have set colours; other crests get a stable
+colour). Before a confirmed read it is a neutral grey-blue. Snowy night adds three faint flakes near the edges. The
+portrait redraws at most 30 times per second and pauses while Character is hidden. The self-check holds the armour
+mark to 4.5:1 against the well in both styles.
 
 ## Living skill icons
 
@@ -169,6 +186,11 @@ Confirming clears the saved account and token and leaves the server address and 
   read-only `GET /me` with the login Bearer token. A complete HTTP 200 reply for that account with the server's
   HTTP `Date` updates the sign-in check time. Pending checks and outages preserve the last confirmed time.
   A 401 returns to sign-in. Hero, Expeditions and Raids are static until combat routes exist.
+- **Character** under **Training** shows the living portrait, a status line and the confirmed Name, Account type,
+  Motto, Crest and **Last confirmed sign-in**. It starts unconfirmed. **Refresh character** in the panel or footer
+  sends the login Bearer token on read-only `GET /me`. Only an HTTP 200 reply for the same account ID with the
+  server's `Date`, a name and a type updates the panel. Pending reads, outages and incomplete replies keep the last
+  confirmed hero and explain why. A 401 returns to sign-in. Level, Might, Guard and Renown are placeholders.
 - **Skills** shows a three-column preview of Farming, Woodcutting, Mining, Combat and Research. Each card has
   a living icon, a skill name and a short description. **Check sign-in** in the panel or footer refreshes the
   confirmation time through read-only `GET /me` with the login Bearer token. A complete HTTP 200 reply for that
@@ -217,7 +239,8 @@ checks an early refusal and retries a failed claim after the 30-second server ti
 and icon mark and the icon redraw cap in both styles. For Combat it captures both zones in both styles,
 checks that zone changes start zero requests, and verifies the sign-in check, outage retention and validation
 of the account ID and server `Date`.
-For Skills it verifies confirmed sign-in, outage retention, card and icon contrast and the redraw cap. For Guild
+For Character it checks the unconfirmed first view, that both refresh buttons wait for the server, outage retention,
+the reply gate, and portrait contrast and redraws in both styles. For Skills it verifies confirmed sign-in, outage retention, card and icon contrast and the redraw cap. For Guild
 it checks account confirmation, roster availability, outage retention, card contrast and the redraw cap in both
 styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
 keyboard cancellation and saved-session clearing. It captures the cards and dialog in both styles and checks
@@ -241,6 +264,7 @@ first PowerShell window to stop Node.
 ## Not done yet
 
 - Guild has no roster yet: Members stays empty until the server has a read-only roster route. Combat previews zones and lists planned features.
+- Character stats (Level, Might, Guard, Renown) are placeholders until the server has a hero route.
 - Skills is a training preview. Levels and XP await a server skills route.
 - Bank is read-only: no enrol, list, buy or cancel yet. A guest account has no ledger.
 - There is no Discord sign-in. Use a token from the web game or a guest.

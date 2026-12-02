@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Character panel and living hero portrait
+
+- **Character panel** (new `godot/shell/scripts/CharacterPanel.cs`). New **Character** sidebar entry under **Training**, over the Guild hall backdrop. The hero card (`CharacterHero`) holds the living portrait, the hero name (`CharacterHeroName`), a status line (`CharacterStatusLine`) and a stats grid: Name (`CharacterAccountName`), Account type (`CharacterKind`), Motto (`CharacterMotto`), Crest (`CharacterCrest`) and Last confirmed sign-in (`CharacterConfirmed`). A **Hero stats** card (`CharacterPlanned`) lists Level, Might, Guard and Renown as **Soon** placeholders.
+- **Confirmed-only refresh.** New `CharacterView` (an `IAccountCheck`) starts empty and is filled only by `AppShell.RefreshCharacter`, which runs the shared `CheckAccount` path: read-only `GET /me` with the login Bearer token. A reply must be HTTP 200 for the same account ID with the server's `Date`, a nonblank name and type, and string-valued motto and crest. Anything else keeps the last confirmed hero, explains why under the card and in the footer, and a 401 returns to sign-in. **Refresh character** sits in the panel and the footer.
+- **Living hero portrait** (new `godot/shell/scripts/HeroPortrait.cs`). A 150×180 opaque gold-rimmed well holding an armoured bust with a gold circlet in front of a swallowtail banner. The chest and shoulders breathe on a 4.2-second cycle, the cloak and banner sway, a soft glint crosses the circlet and the eyes blink now and then. The banner takes a stable colour from the confirmed crest and stays grey-blue before a confirmed read. Snowy night adds three faint flakes. 30 Hz cap, pauses while hidden.
+- **Check.** A new Character step and Character entries in the background sweep. `SHELL CHECK ok 350/350`. The portrait mark measures 14.4:1 (Day) and 14.3:1 (Snowy night) against its well; both cards measure 7.6:1 and 8.3:1.
+- No changes to `packages/*`, `server/`, `godot/buildings/` or `godot/core/`.
+
 ## 2026-12-02 — Godot shell Inventory readability and refresh polish
 
 - Made **Store** and **Vault** badges clearer and put both confirmation times above the cards. Guest vault cards explain the Discord requirement even before a refresh.

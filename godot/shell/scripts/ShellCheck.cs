@@ -15,7 +15,7 @@ namespace SecondCrownShell;
 ///   cards with living icons (one Refresh reads stores and vault; each card waits for its own confirmed source) · Research tech cards with living icons: card Start · early claim refused ·
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
 ///   (guest refusal and fixture replies through the confirmation gate) · Combat sign-in check (GET /me) and zone
-///   switch · Skills sign-in check with living icons · Guild sign-in check and roster availability · Settings account
+///   switch · Character hero summary (GET /me) with a living portrait · Skills sign-in check with living icons · Guild sign-in check and roster availability · Settings account
 ///   summary, sign-in check and confirmed log out.
 /// A local Discord test token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN also checks confirmed reads and outage retention.
 /// It also checks contrast on every living background in both styles and measures decorative redraws.
@@ -267,6 +267,7 @@ public partial class ShellCheck : Node
 
         await Bank(shell);
         await Combat(shell);
+        await Character(shell);
         await Skills(shell);
         await Guild(shell);
         await Settings(shell);
@@ -541,6 +542,80 @@ public partial class ShellCheck : Node
     /// <summary>
     /// Skills previews a static catalog and confirms only the account check through GET /me.
     /// </summary>
+    /// <summary>
+    /// Character starts unconfirmed, fills its hero summary only from a confirmed GET /me with the login token, keeps
+    /// it through an outage, and leaves every other confirmed view alone.
+    /// </summary>
+    private async Task Character(AppShell shell)
+    {
+        long research = shell.View.ConfirmedAtMs;
+        long combat = shell.Combat.ConfirmedAtMs;
+        long skills = shell.Skills.ConfirmedAtMs;
+        long guild = shell.Guild.ConfirmedAtMs;
+        long settings = shell.Settings.ConfirmedAtMs;
+        int ledger = shell.Ledger.Revision;
+        int requests = _app.Api.RequestsStarted;
+        Click(shell, "Navcharacter");
+        await Frames();
+        Label L(string name) => (Label)shell.FindChild(name, recursive: true, owned: false);
+        bool Portrait() => shell.FindChild("CharacterPortrait", recursive: true, owned: false) is HeroPortrait p && p.IsVisibleInTree();
+        Expect(_app.Backdrop.Scene == BackdropScene.Guild && !shell.Character.HasView && !shell.Busy && Portrait() &&
+            _app.Api.RequestsStarted == requests && L("CharacterAccountName").Text == "—" && L("CharacterConfirmed").Text == "—" &&
+            L("CharacterHeroName").Text == "Unconfirmed hero",
+            "Character opens with a living portrait, an unconfirmed summary and no request");
+
+        Click(shell, "CharacterRefresh");
+        Expect(shell.CharacterRefreshing && !shell.Character.HasView && _app.Api.RequestsStarted == requests + 1 &&
+            L("CharacterAccountName").Text == "—" && L("CharacterHeroName").Text == "Unconfirmed hero" &&
+            shell.FindChild("CharacterRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh character" },
+            "both Character refresh controls wait for the server reply");
+        await WaitForIdle(shell);
+        Expect(shell.LastCharacterRead is { IsOk: true, ServerDateMs: > 0 } reply && shell.Character.HasView &&
+            ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Character.AccountName == _app.Session.Name &&
+            L("CharacterAccountName").Text == _app.Session.Name && L("CharacterHeroName").Text == _app.Session.Name &&
+            L("CharacterKind").Text.Length > 1 && L("CharacterCrest").Text != "—" && L("CharacterConfirmed").Text != "—" &&
+            L("CharacterStatusLine").Text.Contains("confirmed by the server at") && Portrait(),
+            "the same-account reply fills the hero summary");
+
+        long confirmed = shell.Character.ConfirmedAtMs;
+        string name = L("CharacterAccountName").Text, time = L("CharacterConfirmed").Text;
+        _app.Api.SetBase("http://127.0.0.1:9");
+        var down = await shell.RefreshCharacter();
+        _app.Api.SetBase(_url);
+        Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Character.ConfirmedAtMs == confirmed &&
+            L("CharacterAccountName").Text == name && L("CharacterConfirmed").Text == time &&
+            L("CharacterReadStatus") is { Visible: true } status && status.Text.Contains("last confirmed hero"),
+            "outage preserves the hero summary and explains why");
+        Click(shell, "Refresh");
+        Expect(shell.CharacterRefreshing && shell.Character.ConfirmedAtMs == confirmed && L("CharacterConfirmed").Text == time,
+            "footer refresh keeps the confirmed hero until the reply");
+        await WaitForIdle(shell);
+        Expect(shell.LastCharacterRead?.IsOk == true && shell.Character.ConfirmedAtMs >= confirmed,
+            "the footer confirms the hero summary");
+        Expect(shell.View.ConfirmedAtMs == research && shell.Combat.ConfirmedAtMs == combat && shell.Skills.ConfirmedAtMs == skills &&
+            shell.Guild.ConfirmedAtMs == guild && shell.Settings.ConfirmedAtMs == settings && shell.Ledger.Revision == ledger,
+            "Character reads leave stores, research, Combat, Skills, Guild and Settings checks and the ledger alone");
+
+        var gate = new CharacterView();
+        string me = _app.Session.AccountId;
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        ApiResult Reply(string id, long at, ApiOutcome outcome = ApiOutcome.Ok, int http = 200, string who = "Shell Check",
+            string kind = "guest", JsonNode motto = null) =>
+            new(outcome, http, new JsonObject { ["id"] = id, ["name"] = who, ["kind"] = kind, ["motto"] = motto ?? "Hold fast", ["crest"] = "moon" }, "")
+            { ServerDateMs = at };
+        Expect(!gate.Apply(Reply("someone-else", now), me) && !gate.Apply(Reply(me, 0), me) &&
+            !gate.Apply(Reply(me, now, ApiOutcome.Refused, 403), me) && !gate.Apply(Reply(me, now, kind: " "), me) && !gate.HasView,
+            "Character ignores other accounts, undated, refused and kindless replies");
+        Expect(gate.Apply(Reply(me, now), me) && gate.ConfirmedAtMs == now && gate.Motto == "Hold fast" && gate.Crest == "moon" &&
+            !gate.Apply(Reply(me, now + 1000, who: " "), me) && !gate.Apply(Reply(me, now + 2000, motto: JsonValue.Create(7)), me) &&
+            gate.ConfirmedAtMs == now && gate.AccountName == "Shell Check" && gate.Revision == 1,
+            "a complete reply confirms the hero and a blank name or malformed motto preserves it");
+        Expect(HeroPortrait.BannerFor("ember") == HeroPortrait.BannerFor("ember") && HeroPortrait.BannerFor("") != HeroPortrait.BannerFor("sun"),
+            "the banner colour is stable for a crest and neutral before a confirmed read");
+        Click(shell, "Navhome");
+    }
+
     private async Task Skills(AppShell shell)
     {
         long research = shell.View.ConfirmedAtMs;
@@ -1029,12 +1104,13 @@ public partial class ShellCheck : Node
         long skills = shell.Skills.ConfirmedAtMs;
         long guild = shell.Guild.ConfirmedAtMs;
         long settings = shell.Settings.ConfirmedAtMs;
+        long character = shell.Character.ConfirmedAtMs;
         int requests = _app.Api.RequestsStarted;
         foreach (var mode in new[] { ShellMode.Day, ShellMode.Night })
         {
             _app.ApplyMode(mode);
             string style = mode == ShellMode.Day ? "day" : "night";
-            foreach (var (id, scene) in new[] { ("guild", BackdropScene.Guild), ("combat", BackdropScene.Combat), ("skills", BackdropScene.Skills), ("settings", BackdropScene.Settings), ("bank", BackdropScene.Bank) })
+            foreach (var (id, scene) in new[] { ("character", BackdropScene.Guild), ("guild", BackdropScene.Guild),("combat", BackdropScene.Combat), ("skills", BackdropScene.Skills), ("settings", BackdropScene.Settings), ("bank", BackdropScene.Bank) })
             {
                 Click(shell, "Nav" + id);
                 await Frames();
@@ -1043,7 +1119,19 @@ public partial class ShellCheck : Node
                 ExpectReadable(shell, "Content", $"{id} ({style})");
                 if (scene == BackdropScene.Bank)
                     await ExpectMotionCadence($"Bank ({style})", outdoorSnow: false);
-                if (scene == BackdropScene.Guild)
+                if (id == "character")
+                {
+                    ExpectReadable(shell, "CharacterHero", $"Character hero card ({style})");
+                    ExpectReadable(shell, "CharacterPlanned", $"Character stats card ({style})");
+                    ExpectReadableButtons(shell, $"Character ({style})");
+                    if (shell.FindChild("CharacterPortrait", recursive: true, owned: false) is HeroPortrait portrait)
+                    {
+                        ExpectReadableMark(portrait, portrait.KeyColor, portrait.WellColor, $"Character portrait ({style})");
+                        await ExpectIconCadence(new Control[] { portrait }, 1, $"Character portrait ({style})");
+                    }
+                    else Expect(false, $"Character portrait ({style}): nothing rendered to measure");
+                }
+                else if (scene == BackdropScene.Guild)
                 {
                     ExpectReadable(shell, "GuildStatus", $"Guild status card ({style})");
                     ExpectReadable(shell, "GuildMembers", $"Guild members card ({style})");
@@ -1110,7 +1198,8 @@ public partial class ShellCheck : Node
         }
         Expect(_app.Api.RequestsStarted == requests && shell.View.ConfirmedAtMs == confirmed &&
             shell.View.Have("Food") == food && shell.Combat.ConfirmedAtMs == combat && shell.Skills.ConfirmedAtMs == skills &&
-            shell.Guild.ConfirmedAtMs == guild && shell.Settings.ConfirmedAtMs == settings && !shell.Busy,
+            shell.Guild.ConfirmedAtMs == guild && shell.Settings.ConfirmedAtMs == settings &&
+            shell.Character.ConfirmedAtMs == character && !shell.Busy,
             "switching backgrounds sends nothing and keeps the confirmed view");
         Click(shell, "Navhome");
     }
