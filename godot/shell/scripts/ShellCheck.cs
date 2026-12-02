@@ -13,7 +13,7 @@ namespace SecondCrownShell;
 ///   login (day + night) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
 ///   saved-token sign-in · Home refresh · Research start · early claim refused · confirmed claim · Bank ledger read
 ///   (guest refusal and fixture replies through the confirmation gate) · Combat sign-in check (GET /me) and zone
-///   switch · Skills sign-in check (GET /me) with living icons · Guild check (GET /me) and empty roster · log out.
+///   switch · Skills sign-in check with living icons · Guild sign-in check and roster availability · log out.
 /// A local Discord test token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN also checks confirmed reads and outage retention.
 /// It also checks contrast on every living background in both styles and measures decorative redraws.
 /// It reports test stores (POST /api/guild/stores) to the loopback server so a start can be paid.
@@ -367,8 +367,7 @@ public partial class ShellCheck : Node
     }
 
     /// <summary>
-    /// Guild confirms through read-only GET /me (every guild route can change state) and shows an empty roster
-    /// rather than guessing members. Nothing on the page changes until the server confirms.
+    /// Guild confirms the account through read-only GET /me while roster availability stays independent of it.
     /// </summary>
     private async Task Guild(AppShell shell)
     {
@@ -380,35 +379,37 @@ public partial class ShellCheck : Node
         Click(shell, "Navguild");
         await Frames();
         var line = (Label)shell.FindChild("GuildConfirmed", recursive: true, owned: false);
-        var count = (Label)shell.FindChild("GuildMemberCount", recursive: true, owned: false);
-        bool Empty() => shell.FindChild("GuildEmpty", recursive: true, owned: false) is Control { Visible: true } e && e.IsVisibleInTree();
         Expect(_app.Backdrop.Scene == BackdropScene.Guild && !shell.Guild.HasView && !shell.Busy &&
-            _app.Api.RequestsStarted == requests && line.Text == "Last guild check · —" && count.Text == "—" && Empty(),
-            "Guild opens its status line and empty roster without a request");
+            _app.Api.RequestsStarted == requests && line.Text == "Last sign-in check · —" && GuildRosterUnavailable(shell),
+            "Guild opens with roster unavailable and sends no request");
 
         Click(shell, "GuildRefresh");
         Expect(shell.GuildRefreshing && !shell.Guild.HasView && _app.Api.RequestsStarted == requests + 1 &&
-            line.Text == "Last guild check · —" && count.Text == "—" &&
+            line.Text == "Last sign-in check · —" && GuildRosterUnavailable(shell) &&
             shell.FindChild("GuildRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
-            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh" },
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Check sign-in" },
             "both Guild refresh controls wait for the server reply");
         await WaitForIdle(shell);
         Expect(shell.LastGuildRead is { IsOk: true, ServerDateMs: > 0 } reply && shell.Guild.HasView &&
             ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Guild.AccountName == _app.Session.Name &&
             line.Text.StartsWith("Signed in as ", StringComparison.Ordinal) && line.Text.Contains(" · confirmed at ") &&
-            count.Text == "0 shown" && Empty(), "the same-account reply updates the Guild status and keeps the honest empty roster");
+            GuildRosterUnavailable(shell), "the same-account reply confirms Guild sign-in and leaves roster availability unchanged");
 
         long confirmed = shell.Guild.ConfirmedAtMs;
+        string confirmedLine = line.Text;
         _app.Api.SetBase("http://127.0.0.1:9");
         var down = await shell.RefreshGuild();
         _app.Api.SetBase(_url);
-        Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Guild.ConfirmedAtMs == confirmed && Empty() &&
+        Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Guild.ConfirmedAtMs == confirmed &&
+            line.Text == confirmedLine && GuildRosterUnavailable(shell) &&
             shell.FindChild("GuildReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
-            status.Text.Contains("last confirmed guild check"), "outage preserves the Guild check and explains why");
+            status.Text.Contains("last confirmed sign-in time"), "outage preserves Guild's sign-in time and explains why");
         Click(shell, "Refresh");
-        Expect(shell.GuildRefreshing && shell.Guild.ConfirmedAtMs == confirmed, "footer refresh keeps the last Guild check until the reply");
+        Expect(shell.GuildRefreshing && shell.Guild.ConfirmedAtMs == confirmed && line.Text == confirmedLine &&
+            GuildRosterUnavailable(shell), "footer keeps the confirmed account and roster availability while waiting");
         await WaitForIdle(shell);
-        Expect(shell.LastGuildRead?.IsOk == true && shell.Guild.ConfirmedAtMs >= confirmed, "the footer confirms the Guild view");
+        Expect(shell.LastGuildRead?.IsOk == true && shell.Guild.ConfirmedAtMs >= confirmed && GuildRosterUnavailable(shell),
+            "the footer confirms Guild sign-in");
         Expect(shell.View.ConfirmedAtMs == research && shell.Combat.ConfirmedAtMs == combat &&
             shell.Skills.ConfirmedAtMs == skills && shell.Ledger.Revision == ledger,
             "Guild reads leave stores, research, Combat and Skills checks and the ledger alone");
@@ -416,16 +417,21 @@ public partial class ShellCheck : Node
         var gate = new GuildView();
         string me = _app.Session.AccountId;
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        ApiResult Reply(string id, long at, ApiOutcome outcome = ApiOutcome.Ok, int http = 200) =>
-            new(outcome, http, new JsonObject { ["id"] = id, ["name"] = "Shell Check" }, "") { ServerDateMs = at };
+        ApiResult Reply(string id, long at, ApiOutcome outcome = ApiOutcome.Ok, int http = 200, string name = "Shell Check") =>
+            new(outcome, http, new JsonObject { ["id"] = id, ["name"] = name }, "") { ServerDateMs = at };
         Expect(!gate.Apply(Reply("someone-else", now), me) && !gate.Apply(Reply(me, 0), me) &&
             !gate.Apply(Reply(me, now, ApiOutcome.Refused, 403), me) && !gate.HasView && gate.AccountName == "",
             "Guild ignores other accounts, undated and refused replies");
         Expect(gate.Apply(Reply(me, now), me) && gate.ConfirmedAtMs == now && gate.AccountName == "Shell Check" &&
-            !gate.Apply(Reply("someone-else", now + 1000), me) && gate.ConfirmedAtMs == now,
-            "a complete account reply confirms Guild and a later mismatched reply preserves it");
+            !gate.Apply(Reply("someone-else", now + 1000), me) && !gate.Apply(Reply(me, now + 2000, name: " "), me) &&
+            gate.ConfirmedAtMs == now && gate.AccountName == "Shell Check",
+            "a complete account reply confirms Guild and invalid identity or blank name preserves it");
         Click(shell, "Navhome");
     }
+
+    private static bool GuildRosterUnavailable(AppShell shell) =>
+        shell.FindChild("GuildEmptyText", recursive: true, owned: false) is Label { Text: "Roster unavailable in the shell" } label &&
+        label.IsVisibleInTree();
 
     /// <summary>Sample the main rendered mark against the well, excluding highlights and the border.</summary>
     private void ExpectReadableIcons(AppShell shell, string style)
@@ -552,6 +558,13 @@ public partial class ShellCheck : Node
         if (_app.Screen is not AppShell shell) return;
         await WaitForIdle(shell);
         long home = shell.View.ConfirmedAtMs;
+        Click(shell, "Navguild");
+        Click(shell, "GuildRefresh");
+        await WaitForIdle(shell);
+        Expect(shell.LastGuildRead is { IsOk: true } guildRead && ShellApi.Str(guildRead.Body, "id") == _app.Session.AccountId &&
+            shell.Guild.AccountName == _app.Session.Name && GuildRosterUnavailable(shell),
+            "the disposable token confirms Guild sign-in with the roster still unavailable");
+
         Click(shell, "Navbank");
         Expect(!shell.Ledger.HasView && !shell.Busy, "a new signed-in account starts with an empty Bank view");
         Click(shell, "Refresh");
@@ -616,6 +629,7 @@ public partial class ShellCheck : Node
                 {
                     ExpectReadable(shell, "GuildStatus", $"Guild status card ({style})");
                     ExpectReadable(shell, "GuildMembers", $"Guild members card ({style})");
+                    ExpectReadable(shell, "GuildPlanned", $"Guild planned card ({style})");
                     ExpectReadableButtons(shell, $"Guild ({style})");
                     await ExpectMotionCadence($"Guild ({style})", outdoorSnow: false);
                 }

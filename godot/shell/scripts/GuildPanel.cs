@@ -3,17 +3,16 @@ using Godot;
 namespace SecondCrownShell;
 
 /// <summary>
-/// Guild shows a status line, the member list and the planned guild features. Refresh confirms the account through
-/// read-only <c>GET /me</c> (see <see cref="GuildView"/>). The member list shows an empty state until the server
-/// offers a read-only roster; the shell never guesses members.
+/// Guild shows roster availability and planned features. Check sign-in confirms the account through read-only
+/// <c>GET /me</c> (see <see cref="GuildView"/>).
 /// </summary>
 public partial class GuildPanel : ShellPanel
 {
     private Button _refresh;
-    private Label _confirmed, _readStatus, _memberCount;
+    private Label _confirmed, _readStatus;
 
     public override string Title => "Guild";
-    public override string Subtitle => "Your guild hall. The roster, treasury and halls will appear here.";
+    public override string Subtitle => "Guild hall preview.";
 
     protected override void Build()
     {
@@ -27,10 +26,10 @@ public partial class GuildPanel : ShellPanel
         _confirmed.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _confirmed.VerticalAlignment = VerticalAlignment.Center;
         foot.AddChild(_confirmed);
-        _refresh = ShellTheme.Btn("Refresh", () => _ = Shell.RefreshGuild(),
-            tooltip: "Confirm this account with the server");
+        _refresh = ShellTheme.Btn("Check sign-in", () => _ = Shell.RefreshGuild(),
+            tooltip: "Verify this account with the server");
         _refresh.Name = "GuildRefresh";
-        _refresh.CustomMinimumSize = new Vector2(110f, 36f);
+        _refresh.CustomMinimumSize = new Vector2(138f, 36f);
         _refresh.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         foot.AddChild(_refresh);
         statusBody.AddChild(foot);
@@ -38,26 +37,18 @@ public partial class GuildPanel : ShellPanel
         _readStatus.Name = "GuildReadStatus";
         statusBody.AddChild(_readStatus);
 
-        var (members, membersBody) = Card(null);
+        var (members, membersBody) = Card("Members");
         members.Name = "GuildMembers";
         members.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         AddChild(members);
-        var head = ShellTheme.RowBox(10);
-        var title = ShellTheme.Text("Members", "Subheading");
-        title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        head.AddChild(title);
-        _memberCount = ShellTheme.Text("—", "Caption");
-        _memberCount.Name = "GuildMemberCount";
-        head.AddChild(_memberCount);
-        membersBody.AddChild(head);
         var empty = new PanelContainer { Name = "GuildEmpty", ThemeTypeVariation = "Row" };
-        var emptyText = ShellTheme.Text("No members to show yet. The server has no read-only guild roster, " +
-            "so this list stays empty instead of guessing.", "Dim", wrap: true);
+        var emptyText = ShellTheme.Text("Roster unavailable in the shell", "Subheading", wrap: true);
         emptyText.Name = "GuildEmptyText";
         empty.AddChild(emptyText);
         membersBody.AddChild(empty);
 
         var (planned, plannedBody) = Card("Planned");
+        planned.Name = "GuildPlanned";
         planned.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         AddChild(planned);
         foreach (var (name, note) in new[]
@@ -92,13 +83,12 @@ public partial class GuildPanel : ShellPanel
         var v = Shell.Guild;
         _refresh.Disabled = Shell.Busy;
         _confirmed.Text = v.HasView
-            ? $"Signed in as {(v.AccountName.Length > 0 ? v.AccountName : "this account")} · confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}"
-            : "Last guild check · —";
-        _memberCount.Text = v.HasView ? "0 shown" : "—";
+            ? $"Signed in as {v.AccountName} · confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}"
+            : "Last sign-in check · —";
         var last = Shell.LastGuildRead;
         _readStatus.ThemeTypeVariation = Shell.GuildRefreshing ? "Dim" : "Bad";
-        _readStatus.Text = Shell.GuildRefreshing ? "Asking the server to confirm…"
-            : last is { IsOk: false } ? last.Message + (v.HasView ? " Showing the last confirmed guild check." : "")
+        _readStatus.Text = Shell.GuildRefreshing ? "Checking sign-in…"
+            : last is { IsOk: false } ? last.Message + (v.HasView ? " Showing the last confirmed sign-in time." : "")
             : "";
         _readStatus.Visible = _readStatus.Text.Length > 0;
     }

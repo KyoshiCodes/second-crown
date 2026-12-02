@@ -47,7 +47,7 @@ Snowy night palette. Each sidebar section has its own scene.
 | Sign-in | Valley at dusk or night, distant keep, lantern posts | Falling leaves (day) or snow (night), twinkling stars, lantern flicker |
 | Home | Hold courtyard: keep, curtain wall, gate, well | Swaying banners, flickering torches, fireflies or dust, chimney smoke |
 | Research | Library and observatory: shelves, telescope, arched window on the sky | Floating pages, twinkling stars, candle glow, snow in the window at night |
-| Guild | Great hall: pillars, long banners, hearth with a still ember bed | A few soft embers, a steady hearth glow, gently swaying banners |
+| Guild | Great hall with pillars, long banners and a still ember bed | Short, softly fading ember trails, a steady hearth glow and subtle banner sway |
 | Combat | Forest or mountain pass. Pick with the zone switcher for the current session | Soft mist, sparse leaves or fireflies, subdued campfire |
 | Skills | The forest | Lighter mist, leaves or fireflies |
 | Settings | Quiet study: window, desk, candle | Dust in the light, slow candle flicker |
@@ -124,13 +124,11 @@ The token is the identity. Every API call sends it as a Bearer header, and no bo
   confirmation time through read-only `GET /me` with the login Bearer token. A complete HTTP 200 reply for that
   account with the server's HTTP `Date` updates the time. Pending reads and outages preserve the last confirmed
   time, and a 401 returns to sign-in. Skills keeps its own check time. The cards are static pending a skills endpoint.
-- **Guild** shows a status line, a **Members** card and the planned Ranks, Treasury and Halls. **Refresh** in the panel
-  or footer sends read-only `GET /me` with the login Bearer token. Every `/api/guild/*` route can change state
-  (`/api/guild/fetch` settles arrived raids and marks defender notices read), so Guild does not call them. A complete
-  HTTP 200 reply for that account with the server's HTTP `Date` updates the line to **Signed in as … · confirmed at …**.
-  Pending reads and outages preserve the last confirmed check, and a 401 returns to sign-in. The `GET /me` reply has
-  no roster, so Members shows an empty state instead of guessing. Combat, Skills and Guild share one check path
-  (`AppShell.CheckAccount`) and each keeps its own time.
+- **Guild** shows **Roster unavailable in the shell** and the planned Ranks, Treasury and Halls. **Check sign-in**
+  in the panel or footer refreshes the login account through read-only `GET /me` with the Bearer token. HTTP 200
+  with the same account ID, a nonblank name and the server's HTTP `Date` confirms the name and time. Pending reads
+  and outages preserve the previous confirmation, and a 401 returns to sign-in. Roster access awaits a read-only
+  endpoint because `/api/guild/fetch` can settle raids and mark defender notices read.
 - One request runs at a time. The shell accepts valid, persisted snapshots. A Start reply must confirm the selected
   tech and its post-cost balances. A Claim reply must confirm the selected unlock. Refusals, outages and incomplete
   replies keep the last confirmed view and show why in the footer. A 401 returns you to sign-in.
@@ -158,7 +156,9 @@ connection errors, guest and saved-token sign-in, Home refresh, Field Drills' co
 and a successful claim after the 30-second server timer. For Combat it captures both zones in both styles,
 checks that zone changes start zero requests, and verifies the sign-in check, outage retention and validation
 of the account ID and server `Date`.
-For Skills it verifies the confirmed sign-in time, outage retention, card and icon contrast, and the redraw cap in both styles. For Guild it verifies the confirmed check, the empty roster, outage retention, the reply gate, status and members card contrast, and the redraw cap in both styles. For Bank it checks the guest's 403 refusal and rejects
+For Skills it verifies confirmed sign-in, outage retention, card and icon contrast and the redraw cap. For Guild
+it checks account confirmation, roster availability, outage retention, card contrast and the redraw cap in both
+styles. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It requires a loopback address and uses
 `user://shell_check_session.json`.
 
@@ -170,7 +170,7 @@ Enter its game token in the Godot PowerShell window before running the same self
 $env:SECOND_CROWN_SHELL_TEST_BANK_TOKEN = Read-Host "Enter the local Bank test token"
 ```
 
-This adds real confirmed, repeated, unavailable and 401 ledger reads and saves populated Bank screenshots in both styles.
+This adds Guild's sign-in check with the disposable account, confirmed and failed ledger reads, and populated Bank screenshots in both styles.
 
 Look for `SHELL CHECK ok`. Screenshots are saved to `godot/shell/exports/shell_*.png`. Press **Ctrl+C** in the
 first PowerShell window to stop Node.

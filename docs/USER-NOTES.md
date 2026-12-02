@@ -4,10 +4,9 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-01 — Guild page in the Godot client
 
-- **Guild** under **Realm** now has a status line, a **Members** list and the planned Ranks, Treasury and Halls.
-- Press **Refresh** in Guild or in the footer. Once the server confirms your account, the line reads **Signed in as …** with the time. If the server cannot be reached, the previous time stays visible with the reason.
-- The member list is empty for now. It will fill in once the server can share the roster without side effects.
-- The great hall behind the page is calmer: the banners sway gently, the hearth glows steadily and fewer embers rise.
+- **Guild** under **Realm** shows planned Ranks, Treasury and Halls. **Members** shows **Roster unavailable in the shell** until the roster can be fetched safely.
+- Press **Check sign-in** in Guild or in the footer to refresh the account name and confirmation time. If the server cannot be reached, the previous name and time stay visible with the reason.
+- The great hall has gentler banners, a steadier hearth and a few softly fading embers in Day and Snowy night.
 
 ## 2026-12-01 — Skills page in the Godot client
 

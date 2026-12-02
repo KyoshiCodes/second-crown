@@ -53,6 +53,8 @@ public partial class SceneBackdrop : Control
     private readonly List<Rect2> _windows = new();
     private static readonly Vector2 VaultCenter = new(0.55f, 0.60f);
     private static readonly Vector2 CombatCamp = new(0.69f, 0.79f);
+    private const float EmberTop = 0.60f;
+    private const float EmberBottom = 0.82f;
     private static readonly Vector2[] Leaf = { new(-1f, 0f), new(0f, -0.45f), new(1f, 0f), new(0f, 0.45f) };
     private const int BannerSegments = 8;
     private readonly Vector2[] _bannerLeft = new Vector2[BannerSegments + 1];
@@ -213,11 +215,11 @@ public partial class SceneBackdrop : Control
                 _windows.Add(new Rect2(0.43f, 0.08f, 0.14f, 0.30f));
                 // Long banners sway gently and the hearth glows steadily, so the hall stays calm behind the roster.
                 foreach (float x in new[] { 0.15f, 0.36f, 0.64f, 0.85f })
-                    AddBanner(x, 0.06f, 0.045f, 0.34f, x < 0.5f ? new Color(0.42f, 0.09f, 0.10f) : new Color(0.13f, 0.20f, 0.36f), rng, sway: 2.2f);
-                AddLight(0.50f, 0.80f, 0.14f, new Color(1f, 0.55f, 0.22f), rng, flicker: 0.03f, alpha: night ? 0.22f : 0.24f); // hearth
-                AddLight(0.255f, 0.50f, 0.03f, lamp, rng, flicker: 0.03f, alpha: 0.24f);
-                AddLight(0.745f, 0.50f, 0.03f, lamp, rng, flicker: 0.03f, alpha: 0.24f);
-                Motes(rng, MoteKind.Ember, 8);
+                    AddBanner(x, 0.06f, 0.045f, 0.34f, x < 0.5f ? new Color(0.34f, 0.11f, 0.13f) : new Color(0.15f, 0.20f, 0.30f), rng, sway: 1.5f);
+                AddLight(0.50f, 0.80f, 0.125f, new Color(1f, 0.55f, 0.22f), rng, flicker: 0.02f, alpha: night ? 0.19f : 0.21f);
+                AddLight(0.255f, 0.50f, 0.026f, lamp, rng, flicker: 0.02f, alpha: 0.20f);
+                AddLight(0.745f, 0.50f, 0.026f, lamp, rng, flicker: 0.02f, alpha: 0.20f);
+                Motes(rng, MoteKind.Ember, 5);
                 break;
             case BackdropScene.Combat:
             case BackdropScene.Skills:
@@ -323,10 +325,10 @@ public partial class SceneBackdrop : Control
                     m.C = night ? new Color(0.80f, 0.84f, 0.92f, 0.27f) : new Color(0.93f, 0.86f, 0.70f, 0.32f);
                     break;
                 case MoteKind.Ember:
-                    m.P = new Vector2(rng.RandfRange(0.42f, 0.58f), rng.RandfRange(0.45f, 0.85f));
-                    m.V = new Vector2(0f, -rng.RandfRange(0.03f, 0.07f));
-                    m.R = rng.RandfRange(1.2f, 2.4f);
-                    m.C = new Color(1f, rng.RandfRange(0.45f, 0.75f), 0.2f);
+                    m.P = new Vector2(rng.RandfRange(0.46f, 0.54f), rng.RandfRange(EmberTop, EmberBottom));
+                    m.V = new Vector2(0f, -rng.RandfRange(0.018f, 0.038f));
+                    m.R = rng.RandfRange(1.1f, 1.8f);
+                    m.C = new Color(1f, rng.RandfRange(0.45f, 0.75f), 0.21f);
                     break;
                 case MoteKind.Mist:
                     m.P.Y = rng.RandfRange(0.62f, 0.9f);
@@ -350,11 +352,6 @@ public partial class SceneBackdrop : Control
             {
                 m.C.A *= 0.65f;
                 m.V *= 0.70f;
-            }
-            else if (Scene == BackdropScene.Guild)
-            {
-                m.C.A *= 0.75f;
-                m.V *= 0.75f;
             }
             _motes.Add(m);
         }
@@ -382,8 +379,8 @@ public partial class SceneBackdrop : Control
                     if (m.P.X > 1.05f) m.P.X = -0.05f;
                     break;
                 case MoteKind.Ember:
-                    m.P += new Vector2(Mathf.Sin(_time * 2.2f + m.Phase) * 0.01f, m.V.Y) * dt;
-                    if (m.P.Y < 0.42f) { m.P.Y = 0.86f; m.P.X = 0.44f + Mathf.PosMod(m.P.X * 7.3f, 0.12f); }
+                    m.P += new Vector2(Mathf.Sin(_time * 1.6f + m.Phase) * 0.005f, m.V.Y) * dt;
+                    if (m.P.Y < EmberTop) m.P.Y = EmberBottom;
                     break;
                 case MoteKind.Mist:
                     m.P.X += m.V.X * dt;
@@ -950,8 +947,8 @@ public partial class SceneBackdrop : Control
                 }
                 case MoteKind.Ember:
                 {
-                    float life = Mathf.Clamp((m.P.Y - 0.42f) / 0.44f, 0f, 1f);
-                    float a = life * (0.40f + 0.14f * Mathf.Sin(_time * 2.5f + m.Phase)) * m.C.A;
+                    float life = Mathf.Clamp((m.P.Y - EmberTop) / (EmberBottom - EmberTop), 0f, 1f);
+                    float a = Mathf.Sin(life * Mathf.Pi) * m.C.A;
                     c.DrawCircle(at, m.R, new Color(m.C, a));
                     break;
                 }

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-01 — Guild roster and hall polish
+
+- Guild's refresh buttons now read **Check sign-in**. The Members card shows roster availability instead of a zero count after an account check.
+- A dated same-account reply with a nonblank name updates the confirmed name and time. Pending reads, refused or malformed replies, and outages preserve both.
+- Softened banners and hearth lighting and kept the smaller, continuously fading embers close to the hearth.
+- Extended the windowed check to sample the planned Guild card in both styles and verify a blank name preserves the confirmation.
+
 ## 2026-12-01 — Godot shell Guild panel
 
 - **Guild panel** (`godot/shell/scripts/GuildPanel.cs`, `GuildView.cs`) replaces the Guild placeholder. A status card with **Refresh**, a **Members** card and a **Planned** card (Ranks, Treasury, Halls).

@@ -242,10 +242,14 @@ public partial class AppShell : Control
         // SetPressedNoSignal bypasses the ButtonGroup, so set every entry explicitly.
         foreach (var (key, button) in _nav) button.SetPressedNoSignal(key == id);
         Current = panel;
-        _refresh.Text = panel switch { BankPanel => "Refresh ledger", CombatPanel or SkillsPanel => "Check sign-in", _ => "Refresh" };
+        _refresh.Text = panel switch
+        {
+            BankPanel => "Refresh ledger",
+            CombatPanel or SkillsPanel or GuildPanel => "Check sign-in",
+            _ => "Refresh",
+        };
         _refresh.TooltipText = panel is BankPanel ? "Fetch the confirmed practice ledger from the server"
-            : panel is CombatPanel or SkillsPanel ? "Verify this account with the server"
-            : panel is GuildPanel ? "Confirm this account with the server"
+            : panel is CombatPanel or SkillsPanel or GuildPanel ? "Verify this account with the server"
             : "Fetch the confirmed stores and research from the server";
         App.SetScene(SceneFor(id));
         SetDetail(null);
@@ -347,28 +351,24 @@ public partial class AppShell : Control
 
     /// <summary>Checks sign-in from Combat through GET /me with the login token.</summary>
     public Task<ApiResult> RefreshCombat() =>
-        CheckAccount(Combat, on => CombatRefreshing = on, r => LastCombatRead = r,
-            "Checking sign-in with the server…", "Sign-in confirmed at", "sign-in time");
+        CheckAccount(Combat, on => CombatRefreshing = on, r => LastCombatRead = r);
 
     /// <summary>Checks sign-in from Skills with GET /me. The skill catalog is independent of this read.</summary>
     public Task<ApiResult> RefreshSkills() =>
-        CheckAccount(Skills, on => SkillsRefreshing = on, r => LastSkillsRead = r,
-            "Checking sign-in with the server…", "Sign-in confirmed at", "sign-in time");
+        CheckAccount(Skills, on => SkillsRefreshing = on, r => LastSkillsRead = r);
 
-    /// <summary>Confirms the Guild view with GET /me. Every guild route can change state, so none is used here.</summary>
+    /// <summary>Checks sign-in from Guild through GET /me with the login token.</summary>
     public Task<ApiResult> RefreshGuild() =>
-        CheckAccount(Guild, on => GuildRefreshing = on, r => LastGuildRead = r,
-            "Asking the server to confirm your guild view…", "Guild view confirmed at", "guild check");
+        CheckAccount(Guild, on => GuildRefreshing = on, r => LastGuildRead = r);
 
     /// <summary>One read-only GET /me with the login token. The panel's view changes only on a complete reply for this
     /// account; refusals and outages keep the last confirmed time and say why. A 401 returns to sign-in.</summary>
-    private async Task<ApiResult> CheckAccount(IAccountCheck view, Action<bool> refreshing, Action<ApiResult> remember,
-        string pending, string confirmedText, string retainedWhat)
+    private async Task<ApiResult> CheckAccount(IAccountCheck view, Action<bool> refreshing, Action<ApiResult> remember)
     {
         if (Busy) return null;
         refreshing(true);
         SetBusy(true);
-        SetStatus(pending);
+        SetStatus("Checking sign-in with the server…");
         var r = await App.Api.Me(App.Api.Token);
         if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
         refreshing(false);
@@ -381,11 +381,11 @@ public partial class AppShell : Control
         if (r.IsOk && !view.Apply(r, App.Session.AccountId))
             r = new ApiResult(ApiOutcome.Unavailable, r.Http, null, "The server reply did not confirm this account.");
         remember(r);
-        string retained = view.HasView ? $"\nShowing the last confirmed {retainedWhat}." : "";
+        string retained = view.HasView ? "\nShowing the last confirmed sign-in time." : "";
         switch (r.Outcome)
         {
             case ApiOutcome.Ok:
-                SetStatus($"{confirmedText} {ShellTheme.Clock(view.ConfirmedAtMs)}", Tone.Good);
+                SetStatus($"Sign-in confirmed at {ShellTheme.Clock(view.ConfirmedAtMs)}", Tone.Good);
                 break;
             case ApiOutcome.Refused:
                 SetStatus("Refused: " + r.Message + retained, Tone.Bad);
