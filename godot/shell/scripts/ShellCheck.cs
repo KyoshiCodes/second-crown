@@ -1158,9 +1158,13 @@ public partial class ShellCheck : Node
     private async Task Settings(AppShell shell)
     {
         long research = shell.View.ConfirmedAtMs;
+        long character = shell.Character.ConfirmedAtMs;
         long combat = shell.Combat.ConfirmedAtMs;
         long skills = shell.Skills.ConfirmedAtMs;
         long guild = shell.Guild.ConfirmedAtMs;
+        long quests = shell.Quests.ConfirmedAtMs;
+        long events = shell.Events.ConfirmedAtMs;
+        long map = shell.Map.ConfirmedAtMs;
         int ledger = shell.Ledger.Revision;
         int requests = _app.Api.RequestsStarted;
         Click(shell, "Navsettings");
@@ -1175,26 +1179,36 @@ public partial class ShellCheck : Node
         var styleLine = (Label)shell.FindChild("StyleConfirmed", recursive: true, owned: false);
         var styleRefresh = (Button)shell.FindChild("StyleRefresh", recursive: true, owned: false);
         var styleStatus = (Label)shell.FindChild("StyleReadStatus", recursive: true, owned: false);
-        Expect(styleLine.Text == $"Last confirmed check: {ShellTheme.Clock(shell.Settings.ConfirmedAtMs)} · at sign-in" &&
-            !styleRefresh.Disabled && !styleStatus.Visible,
+        Expect(styleLine.Text == $"Account confirmed at {ShellTheme.Clock(shell.Settings.ConfirmedAtMs)}" &&
+            styleRefresh.Text == "Check sign-in" && !styleRefresh.Disabled && !styleStatus.Visible,
             "the Style status line opens with the sign-in's confirmed check time");
 
         string signedInStyle = styleLine.Text;
+        long signedInAt = shell.Settings.ConfirmedAtMs;
         int styleRequests = _app.Api.RequestsStarted;
         Click(shell, "StyleRefresh");
         Expect(shell.SettingsRefreshing && _app.Api.RequestsStarted == styleRequests + 1 && styleRefresh.Disabled &&
-            styleLine.Text == signedInStyle && styleStatus.Visible && styleStatus.Text == "Waiting for the server…",
+            styleLine.Text == signedInStyle && styleStatus.Visible && styleStatus.Text == "Checking sign-in…",
             "Style Refresh keeps the status line unchanged while the server reply is pending");
+        var previousMode = _app.Mode;
+        var otherMode = previousMode == ShellMode.Day ? ShellMode.Night : ShellMode.Day;
+        Click(shell, otherMode == ShellMode.Day ? "StyleDay" : "StyleNight");
+        Expect(_app.Mode == otherMode && StyleSelected(shell, otherMode) &&
+            ShellSession.Load(_app.Session.FilePath).Night == (otherMode == ShellMode.Night) &&
+            shell.SettingsRefreshing && _app.Api.RequestsStarted == styleRequests + 1 &&
+            shell.Settings.ConfirmedAtMs == signedInAt && styleLine.Text == signedInStyle,
+            "a style choice saves locally during a refresh without changing the confirmation or starting another request");
+        Click(shell, previousMode == ShellMode.Day ? "StyleDay" : "StyleNight");
         await WaitForIdle(shell);
         Expect(shell.LastSettingsRead?.IsOk == true && !shell.Settings.FromSignIn && !styleRefresh.Disabled && !styleStatus.Visible &&
-            styleLine.Text == $"Last confirmed check: {ShellTheme.Clock(shell.Settings.ConfirmedAtMs)} · server confirmed",
+            styleLine.Text == $"Account confirmed at {ShellTheme.Clock(shell.Settings.ConfirmedAtMs)}",
             "a confirmed GET /me from Style Refresh updates the status line");
         string styleConfirmed = styleLine.Text;
         _app.Api.SetBase("http://127.0.0.1:9");
         var styleDown = await shell.RefreshSettings();
         _app.Api.SetBase(_url);
         Expect(styleDown?.Outcome == ApiOutcome.Unavailable && styleLine.Text == styleConfirmed && styleStatus.Visible &&
-            styleStatus.Text.Contains("last confirmed check"), "outage keeps the Style status line and explains why");
+            styleStatus.Text == "Check failed. Showing the last confirmed time.", "outage keeps the Style status line and explains why");
         Click(shell, "StyleRefresh");
         await WaitForIdle(shell);
         Expect(shell.LastSettingsRead?.IsOk == true && !styleStatus.Visible, "Style Refresh recovers after the outage");
@@ -1212,7 +1226,7 @@ public partial class ShellCheck : Node
         Expect(shell.LastSettingsRead is { IsOk: true, ServerDateMs: > 0 } reply &&
             ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Settings.ConfirmedAtMs >= signedIn &&
             !shell.Settings.FromSignIn && line.Text.EndsWith(" · after account check", StringComparison.Ordinal) &&
-            styleLine.Text == $"Last confirmed check: {ShellTheme.Clock(shell.Settings.ConfirmedAtMs)} · server confirmed",
+            styleLine.Text == $"Account confirmed at {ShellTheme.Clock(shell.Settings.ConfirmedAtMs)}",
             "a confirmed GET /me updates Settings' last confirmed sign-in");
 
         long confirmed = shell.Settings.ConfirmedAtMs;
@@ -1230,9 +1244,11 @@ public partial class ShellCheck : Node
         Expect(shell.SettingsRefreshing && shell.Settings.ConfirmedAtMs == confirmed, "footer Check sign-in waits for the server in Settings");
         await WaitForIdle(shell);
         Expect(shell.LastSettingsRead?.IsOk == true && shell.Settings.ConfirmedAtMs >= confirmed, "the footer confirms Settings' sign-in");
-        Expect(shell.View.ConfirmedAtMs == research && shell.Combat.ConfirmedAtMs == combat && shell.Skills.ConfirmedAtMs == skills &&
-            shell.Guild.ConfirmedAtMs == guild && shell.Ledger.Revision == ledger,
-            "Settings reads leave stores, research, Combat, Skills and Guild checks and the ledger alone");
+        Expect(shell.View.ConfirmedAtMs == research && shell.Character.ConfirmedAtMs == character &&
+            shell.Combat.ConfirmedAtMs == combat && shell.Skills.ConfirmedAtMs == skills && shell.Guild.ConfirmedAtMs == guild &&
+            shell.Quests.ConfirmedAtMs == quests && shell.Events.ConfirmedAtMs == events && shell.Map.ConfirmedAtMs == map &&
+            shell.Ledger.Revision == ledger,
+            "Settings reads leave the other panel confirmations and the ledger alone");
 
         int beforeLogout = _app.Api.RequestsStarted;
         Click(shell, "SettingsLogout");
@@ -1712,6 +1728,7 @@ public partial class ShellCheck : Node
                 {
                     ExpectReadable(shell, "SettingsAccount", $"Settings account card ({style})");
                     ExpectReadable(shell, "SettingsStyle", $"Settings style card ({style})");
+                    ExpectReadable(shell, "StyleStatusPanel", $"Settings confirmation row ({style})", inset: 5f);
                     ExpectReadableButtons(shell, $"Settings ({style})");
                     await ExpectMotionCadence($"Settings ({style})", outdoorSnow: false);
                     Expect(StyleSelected(shell, mode), $"Settings highlights only the {style} style");
@@ -1784,8 +1801,9 @@ public partial class ShellCheck : Node
         day.ButtonPressed == (mode == ShellMode.Day) && night.ButtonPressed == (mode == ShellMode.Night) &&
         day.Text == (mode == ShellMode.Day ? "Day · active" : "Day") &&
         night.Text == (mode == ShellMode.Night ? "Snowy night · active" : "Snowy night") &&
-        shell.FindChild("StyleActive", recursive: true, owned: false) is Label { Visible: true } active &&
-        active.Text == $"Active style: {(mode == ShellMode.Day ? "Day" : "Snowy night")}";
+        day.ThemeTypeVariation == "StyleChoice" && night.ThemeTypeVariation == "StyleChoice" &&
+        day.GetThemeStylebox("pressed") is StyleBoxFlat { BorderWidthTop: 2 } pressed &&
+        pressed.BorderColor == ShellTheme.BrightGold;
 
     /// <summary>Sample the rendered panel's inner margins, where the backdrop is visible through the fill.</summary>
     private void ExpectReadableSkillProgress(AppShell shell, SkillsView.Skill skill, string style)
@@ -1819,7 +1837,7 @@ public partial class ShellCheck : Node
             $"{skill.Name} XP ({style}): rim {rimContrast:0.0}:1, fill palette {fillContrast:0.0}:1, text {labelContrast:0.0}:1");
     }
 
-    private void ExpectReadable(Control screen, string panelName, string what)
+    private void ExpectReadable(Control screen, string panelName, string what, float inset = 9f)
     {
         if (_lastShot == null || screen.FindChild(panelName, recursive: true, owned: false) is not Control panel)
         {
@@ -1828,7 +1846,7 @@ public partial class ShellCheck : Node
         }
         var view = GetViewport().GetVisibleRect().Size;
         var scale = new Vector2(_lastShot.GetWidth() / view.X, _lastShot.GetHeight() / view.Y);
-        var r = panel.GetGlobalRect().Grow(-9f);
+        var r = panel.GetGlobalRect().Grow(-inset);
         float worstBg = 0f;
         void Sample(float x, float y)
         {
@@ -1854,7 +1872,7 @@ public partial class ShellCheck : Node
     private void ExpectReadableButtons(Control screen, string style)
     {
         float lowest = float.PositiveInfinity;
-        foreach (string type in new[] { "Button", "Primary", "Danger", "Sidebar", "ZoneButton" })
+        foreach (string type in new[] { "Button", "Primary", "Danger", "Sidebar", "ZoneButton", "StyleChoice" })
             foreach (var (state, font) in new[] { ("normal", "font_color"), ("hover", "font_hover_color"), ("pressed", "font_pressed_color") })
             {
                 var fill = (StyleBoxFlat)screen.GetThemeStylebox(state, type);

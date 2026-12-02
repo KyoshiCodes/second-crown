@@ -316,15 +316,13 @@ Confirming clears the saved account and token and leaves the server address and 
   nonblank name and the server's HTTP `Date` confirms the name and time in **Account check**. Pending reads and
   outages preserve the previous confirmation, and a 401 returns to sign-in. The region cards never change with a
   reply. Live regions await a server map route.
-- **Settings** shows the account name, type and ID, the signed-in server address and **Last confirmed sign-in**.
-  The time comes from sign-in or a later account check. **Check sign-in** in the panel or footer sends the Bearer
-  token on `GET /me`. Only an HTTP 200 reply for the same account ID with a name, type and server `Date` updates
-  the summary. Pending, failed or incomplete reads keep the previous summary visible. A 401 returns to sign-in.
-  The **Day** and **Snowy night** buttons save your chosen style on this device. The active one reads
-  **Day · active** or **Snowy night · active**, and **Active style** below repeats it. Under them, **Last confirmed
-  check** shows the server time of the last confirmed sign-in or account check (**at sign-in** or **server
-  confirmed**), with a **Refresh** button that sends the same read-only `GET /me`. That line changes only after a
-  confirmed reply. **Waiting for the server…** or the failure reason shows on a separate line below it.
+- **Settings** shows the account name, type and ID, signed-in server address, and last account confirmation.
+  The time comes from sign-in or a later check. **Check sign-in** in either card or the footer sends the login
+  Bearer token on read-only `GET /me`. An HTTP 200 reply for the same account ID with a name, type and server `Date`
+  updates the summary. Pending, failed or incomplete reads keep the previous summary visible. A 401 returns to sign-in.
+  The **Day** and **Snowy night** buttons save your chosen style on this device and send no request. The active button
+  has a gold outline and reads **Day · active** or **Snowy night · active**. The **Account confirmed at** row shows the
+  server time, with progress and failure feedback on a separate line.
 - One request runs at a time. The shell accepts valid, persisted snapshots. A Start reply must confirm the selected
   tech and its post-cost balances. A Claim reply must confirm the selected unlock. Refusals, outages and incomplete
   replies keep the last confirmed view and show why in the footer. A 401 returns you to sign-in.
@@ -369,9 +367,10 @@ both styles. For Events it checks the first view, both sign-in controls, outage 
 notice cards and other panel confirmations intact. It measures card and omen contrast, the Raid stripe against the
 cloth, and the omen redraw cap in both styles. For Map it checks the first view, both sign-in controls, pending and
 outage feedback, and retention of the region cards and other panel confirmations. It checks the sidebar and footer at
-1280×720 and measures card contrast, icon contrast and redraws in both styles. For Settings it checks the initial summary, refresh, outage retention, the Style status line through a pending, confirmed, failed and recovered Refresh, the active-style labels, both Log out entry points,
-keyboard cancellation and saved-session clearing. It captures the cards and dialog in both styles and checks
-the redraw cap. For Bank it checks the guest's 403 refusal and rejects
+1280×720 and measures card contrast, icon contrast and redraws in both styles. For Settings it checks the initial
+summary, confirmed refresh, outage retention and recovery, and a locally saved style switch during a pending check.
+It measures the active-style controls and confirmation row in both styles and covers both Log out entry points,
+keyboard cancellation, saved-session clearing and the backdrop redraw cap. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It builds three sample ledger cards (open,
 sold, withdrawn) beside the empty guest grid. It measures card contrast, pip contrast and pip redraws in both
 styles, then removes them and checks that no request was sent and the ledger is unchanged. It requires a loopback address and uses

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Settings contrast and confirmation polish
+
+- The active style has a stronger gold outline and the button itself identifies the choice. Settings saves the style locally, even while an account check is pending.
+- **Account confirmed at** has its own dark row. **Check sign-in** uses the same authenticated read from the Style card, Account card or footer. Pending and failed checks leave the last confirmed time visible.
+- The study's candle flicker and drifting motes are gentler. The windowed check measures the confirmation row and button contrast in both styles and exercises a style change during a pending read.
+- Godot 4.7.2 passed all 608 windowed checks against local Node. The confirmation row measured 9.0:1 in Day and 9.9:1 in Snowy night. All 13 Node regression tests passed and the local server logged zero unexpected errors.
+
 ## 2026-12-02 — Godot shell Settings theme controls and confirmed status line
 
 - **Active style.** The **Style** card marks the active style: its button reads **Day · active** or **Snowy night · active** (the pressed toggle keeps its gold frame), and a new **Active style: …** line (`StyleActive`) sits under the buttons. Tooltips say which style is active or what a press switches to. Switching style still sends no request.

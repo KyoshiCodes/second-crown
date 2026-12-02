@@ -234,7 +234,7 @@ public partial class SceneBackdrop : Control
                 break;
             case BackdropScene.Settings:
                 _windows.Add(new Rect2(0.62f, 0.14f, 0.15f, 0.30f));
-                AddLight(0.33f, 0.665f, 0.032f, lamp, rng, flicker: 0.012f, alpha: 0.18f);
+                AddLight(0.33f, 0.665f, 0.032f, lamp, rng, flicker: 0.006f, alpha: 0.18f);
                 Motes(rng, MoteKind.Dust, 4);
                 break;
             case BackdropScene.Bank:
@@ -357,8 +357,8 @@ public partial class SceneBackdrop : Control
             }
             if (Scene == BackdropScene.Settings)
             {
-                m.C.A *= 0.55f;
-                m.V *= 0.60f;
+                m.C.A *= 0.45f;
+                m.V *= 0.50f;
             }
             _motes.Add(m);
         }

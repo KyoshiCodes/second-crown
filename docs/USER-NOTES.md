@@ -4,8 +4,8 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-02 — Clearer style controls in Settings (Godot client)
 
-- In **Settings ▸ Style**, the style you are using now says **· active** on its button, and a line underneath reads **Active style: Day** or **Active style: Snowy night**.
-- Below that, **Last confirmed check** shows when the server last confirmed your account. Press **Refresh** to check again. The time only changes after the server answers. While it waits you see **Waiting for the server…**; if the server is down, the old time stays and the card says why.
+- In **Settings ▸ Style**, the active **Day** or **Snowy night** button has a gold outline and says **active**. Style changes are saved on this device, even during an account check.
+- **Account confirmed at** shows the last time the server confirmed your account. Use **Check sign-in** from either card or the footer. A successful check updates the time. While it runs or if it fails, the last confirmed time stays visible.
 
 ## 2026-12-02 — Map page with living region icons in the Godot client
 

@@ -1,8 +1,8 @@
 ## 2026-12-02 — Shell Settings theme controls and confirmed status line
 
-- **Panel.** `SettingsPanel.OnModeChanged` sets the `StyleDay`/`StyleNight` labels and tooltips and the `StyleActive` line from `App.Mode`; the `ButtonGroup` toggles stay as before. A plain "· active" suffix is used instead of a check-mark glyph because the default theme font may not carry ✓. Buttons are 190 px wide so **Snowy night · active** fits.
-- **Status line.** `StyleConfirmed` is derived only from `Shell.Settings` (`SettingsView`), which changes only through `SettingsView.Apply`/`ApplySignIn`. `StyleReadStatus` mirrors `SettingsReadStatus` (pending and failure) so the confirmed line never shows a guess. No new endpoint, no new view: `StyleRefresh` calls `AppShell.RefreshSettings`.
-- **Check.** New Style assertions sit at the start of `ShellCheck.Settings`. The existing account-card pending check now counts requests from its own baseline (`accountRequests`) because Style Refresh runs first.
+- **Panel.** `SettingsPanel.OnModeChanged` sets the `StyleDay` and `StyleNight` toggles, labels and tooltips from `App.Mode`. `StyleChoice` applies the gold pressed outline. `ShellApp.SetMode` saves the device preference immediately.
+- **Status line.** `StyleStatusPanel` uses the existing `Row` style. `StyleConfirmed` reads only `SettingsView.ConfirmedAtMs`, seeded by a validated sign-in and updated by `SettingsView.Apply`. All three **Check sign-in** controls call `AppShell.RefreshSettings`. `StyleReadStatus` shows progress or retention feedback separately. The Account card and footer show the request failure reason.
+- **Check.** `ShellCheck.Settings` switches the style during a pending refresh and checks local persistence, request count, the retained timestamp and isolation from the other panels. The background sweep samples the confirmation row and checks the style buttons in Day and Snowy night.
 
 ## 2026-12-02 — Shell Map panel and living region icons
 
