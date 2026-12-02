@@ -137,11 +137,11 @@ public static class ShellTheme
             Box(t.Button.Lerp(Bad, 0.4f), Bad, 1, 5, 12, 6),
             Box(new Color(t.Button, 0.5f), new Color(Bad, 0.2f), 1, 5, 12, 6));
         th.SetTypeVariation("Sidebar", "Button");
-        var side = Box(Colors.Transparent, Colors.Transparent, 0, 4, 12, 7);
+        var side = Box(Colors.Transparent, Colors.Transparent, 0, 4, 12, 5);
         Buttons(th, "Sidebar", t.Text, new Color(t.Dim, 0.7f),
             side,
-            Box(new Color(t.ButtonHover, 0.55f), new Color(0, 0, 0, 0), 0, 4, 12, 7),
-            Box(t.ButtonHover, BrightGold, 0, 4, 12, 7, left: 3),
+            Box(new Color(t.ButtonHover, 0.55f), new Color(0, 0, 0, 0), 0, 4, 12, 5),
+            Box(t.ButtonHover, BrightGold, 0, 4, 12, 5, left: 3),
             side);
         th.SetColor("font_pressed_color", "Sidebar", BrightGold);
         th.SetColor("font_hover_pressed_color", "Sidebar", BrightGold);

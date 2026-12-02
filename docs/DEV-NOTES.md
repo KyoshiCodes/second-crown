@@ -1,3 +1,11 @@
+## 2026-12-02 — Shell Map panel and living region icons
+
+- **Panel.** `MapPanel` copies the Events shape: an Account check card, then a card grid built once in `Build` from the static `MapPanel.Regions` list of `RegionSlot(Id, Title, Status, Icon)`. `OnViewChanged` only touches the check line, button and read status, so no reply or failure can change the regions. Sidebar id `map`, backdrop `BackdropScene.Skills` (the forest; no new scene). Both buttons read **Refresh**, as the brief asked; the check line and tooltip say it is a sign-in check.
+- **Identity.** `AppShell.RefreshMap` is `CheckAccount(Map, …)`: the login Bearer token on read-only `GET /me`. `MapView.Apply` reuses `CombatView.ConfirmedTime` and needs a nonblank name. Each icon's seed is `Session.AccountId + ":" + slot.Id`. When a map route exists, give `MapView` the parsed regions and rebuild the cards from it.
+- **Icon.** `RegionIcon(kind, seed)` follows `EventOmen`: 30 Hz `SceneBackdrop.MotionStep` cap and a theme-following opaque 48 px well. `KeyColor` (stone, canopy, front hill) and `AccentColor` (gold pennant and window, trunk, path) are always drawn opaque so the rendered-pixel check finds them; smoke, glow halo, leaf, cloud and bird use alpha and are drawn before the marks. Hills are convex domes (`Dome`), the pennant is convex quad strips, and the keep gate is cut in the well colour.
+- **Sidebar.** Thirteen `Nav` rows did not fit: the footer bar started at 687 px and ended below 720. Rows are now 32 px, captions 24 px and the `Sidebar` button style's vertical padding 5 px. `ShellCheck.Map` asserts the footer's bottom is inside the viewport and **Settings** ends above it; add a row and that check tells you.
+- **Check.** `RegionCardsShown` is the card invariant used through `ShellCheck.Map`. In `Backgrounds` the Skills branch now keys on `id == "skills"` rather than the scene, because Map shares the forest scene. The request-count and confirmed-time assertions now include Map.
+
 ## 2026-12-02 — Shell Events panel and living omens
 
 - **Panel.** `EventsPanel.Build` creates the three notice previews once from `EventsPanel.Notices`. `OnViewChanged` updates the sign-in controls and status. Sidebar ID `events` uses `BackdropScene.Hold`. Both refresh controls read **Check sign-in**.

@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Map panel and living region icons
+
+- **Map panel** (new `godot/shell/scripts/MapPanel.cs`, `MapView.cs`). New sidebar entry **Map · soon** under **Realm**, on the forest backdrop. An **Account check** card (`MapStatus`) shows the last confirmed check and a **Refresh** button (`MapRefresh`). An **Overworld preview** card (`MapBoard`) labels region travel and scouting as unavailable and holds a three-column grid (`MapGrid`) of cards (`Region_<id>`): **Hold**, **Forest** and **Hills**, each with a title (`RegionTitle_<id>`), a short status line (`RegionStatus_<id>`) and a living region icon (`RegionIcon_<id>`). The slots come from the static `MapPanel.Regions` list.
+- **Refresh.** **Refresh** in the panel or footer runs `AppShell.RefreshMap`, which sends the login Bearer token on read-only `GET /me` through the shared `CheckAccount`. Only a dated HTTP 200 reply for the same account ID with a nonblank name updates the check. Pending and failed reads keep the last confirmation and explain why. A 401 returns to sign-in. The region cards are fixed text and never change with a reply.
+- **Living region icons** (new `godot/shell/scripts/RegionIcon.cs`). A 48 px opaque gold-rimmed well. Hold: a pale stone keep with a fluttering gold pennant and a gold window whose halo slowly breathes, with faint chimney smoke. Forest: a broad green tree whose canopy sways over a light wooden trunk while a gold leaf drifts down. Hills: two sage hills with a cream path winding over the front one while a faint cloud and a bird drift across. Snowy night adds one faint flake. Each loop is staggered by the login account ID plus the region ID. Redraws at most 30 times per second, pauses while hidden, sends no requests.
+- **Sidebar.** Thirteen entries now. Rows are 32 px (was 35 px), section captions 24 px (was 28 px) and sidebar button padding 5 px (was 7 px), so the footer bar stays on screen at 1280×720.
+- **Check.** New `ShellCheck.Map` covers the unchecked first view, pending panel and footer refresh, the confirmed reply, outage retention, footer clearing on reopen, that no other panel's confirmation moves (and Events now also checks Map is untouched), the `MapView` reply gate, and that all thirteen sidebar entries and the footer fit in the window. `Backgrounds` adds Map in both styles. `SHELL CHECK ok 575/575`. Region cards 7.6:1 (Day) and 8.3:1 (Snowy night). Region main marks 9.5:1 to 14.4:1, accents 7.6:1 to 15.4:1 against the well. Icons redraw 26 to 27 times per second.
+- No changes to `packages/*`, `server/`, `godot/buildings/` or `godot/core/`.
+
 ## 2026-12-02 — Godot shell Events readability and sign-in feedback
 
 - The Storm, Festival and Raid cards describe notice categories. Both refresh controls now read **Check sign-in** and update only the confirmed account name and time.

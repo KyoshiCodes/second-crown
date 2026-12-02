@@ -6,7 +6,7 @@ that talk to the existing Node server. It is a separate Godot project. It does n
 
 **Day** uses dusk-brown panels over dusk scenes. **Snowy night** uses slate panels over night scenes, with snow outside and in the windows. Both styles
 use gold keyboard focus and selection accents, with a green primary action. The top bar shows the account and
-confirmed balances. Open **Home**, **Research**, **Bank** or **Inventory** under **Hold**, **Character** or **Skills** under **Training**, or **Guild**, **Quests** and **Events** under **Realm**, and **Settings** under **Other**, on the left. Research details sit to the right,
+confirmed balances. Open **Home**, **Research**, **Bank** or **Inventory** under **Hold**, **Character** or **Skills** under **Training**, or **Guild**, **Quests**, **Events** and **Map** under **Realm**, and **Settings** under **Other**, on the left. Research details sit to the right,
 with actions and server messages along the bottom.
 
 ## Open and run
@@ -34,7 +34,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
 Panels (plain C# nodes inside the shell): `CharacterPanel` (hero summary with a `HeroPortrait` living portrait, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards for stores and vault items with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (ledger cards with `InkPip` living ink pips, with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone cards with `ZoneIcon` living icons and
-confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, progress lines and placeholder XP bars, with `SkillsView`), `GuildPanel` (status line and placeholder roster cards with `GuildBanner` living banners, with `GuildView`), `QuestsPanel` (account check and placeholder quest cards with `QuestScroll` living scrolls, with `QuestsView`), `EventsPanel` (account check and placeholder notice cards with `EventOmen` living omens, with `EventsView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
+confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, progress lines and placeholder XP bars, with `SkillsView`), `GuildPanel` (status line and placeholder roster cards with `GuildBanner` living banners, with `GuildView`), `QuestsPanel` (account check and placeholder quest cards with `QuestScroll` living scrolls, with `QuestsView`), `EventsPanel` (account check and placeholder notice cards with `EventOmen` living omens, with `EventsView`), `MapPanel` (account check and placeholder region cards with `RegionIcon` living region icons, with `MapView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
 ## Living backgrounds
@@ -49,7 +49,7 @@ Snowy night palette. Each sidebar section has its own scene.
 | Research, Quests | Library and observatory: shelves, telescope, arched window on the sky | Floating pages, twinkling stars, candle glow, snow in the window at night |
 | Guild, Character | Great hall with pillars, long banners and a still ember bed | Short, softly fading ember trails, a steady hearth glow and subtle banner sway |
 | Combat | Forest or mountain pass. Pick with a zone card's **Select** for the current session | Soft mist, sparse leaves or fireflies, subdued campfire |
-| Skills | The forest | Lighter mist, leaves or fireflies |
+| Skills, Map | The forest | Lighter mist, leaves or fireflies |
 | Settings | Quiet study with a draped window, wall shelf and desk | Four slow dust motes, a dim candle and four faint window flakes in Snowy night |
 | Bank | Vault and counting house with a lower-set door, strongroom shelves, counting table and barred window | Steady vault glow, soft lanterns, sparse dust and slow coin glints, with window snow at night |
 
@@ -156,6 +156,22 @@ in every style. The rain, sparks and smoke fade behind them. Each omen's loop is
 (from the login token) plus the notice ID. Snowy night adds one faint flake near the well's edge. Omens redraw at most
 30 times per second, pause while Events is hidden and send no requests. The self-check holds the main mark to 4.5:1
 and the accent to 3:1 against the well. It also checks the raid stripe against the cloth at 3:1 in both styles.
+
+## Living region icons
+
+`RegionIcon.cs` draws one icon on each Map region card, in a 48 px opaque gold-rimmed well.
+
+| Region | Icon | Motion |
+|---|---|---|
+| Hold | Pale stone keep with crenels, a gate, a gold window and a gold pennant | The pennant flutters, a soft halo breathes behind the window, and faint smoke rises behind the left tower |
+| Forest | Broad green tree on a light wooden trunk | The canopy sways gently while a gold leaf drifts down and fades |
+| Hills | Two sage hills with a cream path winding up the front one | Grass tufts sway, and a faint cloud and a bird drift across the sky |
+
+The main mark (stone, canopy or front hill) and the accent (pennant and window, trunk or path) are always drawn solid
+in the same colours in every style. Only the smoke, halo, leaf, cloud and bird fade. Each icon's loop is staggered by
+the signed-in account ID (from the login token) plus the region ID. Snowy night adds one faint flake near the well's
+edge. Icons redraw at most 30 times per second, pause while Map is hidden and send no requests. The self-check holds
+the main mark to 4.5:1 and the accent to 3:1 against the well, in both styles.
 
 ## Living skill icons
 
@@ -294,6 +310,12 @@ Confirming clears the saved account and token and leaves the server address and 
   account ID, a nonblank name and the server's HTTP `Date` confirms the name and time in **Account check**. Pending
   reads and outages preserve the previous confirmation, and a 401 returns to sign-in. The notices never change with a
   reply. Live events await a server events route.
+- **Map** under **Realm** (forest backdrop) has an **Overworld preview** with **Hold**, **Forest** and **Hills** cards,
+  each with a living region icon and a short status line. Region travel and scouting are unavailable. **Refresh** in
+  the panel or footer sends the login Bearer token on read-only `GET /me`. HTTP 200 with the same account ID, a
+  nonblank name and the server's HTTP `Date` confirms the name and time in **Account check**. Pending reads and
+  outages preserve the previous confirmation, and a 401 returns to sign-in. The region cards never change with a
+  reply. Live regions await a server map route.
 - **Settings** shows the account name, type and ID, the signed-in server address and **Last confirmed sign-in**.
   The time comes from sign-in or a later account check. **Check sign-in** in the panel or footer sends the Bearer
   token on `GET /me`. Only an HTTP 200 reply for the same account ID with a name, type and server `Date` updates
@@ -341,7 +363,10 @@ contrast and redraw caps in both styles. For Quests it checks the first view, bo
 and the unchanged preview cards. It measures the rendered parchment, ink and seals and the scroll redraw cap in
 both styles. For Events it checks the first view, both sign-in controls, outage retention, and that Events keeps the
 notice cards and other panel confirmations intact. It measures card and omen contrast, the Raid stripe against the
-cloth, and the omen redraw cap in both styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
+cloth, and the omen redraw cap in both styles. For Map it checks the first view, both Refresh controls, outage
+retention, the unchanged region cards, that a Map read leaves every other panel's confirmation alone, and that all
+thirteen sidebar entries and the footer fit at 1280×720. It measures the cards, each icon's main mark and accent
+and the icon redraw cap in both styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
 keyboard cancellation and saved-session clearing. It captures the cards and dialog in both styles and checks
 the redraw cap. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It builds three sample ledger cards (open,
@@ -366,6 +391,7 @@ first PowerShell window to stop Node.
 
 ## Not done yet
 
+- Map has no region data yet: the Hold, Forest and Hills cards are placeholders until the server has a map route.
 - Events has no event data yet: the Storm, Festival and Raid notices are placeholders until the server has an events route.
 - Quests has no quest data yet: the Tutorial, Daily and Story cards are placeholders until the server has a quest route.
 - Guild has no roster yet: Members shows placeholder cards until the server has a read-only roster route. Combat previews zones and lists planned features.

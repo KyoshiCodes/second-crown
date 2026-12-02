@@ -14,7 +14,7 @@ namespace SecondCrownShell;
 ///   └ bottom bar: status line ·························· primary action · Refresh   ┘
 ///
 /// The shell owns the one <see cref="ServerView"/> (last confirmed stores and research) and the one
-/// <see cref="LedgerView"/> (last confirmed practice ledger, for Bank), the Character, Combat, Skills, Guild, Quests, Events and Settings checks, and runs every server call, one at a time. A reply that carries a confirmed view replaces it; a failure keeps it and shows why in the status
+/// <see cref="LedgerView"/> (last confirmed practice ledger, for Bank), the Character, Combat, Skills, Guild, Quests, Events, Map and Settings checks, and runs every server call, one at a time. A reply that carries a confirmed view replaces it; a failure keeps it and shows why in the status
 /// line. A 401 sends the player back to the login screen with the reason.
 /// </summary>
 public partial class AppShell : Control
@@ -45,6 +45,10 @@ public partial class AppShell : Control
     public EventsView Events { get; } = new();
     public ApiResult LastEventsRead { get; private set; }
     public bool EventsRefreshing { get; private set; }
+    /// <summary>The last confirmed account check from the Map panel (GET /me; no map route yet).</summary>
+    public MapView Map { get; } = new();
+    public ApiResult LastMapRead { get; private set; }
+    public bool MapRefreshing { get; private set; }
     /// <summary>The Character hero summary: empty until a confirmed GET /me, refreshed only by one.</summary>
     public CharacterView Character { get; } = new();
     public ApiResult LastCharacterRead { get; private set; }
@@ -104,6 +108,7 @@ public partial class AppShell : Control
         AddPanel("guild", new GuildPanel());
         AddPanel("quests", new QuestsPanel());
         AddPanel("events", new EventsPanel());
+        AddPanel("map", new MapPanel());
         AddPanel("research", new ResearchPanel());
         AddPanel("bank", new BankPanel());
         AddPanel("inventory", new InventoryPanel());
@@ -230,7 +235,7 @@ public partial class AppShell : Control
         void Section(string caption)
         {
             var c = ShellTheme.Text(caption, "Caption");
-            c.CustomMinimumSize = new Vector2(0f, 28f);
+            c.CustomMinimumSize = new Vector2(0f, 24f);
             c.VerticalAlignment = VerticalAlignment.Bottom;
             col.AddChild(c);
         }
@@ -241,7 +246,7 @@ public partial class AppShell : Control
             b.ToggleMode = true;
             b.ButtonGroup = group;
             b.Alignment = HorizontalAlignment.Left;
-            b.CustomMinimumSize = new Vector2(0f, 35f);
+            b.CustomMinimumSize = new Vector2(0f, 32f);
             _nav[id] = b;
             col.AddChild(b);
         }
@@ -257,6 +262,7 @@ public partial class AppShell : Control
         Nav("guild", "Guild", soon: true);
         Nav("quests", "Quests", soon: true);
         Nav("events", "Events", soon: true);
+        Nav("map", "Map", soon: true);
         Nav("combat", "Combat", soon: true);
         Section("OTHER");
         Nav("settings", "Settings");
@@ -292,6 +298,7 @@ public partial class AppShell : Control
             else if (Current is GuildPanel) _ = RefreshGuild();
             else if (Current is QuestsPanel) _ = RefreshQuests();
             else if (Current is EventsPanel) _ = RefreshEvents();
+            else if (Current is MapPanel) _ = RefreshMap();
             else if (Current is SettingsPanel) _ = RefreshSettings();
             else _ = Refresh();
         });
@@ -330,6 +337,7 @@ public partial class AppShell : Control
             InventoryPanel => "Refresh inventory",
             CharacterPanel => "Refresh character",
             CombatPanel => "Refresh status",
+            MapPanel => "Refresh",
             SkillsPanel or GuildPanel or QuestsPanel or EventsPanel or SettingsPanel => "Check sign-in",
             _ => "Refresh",
         };
@@ -337,7 +345,7 @@ public partial class AppShell : Control
             : panel is InventoryPanel ? "Fetch the confirmed stores and practice vault from the server"
             : panel is CharacterPanel ? "Fetch your confirmed hero summary from the server"
             : panel is CombatPanel ? "Verify your sign-in with the server"
-            : panel is SkillsPanel or GuildPanel or QuestsPanel or EventsPanel or SettingsPanel ? "Verify this account with the server"
+            : panel is SkillsPanel or GuildPanel or QuestsPanel or EventsPanel or MapPanel or SettingsPanel ? "Verify this account with the server"
             : "Fetch the confirmed stores and research from the server";
         App.SetScene(SceneFor(id));
         SetDetail(null);
@@ -352,7 +360,7 @@ public partial class AppShell : Control
         "bank" => BackdropScene.Bank,
         "guild" or "character" => BackdropScene.Guild,
         "combat" => BackdropScene.Combat,
-        "skills" => BackdropScene.Skills,
+        "skills" or "map" => BackdropScene.Skills,
         "settings" => BackdropScene.Settings,
         _ => BackdropScene.Hold,
     };
@@ -516,6 +524,10 @@ public partial class AppShell : Control
     /// <summary>Checks the account from Events through GET /me with the login token. The notice cards are fixed previews.</summary>
     public Task<ApiResult> RefreshEvents() =>
         CheckAccount(Events, on => EventsRefreshing = on, r => LastEventsRead = r);
+
+    /// <summary>Checks the account from Map through GET /me with the login token. The region cards are fixed previews.</summary>
+    public Task<ApiResult> RefreshMap() =>
+        CheckAccount(Map, on => MapRefreshing = on, r => LastMapRead = r);
 
     /// <summary>Refreshes the Settings account summary through GET /me with the login token.</summary>
     public Task<ApiResult> RefreshSettings() =>
