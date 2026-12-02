@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Home resource cards: clearer labels and confirmed-change glow
+
+- **Clearer cards** (`godot/shell/scripts/HomePanel.cs`). Each Food, Wood, Stone and Gold card now shows the store name, a plain-words line saying what the store is for (`ResourceRole_<store>`, e.g. **Feeds your people and soldiers**), the change line, and on the right the confirmed amount under a small gold **IN STORE** caption (`ResourceCaption_<store>`). The icon well grows from 56 to 64 px on Home (`HomePanel.IconEdge`); Inventory keeps 56 px.
+- **Living icons** (`godot/shell/scripts/ResourceIcon.cs`). The sack, log, ashlar and coin animations are unchanged. New `ResourceIcon.Pulse(change)` lights the well's rim for 1.6 s (green for a gain, amber for spending) and fades. `StoreTrend.Observe` now returns true only for a fresh confirmed snapshot, and Home pulses only then, so pending, refused and failed reads and plain redraws never light an icon. The glow shares the 30 Hz motion cap.
+- **Confirmation.** Both **Refresh stores** buttons still send the login Bearer token on read-only `POST /api/research/fetch` (the existing read that returns stores; `GET /me` carries no stores). The cards change only through the validated `ServerView`.
+- **Check.** Home now also checks the role lines, captions and 64 px icons, that an unchanged confirmed copy lights nothing, that the Stone icon stays unlit while its refresh is pending, that only Stone glows (amber) after the confirmed 70 → 60, and that a footer refresh during an outage lights nothing. Godot 4.7.2 passed all 585 windowed checks against local Node (the optional Discord-token bank path was not run). Home measured 7.9:1 in Day and 8.2:1 in Snowy night; the icons stayed at 28–30 redraws per second. Login, Research, Bank, Inventory, Character, Combat, Skills, Guild, Quests, Events, Map and Settings checks are unchanged and pass. `packages/*`, `server/`, `godot/buildings/` and `godot/core/` are untouched.
+
 ## 2026-12-02 — Godot shell Settings contrast and confirmation polish
 
 - The active style has a stronger gold outline and the button itself identifies the choice. Settings saves the style locally, even while an account check is pending.

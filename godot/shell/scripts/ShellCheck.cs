@@ -13,7 +13,7 @@ namespace SecondCrownShell;
 /// http://localhost:8787, a local <c>node server/index.mjs</c>). Uses its own session file, so a real sign-in on this
 /// PC is untouched. Walks the real screens against the real server:
 ///   login (day + night) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
-///   saved-token sign-in · Home resource cards with living icons (card Refresh waits for the server) · Inventory item
+///   saved-token sign-in · Home resource cards with role lines, living icons and a confirmed-change glow (card Refresh waits for the server) · Inventory item
 ///   cards with living icons (one Refresh reads stores and vault; each card waits for its own confirmed source) · Research tech cards with living icons: card Start · early claim refused ·
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
 ///   (guest refusal and fixture replies through the confirmation gate; ledger cards with living ink pips) · Combat zone cards with living icons (Select sends nothing;
@@ -150,6 +150,8 @@ public partial class ShellCheck : Node
         Expect(AllResourceCards(shell) && HomeAmount(shell, "Stone") == "70" &&
             ServerView.StoreNames.All(s => HomeStatus(shell, s) == "No change since last update"),
             "Home shows four resource cards with living icons, confirmed amounts and status lines");
+        Expect(ServerView.StoreNames.All(s => !HomeIcon(shell, s).Pulsing),
+            "an unchanged confirmed copy lights no Home icon");
         if (r?.IsOk == true && r.Body?["stores"] is JsonObject) CheckHomeTrend(r);
         // Lower Stone on the server (70 → 60 still leaves Tempered Steel short later), then refresh from the card.
         var lowered = await _app.Api.Call("/api/guild/stores", new JsonObject
@@ -162,8 +164,9 @@ public partial class ShellCheck : Node
         Expect(shell.Busy && shell.View.ConfirmedAtMs == homeAt && HomeAmount(shell, "Stone") == "70" &&
             HomeStatus(shell, "Stone") == "No change since last update" &&
             shell.FindChild("HomeRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
-            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh stores" },
-            "both refresh controls wait while the confirmed Stone card stays visible");
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh stores" } &&
+            !HomeIcon(shell, "Stone").Pulsing,
+            "both refresh controls wait while the confirmed Stone card stays visible and its icon stays unlit");
         await WaitForIdle(shell);
         Expect(shell.View.ConfirmedAtMs > homeAt && HomeAmount(shell, "Stone") == "60" &&
             HomeStatus(shell, "Stone") == "−10 since last update" && HomeAmount(shell, "Food") == "400" &&
@@ -171,6 +174,9 @@ public partial class ShellCheck : Node
             shell.FindChild("HomeStoneStatus", recursive: true, owned: false) is Label { ThemeTypeVariation: var tone } &&
             tone == "Warn",
             "a confirmed card Refresh updates the Stone card and its status line");
+        Expect(HomeIcon(shell, "Stone") is { Pulsing: true, PulseGain: false } && !HomeIcon(shell, "Food").Pulsing &&
+            !HomeIcon(shell, "Gold").Pulsing,
+            "only the confirmed Stone change lights its icon (amber for spending)");
         await Shot("home_day");
         ExpectReadable(shell, "Content", "Home (Day)");
         ExpectReadableResources(shell, "Day");
@@ -195,8 +201,9 @@ public partial class ShellCheck : Node
             shell.View.ConfirmedAtMs == homeAt && HomeAmount(shell, "Stone") == "60" &&
             HomeStatus(shell, "Stone") == "−10 since last update" &&
             account?.Text.EndsWith($"Server: {_url}", StringComparison.Ordinal) == true &&
-            shell.FindChild("HomeRefresh", recursive: true, owned: false) is Button { Disabled: false },
-            "an unavailable footer Refresh keeps the balance, change, and signed-in server visible");
+            shell.FindChild("HomeRefresh", recursive: true, owned: false) is Button { Disabled: false } &&
+            ServerView.StoreNames.All(s => !HomeIcon(shell, s).Pulsing),
+            "an unavailable footer Refresh keeps the balance, change, and signed-in server visible and lights no icon");
 
         await Inventory(shell);
 
@@ -1406,8 +1413,14 @@ public partial class ShellCheck : Node
     private static string HomeStatus(AppShell shell, string store) =>
         (shell.FindChild("Home" + store + "Status", recursive: true, owned: false) as Label)?.Text ?? "";
 
+    private static ResourceIcon HomeIcon(AppShell shell, string store) =>
+        shell.FindChild("ResourceIcon_" + store, recursive: true, owned: false) as ResourceIcon;
+
     private static bool AllResourceCards(AppShell shell) => ServerView.StoreNames.All(s =>
         shell.FindChild("ResourceName_" + s, recursive: true, owned: false) is Label { Text: var n } && n == s &&
+        shell.FindChild("ResourceRole_" + s, recursive: true, owned: false) is Label { Text: var role } && role == HomePanel.Roles[s] &&
+        shell.FindChild("ResourceCaption_" + s, recursive: true, owned: false) is Label { Text: "IN STORE", Visible: true } &&
+        HomeIcon(shell, s) is { Size.X: >= HomePanel.IconEdge - 0.5f } &&
         shell.FindChild("ResourceIcon_" + s, recursive: true, owned: false) is ResourceIcon icon && icon.IsVisibleInTree() &&
         icon.Store == s);
 

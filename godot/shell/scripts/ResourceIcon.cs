@@ -14,12 +14,19 @@ namespace SecondCrownShell;
 ///   Gold · a coin gently turns above a short stack and catches a gleam
 ///   Banners · a crimson pennant with a gold chevron ripples on its pole (Inventory only)
 ///   Relics · a violet reliquary gem whose soft halo breathes while a mote circles it (Inventory only)
-/// In Snowy night a faint flake drifts along the edge of the well. Motion advances at most 30 times per second
-/// (<see cref="SceneBackdrop.MotionStep"/>) and stops while the icon is hidden. Purely visual: no state, no requests.
+/// In Snowy night a faint flake drifts along the edge of the well. After a confirmed store change the owner may call
+/// <see cref="Pulse"/>: the well's rim glows (green for a gain, amber for spending) and fades over
+/// <see cref="PulseSeconds"/>. Motion advances at most 30 times per second
+/// (<see cref="SceneBackdrop.MotionStep"/>) and stops while the icon is hidden. Purely visual: no requests.
 /// </summary>
 public partial class ResourceIcon : Control
 {
     public const float Side = 56f;
+    /// <summary>How long a confirmed-change glow lasts.</summary>
+    public const float PulseSeconds = 1.6f;
+
+    /// <summary>The well's edge in pixels. Home uses a larger well than Inventory.</summary>
+    public float Edge { get; init; } = Side;
 
     public string Store { get; }
     /// <summary>Which style to draw (night adds snow in the well). Read every frame, so a style switch shows at once.</summary>
@@ -27,7 +34,26 @@ public partial class ResourceIcon : Control
 
     private float _time;
     private double _motionElapsed;
-    private StyleBoxFlat _well;
+    private StyleBoxFlat _well, _glow;
+    private float _pulse;
+    private bool _pulseGain;
+
+    /// <summary>True while the confirmed-change glow is still fading.</summary>
+    public bool Pulsing => _pulse > 0f;
+    /// <summary>Whether the last glow marked a gain (true) or spending (false).</summary>
+    public bool PulseGain => _pulseGain;
+
+    /// <summary>
+    /// Light the rim for a confirmed change: green for a gain, amber for spending. Zero does nothing. Callers must
+    /// only pass changes between two server-confirmed snapshots.
+    /// </summary>
+    public void Pulse(long change)
+    {
+        if (change == 0) return;
+        _pulse = PulseSeconds;
+        _pulseGain = change > 0;
+        QueueRedraw();
+    }
 
     public ResourceIcon() : this("Food") { }
 
@@ -76,7 +102,7 @@ public partial class ResourceIcon : Control
 
     public override void _Ready()
     {
-        CustomMinimumSize = new Vector2(Side, Side);
+        CustomMinimumSize = new Vector2(Edge, Edge);
         SizeFlagsVertical = SizeFlags.ShrinkCenter;
         MouseFilter = MouseFilterEnum.Ignore;
     }
@@ -92,6 +118,7 @@ public partial class ResourceIcon : Control
         float dt = SceneBackdrop.MotionStep(ref _motionElapsed, delta);
         if (dt == 0f) return;
         _time += dt * 0.65f;
+        if (_pulse > 0f) _pulse = Mathf.Max(0f, _pulse - dt);
         QueueRedraw();
     }
 
@@ -121,6 +148,21 @@ public partial class ResourceIcon : Control
             default: DrawSack(); break;
         }
         if (Mode() == ShellMode.Night) DrawWellSnow();
+        if (_pulse > 0f) DrawPulse();
+    }
+
+    private void DrawPulse()
+    {
+        // The rim brightens at once, then fades; a soft second ring breathes just inside it.
+        float k = _pulse / PulseSeconds;
+        var tint = _pulseGain ? ShellTheme.Good : ShellTheme.Warn;
+        _glow ??= ShellTheme.Box(Colors.Transparent, tint, 2, 8, 0, 0);
+        _glow.BorderColor = new Color(tint, 0.85f * k);
+        _glow.BgColor = new Color(tint, 0.07f * k);
+        DrawStyleBox(_glow, new Rect2(O, new Vector2(S, S)));
+        float inset = (1f - k) * 0.06f * S + 3f;
+        DrawRect(new Rect2(O + new Vector2(inset, inset), new Vector2(S - 2 * inset, S - 2 * inset)),
+            new Color(tint, 0.25f * k * k), false, 1f);
     }
 
     private void DrawSack()

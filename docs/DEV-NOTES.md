@@ -1,3 +1,10 @@
+## 2026-12-02 — Shell Home card labels and confirmed-change glow
+
+- **Panel.** `HomePanel.ResourceCard` lays out icon | name, `ResourceRole_<store>` (from `HomePanel.Roles`) and `Home<store>Status` | `ResourceCaption_<store>` (**IN STORE**, `Caption` style) over `Home<store>`. Existing node names are kept, so earlier checks still match. Home passes `Edge = HomePanel.IconEdge` (64) to `ResourceIcon`; `Edge` defaults to `ResourceIcon.Side` (56) for Inventory.
+- **Glow.** `StoreTrend.Observe` returns true when the `ServerView.Stores` reference changes, which only `ServerView.Apply` does on a confirmed reply. `HomePanel.OnViewChanged` calls `ResourceIcon.Pulse(change)` only then and only for a nonzero change. `Pulse` sets a 1.6 s timer that `_Process` decays from the `MotionStep` delta, so it adds no redraws and pauses while hidden. `Pulsing` and `PulseGain` exist for the check. Inventory ignores the new return value.
+- **Read.** Unchanged: `POST /api/research/fetch` with the Bearer token. `GET /me` has no stores, and `/api/guild/fetch` marks notices read (see *Why Home uses research/fetch*).
+- **Check.** `HomeIcon(shell, store)` helper; `AllResourceCards` now asserts the role, caption and icon size. New expectations cover no glow on an unchanged copy, during a pending refresh or after an outage, and an amber Stone-only glow after the confirmed change.
+
 ## 2026-12-02 — Shell Settings theme controls and confirmed status line
 
 - **Panel.** `SettingsPanel.OnModeChanged` sets the `StyleDay` and `StyleNight` toggles, labels and tooltips from `App.Mode`. `StyleChoice` applies the gold pressed outline. `ShellApp.SetMode` saves the device preference immediately.

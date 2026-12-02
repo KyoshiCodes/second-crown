@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-02 — Clearer Home resource cards (Godot client)
+
+- Each **Home** card now says what the resource is for, for example **Food · Feeds your people and soldiers**. The amount sits on the right under **IN STORE**.
+- The animated icons are a little bigger. When a refresh brings a confirmed change, that icon's frame glows briefly: green when you gained, amber when you spent. Nothing glows while you wait or if the refresh fails.
+
 ## 2026-12-02 — Clearer style controls in Settings (Godot client)
 
 - In **Settings ▸ Style**, the active **Day** or **Snowy night** button has a gold outline and says **active**. Style changes are saved on this device, even during an account check.

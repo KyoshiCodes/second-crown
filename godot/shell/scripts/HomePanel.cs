@@ -5,7 +5,9 @@ namespace SecondCrownShell;
 
 /// <summary>
 /// Home: the last stores the server confirmed for this account as four Melvor-style resource cards (Food, Wood,
-/// Stone, Gold), each with a living <see cref="ResourceIcon"/>, the confirmed amount and a short status line, plus
+/// Stone, Gold). Each card shows a large living <see cref="ResourceIcon"/>, the store's name and what it is for, the
+/// confirmed amount under an "In store" caption and a short status line. When a fresh confirmed copy changes a store,
+/// that card's icon rim glows (green gain, amber spend); pending, refused or failed reads never light it. Plus
 /// research at a glance and the account. "Refresh stores" (here and in the bottom bar) runs POST /api/research/fetch
 /// with the login token as the Bearer identity: a read-only call whose reply carries the server's store copy. The
 /// cards are drawn only from the confirmed <see cref="ServerView"/>, so a pending, refused or failed read leaves them
@@ -14,9 +16,21 @@ namespace SecondCrownShell;
 public partial class HomePanel : ShellPanel
 {
     public const int Columns = 2;
+    /// <summary>Home's icons are a little larger than Inventory's so the card reads at a glance.</summary>
+    public const float IconEdge = 64f;
+
+    /// <summary>The plain-words line under each store's name.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Roles = new Dictionary<string, string>
+    {
+        ["Food"] = "Feeds your people and soldiers",
+        ["Wood"] = "Timber for halls, carts and bows",
+        ["Stone"] = "Raises walls, towers and roads",
+        ["Gold"] = "Coin for research, trade and wages",
+    };
 
     private readonly Dictionary<string, Label> _values = new();
     private readonly Dictionary<string, Label> _status = new();
+    private readonly Dictionary<string, ResourceIcon> _icons = new();
     private readonly StoreTrend _trend = new();
     private Label _confirmed, _storesNote, _research, _account;
     private Button _refresh;
@@ -85,44 +99,55 @@ public partial class HomePanel : ShellPanel
 
     private Control ResourceCard(string store)
     {
+        string role = Roles.TryGetValue(store, out var r) ? r : "";
         var box = new PanelContainer
         {
             Name = "ResourceCard_" + store,
             ThemeTypeVariation = "Card",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            TooltipText = $"{store} as the server last confirmed it",
+            TooltipText = $"{store}: {role}. Shown as the server last confirmed it.",
         };
-        var row = ShellTheme.RowBox(12);
+        var row = ShellTheme.RowBox(14);
         row.MouseFilter = MouseFilterEnum.Ignore;
         box.AddChild(row);
-        row.AddChild(new ResourceIcon(store) { Name = "ResourceIcon_" + store, Mode = () => Shell.App.Mode });
+        var icon = new ResourceIcon(store) { Name = "ResourceIcon_" + store, Edge = IconEdge, Mode = () => Shell.App.Mode };
+        _icons[store] = icon;
+        row.AddChild(icon);
 
-        var col = ShellTheme.Column(0);
+        // Left: the name, what the store is for, and the change since the last confirmed copy.
+        var col = ShellTheme.Column(2);
         col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         col.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         col.MouseFilter = MouseFilterEnum.Ignore;
         row.AddChild(col);
-
-        var top = ShellTheme.RowBox(8);
-        top.MouseFilter = MouseFilterEnum.Ignore;
         var name = ShellTheme.Text(store, "TechTitle");
         name.Name = "ResourceName_" + store;
-        name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        name.VerticalAlignment = VerticalAlignment.Center;
-        top.AddChild(name);
-        var value = ShellTheme.Text("—", "ResourceAmount");
-        value.Name = "Home" + store;
-        value.HorizontalAlignment = HorizontalAlignment.Right;
-        _values[store] = value;
-        top.AddChild(value);
-        col.AddChild(top);
-
+        col.AddChild(name);
+        var purpose = ShellTheme.Text(role, "Dim", wrap: true);
+        purpose.Name = "ResourceRole_" + store;
+        col.AddChild(purpose);
         var status = ShellTheme.Text("Not confirmed yet", "Dim", wrap: true);
         status.Name = "Home" + store + "Status";
         _status[store] = status;
         col.AddChild(status);
 
-        foreach (var l in new Control[] { name, value, status }) l.MouseFilter = MouseFilterEnum.Ignore;
+        // Right: the confirmed amount under a small caption.
+        var amount = ShellTheme.Column(0);
+        amount.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        amount.MouseFilter = MouseFilterEnum.Ignore;
+        row.AddChild(amount);
+        var caption = ShellTheme.Text("IN STORE", "Caption");
+        caption.Name = "ResourceCaption_" + store;
+        caption.HorizontalAlignment = HorizontalAlignment.Right;
+        amount.AddChild(caption);
+        var value = ShellTheme.Text("—", "ResourceAmount");
+        value.Name = "Home" + store;
+        value.HorizontalAlignment = HorizontalAlignment.Right;
+        value.CustomMinimumSize = new Vector2(84f, 0f);
+        _values[store] = value;
+        amount.AddChild(value);
+
+        foreach (var l in new Control[] { name, purpose, status, caption, value }) l.MouseFilter = MouseFilterEnum.Ignore;
         return box;
     }
 
@@ -135,10 +160,12 @@ public partial class HomePanel : ShellPanel
     public override void OnViewChanged()
     {
         var v = Shell.View;
-        _trend.Observe(v);
+        // Only a fresh confirmed snapshot lights an icon; redraws and pending reads keep the same Stores object.
+        bool fresh = _trend.Observe(v);
         _refresh.Disabled = Shell.Busy;
         foreach (var name in ServerView.StoreNames)
         {
+            if (fresh && _trend.Change(name) is long moved) _icons[name].Pulse(moved);
             _values[name].Text = v.Stores == null ? "—" : v.Have(name).ToString("N0");
             (_status[name].Text, _status[name].ThemeTypeVariation) = _trend.Change(name) switch
             {
@@ -186,12 +213,16 @@ public sealed class StoreTrend
 {
     private IReadOnlyDictionary<string, long> _latest, _previous;
 
-    /// <summary>Apply replaces the snapshot even when replies share a server timestamp.</summary>
-    public void Observe(ServerView v)
+    /// <summary>
+    /// Apply replaces the snapshot even when replies share a server timestamp. Returns true only when a new confirmed
+    /// snapshot arrived (the same object seen again returns false).
+    /// </summary>
+    public bool Observe(ServerView v)
     {
-        if (ReferenceEquals(v.Stores, _latest)) return;
+        if (ReferenceEquals(v.Stores, _latest)) return false;
         _previous = _latest;
         _latest = v.Stores;
+        return true;
     }
 
     public long? Change(string store) =>
