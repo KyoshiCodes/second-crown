@@ -466,7 +466,7 @@ public partial class ShellCheck : Node
     }
 
     /// <summary>
-    /// Combat's zone cards preview a background locally (Select sends nothing). Refresh status confirms the account
+    /// Combat's zone cards preview a background locally. Refresh status confirms the account
     /// against the real server, and the cards' status lines change only after that confirmed read.
     /// </summary>
     private async Task Combat(AppShell shell)
@@ -476,7 +476,7 @@ public partial class ShellCheck : Node
         var done = shell.View.Completed.ToHashSet();
         int ledger = shell.Ledger.Revision;
         int requests = _app.Api.RequestsStarted;
-        const string unconfirmed = "Status not confirmed yet";
+        const string unconfirmed = "Sign-in not checked yet";
         bool CardStatuses(string text) => CombatPanel.Zones.All(z =>
             shell.FindChild("ZoneStatus_" + z.Zone, recursive: true, owned: false) is Label l && l.Text == text);
         bool CardSelected(BackdropZone zone) => CombatPanel.Zones.All(z =>
@@ -485,42 +485,38 @@ public partial class ShellCheck : Node
         Click(shell, "Navcombat");
         await Frames();
         Expect(_app.Backdrop.Scene == BackdropScene.Combat && !shell.Combat.HasView && !shell.Busy &&
-            _app.Api.RequestsStarted == requests &&
-            shell.FindChild("CombatConfirmed", recursive: true, owned: false) is Label { Text: "Last status check · —" } &&
-            CardStatuses(unconfirmed),
+            _app.Api.RequestsStarted == requests && CardStatuses(unconfirmed),
             "Combat opens the zone cards without a request");
         Expect(CombatPanel.Zones.Length >= 2 && CombatPanel.Zones.All(z =>
                 shell.FindChild("ZoneCard_" + z.Zone, recursive: true, owned: false) is PanelContainer &&
                 shell.FindChild("ZoneIcon_" + z.Zone, recursive: true, owned: false) is ZoneIcon icon && icon.Zone == z.Zone &&
                 shell.FindChild("ZoneName_" + z.Zone, recursive: true, owned: false) is Label name && name.Text == CombatPanel.ZoneName(z.Zone)),
-            "every zone card has a name, a status line, a living icon and a Select button");
+            "every zone card has a name, a status line, a living icon and a preview button");
 
         Click(shell, "ZoneMountain");
         await Frames();
         Expect(_app.Api.RequestsStarted == requests && !shell.Combat.HasView && _app.Backdrop.Zone == BackdropZone.Mountain &&
-            shell.FindChild("CombatZone", recursive: true, owned: false) is Label { Text: "Mountain pass" } &&
-            shell.FindChild("ZoneMountain", recursive: true, owned: false) is Button { Text: "Selected" } &&
-            shell.FindChild("ZoneForest", recursive: true, owned: false) is Button { Text: "Select" } &&
+            shell.FindChild("ZoneMountain", recursive: true, owned: false) is Button { Text: "Previewing", ButtonPressed: true } &&
+            shell.FindChild("ZoneForest", recursive: true, owned: false) is Button { Text: "Preview", ButtonPressed: false } &&
             CardSelected(BackdropZone.Mountain) && CardStatuses(unconfirmed),
-            "Select on the Mountain card changes the background and highlight without a request or a status change");
+            "the Mountain preview changes the background and highlight without a request or a status change");
         Click(shell, "ZoneForest");
         await Frames();
         Expect(_app.Api.RequestsStarted == requests && _app.Backdrop.Zone == BackdropZone.Forest && CardSelected(BackdropZone.Forest) &&
-            shell.FindChild("CombatZone", recursive: true, owned: false) is Label { Text: "Forest" }, "Select back to Forest");
+            shell.FindChild("ZoneForest", recursive: true, owned: false) is Button { Text: "Previewing", ButtonPressed: true },
+            "Forest becomes the active preview without a request");
 
         Click(shell, "CombatRefresh");
-        Expect(shell.CombatRefreshing && !shell.Combat.HasView &&
+        Expect(shell.CombatRefreshing && !shell.Combat.HasView && _app.Api.RequestsStarted == requests + 1 &&
             shell.FindChild("CombatRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
             shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh status" } &&
-            shell.FindChild("CombatConfirmed", recursive: true, owned: false) is Label { Text: "Last status check · —" } &&
             CardStatuses(unconfirmed),
             "both status controls wait for the account reply and the cards keep their status");
         await WaitForIdle(shell);
         Expect(shell.LastCombatRead is { IsOk: true, ServerDateMs: > 0 } confirmedReply && shell.Combat.HasView &&
             ShellApi.Str(confirmedReply.Body, "id") == _app.Session.AccountId &&
-            shell.FindChild("CombatConfirmed", recursive: true, owned: false) is Label firstCheck &&
-            firstCheck.Text.StartsWith("Status confirmed at ", StringComparison.Ordinal) &&
-            CardStatuses(CombatPanel.StatusLine(shell.Combat)),
+            shell.Combat.ConfirmedAtMs == confirmedReply.ServerDateMs &&
+            CardStatuses($"Sign-in confirmed at {ShellTheme.Clock(confirmedReply.ServerDateMs)}"),
             "confirmed GET /me updates the check time and every card's status line");
         long confirmed = shell.Combat.ConfirmedAtMs;
         string confirmedLine = CombatPanel.StatusLine(shell.Combat);
@@ -529,7 +525,7 @@ public partial class ShellCheck : Node
         _app.Api.SetBase(_url);
         Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Combat.ConfirmedAtMs == confirmed && CardStatuses(confirmedLine) &&
             shell.FindChild("CombatReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
-            status.Text.Contains("last confirmed status"), "outage keeps the confirmed status lines and says why");
+            status.Text.Contains("last confirmed sign-in time"), "outage keeps the confirmed sign-in lines and says why");
         Click(shell, "Refresh");
         Expect(shell.CombatRefreshing && shell.Combat.ConfirmedAtMs == confirmed && CardStatuses(confirmedLine),
             "refreshing status keeps the previous confirmation until the reply");
@@ -542,13 +538,19 @@ public partial class ShellCheck : Node
             CardStatuses(CombatPanel.StatusLine(shell.Combat)) &&
             _app.Backdrop.Zone == BackdropZone.Mountain, "the footer confirms the status and keeps the selected zone");
         Click(shell, "Navhome");
+        shell.SetStatus("Synced stores");
         Click(shell, "Navcombat");
         Expect(_app.Api.RequestsStarted == checking && CardSelected(BackdropZone.Mountain) &&
-            shell.FindChild("ZoneMountain", recursive: true, owned: false) is Button { ButtonPressed: true },
-            "reopening Combat keeps the selected zone without a request");
+            shell.FindChild("ZoneMountain", recursive: true, owned: false) is Button { ButtonPressed: true } &&
+            shell.FindChild("Status", recursive: true, owned: false) is Label { Text: "" },
+            "reopening Combat keeps the preview and clears the unrelated footer message without a request");
+        var lastRead = shell.LastCombatRead;
+        long lastTime = shell.Combat.ConfirmedAtMs;
         Click(shell, "ZoneForest");
-        Expect(shell.View.ConfirmedAtMs == research && shell.View.Have("Food") == food && shell.View.Completed.SetEquals(done) &&
-            shell.Ledger.Revision == ledger, "Combat reads and zone selection leave stores, research and the ledger alone");
+        Expect(_app.Api.RequestsStarted == checking && ReferenceEquals(shell.LastCombatRead, lastRead) &&
+            shell.Combat.ConfirmedAtMs == lastTime && CardStatuses(CombatPanel.StatusLine(shell.Combat)) &&
+            shell.View.ConfirmedAtMs == research && shell.View.Have("Food") == food && shell.View.Completed.SetEquals(done) &&
+            shell.Ledger.Revision == ledger, "zone selection preserves confirmed sign-in, stores, research and ledger");
 
         var gate = new CombatView();
         string me = _app.Session.AccountId;
@@ -558,7 +560,7 @@ public partial class ShellCheck : Node
         Expect(!gate.Apply(Reply("someone-else", now), me), "a Combat read for another account is ignored");
         Expect(!gate.Apply(Reply(me, 0), me), "a Combat read without the server's Date is ignored");
         Expect(!gate.Apply(Reply(me, now, ApiOutcome.Refused, 403), me) && !gate.HasView, "a refused Combat read confirms nothing");
-        Expect(CombatPanel.StatusLine(gate) == unconfirmed, "an unconfirmed Combat view shows no zone status");
+        Expect(CombatPanel.StatusLine(gate) == unconfirmed, "the cards show that sign-in has yet to be checked");
         Expect(gate.Apply(Reply(me, now), me) && gate.ConfirmedAtMs == now, "a complete Combat read for this account confirms");
     }
 
@@ -1211,7 +1213,7 @@ public partial class ShellCheck : Node
             Click(shell, "ZoneForest");
             await Shot($"combat_forest_{style}");
             ExpectReadable(shell, "Content", $"combat forest ({style})");
-            ExpectReadable(shell, "CombatStatus", $"combat forest preview card ({style})");
+            ExpectReadable(shell, "CombatStatus", $"Combat account check card ({style})");
             foreach (var (zone, _) in CombatPanel.Zones)
             {
                 ExpectReadable(shell, "ZoneCard_" + zone, $"{CombatPanel.ZoneName(zone)} zone card ({style})");
@@ -1226,10 +1228,13 @@ public partial class ShellCheck : Node
             Click(shell, "ZoneMountain");
             await Frames();
             Expect(_app.Backdrop.Scene == BackdropScene.Combat && _app.Backdrop.Zone == BackdropZone.Mountain &&
-                shell.FindChild("ZoneMountain", recursive: true, owned: false) is Button { ButtonPressed: true } &&
-                shell.FindChild("ZoneForest", recursive: true, owned: false) is Button { ButtonPressed: false } &&
-                shell.FindChild("CombatZone", recursive: true, owned: false) is Label { Text: "Mountain pass" },
+                shell.FindChild("ZoneMountain", recursive: true, owned: false) is Button { ButtonPressed: true, Text: "Previewing" } &&
+                shell.FindChild("ZoneForest", recursive: true, owned: false) is Button { ButtonPressed: false, Text: "Preview" },
                 $"combat zone preview selects and shows the mountain pass ({style})");
+            var forestCard = shell.FindChild("ZoneCard_Forest", recursive: true, owned: false) as Control;
+            var mountainCard = shell.FindChild("ZoneCard_Mountain", recursive: true, owned: false) as Control;
+            Expect(forestCard != null && mountainCard != null && Mathf.IsEqualApprox(forestCard.Size.Y, mountainCard.Size.Y),
+                $"preview cards stay aligned after switching ({style})");
             await Shot($"combat_mountain_{style}");
             ExpectReadable(shell, "Content", $"combat mountain ({style})");
             ExpectReadable(shell, "CombatStatus", $"combat status card ({style})");

@@ -85,10 +85,10 @@ mark to 4.5:1 against the well in both styles.
 
 | Zone | Icon | Motion |
 |---|---|---|
-| Forest | A pine beside a campfire | The pine tip sways, the flame flickers and leans, one spark rises and fades |
-| Mountain pass | A snow-capped peak with a switchback trail | A glint crosses the snow cap and a small cloud drifts past |
+| Forest | A bright pine beside a campfire | The pine sways gently above a steadier flame and faint ember |
+| Mountain pass | A snow-capped peak with a switchback trail | A faint cloud drifts behind the peak and a soft glint crosses the snow |
 
-Snowy night adds two faint flakes near the well edges. Icons redraw at most 30 times per second and pause while
+Snowy night adds one faint flake near each well's edge. Icons redraw at most 30 times per second and pause while
 Combat is hidden. The self-check holds the pine green and the snow cap to 4.5:1 against the well in both styles.
 
 ## Living skill icons
@@ -193,12 +193,12 @@ Confirming clears the saved account and token and leaves the server address and 
   reply to its shared view, so Inventory, Home and Bank see the same balances. A failed reply leaves that source's
   previous snapshot visible. The footer reports separate Store and Vault outcomes. Guest vault cards say
   **Requires Discord**. A 401 returns to sign-in before either result is published.
-- **Combat** shows **Forest** and **Mountain pass** zone cards with living icons, a description, a status line and
-  **Select**. The selected card has a gold frame and its button reads **Selected**. Select starts zero requests and
-  the choice lasts for the session. **Refresh status** in the panel or footer sends read-only `GET /me` with the
-  login Bearer token. A complete HTTP 200 reply for that account with the server's HTTP `Date` updates the card
-  status lines and the check time. Pending checks and outages preserve the last confirmed status.
-  A 401 returns to sign-in. Hero, Expeditions and Raids are static until combat routes exist.
+- **Combat** shows **Forest** and **Mountain pass** cards. Use **Preview** to switch the local scenery. The active
+  card gets a gold frame and reads **Previewing**. The choice lasts for the session and sends zero requests.
+  **Refresh status** on the Account check card or in the footer sends read-only `GET /me` with the login Bearer
+  token. An HTTP 200 reply for the same account with the server's HTTP `Date` updates the sign-in time on both
+  cards. Pending and failed checks preserve the last confirmation. A 401 returns to sign-in. Hero, Expeditions
+  and Raids are previews until combat routes exist.
 - **Character** under **Training** shows the portrait, confirmed name, account type, motto and crest. **Last profile
   check** uses the server's reply time. **Refresh character** in the panel or footer sends the login Bearer token on
   read-only `GET /me`. It applies a dated HTTP 200 reply for the same account ID with a nonblank name and type.
@@ -249,10 +249,9 @@ vault is refused. It checks a footer-refresh outage, vault fixtures and all six 
 The optional Discord-linked account also checks that a failed refresh retains confirmed vault cards.
 For Research it presses Start and Claim on Field Drills, checks missing or short stores, confirms the cost,
 checks an early refusal and retries a failed claim after the 30-second server timer. It samples every tech card
-and icon mark and the icon redraw cap in both styles. For Combat it captures both zones in both styles,
-checks that Select starts zero requests and leaves the status lines alone, that the status lines wait for the
-confirmed read, outage retention, validation of the account ID and server `Date`, and zone card and icon contrast
-and redraws.
+and icon mark and the icon redraw cap in both styles. For Combat it checks that Preview sends zero requests,
+including during a pending status check, and keeps the confirmed data. It verifies outage retention, account ID
+and server `Date` validation, and both zones' card and icon contrast and redraws in both styles.
 For Character it checks the unconfirmed first view, a profile edit on the disposable Node account, and the refresh
 and outage behavior. It verifies reply validation and portrait contrast and redraws in both styles.
 For Skills it verifies confirmed sign-in, outage retention, card and icon contrast and the redraw cap. For Guild

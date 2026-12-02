@@ -1,9 +1,9 @@
 ## 2026-12-02 — Shell Combat zone cards
 
-- **Panel.** `CombatPanel` builds its cards from `CombatPanel.Zones` (`(BackdropZone Zone, string Blurb)`); add a zone there and give `ZoneIcon` a drawing for it. Node names: `CombatZones`, `ZoneCard_<zone>`, `ZoneIcon_<zone>`, `ZoneName_<zone>`, `ZoneStatus_<zone>`. The Select buttons keep the old names `ZoneForest` and `ZoneMountain` so existing `Click(...)` calls still work. `CombatZone`, `CombatConfirmed`, `CombatRefresh` and `CombatReadStatus` live in the `CombatStatus` card.
-- **Status line.** `CombatPanel.StatusLine(CombatView)` is the only source for the card status text and reads only the confirmed view, so selection or a pending read cannot change it. `ShowZone` (selection) touches only the button text, pressed state and card frame.
-- **Footer.** `AppShell.Open` maps `CombatPanel` to **Refresh status**; Skills, Guild and Settings keep **Check sign-in**. The footer's global status line still says "Sign-in confirmed at" from the shared `CheckAccount`.
-- **Icon.** `ZoneIcon` mirrors `SkillIcon` (theme `LineEdit` well, `SceneBackdrop.MotionStep`, `Mode` delegate). `KeyColor` is the pine green for Forest and the snow cap for Mountain; the readability check matches pixels of exactly that colour, so keep a solid region of it in the drawing.
+- **Panel.** `CombatPanel` builds Forest and Mountain pass cards from `CombatPanel.Zones`. `ZoneForest` and `ZoneMountain` set the local backdrop, update the selected frame and switch between **Preview** and **Previewing**. The `CombatStatus` card contains the account-check explanation, `CombatRefresh` and `CombatReadStatus`.
+- **Status line.** `CombatPanel.StatusLine(CombatView)` renders the shared sign-in check on both cards. **Refresh status** uses the existing `CheckAccount` path with the login Bearer token. The view applies only a dated HTTP 200 reply for that account. Local selection, pending requests and failures preserve the prior confirmation.
+- **Icon.** `ZoneIcon` retains the opaque well, 30 Hz cap and hidden-panel pause. Forest uses a brighter pine and subtler flame and ember motion. Mountain draws the cloud behind the peak and uses a dimmer glint. Snowy night has one faint edge flake in each well.
+- **Check.** The windowed check keeps the status lines stable while opening Combat, previewing during a pending request, switching after confirmation and retrying an outage. Both styles sample the card and icon contrast and count icon redraws.
 
 ## 2026-12-02 — Shell Character panel
 

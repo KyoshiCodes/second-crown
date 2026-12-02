@@ -4,9 +4,9 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-02 — Combat zone cards in the Godot client
 
-- Open **Combat**. There are now two zone cards, **Forest** and **Mountain pass**, each with a small animated picture: a pine and a flickering campfire, or a snowy peak with a drifting cloud. Both read clearly in **Day** and **Snowy night**.
-- Press **Select** on a card to change the background. This is only a preview and does not talk to the server.
-- Press **Refresh status** on the page or in the footer. The status line on each card changes only after the server confirms your account. If the server is down, the cards keep the last confirmed status and say why.
+- Open **Combat** to see the **Forest** and **Mountain pass** cards. The campfire moves gently, and a faint cloud drifts behind the mountain in both **Day** and **Snowy night**.
+- Press **Preview** to switch the local scenery. The active card has a gold border and says **Previewing**. Switching sends zero server requests.
+- **Refresh status** on the page or in the footer checks your sign-in. Both cards show the confirmed check time, and the previous time stays visible while a request runs or if it fails.
 
 ## 2026-12-02 — Character page in the Godot client
 

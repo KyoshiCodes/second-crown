@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Combat preview and icon polish
+
+- Labelled the local action **Preview** and marked the active card **Previewing**. The cards stay aligned after switching and report the confirmed sign-in time. A separate **Account check** card explains what **Refresh status** verifies.
+- Brightened the Forest pine and softened campfire motion. Slowed the Mountain cloud behind the peak, softened the snow-cap glint and reduced Snowy night to one faint flake per icon.
+- Extended the windowed check to verify that switching either preview leaves the prior confirmed account check and shared views intact.
+
 ## 2026-12-02 — Godot shell Combat zone cards and living zone icons
 
 - **Zone cards** (`godot/shell/scripts/CombatPanel.cs`). The two-button zone switcher is replaced by a two-column grid (`CombatZones`) of **Forest** and **Mountain pass** cards (`ZoneCard_Forest`, `ZoneCard_Mountain`). Each card has a living icon (`ZoneIcon_<zone>`), the zone name (`ZoneName_<zone>`), a one-line description, a status line (`ZoneStatus_<zone>`) and a **Select** button (still named `ZoneForest` / `ZoneMountain`). The selected card gets the gold `CardSelected` frame and its button reads **Selected**. Select only changes the local background: no request and no confirmed data.

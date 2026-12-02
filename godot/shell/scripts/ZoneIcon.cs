@@ -7,9 +7,9 @@ namespace SecondCrownShell;
 /// A small living combat-zone icon for the Combat zone cards, drawn in code like the skill icons (no image assets).
 /// Each one sits in its own opaque gold-rimmed well, so the same bright marks read on Day's dusk-brown cards and
 /// Snowy night's slate cards:
-///   Forest · a pine sways over a campfire whose flame flickers and sends up one spark
-///   Mountain · a snow-capped peak with a glint crossing the cap and a pass trail, a small cloud drifts past
-/// In Snowy night sparse flakes drift near the edges of the well. Motion advances at most 30 times per second (the
+///   Forest · a pine sways over a steady campfire with a faint ember
+///   Mountain · a snow-capped peak and pass trail with a faint cloud behind the ridgeline
+/// In Snowy night one flake drifts along the edge of the well. Motion advances at most 30 times per second (the
 /// backdrop's <see cref="SceneBackdrop.MotionStep"/>) and stops while the icon is hidden. Purely visual: no state,
 /// no requests.
 /// </summary>
@@ -35,7 +35,7 @@ public partial class ZoneIcon : Control
     }
 
     // ---- fixed marks: bright enough against both wells (checked by the shell check)
-    private static readonly Color Pine = new(0.42f, 0.74f, 0.36f);
+    private static readonly Color Pine = new(0.47f, 0.77f, 0.40f);
     private static readonly Color Bark = new(0.66f, 0.45f, 0.26f);
     private static readonly Color Log = new(0.56f, 0.38f, 0.22f);
     private static readonly Color Flame = new(1.00f, 0.66f, 0.24f);
@@ -96,7 +96,7 @@ public partial class ZoneIcon : Control
     private void DrawForest()
     {
         // A pine on the left whose tiers sway a little at the tip.
-        float sway = Mathf.Sin(_time * 0.9f) * 0.012f;
+        float sway = Mathf.Sin(_time * 0.65f) * 0.008f;
         DrawRect(new Rect2(U(0.31f, 0.70f), new Vector2(0.07f, 0.14f) * S), Bark);
         for (int i = 0; i < 3; i++)
         {
@@ -117,21 +117,29 @@ public partial class ZoneIcon : Control
         DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
 
         // The flame flickers in height and leans with a slow breeze.
-        float flick = 0.85f + 0.15f * Mathf.Sin(_time * 7.3f) * Mathf.Sin(_time * 2.9f + 1.1f);
-        float lean = Mathf.Sin(_time * 1.7f) * 0.025f;
+        float flick = 0.85f + 0.07f * Mathf.Sin(_time * 3.8f) * Mathf.Sin(_time * 1.6f + 1.1f);
+        float lean = Mathf.Sin(_time * 1.3f) * 0.014f;
         float h = 0.26f * flick;
         DrawColoredPolygon(new[] { U(0.58f, 0.79f), U(0.62f, 0.79f - h * 0.55f), U(0.68f + lean, 0.79f - h),
             U(0.74f, 0.79f - h * 0.55f), U(0.78f, 0.79f) }, Flame);
         DrawColoredPolygon(new[] { U(0.63f, 0.79f), U(0.68f + lean * 0.7f, 0.79f - h * 0.6f), U(0.73f, 0.79f) }, FlameCore);
 
-        // One spark rises and fades.
-        float t = Frac(_time / 2.6f);
-        var p = U(0.68f + Mathf.Sin(t * Mathf.Tau) * 0.03f, 0.56f - t * 0.32f);
-        DrawCircle(p, Mathf.Max(0.9f, 0.014f * S), new Color(FlameCore, 0.55f * Mathf.Sin(t * Mathf.Pi)));
+        // One ember rises and fades.
+        float t = Frac(_time / 3.8f);
+        var p = U(0.68f + Mathf.Sin(t * Mathf.Tau) * 0.02f, 0.57f - t * 0.24f);
+        DrawCircle(p, Mathf.Max(0.8f, 0.012f * S), new Color(FlameCore, 0.28f * Mathf.Sin(t * Mathf.Pi)));
     }
 
     private void DrawMountain()
     {
+        // Keep the cloud behind the peaks so it never masks the cap or pass trail.
+        float c = Frac(_time / 16f);
+        float cx = 0.10f + c * 0.68f;
+        var cloud = new Color(0.86f, 0.89f, 0.94f, 0.24f * Mathf.Sin(c * Mathf.Pi));
+        DrawCircle(U(cx, 0.30f), 0.05f * S, cloud, antialiased: true);
+        DrawCircle(U(cx + 0.06f, 0.28f), 0.06f * S, cloud, antialiased: true);
+        DrawCircle(U(cx + 0.12f, 0.31f), 0.045f * S, cloud, antialiased: true);
+
         // A distant shoulder behind the main peak.
         DrawColoredPolygon(new[] { U(0.50f, 0.86f), U(0.74f, 0.40f), U(0.92f, 0.86f) }, RockShade);
         DrawColoredPolygon(new[] { U(0.74f, 0.40f), U(0.80f, 0.52f), U(0.68f, 0.52f) }, Snow.Darkened(0.10f));
@@ -143,31 +151,20 @@ public partial class ZoneIcon : Control
             Trail, Mathf.Max(1.2f, 0.018f * S), true);
 
         // A glint crosses the cap every few seconds.
-        float g = Frac(_time / 5.6f);
+        float g = Frac(_time / 7.0f);
         if (g < 0.35f)
         {
             float k = g / 0.35f;
-            DrawCircle(U(0.32f + 0.20f * k, 0.42f - 0.10f * Mathf.Sin(k * Mathf.Pi)), 0.035f * S,
-                new Color(Colors.White, 0.35f * Mathf.Sin(k * Mathf.Pi)), antialiased: true);
+            DrawCircle(U(0.32f + 0.20f * k, 0.42f - 0.10f * Mathf.Sin(k * Mathf.Pi)), 0.025f * S,
+                new Color(Colors.White, 0.20f * Mathf.Sin(k * Mathf.Pi)), antialiased: true);
         }
-
-        // A small cloud drifts across in front of the shoulder.
-        float c = Frac(_time / 11f);
-        float cx = 0.10f + c * 0.80f;
-        var cloud = new Color(0.86f, 0.89f, 0.94f, 0.45f * Mathf.Sin(c * Mathf.Pi));
-        DrawCircle(U(cx, 0.30f), 0.05f * S, cloud, antialiased: true);
-        DrawCircle(U(cx + 0.06f, 0.28f), 0.06f * S, cloud, antialiased: true);
-        DrawCircle(U(cx + 0.12f, 0.31f), 0.045f * S, cloud, antialiased: true);
     }
 
     private void DrawWellSnow()
     {
-        for (int i = 0; i < 2; i++)
-        {
-            float x = 0.09f + i * 0.82f + Mathf.Sin(_time * 0.7f + i * 1.7f) * 0.009f;
-            float t = Frac(_time * 0.065f + i * 0.41f);
-            float y = 0.12f + t * 0.75f;
-            DrawCircle(U(x, y), Mathf.Max(0.8f, 0.015f * S), new Color(0.92f, 0.95f, 1f, 0.30f * Mathf.Sin(t * Mathf.Pi)));
-        }
+        float x = 0.91f + Mathf.Sin(_time * 0.6f) * 0.007f;
+        float t = Frac(_time * 0.050f);
+        float y = 0.12f + t * 0.68f;
+        DrawCircle(U(x, y), Mathf.Max(0.8f, 0.012f * S), new Color(0.92f, 0.95f, 1f, 0.18f * Mathf.Sin(t * Mathf.Pi)));
     }
 }
