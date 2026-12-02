@@ -33,7 +33,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/login.tscn` | `LoginScreen.cs` | Centred sign-in modal: server address, game token, or guest. |
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
-Panels (plain C# nodes inside the shell): `HomePanel`, `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone switcher and
+Panels (plain C# nodes inside the shell): `HomePanel` (resource cards with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone switcher and
 confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, with `SkillsView`), `GuildPanel` (status line and member list, with `GuildView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
@@ -78,6 +78,21 @@ In Snowy night two faint flakes fall near the edges of each well. Icons update a
 pause while the Skills page is hidden. The self-check compares rendered pixels in each main mark against its
 well with a 4.5:1 target in both styles.
 
+## Living resource icons
+
+`ResourceIcon.cs` draws one icon per Home resource card in the same opaque gold-rimmed well as the skill and tech icons.
+
+| Store | Icon | Motion |
+|---|---|---|
+| Food | Grain sack with wheat | The wheat ears sway and a grain now and then drops |
+| Wood | Timber log | A slow light crosses the end grain and a sprout on the bark sways |
+| Stone | Ashlar block | A glint runs along the top edge and a faint puff of dust rises |
+| Gold | Coin over a stack | The coin spins above the stack and catches a gleam |
+
+Resource icons add one faint flake at the edge of each well in Snowy night, redraw at most 30 times per second and
+pause while Home is hidden. The main mark stays fully drawn through every loop, and the self-check holds it to 4.5:1
+against the well in both styles.
+
 ## Living tech icons
 
 `TechIcon.cs` draws one icon per Research card in the same opaque gold-rimmed well as the skill icons.
@@ -118,8 +133,12 @@ Confirming clears the saved account and token and leaves the server address and 
 
 ## Test panels
 
-- **Home** shows the last stores the server confirmed (Food, Wood, Stone, Gold) and the server time it confirmed
-  them. **Refresh** calls `POST /api/research/fetch`. That call is read-only, and its reply carries the server's
+- **Home** shows the last stores the server confirmed as four resource cards (Food, Wood, Stone, Gold) and the
+  server time it confirmed them. Each card has a living icon, the confirmed amount and a status line: **First
+  confirmed read**, **No change since last read** or **+n / −n since last read**. The server sends no production
+  rate, so the line compares the two latest confirmed reads. **Refresh stores** on the cards (or **Refresh** in the
+  footer) sends the login Bearer token on `POST /api/research/fetch`. The cards keep their last confirmed values
+  while it runs and change only after the shell applies a confirmed reply; an outage leaves them as they were. That call is read-only, and its reply carries the server's
   store copy. Calling `/api/guild/fetch` instead would mark defender notices as read. If the server has no stores for
   the account yet, Home says so.
 - **Research** shows the six techs from `godot/core/Game.Core/research.json` (embedded at build time) as a
@@ -180,7 +199,8 @@ dotnet build godot/shell/SecondCrownShell.csproj
 
 The windowed check captures every background in both styles after the scene fade settles. It checks panel contrast
 of at least 7:1, enabled button labels of at least 4.5:1, and the motion redraw cap. It also checks wrong-token and
-connection errors, guest and saved-token sign-in, Home refresh, Field Drills' confirmed cost, an early refusal
+connection errors, guest and saved-token sign-in, the Home resource cards (a server-side Stone change shows only after the
+confirmed card Refresh, outages keep the cards, card and icon contrast and the icon redraw cap in both styles), Field Drills' confirmed cost, an early refusal
 and a successful claim after the 30-second server timer. The check presses Start and Claim on the Field Drills card
 and checks pending state, missing or short stores, and a Claim retry after a connection failure. It samples every tech card and icon mark
 and the icon redraw cap in both styles. For Combat it captures both zones in both styles,

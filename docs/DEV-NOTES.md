@@ -1,3 +1,11 @@
+## 2026-12-02 — Shell Home resource cards
+
+- **Panel.** `HomePanel` builds a 2-column `GridContainer` (`ResourceGrid`) of `ResourceCard_<store>` from `ServerView.StoreNames`. Stable node names for the check: `ResourceCard_<store>`, `ResourceIcon_<store>`, `ResourceName_<store>`, `Home<store>` (amount, kept from the old row list so existing checks still match) and `Home<store>Status`. `StoresConfirmed`, `StoresNote` and `HomeRefresh` remain.
+- **Status line.** `StoreTrend.Observe(ServerView)` records a new snapshot only when `ConfirmedAtMs` changes, so the 0.5 s research tick and failed reads leave the line alone. `Line` diffs the latest confirmed copy against the one before it. There is no rate field on the wire; if the server ever sends one, show it here instead of the diff.
+- **Confirmation.** No new request path: the card button and the footer **Refresh** both use `AppShell.Run("/api/research/fetch")`, one request in flight, Bearer-token identity and the `ServerView.Apply` gate. Every panel's `OnViewChanged` runs after a reply, so Home sees Research debits even while hidden.
+- **Icons.** `ResourceIcon` mirrors `TechIcon` (unit-space drawing, opaque field-colour well, staggered loops, `SceneBackdrop.MotionStep`, skip while hidden). Key marks: Burlap (sack), EndGrain (log end), Ashlar (front face), Coin (stack); each stays drawn at full alpha through the loop.
+- **Check.** The Home step reports Stone 70 → 60 through `/api/guild/stores` (a decrease, so the growth cap does not apply; Tempered Steel stays short later). The outage step runs after the screenshots so the captures show the real server address. `ExpectReadableResources` samples cards and icon marks; `ExpectIconCadence` covers the four icons.
+
 ## 2026-12-02 — Shell Research card polish
 
 - `ResearchPanel.StateOf` derives Start availability from `ServerView`. It distinguishes unconfirmed data, a confirmed absence of stores, and a confirmed shortfall. The card and footer share `Act` and the existing Bearer-token `AppShell.Run` path.

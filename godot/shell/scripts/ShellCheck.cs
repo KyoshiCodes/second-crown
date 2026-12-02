@@ -11,7 +11,7 @@ namespace SecondCrownShell;
 /// http://localhost:8787, a local <c>node server/index.mjs</c>). Uses its own session file, so a real sign-in on this
 /// PC is untouched. Walks the real screens against the real server:
 ///   login (day + night) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
-///   saved-token sign-in · Home refresh · Research tech cards with living icons: card Start · early claim refused ·
+///   saved-token sign-in · Home resource cards with living icons (card Refresh waits for the server) · Research tech cards with living icons: card Start · early claim refused ·
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
 ///   (guest refusal and fixture replies through the confirmation gate) · Combat sign-in check (GET /me) and zone
 ///   switch · Skills sign-in check with living icons · Guild sign-in check and roster availability · Settings account
@@ -139,11 +139,45 @@ public partial class ShellCheck : Node
         Expect(shell.View.Stores != null && shell.View.Have("Food") == 400 &&
             shell.FindChild("HomeFood", recursive: true, owned: false) is Label { Text: "400" }, "Home shows the server's stores");
         Expect(_app.Backdrop.Scene == BackdropScene.Hold, "Home shows the hold courtyard");
+        // The menu's own startup read and the read above are two confirmed copies of the same stores.
+        Expect(AllResourceCards(shell) && HomeAmount(shell, "Stone") == "70" &&
+            ServerView.StoreNames.All(s => HomeStatus(shell, s) == "No change since last read"),
+            "Home shows four resource cards with living icons, confirmed amounts and status lines");
+        // Lower Stone on the server (70 → 60 still leaves Tempered Steel short later), then refresh from the card.
+        var lowered = await _app.Api.Call("/api/guild/stores", new JsonObject
+        {
+            ["stores"] = new JsonObject { ["Food"] = 400, ["Wood"] = 300, ["Stone"] = 60, ["Gold"] = 300 },
+        });
+        Expect(lowered.Body?["stores"] is JsonObject, $"lowered test Stone reported ({lowered.Outcome}: {lowered.Message})");
+        long homeAt = shell.View.ConfirmedAtMs;
+        Click(shell, "HomeRefresh");
+        Expect(shell.Busy && shell.View.ConfirmedAtMs == homeAt && HomeAmount(shell, "Stone") == "70" &&
+            HomeStatus(shell, "Stone") == "No change since last read" &&
+            shell.FindChild("HomeRefresh", recursive: true, owned: false) is Button { Disabled: true },
+            "the card Refresh keeps the confirmed Stone card until the server answers");
+        await WaitForIdle(shell);
+        Expect(shell.View.ConfirmedAtMs > homeAt && HomeAmount(shell, "Stone") == "60" &&
+            HomeStatus(shell, "Stone") == "−10 since last read" && HomeAmount(shell, "Food") == "400" &&
+            HomeStatus(shell, "Food") == "No change since last read",
+            "a confirmed card Refresh updates the Stone card and its status line");
         await Shot("home_day");
         ExpectReadable(shell, "Content", "Home (Day)");
+        ExpectReadableResources(shell, "Day");
+        await ExpectIconCadence(ServerView.StoreNames.Select(s => shell.FindChild("ResourceIcon_" + s, recursive: true, owned: false) as Control).ToArray(),
+            ServerView.StoreNames.Length, "Home resource icons (Day)");
         _app.ApplyMode(ShellMode.Night);
         await Shot("home_night");
         ExpectReadable(shell, "Content", "Home (Snowy night)");
+        ExpectReadableResources(shell, "Snowy night");
+        await ExpectIconCadence(ServerView.StoreNames.Select(s => shell.FindChild("ResourceIcon_" + s, recursive: true, owned: false) as Control).ToArray(),
+            ServerView.StoreNames.Length, "Home resource icons (Snowy night)");
+        homeAt = shell.View.ConfirmedAtMs;
+        _app.Api.SetBase("http://127.0.0.1:9");
+        var homeDown = await shell.Refresh();
+        _app.Api.SetBase(_url);
+        Expect(homeDown?.Outcome == ApiOutcome.Unavailable && shell.View.ConfirmedAtMs == homeAt &&
+            HomeAmount(shell, "Wood") == "300" && HomeStatus(shell, "Wood") == "No change since last read",
+            "an unavailable Refresh leaves the resource cards as last confirmed");
 
         // ---- Research
         Click(shell, "Navresearch");
@@ -164,6 +198,8 @@ public partial class ShellCheck : Node
         Expect(shell.View.ActiveId == "field_drills" && shell.View.ActiveFinishesMs - shell.View.ActiveStartedMs == ResearchTree.Find("field_drills").DurationMs,
             "Start confirms Field Drills and its server deadline");
         Expect(shell.View.Have("Food") == 340 && shell.View.Have("Wood") == 260, "confirmed start deducts 60 Food and 40 Wood");
+        Expect(HomeAmount(shell, "Food") == "340" && HomeStatus(shell, "Food") == "−60 since last read" &&
+            HomeStatus(shell, "Stone") == "No change since last read", "Home's cards show the confirmed debit");
         if (shell.View.ActiveId != "field_drills") return;
         Expect(TechStatus(shell, "field_drills").StartsWith("In progress", StringComparison.Ordinal) &&
             TechAction(shell, "field_drills") is { Visible: false } && TechStatus(shell, "herb_lore") == "Waiting" &&
@@ -661,6 +697,29 @@ public partial class ShellCheck : Node
         double budget = Math.Ceiling(engineSeconds * 30) + 1;
         Expect(icons.Length == expected && draws.All(d => d > 0 && d <= budget),
             $"{what}: {string.Join("/", draws)} redraws over {engineSeconds:0.00}s (at most {budget})");
+    }
+
+    private static string HomeAmount(AppShell shell, string store) =>
+        (shell.FindChild("Home" + store, recursive: true, owned: false) as Label)?.Text ?? "";
+
+    private static string HomeStatus(AppShell shell, string store) =>
+        (shell.FindChild("Home" + store + "Status", recursive: true, owned: false) as Label)?.Text ?? "";
+
+    private static bool AllResourceCards(AppShell shell) => ServerView.StoreNames.All(s =>
+        shell.FindChild("ResourceName_" + s, recursive: true, owned: false) is Label { Text: var n } && n == s &&
+        shell.FindChild("ResourceIcon_" + s, recursive: true, owned: false) is ResourceIcon icon && icon.IsVisibleInTree() &&
+        icon.Store == s);
+
+    /// <summary>Sample every Home resource card and its icon's main mark against the well.</summary>
+    private void ExpectReadableResources(AppShell shell, string style)
+    {
+        foreach (var store in ServerView.StoreNames)
+        {
+            ExpectReadable(shell, "ResourceCard_" + store, $"{store} card ({style})");
+            if (shell.FindChild("ResourceIcon_" + store, recursive: true, owned: false) is ResourceIcon icon)
+                ExpectReadableMark(icon, icon.KeyColor, icon.WellColor, $"{store} icon ({style})");
+            else Expect(false, $"{store} icon ({style}): nothing rendered to measure");
+        }
     }
 
     private static string TechStatus(AppShell shell, string id) =>

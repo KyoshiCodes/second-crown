@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Home resource cards and living icons
+
+- **Resource cards** (`godot/shell/scripts/HomePanel.cs`). The plain store list is now a two-column `ResourceGrid` of `ResourceCard_<store>` cards for Food, Wood, Stone and Gold. Each card has a living icon, the store name, the confirmed amount (`Home<store>`) and a short status line (`Home<store>Status`): **Not confirmed yet**, **No server stores yet**, **First confirmed read**, **No change since last read**, or **+n / −n since last read**. The server sends no production rate, so the line compares the two most recent confirmed store copies (`StoreTrend`). Research and Account sit side by side under the cards.
+- **Confirmed-only changes.** **Refresh stores** calls the existing `AppShell.Refresh` (read-only `POST /api/research/fetch` with the login Bearer token). While it runs the button is disabled and the cards keep their amounts and status lines. They change only after `ServerView.Apply` accepts a persisted reply. Outages and refusals leave them as they were. A confirmed Research Start also shows its debit on the cards (for example **−60 since last read**).
+- **Living resource icons** (new `godot/shell/scripts/ResourceIcon.cs`). Food: a grain sack whose wheat ears sway, with an occasional falling grain. Wood: a timber log whose end grain catches a slow light while a sprout sways. Stone: an ashlar block with a glint along its top edge and a puff of dust. Gold: a coin spins above a short stack and catches a gleam. Same opaque gold-rimmed well, 30 Hz cap, pause while hidden and one faint well flake in Snowy night as the tech icons.
+- **Check.** Home lowers the test Stone on the server, presses the card **Refresh stores**, asserts the card still shows 70 while pending and 60 with **−10 since last read** after the confirmed reply, then checks an outage keeps the cards. It samples all four cards (7.6:1 Day, 8.3:1 Snowy night), each icon mark against its well (10.4:1 or better) and the icon redraw cap in both styles, and checks Home's debit line after the Research start. `SHELL CHECK ok 275/275`.
+- No changes to `packages/*`, `server/`, `godot/buildings/` or `godot/core/`.
+
 ## 2026-12-02 — Godot shell Research readability and confirmation polish
 
 - Gave Research cards gold titles, separate cost and time lines, and aligned status rows. Confirmed starts label the cost **Paid**. Cards and the footer explain when the latest server stores leave **Start** disabled.
