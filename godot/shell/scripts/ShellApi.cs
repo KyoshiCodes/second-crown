@@ -14,13 +14,19 @@ public enum ApiOutcome { Ok, Refused, SignIn, Unavailable }
 public sealed record ApiResult(ApiOutcome Outcome, int Http, JsonObject Body, string Message)
 {
     public bool IsOk => Outcome == ApiOutcome.Ok;
+    /// <summary>The server's own clock from the reply's HTTP <c>Date</c> header (Unix ms, 0 = none).</summary>
+    public long ServerDateMs { get; init; }
 }
+
+/// <summary>How a route answers: account routes (/me, /guest), wire routes (/api/*) or the practice ledger (/auction).</summary>
+internal enum RouteKind { Account, Wire, Ledger }
 
 /// <summary>
 /// The shell's only network code. It speaks the routes the Node server (server/index.mjs) already has:
 ///   POST /guest?name=…      → { id, token, name }      a new guest account and its token
 ///   GET  /me  (Bearer)      → { id, name, kind, … }     checks a pasted token
 ///   POST /api/research/fetch|start|claim  (Bearer)  { "wire": 1, "tech": "…" }  → ResearchWire
+///   GET  /auction (Bearer)  → { mode: "practice", userId, account, listings }   the practice ledger, read-only
 /// Every API call carries the login token as <c>Authorization: Bearer</c>; the token decides identity, so no body
 /// names an account. No request carries a time: server replies stamp their own.
 /// Calls never throw. The request runs off the main thread; a caller's <c>await</c> resumes on Godot's main thread.
@@ -60,10 +66,14 @@ public sealed class ShellApi : IDisposable
         Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps) &&
         u.Host.Length > 0 && u.UserInfo.Length == 0 && u.Query.Length == 0 && u.Fragment.Length == 0;
 
-    public Task<ApiResult> Me(string token) => Send(HttpMethod.Get, "/me", null, token, account: true);
+    public Task<ApiResult> Me(string token) => Send(HttpMethod.Get, "/me", null, token, RouteKind.Account);
 
     public Task<ApiResult> Guest(string name) =>
-        Send(HttpMethod.Post, "/guest?name=" + Uri.EscapeDataString(name), "", null, account: true);
+        Send(HttpMethod.Post, "/guest?name=" + Uri.EscapeDataString(name), "", null, RouteKind.Account);
+
+    /// <summary>GET /auction with the login token: the server's practice ledger for this account. Read-only (a GET
+    /// never writes there). The server answers 403 for accounts that did not sign in with Discord.</summary>
+    public Task<ApiResult> Ledger() => Send(HttpMethod.Get, "/auction", null, Token, RouteKind.Ledger);
 
     /// <summary>POSTs <c>{ "wire": 1, …extra }</c> to a guild / raid / research route with the login token.</summary>
     public Task<ApiResult> Call(string path, JsonObject extra = null)
@@ -71,16 +81,18 @@ public sealed class ShellApi : IDisposable
         var body = new JsonObject { ["wire"] = WireVersion };
         if (extra != null)
             foreach (var kv in extra) body[kv.Key] = kv.Value?.DeepClone();
-        return Send(HttpMethod.Post, path, body.ToJsonString(), Token, account: false);
+        return Send(HttpMethod.Post, path, body.ToJsonString(), Token, RouteKind.Wire);
     }
 
-    private async Task<ApiResult> Send(HttpMethod method, string path, string body, string token, bool account)
+    private async Task<ApiResult> Send(HttpMethod method, string path, string body, string token, RouteKind kind)
     {
+        bool account = kind == RouteKind.Account;
         string server = BaseUrl;
         if (!IsValidBase(server))
             return new ApiResult(ApiOutcome.Unavailable, 0, null, "Enter a valid Second Crown server address.");
         int status;
         string text;
+        long date = 0;
         try
         {
             using var msg = new HttpRequestMessage(method, server + path);
@@ -88,6 +100,7 @@ public sealed class ShellApi : IDisposable
             if (!string.IsNullOrEmpty(token)) msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             using var res = await _http.SendAsync(msg).ConfigureAwait(false);
             status = (int)res.StatusCode;
+            if (res.Headers.Date is DateTimeOffset when) date = when.ToUnixTimeMilliseconds();
             text = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
         }
         catch (TaskCanceledException)
@@ -126,6 +139,17 @@ public sealed class ShellApi : IDisposable
             if (status >= 500) return new ApiResult(ApiOutcome.Unavailable, status, json,
                 error ?? $"The server had a problem (HTTP {status}). Try again shortly.");
             return new ApiResult(ApiOutcome.Refused, status, json, error ?? $"The server refused that (HTTP {status}).");
+        }
+
+        if (kind == RouteKind.Ledger)
+        {
+            string error = Str(json, "error");
+            if (status == 200 && json != null) return new ApiResult(ApiOutcome.Ok, status, json, "") { ServerDateMs = date };
+            if (status == 404 || (json == null && status < 500))
+                return new ApiResult(ApiOutcome.Unavailable, status, null, $"{server} has no ledger route (HTTP {status}).");
+            if (status >= 500 || json == null) return new ApiResult(ApiOutcome.Unavailable, status, json,
+                error ?? $"The ledger could not answer (HTTP {status}).");
+            return new ApiResult(ApiOutcome.Refused, status, json, error ?? $"The ledger refused that (HTTP {status}).");
         }
 
         if (json == null)

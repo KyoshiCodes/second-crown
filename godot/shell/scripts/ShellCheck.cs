@@ -11,7 +11,8 @@ namespace SecondCrownShell;
 /// http://localhost:8787, a local <c>node server/index.mjs</c>). Uses its own session file, so a real sign-in on this
 /// PC is untouched. Walks the real screens against the real server:
 ///   login (day + night) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
-///   saved-token sign-in · Home refresh · Research start · early claim refused · confirmed claim · log out.
+///   saved-token sign-in · Home refresh · Research start · early claim refused · confirmed claim · Bank ledger read
+///   (guest refusal, fixture replies through the confirmation gate, outage) · log out.
 /// It also checks contrast on every living background in both styles and measures decorative redraws.
 /// It reports test stores (POST /api/guild/stores) to the loopback server so a start can be paid.
 /// Screenshots go to godot/shell/exports/shell_*.png. Prints "SHELL CHECK ok n/n" and quits (exit 1 on any failure).
@@ -173,6 +174,7 @@ public partial class ShellCheck : Node
             "Claim confirms the unlock without another charge");
         await Shot("research_claimed_day");
 
+        await Bank(shell);
         await Backgrounds(shell);
 
         _app.Api.Token = "not-a-real-token";
@@ -188,6 +190,100 @@ public partial class ShellCheck : Node
         Expect(_app.Screen is LoginScreen && !_app.Session.HasToken, "log out returns to sign-in and forgets the token");
     }
 
+    /// <summary>
+    /// Bank against the real server: a guest's ledger read is refused (the server keeps the practice ledger for
+    /// Discord accounts), so the panel stays empty and says why. The confirmed path is then checked with fixture
+    /// replies through the same <see cref="LedgerView.Apply"/> gate: only a complete reply for this account replaces
+    /// the cards, and a later outage keeps them.
+    /// </summary>
+    private async Task Bank(AppShell shell)
+    {
+        long research = shell.View.ConfirmedAtMs;
+        long food = shell.View.Have("Food");
+        Click(shell, "Navbank");
+        await Frames();
+        Expect(_app.Backdrop.Scene == BackdropScene.Bank, "Bank shows the vault scene");
+        Expect(!shell.Ledger.HasView && shell.FindChild("BankEmpty", recursive: true, owned: false) is Label { Visible: true } &&
+            !shell.Busy, "Bank opens empty and sends nothing until Refresh");
+
+        Click(shell, "BankRefresh");
+        Expect(shell.Busy && shell.FindChild("BankRefresh", recursive: true, owned: false) is Button { Disabled: true },
+            "Bank refresh waits for the server (button disabled while it runs)");
+        await WaitForIdle(shell);
+        var guest = shell.LastLedgerRead;
+        Expect(guest?.Outcome == ApiOutcome.Refused && guest.Http == 403 && !shell.Ledger.HasView &&
+            shell.Ledger.Entries.Count == 0, $"guest ledger read is refused and nothing is shown ({guest?.Message})");
+        Expect(shell.FindChild("BankEmpty", recursive: true, owned: false) is Label { Visible: true } empty &&
+            empty.Text.Contains(guest?.Message ?? "?"), "Bank's empty state names the server's refusal");
+        Expect(shell.View.ConfirmedAtMs == research && shell.View.Have("Food") == food,
+            "a ledger read leaves Home and Research's confirmed view alone");
+        _app.ApplyMode(ShellMode.Day);
+        await Shot("bank_refused_day");
+        ExpectReadable(shell, "Content", "Bank empty (Day)");
+
+        string me = _app.Session.AccountId;
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        JsonObject Listing(string id, string seller, string name, string item, string q, string price, string status, string buyer = null)
+        {
+            var l = new JsonObject { ["id"] = id, ["sellerId"] = seller, ["sellerName"] = name, ["item"] = item, ["quantity"] = q, ["price"] = price, ["status"] = status };
+            if (buyer != null) l["buyerId"] = buyer;
+            return l;
+        }
+        JsonObject Fixture(params JsonObject[] listings) => new()
+        {
+            ["mode"] = "practice",
+            ["userId"] = me,
+            ["account"] = new JsonObject { ["gold"] = "80", ["iron"] = "3", ["banners"] = "1", ["relics"] = "0" },
+            ["listings"] = new JsonArray(listings.Select(l => (JsonNode)l).ToArray()),
+        };
+        ApiResult Reply(JsonObject body, long at) => new(ApiOutcome.Ok, 200, body, "") { ServerDateMs = at };
+
+        var first = Fixture(Listing("mine-old", me, "Shell Check", "iron", "2", "15", "open"),
+            Listing("mine-new", me, "Shell Check", "banners", "1", "40", "open"),
+            Listing("sold-3", "p-ash", "Ash", "relics", "1", "90", "sold", me),
+            Listing("wd-2", "p-bea", "Bea", "iron", "4", "12", "cancelled"));
+        Expect(!shell.Ledger.Apply(new ApiResult(ApiOutcome.Refused, 403, first, "no") { ServerDateMs = now }, me),
+            "a refused read never fills the ledger");
+        var other = (JsonObject)first.DeepClone();
+        other["userId"] = "someone-else";
+        Expect(!shell.Ledger.Apply(Reply(other, now), me), "a ledger for another account is ignored");
+        Expect(!shell.Ledger.Apply(Reply(first, 0), me), "a ledger without the server's Date is ignored");
+        Expect(!shell.Ledger.HasView, "unconfirmed replies leave Bank empty");
+
+        Expect(shell.Ledger.Apply(Reply(first, now - 60_000), me) && shell.Ledger.Entries.Count == 4 &&
+            shell.Ledger.Entries[0].Id == "mine-new" && shell.Ledger.Entries[1].Id == "mine-old" &&
+            shell.Ledger.Vault?["gold"] == "80", "fixture ledger: own open listings newest first, vault balances");
+        var second = Fixture(Listing("mine-old", me, "Shell Check", "iron", "2", "15", "sold", "p-ash"),
+            Listing("mine-new", me, "Shell Check", "banners", "1", "40", "open"),
+            Listing("new-5", "p-cy", "Cy", "relics", "2", "120", "open"),
+            Listing("sold-3", "p-ash", "Ash", "relics", "1", "90", "sold", me),
+            Listing("wd-2", "p-bea", "Bea", "iron", "4", "12", "cancelled"));
+        Expect(shell.Ledger.Apply(Reply(second, now), me) && shell.Ledger.Entries.Count == 5 &&
+            shell.Ledger.Entries[0].SeenAtMs == now && shell.Ledger.Entries.Take(2).All(e => e.Id is "mine-old" or "new-5") &&
+            shell.Ledger.Entries.Single(e => e.Id == "mine-new").SeenAtMs == now - 60_000 &&
+            shell.Ledger.Entries.Single(e => e.Id == "mine-old").Text == "Your 2 Iron sold for 15 gold.",
+            "a later read puts newly confirmed entries first and keeps earlier times");
+        int revision = shell.Ledger.Revision;
+        var broken = (JsonObject)second.DeepClone();
+        broken["listings"]![0]!["quantity"] = "lots";
+        Expect(!shell.Ledger.Apply(Reply(broken, now + 1000), me) && shell.Ledger.Revision == revision &&
+            shell.Ledger.ConfirmedAtMs == now, "an incomplete listing cannot replace any part of the ledger");
+        shell.Panel("bank").OnViewChanged();
+        await Frames();
+        Expect(shell.FindChild("BankEntries", recursive: true, owned: false) is Container { } cards && cards.GetChildCount() == 5 &&
+            shell.FindChild("BankEmpty", recursive: true, owned: false) is Label { Visible: false }, "Bank shows one card per confirmed entry");
+        _app.ApplyMode(ShellMode.Night);
+        await Shot("bank_entries_night");
+        ExpectReadable(shell, "Content", "Bank entries (Snowy night)");
+
+        _app.Api.SetBase("http://127.0.0.1:9");
+        var down = await shell.RefreshLedger();
+        _app.Api.SetBase(_url);
+        Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Ledger.Revision == revision && shell.Ledger.Entries.Count == 5,
+            "unavailable server keeps the last confirmed ledger");
+        Expect(shell.View.ConfirmedAtMs == research && shell.View.Have("Food") == food, "Home and Research are untouched by Bank");
+    }
+
     /// <summary>Every section's living background, both styles. Purely visual: the confirmed view must not move.</summary>
     private async Task Backgrounds(AppShell shell)
     {
@@ -197,13 +293,15 @@ public partial class ShellCheck : Node
         {
             _app.ApplyMode(mode);
             string style = mode == ShellMode.Day ? "day" : "night";
-            foreach (var (id, scene) in new[] { ("guild", BackdropScene.Guild), ("combat", BackdropScene.Combat), ("skills", BackdropScene.Skills), ("settings", BackdropScene.Settings) })
+            foreach (var (id, scene) in new[] { ("guild", BackdropScene.Guild), ("combat", BackdropScene.Combat), ("skills", BackdropScene.Skills), ("settings", BackdropScene.Settings), ("bank", BackdropScene.Bank) })
             {
                 Click(shell, "Nav" + id);
                 await Frames();
                 Expect(_app.Backdrop.Scene == scene, $"{id} shows its own background ({style})");
                 await Shot($"{id}_{style}");
                 ExpectReadable(shell, "Content", $"{id} ({style})");
+                if (scene == BackdropScene.Bank)
+                    await ExpectMotionCadence($"Bank ({style})", outdoorSnow: false);
                 if (scene == BackdropScene.Settings)
                 {
                     Expect(StyleSelected(shell, mode), $"Settings highlights only the {style} style");

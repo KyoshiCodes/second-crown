@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-01 — Godot shell Bank / Ledger panel
+
+- **New Bank panel** (`godot/shell/scripts/BankPanel.cs`) under **Hold**. It shows the practice vault (Gold, Iron, Banners, Relics) and the server's practice ledger as small cards with time, status and text, newest first. It caps the list at 60 cards and has an empty state that names the server's reason.
+- **Server read.** `ShellApi.Ledger()` sends `GET /auction` with the login token. That route already exists and does not write on GET. `ApiResult.ServerDateMs` carries the reply's HTTP `Date`.
+- **Confirmation gate.** `LedgerView.Apply` replaces the vault and cards only for a successful reply with the token's own `userId`, complete balances and listings, and a server `Date`. Refusals, outages and incomplete replies keep the last confirmed ledger. **Refresh ledger** shares the shell's one-request-at-a-time lock with Home and Research.
+- **Bank background.** A new vault and counting-house scene in `SceneBackdrop.cs` has a round vault door, strongroom shelves, chests, a counting table with scales and a barred window. A soft gold glow, flickering lanterns and candle, drifting dust and coin glints animate it, with snow in the window at night.
+- **Check.** It adds a guest 403 refusal, fixture replies through the gate, the newest-first order, outage retention, Bank contrast in both styles (7.5:1 Day, 8.4:1 Snowy night) and Bank redraw cadence. `SHELL CHECK ok 113/113`.
+- No changes to `packages/*`, `server/`, `godot/buildings/` or `godot/core/`.
+
 ## 2026-12-01 — Softer Godot shell backgrounds
 
 - Toned down snow, stars, drifting pages, lanterns and hearth light. The forest and mountain pass use softer mist, and scene changes use a lighter, shorter fade.

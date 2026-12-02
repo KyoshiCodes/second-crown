@@ -13,14 +13,17 @@ namespace SecondCrownShell;
 ///   │ sidebar │ content (one ShellPanel)                         │ detail (optional)  │
 ///   └ bottom bar: status line ·························· primary action · Refresh   ┘
 ///
-/// The shell owns the one <see cref="ServerView"/> (last confirmed stores and research) and runs every server call,
-/// one at a time. A reply that carries a confirmed view replaces it; a failure keeps it and shows why in the status
+/// The shell owns the one <see cref="ServerView"/> (last confirmed stores and research) and the one
+/// <see cref="LedgerView"/> (last confirmed practice ledger, for Bank), and runs every server call, one at a time. A reply that carries a confirmed view replaces it; a failure keeps it and shows why in the status
 /// line. A 401 sends the player back to the login screen with the reason.
 /// </summary>
 public partial class AppShell : Control
 {
     public ShellApp App { get; set; }
     public ServerView View { get; } = new();
+    public LedgerView Ledger { get; } = new();
+    /// <summary>The last ledger read's outcome and why it failed (Bank shows it in its empty state).</summary>
+    public ApiResult LastLedgerRead { get; private set; }
     public bool Busy { get; private set; }
     public ShellPanel Current { get; private set; }
 
@@ -66,6 +69,7 @@ public partial class AppShell : Control
         AddPanel("guild", new PlaceholderPanel("Guild", "The server guild (treasury, halls, roster) will move here.",
             new[] { ("Treasury", "Donations paid from your server stores"), ("Halls", "War Hall, Sanctum, Hospice, Bastion"), ("Roster", "Members, ranks and last seen") }));
         AddPanel("research", new ResearchPanel());
+        AddPanel("bank", new BankPanel());
         AddPanel("combat", new CombatPanel());
         AddPanel("settings", new SettingsPanel());
 
@@ -162,6 +166,7 @@ public partial class AppShell : Control
         Section("HOLD");
         Nav("home", "Home");
         Nav("research", "Research");
+        Nav("bank", "Bank");
         Section("TRAINING");
         Nav("skills", "Skills", soon: true);
         Section("REALM");
@@ -228,6 +233,7 @@ public partial class AppShell : Control
     public static BackdropScene SceneFor(string id) => id switch
     {
         "research" => BackdropScene.Research,
+        "bank" => BackdropScene.Bank,
         "guild" => BackdropScene.Guild,
         "combat" => BackdropScene.Combat,
         "skills" => BackdropScene.Skills,
@@ -278,6 +284,41 @@ public partial class AppShell : Control
 
     public Task<ApiResult> ClaimResearch(string techId) =>
         Run("/api/research/claim", new JsonObject { ["tech"] = techId }, $"Claiming {ResearchTree.Find(techId)?.Name ?? techId}…");
+
+    /// <summary>GET /auction: read-only. Replaces the Bank's ledger only when the whole reply is confirmed for this
+    /// account; refusals (such as a guest account) and outages keep the last confirmed ledger.</summary>
+    public async Task<ApiResult> RefreshLedger()
+    {
+        if (Busy) return null;
+        SetBusy(true);
+        SetStatus("Asking the server for your ledger…");
+        var r = await App.Api.Ledger();
+        if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
+        SetBusy(false);
+        if (r.Outcome == ApiOutcome.SignIn)
+        {
+            App.SignOut(r.Message);
+            return r;
+        }
+        if (r.IsOk && !Ledger.Apply(r, App.Session.AccountId))
+            r = new ApiResult(ApiOutcome.Unavailable, r.Http, null, "The server reply did not confirm a ledger for this account.");
+        LastLedgerRead = r;
+        string retained = Ledger.HasView ? "\nShowing the last confirmed ledger." : "";
+        switch (r.Outcome)
+        {
+            case ApiOutcome.Ok:
+                SetStatus($"Ledger confirmed at {ShellTheme.Clock(Ledger.ConfirmedAtMs)}", Tone.Good);
+                break;
+            case ApiOutcome.Refused:
+                SetStatus("Refused: " + r.Message + retained, Tone.Bad);
+                break;
+            default:
+                SetStatus("Server unavailable: " + r.Message + retained, Tone.Bad);
+                break;
+        }
+        foreach (var p in _panels.Values) p.OnViewChanged();
+        return r;
+    }
 
     private async Task<ApiResult> Run(string path, JsonObject extra, string pending)
     {

@@ -1,12 +1,12 @@
 # Second Crown — new app shell (`godot/shell/`)
 
-A fresh Godot 4.7.2 (.NET / C#) client shell. It has a sign-in screen, an idle-game style menu, and two test panels
+A fresh Godot 4.7.2 (.NET / C#) client shell. It has a sign-in screen, an idle-game style menu, and three test panels
 that talk to the existing Node server. It is a separate Godot project. It does not load or change `godot/buildings/`
 (the old prototype), `godot/core/`, `packages/*` or `server/`.
 
 **Day** uses dusk-brown panels over dusk scenes. **Snowy night** uses slate panels over night scenes, with snow outside and in the windows. Both styles
 use gold keyboard focus and selection accents, with a green primary action. The top bar shows the account and
-confirmed balances. Open **Home** or **Research** under **Hold** on the left. Research details sit to the right,
+confirmed balances. Open **Home**, **Research** or **Bank** under **Hold** on the left. Research details sit to the right,
 with actions and server messages along the bottom.
 
 ## Open and run
@@ -33,7 +33,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/login.tscn` | `LoginScreen.cs` | Centred sign-in modal: server address, game token, or guest. |
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
-Panels (plain C# nodes inside the shell): `HomePanel`, `ResearchPanel`, `SettingsPanel`, `CombatPanel` (placeholder plus zone
+Panels (plain C# nodes inside the shell): `HomePanel`, `ResearchPanel`, `BankPanel` (with `LedgerView`), `SettingsPanel`, `CombatPanel` (placeholder plus zone
 preview), and `PlaceholderPanel` for Skills and Guild. Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
@@ -51,6 +51,7 @@ Snowy night palette. Each sidebar section has its own scene.
 | Combat | Forest or mountain pass. Pick with **Forest** / **Mountain pass** on the Combat page (preview only, not saved) | Drifting mist, leaves or fireflies, camp fire |
 | Skills | The forest | Lighter mist, leaves or fireflies |
 | Settings | Quiet study: window, desk, candle | Dust in the light, slow candle flicker |
+| Bank | Vault and counting house: round vault door, strongroom shelves with chests and coin stacks, counting table with scales, barred window | Soft gold glow from the vault door, lantern and candle flicker, drifting dust, coin glints, snow in the window at night |
 
 - **Layers.** The still layer redraws on scene, style or window size changes. The backdrop and outdoor snow update
   at most 30 times per second. Glows and soft mist use one textured quad each, and the vignette stays fixed.
@@ -90,6 +91,14 @@ The token is the identity. Every API call sends it as a Bearer header, and no bo
   or reach it with **Tab** to see requirements, costs and status. **Start** calls `POST /api/research/start`, and
   **Claim** calls `POST /api/research/claim`. The server checks prerequisites, cost and timing. The countdown uses
   the confirmed server timestamp plus elapsed time on the device. The server still decides when a claim succeeds.
+- **Bank** reads the server's practice ledger with `GET /auction` and the login token. That GET never writes. The
+  top card shows the practice vault (Gold, Iron, Banners, Relics) or says the account has not enrolled. Below it,
+  each ledger entry is a small card with a time, a status (Open, Sold, Withdrawn) and a line of text, newest first.
+  Up to 60 cards are shown. **Refresh ledger** (in the panel and the bottom bar) asks again. The cards change only when the reply is
+  for the token's own account (`userId`), every balance and listing is complete, and the reply carries the server's
+  HTTP `Date`. The ledger stores no times, so a card's time is the server time of the first confirmed read that
+  showed that entry in its current state. The server keeps the practice ledger for Discord accounts, so a guest
+  gets a 403 and the empty state shows the server's reason. Opening Bank sends nothing until you press Refresh.
 - One request runs at a time. The shell accepts valid, persisted snapshots. A Start reply must confirm the selected
   tech and its post-cost balances. A Claim reply must confirm the selected unlock. Refusals, outages and incomplete
   replies keep the last confirmed view and show why in the footer. A 401 returns you to sign-in.
@@ -114,7 +123,9 @@ dotnet build godot/shell/SecondCrownShell.csproj
 The windowed check captures every background in both styles after the scene fade settles. It checks panel contrast
 of at least 7:1, enabled button labels of at least 4.5:1, and the motion redraw cap. It also checks wrong-token and
 connection errors, guest and saved-token sign-in, Home refresh, Field Drills' confirmed cost, an early refusal
-and a successful claim after the 30-second server timer. It requires a loopback address and uses
+and a successful claim after the 30-second server timer. For Bank it checks the guest's 403 refusal and empty
+state, fixture replies through the same confirmation gate (wrong account, no `Date`, incomplete listing), the
+newest-first order and an outage that keeps the last confirmed ledger. It requires a loopback address and uses
 `user://shell_check_session.json`.
 
 Look for `SHELL CHECK ok`. Screenshots are saved to `godot/shell/exports/shell_*.png`. Press **Ctrl+C** in the
@@ -123,6 +134,7 @@ first PowerShell window to stop Node.
 ## Not done yet
 
 - Skills, Guild and Combat are placeholders.
+- Bank is read-only: no enrol, list, buy or cancel yet. A guest account has no ledger.
 - There is no Discord sign-in. Use a token from the web game or a guest.
 - There are no image assets. The crown and the backgrounds are drawn in code.
 - The Combat zone background is a manual preview until combat zones exist on the server.
