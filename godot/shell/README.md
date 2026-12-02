@@ -126,13 +126,13 @@ holds the cream marks to 4.5:1 against the well in both styles.
 
 ## Living quest scrolls
 
-`QuestScroll.cs` draws one scroll on each Quests card, in a 44 px opaque gold-rimmed well.
+`QuestScroll.cs` draws one scroll on each Quests card, in a 48 px opaque gold-rimmed well.
 
 | Part | Motion |
 |---|---|
-| Parchment | The lower roller eases down and back over 7.2 seconds, so the sheet unrolls a little and rolls up again |
-| Ink | Three dark brown lines write in turn, hold, then fade before the loop restarts |
-| Wax seal | Hangs from the lower roller on a short ribbon; a soft glint passes over it |
+| Parchment | The lower roller eases down slightly and back over nine seconds |
+| Ink | Two dark lines stay visible while a third gently appears and fades |
+| Wax seal | Hangs from the lower roller on a short ribbon and catches a faint glint |
 | Rollers | Wooden rods with bright end caps stay level |
 
 The seal is crimson for **Tutorial**, blue for **Daily** and green for **Story**. The parchment and ink stay the same in
@@ -268,7 +268,7 @@ Confirming clears the saved account and token and leaves the server address and 
   and outages preserve the previous confirmation, and a 401 returns to sign-in. Roster access awaits a read-only
   endpoint because `/api/guild/fetch` can settle raids and mark defender notices read.
 - **Quests** under **Realm** has a **Quest board preview** with **Tutorial**, **Daily** and **Story** cards, each with a
-  living scroll and a short status line. The cards are fixed previews. **Refresh quests** in the panel or footer sends
+  living scroll and a short description. The board labels progress as unavailable. **Check sign-in** in the panel or footer sends
   the login Bearer token on read-only `GET /me`. HTTP 200 with the same account ID, a nonblank name and the server's
   HTTP `Date` confirms the name and time in **Account check**. Pending reads and outages preserve the previous
   confirmation, and a 401 returns to sign-in. Quest progress awaits a server quest route.
@@ -315,9 +315,9 @@ and outage behavior. It verifies reply validation and portrait contrast and redr
 For Skills it checks sign-in confirmation, outage retention and the unchanged XP preview. It measures the bar
 outline and label contrast alongside card and icon readability in both styles. For Guild
 it checks account confirmation, roster-card retention through refresh and outage, and the card, cloth and trim
-contrast and redraw caps in both styles. For Quests it checks the unchecked first view, pending panel and footer
-refreshes, outage retention and quest-card retention, and measures the cards, parchment, ink and seals and the scroll
-redraw cap in both styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
+contrast and redraw caps in both styles. For Quests it checks the first view, both sign-in controls, outage retention
+and the unchanged preview cards. It measures the rendered parchment, ink and seals and the scroll redraw cap in
+both styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
 keyboard cancellation and saved-session clearing. It captures the cards and dialog in both styles and checks
 the redraw cap. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It builds three sample ledger cards (open,

@@ -4,10 +4,9 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-02 — Quests page with living scrolls in the Godot client
 
-- Open **Quests** under **Realm**. The **Quest board preview** shows three cards: **Tutorial**, **Daily** and **Story**, each with a one-line status.
-- Every card has a small scroll that slowly unrolls, writes a few lines of ink and shows a coloured wax seal. It is easy to read in both **Day** and **Snowy night**, and a faint flake drifts by at night.
-- The cards are placeholders: quests are not on the server yet, and the cards send nothing to the server.
-- Press **Refresh quests** on the page or in the footer. **Account check** only changes after the server confirms your account. If the server is down, the last confirmed time stays and the page says why.
+- Open **Quests** under **Realm** to preview **Tutorial**, **Daily** and **Story**. Quest progress is unavailable in the shell.
+- The scrolls are larger and move more gently. Two dark lines stay visible as a third appears and fades in **Day** and **Snowy night**.
+- Use **Check sign-in** on the page or in the footer. A successful check updates **Account check**. An outage keeps the last confirmed name and time, and the preview cards stay in place.
 
 ## 2026-12-02 — Guild roster cards with living banners in the Godot client
 

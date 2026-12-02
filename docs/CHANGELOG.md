@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Quests readability and confirmation polish
+
+- Clarified the fixed Tutorial, Daily and Story previews and labelled both account-refresh buttons **Check sign-in**.
+- Enlarged the scroll wells, kept two dark ink lines visible and softened the roller, third line, seal glint and Snowy night flake.
+- The windowed check now samples rendered ink on parchment and verifies that the preview remains intact through pending, confirmed and failed sign-in checks.
+
 ## 2026-12-02 — Godot shell Quests panel and living scrolls
 
 - **Quests panel** (new `godot/shell/scripts/QuestsPanel.cs`, `QuestsView.cs`). New sidebar entry **Quests · soon** under **Realm**, on the Research library backdrop. An **Account check** card (`QuestsStatus`) shows the last confirmed check and a **Refresh quests** button (`QuestsRefresh`). A **Quest board preview** card (`QuestsBoard`) holds a three-column grid (`QuestsGrid`) of opaque cards (`Quest_<id>`): **Tutorial**, **Daily** and **Story**, each with a title (`QuestTitle_<id>`), a short status line (`QuestStatus_<id>`) and a living scroll (`QuestScroll_<id>`). The slots come from the static `QuestsPanel.Quests` list.

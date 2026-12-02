@@ -1,9 +1,9 @@
 ## 2026-12-02 — Shell Quests panel and living scrolls
 
-- **Panel.** `QuestsPanel` copies the Guild shape: an Account check card, then a card grid built once in `Build` from the static `QuestsPanel.Quests` list of `QuestSlot(Id, Title, Status, Seal)`. `OnViewChanged` only touches the check line, button and read status, so no reply or failure can change the quest cards. Sidebar id `quests`, backdrop `BackdropScene.Research` (no new scene).
-- **Identity.** `AppShell.RefreshQuests` is `CheckAccount(Quests, …)`: the login Bearer token on read-only `GET /me`. `QuestsView.Apply` reuses `CombatView.ConfirmedTime` (HTTP 200, server `Date`, same account ID) and needs a nonblank name. Each scroll's seed is `Session.AccountId + ":" + slot.Id`. When a quest route exists, give `QuestsView` the parsed quests and rebuild the cards from it; until then `/api/guild/fetch` and other write-capable routes stay off this panel.
-- **Scroll.** `QuestScroll(seal, seed)` follows `GuildBanner`: 30 Hz `SceneBackdrop.MotionStep` cap, theme-following opaque 44 px well, `KeyColor` parchment cream (0.95, 0.90, 0.76), `InkColor` dark brown (0.30, 0.20, 0.12). The lower roller rides a cosine ease, so it never snaps; ink lines write over 60 % of the loop and fade over the last 20 %.
-- **Check.** `QuestCardsShown` is the card invariant used through `ShellCheck.Quests` (node references compared, not just text). `Backgrounds` adds per-card `ExpectReadable`, parchment and seal `ExpectReadableMark`, an ink-on-parchment palette ratio and `ExpectIconCadence` in both styles. The request-count and confirmed-time assertions now include Quests.
+- **Panel.** `QuestsPanel` builds the three preview cards from `QuestsPanel.Quests` once. The board labels progress as unavailable. `OnViewChanged` updates the Account check controls and status from `QuestsView`.
+- **Identity.** Both **Check sign-in** buttons call `AppShell.RefreshQuests` and the shared `CheckAccount` with the login Bearer token on read-only `GET /me`. `QuestsView.Apply` requires a same-account HTTP 200 with server `Date` and a nonblank name. The scroll loop uses the account ID plus the card ID as its seed.
+- **Scroll.** The 48 px opaque well uses a nine-second loop with a shallower lower roller, two fixed ink lines and a softer animated third line. The seal glint and edge flake are gentler. The 30 Hz cap and hidden-panel pause apply.
+- **Check.** `ShellCheck.Quests` verifies the same preview nodes survive pending, successful and failed refreshes. The background sweep samples rendered dark ink against parchment along with the parchment, seal, card contrast and redraw cap in both styles.
 
 ## 2026-12-02 — Shell Guild roster cards and living banners
 

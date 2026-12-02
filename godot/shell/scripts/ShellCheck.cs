@@ -18,7 +18,7 @@ namespace SecondCrownShell;
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
 ///   (guest refusal and fixture replies through the confirmation gate; ledger cards with living ink pips) · Combat zone cards with living icons (Select sends nothing;
 ///   Refresh status waits for GET /me) · Character hero summary (GET /me) with a living portrait · Skills sign-in check with living icons, progress lines and placeholder XP bars · Guild sign-in check and placeholder roster cards with living banners · Quests
-///   account check (Refresh quests waits for GET /me) and placeholder quest cards with living scrolls · Settings account
+///   account check (Check sign-in waits for GET /me) and placeholder quest cards with living scrolls · Settings account
 ///   summary, sign-in check and confirmed log out.
 /// A local Discord test token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN also checks confirmed reads and outage retention.
 /// It also checks contrast on every living background in both styles and measures decorative redraws.
@@ -886,15 +886,16 @@ public partial class ShellCheck : Node
         var cards = grid.GetChildren().ToArray();
         bool CardsUnchanged() => QuestCardsShown(shell) && grid.GetChildren().SequenceEqual(cards);
         Expect(_app.Backdrop.Scene == BackdropScene.Research && !shell.Quests.HasView && !shell.Busy &&
-            _app.Api.RequestsStarted == requests && line.Text == "Quests not checked yet" && CardsUnchanged() &&
-            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Text: "Refresh quests" },
+            _app.Api.RequestsStarted == requests && line.Text == "Sign-in not checked yet" && CardsUnchanged() &&
+            shell.FindChild("QuestsRefresh", recursive: true, owned: false) is Button { Text: "Check sign-in" } &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Text: "Check sign-in" },
             "Quests opens the quest board preview and sends no request");
 
         Click(shell, "QuestsRefresh");
         Expect(shell.QuestsRefreshing && !shell.Quests.HasView && _app.Api.RequestsStarted == requests + 1 &&
-            line.Text == "Quests not checked yet" && CardsUnchanged() &&
+            line.Text == "Sign-in not checked yet" && CardsUnchanged() &&
             shell.FindChild("QuestsRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
-            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh quests" },
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Check sign-in" },
             "both Quests refresh controls wait for the server reply");
         await WaitForIdle(shell);
         Expect(shell.LastQuestsRead is { IsOk: true, ServerDateMs: > 0 } reply && shell.Quests.HasView &&
@@ -910,7 +911,7 @@ public partial class ShellCheck : Node
         Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Quests.ConfirmedAtMs == confirmed &&
             line.Text == confirmedLine && CardsUnchanged() &&
             shell.FindChild("QuestsReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
-            status.Text.Contains("last confirmed check"), "outage preserves the Quests check and explains why");
+            status.Text.Contains("last confirmed sign-in time"), "outage preserves the Quests check and explains why");
         Click(shell, "Refresh");
         Expect(shell.QuestsRefreshing && shell.Quests.ConfirmedAtMs == confirmed && line.Text == confirmedLine &&
             CardsUnchanged(), "footer keeps the confirmed Quests check and cards while waiting");
@@ -1079,7 +1080,7 @@ public partial class ShellCheck : Node
     }
 
     /// <summary>Sample one icon's main rendered mark against its well, excluding highlights and the border.</summary>
-    private void ExpectReadableMark(Control icon, Color key, Color wellColor, string what, float minimumContrast = 4.5f)
+    private void ExpectReadableMark(Control icon, Color key, Color background, string what, float minimumContrast = 4.5f)
     {
         if (_lastShot == null)
         {
@@ -1089,7 +1090,7 @@ public partial class ShellCheck : Node
         var view = GetViewport().GetVisibleRect().Size;
         var scale = new Vector2(_lastShot.GetWidth() / view.X, _lastShot.GetHeight() / view.Y);
         var r = icon.GetGlobalRect().Grow(-6f);
-        float well = Luminance(wellColor), darkestMark = float.PositiveInfinity;
+        float backgroundLight = Luminance(background), leastContrast = float.PositiveInfinity;
         int markPixels = 0;
         for (float x = r.Position.X; x <= r.End.X; x++)
             for (float y = r.Position.Y; y <= r.End.Y; y++)
@@ -1100,9 +1101,12 @@ public partial class ShellCheck : Node
                 if (Mathf.Abs(pixel.R - key.R) > 0.045f || Mathf.Abs(pixel.G - key.G) > 0.045f ||
                     Mathf.Abs(pixel.B - key.B) > 0.045f) continue;
                 markPixels++;
-                darkestMark = Mathf.Min(darkestMark, Luminance(pixel));
+                float markLight = Luminance(pixel);
+                float ratio = (Mathf.Max(markLight, backgroundLight) + 0.05f) /
+                    (Mathf.Min(markLight, backgroundLight) + 0.05f);
+                leastContrast = Mathf.Min(leastContrast, ratio);
             }
-        float rendered = markPixels > 0 ? (darkestMark + 0.05f) / (well + 0.05f) : 0f;
+        float rendered = markPixels > 0 ? leastContrast : 0f;
         Expect(markPixels >= 12 && rendered >= minimumContrast, $"{what}: rendered mark {rendered:0.0}:1 ({markPixels} pixels)");
     }
 
@@ -1420,8 +1424,7 @@ public partial class ShellCheck : Node
                         {
                             ExpectReadableMark(scroll, scroll.KeyColor, scroll.WellColor, $"{q.Title} scroll parchment ({style})");
                             ExpectReadableMark(scroll, scroll.Seal, scroll.WellColor, $"{q.Title} scroll seal ({style})", minimumContrast: 3f);
-                            float ratio = (Luminance(scroll.KeyColor) + 0.05f) / (Luminance(scroll.InkColor) + 0.05f);
-                            Expect(ratio >= 4.5f, $"{q.Title} scroll ink ({style}): {ratio:0.0}:1");
+                            ExpectReadableMark(scroll, scroll.InkColor, scroll.KeyColor, $"{q.Title} scroll ink ({style})");
                         }
                         else Expect(false, $"{q.Title} scroll ({style}): nothing rendered to measure");
                     }

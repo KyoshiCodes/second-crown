@@ -6,7 +6,7 @@ namespace SecondCrownShell;
 /// <summary>
 /// A small living scroll for the Quests cards, drawn in code like the guild banners (no image assets).
 /// A cream parchment sheet hangs between two wooden rollers in an opaque gold-rimmed well. The lower roller eases
-/// down and back so the sheet unrolls a little and rolls up again; three ink lines write themselves in turn and fade;
+/// down and back so the sheet unrolls a little. Two ink lines stay readable while a third writes itself and fades;
 /// a wax seal in the card's tint hangs from the lower roller with a soft glint. The parchment stays the same bright
 /// cream and the ink the same dark brown in every style, so the scroll reads on Day's dusk-brown cards and Snowy
 /// night's slate cards alike. In Snowy night one flake drifts along the well's edge. Motion advances at most 30 times
@@ -14,7 +14,7 @@ namespace SecondCrownShell;
 /// </summary>
 public partial class QuestScroll : Control
 {
-    public const float Side = 44f;
+    public const float Side = 48f;
 
     /// <summary>The wax seal's colour.</summary>
     public Color Seal { get; }
@@ -81,8 +81,8 @@ public partial class QuestScroll : Control
     private static float Frac(float v) => v - Mathf.Floor(v);
 
     // Sheet geometry in unit space: the top roller is fixed; the lower roller eases between BottomMin and BottomMax.
-    private const float Left = 0.26f, Right = 0.74f, Top = 0.20f, BottomMin = 0.64f, BottomMax = 0.72f;
-    private const float Loop = 7.2f;
+    private const float Left = 0.26f, Right = 0.74f, Top = 0.20f, BottomMin = 0.657f, BottomMax = 0.703f;
+    private const float Loop = 9f;
 
     public override void _Draw()
     {
@@ -102,18 +102,17 @@ public partial class QuestScroll : Control
         DrawRect(new Rect2(U(Left, Top), new Vector2(Right - Left, bottom - Top) * S), Parchment);
         DrawRect(new Rect2(U(Right - 0.04f, Top), new Vector2(0.04f, bottom - Top) * S), new Color(0f, 0f, 0f, 0.08f));
 
-        // Three ink lines write in turn across the first part of the loop, hold, then fade together before it restarts.
-        float write = Mathf.Clamp(phase / 0.6f, 0f, 1f);
-        float fade = phase < 0.8f ? 1f : 1f - (phase - 0.8f) / 0.2f;
-        float lineWidth = Mathf.Max(1f, 0.035f * S);
-        for (int i = 0; i < 3; i++)
+        // Leave two ink lines fully visible throughout the loop.
+        float lineWidth = Mathf.Max(1.5f, 0.045f * S);
+        float inkLeft = Left + 0.07f, inkRight = Right - 0.07f;
+        DrawLine(U(inkLeft, 0.30f), U(inkRight, 0.30f), Ink, lineWidth, true);
+        DrawLine(U(inkLeft, 0.41f), U(inkRight - 0.04f, 0.41f), Ink, lineWidth, true);
+        float write = Mathf.SmoothStep(0f, 1f, phase / 0.55f);
+        float fade = 1f - Mathf.SmoothStep(0f, 1f, (phase - 0.72f) / 0.28f);
+        if (write > 0f && fade > 0f)
         {
-            float y = Top + 0.10f + i * 0.11f;
-            if (y > bottom - 0.06f) break;
-            float k = Mathf.Clamp(write * 3f - i, 0f, 1f);
-            if (k <= 0f) continue;
-            float x0 = Left + 0.07f, x1 = Right - 0.07f - (i == 2 ? 0.10f : 0f);
-            DrawLine(U(x0, y), U(x0 + (x1 - x0) * k, y), new Color(Ink, 0.85f * fade), lineWidth, true);
+            float end = Mathf.Lerp(inkLeft, inkRight - 0.10f, write);
+            DrawLine(U(inkLeft, 0.52f), U(end, 0.52f), new Color(Ink, 0.65f * fade), lineWidth, true);
         }
 
         // Rollers: a wooden rod with bright end caps, drawn over the sheet's edges.
@@ -133,15 +132,15 @@ public partial class QuestScroll : Control
         float r = Mathf.Max(2f, 0.095f * S);
         DrawCircle(seal, r, Seal, antialiased: true);
         DrawCircle(seal, r * 0.55f, new Color(0f, 0f, 0f, 0.18f), antialiased: true);
-        float glint = Mathf.Max(0f, Mathf.Sin(Frac(_time / 4.3f) * Mathf.Tau));
+        float glint = Mathf.Max(0f, Mathf.Sin(phase * Mathf.Tau));
         if (glint > 0f)
-            DrawCircle(seal + new Vector2(-r * 0.35f, -r * 0.35f), r * 0.28f, new Color(1f, 1f, 1f, 0.35f * glint), antialiased: true);
+            DrawCircle(seal + new Vector2(-r * 0.35f, -r * 0.35f), r * 0.22f, new Color(Colors.White, 0.16f * glint), antialiased: true);
 
         if (Mode() == ShellMode.Night)
         {
-            float f = Frac(_time * 0.04f);
+            float f = Frac(_time * 0.035f);
             DrawCircle(U(0.90f + Mathf.Sin(_time * 0.5f) * 0.006f, 0.12f + f * 0.70f), Mathf.Max(0.8f, 0.018f * S),
-                new Color(0.92f, 0.95f, 1f, 0.13f * Mathf.Sin(f * Mathf.Pi)), antialiased: true);
+                new Color(0.92f, 0.95f, 1f, 0.10f * Mathf.Sin(f * Mathf.Pi)), antialiased: true);
         }
     }
 }

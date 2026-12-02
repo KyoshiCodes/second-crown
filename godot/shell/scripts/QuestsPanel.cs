@@ -4,7 +4,7 @@ using Godot;
 namespace SecondCrownShell;
 
 /// <summary>
-/// Quests shows placeholder quest cards (each with a living <see cref="QuestScroll"/>). Refresh quests confirms the
+/// Quests shows placeholder quest cards (each with a living <see cref="QuestScroll"/>). Check sign-in confirms the
 /// account through read-only <c>GET /me</c> (see <see cref="QuestsView"/>); the cards wait for a quest route.
 /// </summary>
 public partial class QuestsPanel : ShellPanel
@@ -17,16 +17,15 @@ public partial class QuestsPanel : ShellPanel
     /// <summary>Placeholder quest cards. Fixed text: none of it comes from or goes to the server.</summary>
     public static readonly QuestSlot[] Quests =
     {
-        new("tutorial", "Tutorial", "First steps in the hold. Progress is not tracked yet.", new Color(0.81f, 0.37f, 0.33f)),
-        new("daily", "Daily", "Daily tasks will reset each day. None are offered yet.", new Color(0.38f, 0.50f, 0.80f)),
-        new("story", "Story", "The realm's chapters are planned. Chapter I is locked.", new Color(0.32f, 0.56f, 0.40f)),
+        new("tutorial", "Tutorial", "First steps in your hold.", new Color(0.81f, 0.37f, 0.33f)),
+        new("daily", "Daily", "Tasks that reset each day.", new Color(0.38f, 0.50f, 0.80f)),
+        new("story", "Story", "Chapters from the realm's story.", new Color(0.32f, 0.56f, 0.40f)),
     };
 
     private Button _refresh;
     private Label _confirmed, _readStatus;
 
     public override string Title => "Quests";
-    public override string Subtitle => "Preview the quest board. Quest progress arrives with a server quest route.";
 
     protected override void Build()
     {
@@ -40,7 +39,7 @@ public partial class QuestsPanel : ShellPanel
         _confirmed.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _confirmed.VerticalAlignment = VerticalAlignment.Center;
         foot.AddChild(_confirmed);
-        _refresh = ShellTheme.Btn("Refresh quests", () => _ = Shell.RefreshQuests(),
+        _refresh = ShellTheme.Btn("Check sign-in", () => _ = Shell.RefreshQuests(),
             tooltip: "Verify this account with the server");
         _refresh.Name = "QuestsRefresh";
         _refresh.CustomMinimumSize = new Vector2(138f, 36f);
@@ -55,6 +54,7 @@ public partial class QuestsPanel : ShellPanel
         board.Name = "QuestsBoard";
         board.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         AddChild(board);
+        boardBody.AddChild(ShellTheme.Text("Quest progress is unavailable in the shell.", "Dim", wrap: true));
         var grid = new GridContainer { Name = "QuestsGrid", Columns = Columns, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         grid.AddThemeConstantOverride("h_separation", 10);
         grid.AddThemeConstantOverride("v_separation", 10);
@@ -62,7 +62,6 @@ public partial class QuestsPanel : ShellPanel
         // Identity comes from the login token's account (the session), never from a typed name.
         string account = Shell.App.Session.AccountId;
         foreach (var q in Quests) grid.AddChild(QuestCard(q, account, () => Shell.App.Mode));
-        boardBody.AddChild(ShellTheme.Text("Placeholder cards: the server has no quest route yet.", "Dim", wrap: true));
     }
 
     /// <summary>One placeholder quest card with a living scroll, title and status line.</summary>
@@ -104,11 +103,11 @@ public partial class QuestsPanel : ShellPanel
         _refresh.Disabled = Shell.Busy;
         _confirmed.Text = v.HasView
             ? $"Signed in as {v.AccountName} · checked at {ShellTheme.Clock(v.ConfirmedAtMs)}"
-            : "Quests not checked yet";
+            : "Sign-in not checked yet";
         var last = Shell.LastQuestsRead;
         _readStatus.ThemeTypeVariation = Shell.QuestsRefreshing ? "Dim" : "Bad";
-        _readStatus.Text = Shell.QuestsRefreshing ? "Checking with the server…"
-            : last is { IsOk: false } ? last.Message + (v.HasView ? " Showing the last confirmed check." : "")
+        _readStatus.Text = Shell.QuestsRefreshing ? "Checking sign-in with the server…"
+            : last is { IsOk: false } ? last.Message + (v.HasView ? " Showing the last confirmed sign-in time." : "")
             : "";
         _readStatus.Visible = _readStatus.Text.Length > 0;
     }
