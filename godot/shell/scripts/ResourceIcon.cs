@@ -4,13 +4,16 @@ using Godot;
 namespace SecondCrownShell;
 
 /// <summary>
-/// A small living resource icon for one Home store card, drawn in code like <see cref="TechIcon"/> (no image assets).
+/// A small living resource icon for one Home store card or Inventory item card, drawn in code like
+/// <see cref="TechIcon"/> (no image assets).
 /// Each sits in the same dark well with a gold rim, so the bright marks read on Day's dusk-brown cards and Snowy
 /// night's slate cards:
 ///   Food · a grain sack whose wheat ears sway, with a grain that now and then drops
 ///   Wood · a timber log whose end grain catches a slow light while a sprout on the bark sways
 ///   Stone · an ashlar block with a glint running along its top edge and a faint puff of dust
 ///   Gold · a coin gently turns above a short stack and catches a gleam
+///   Banners · a crimson pennant with a gold chevron ripples on its pole (Inventory only)
+///   Relics · a violet reliquary gem whose soft halo breathes while a mote circles it (Inventory only)
 /// In Snowy night a faint flake drifts along the edge of the well. Motion advances at most 30 times per second
 /// (<see cref="SceneBackdrop.MotionStep"/>) and stops while the icon is hidden. Purely visual: no state, no requests.
 /// </summary>
@@ -28,11 +31,14 @@ public partial class ResourceIcon : Control
 
     public ResourceIcon() : this("Food") { }
 
+    /// <summary>Every motif this icon can draw: the four stores, then the vault items Inventory adds.</summary>
+    public static readonly string[] Kinds = { "Food", "Wood", "Stone", "Gold", "Banners", "Relics" };
+
     public ResourceIcon(string store)
     {
         Store = store ?? "";
-        // Stagger the loops so the four cards do not move in lockstep.
-        _time = Array.IndexOf(ServerView.StoreNames, Store) * 0.83f;
+        // Stagger the loops so neighbouring cards do not move in lockstep.
+        _time = Math.Max(0, Array.IndexOf(Kinds, Store)) * 0.83f;
     }
 
     // ---- fixed marks: bright enough against both wells (checked by the shell check)
@@ -48,6 +54,10 @@ public partial class ResourceIcon : Control
     private static readonly Color AshlarSide = new(0.60f, 0.63f, 0.69f);
     private static readonly Color Coin = new(1.00f, 0.84f, 0.32f);
     private static readonly Color CoinEdge = new(0.80f, 0.60f, 0.20f);
+    private static readonly Color Pennant = new(0.96f, 0.44f, 0.40f);
+    private static readonly Color Pole = new(0.66f, 0.48f, 0.30f);
+    private static readonly Color Gem = new(0.80f, 0.66f, 1.00f);
+    private static readonly Color GemDeep = new(0.56f, 0.42f, 0.84f);
 
     /// <summary>The icon's main mark, the colour the readability check holds against the well.</summary>
     public Color KeyColor => Store switch
@@ -56,6 +66,8 @@ public partial class ResourceIcon : Control
         "Wood" => EndGrain,
         "Stone" => Ashlar,
         "Gold" => Coin,
+        "Banners" => Pennant,
+        "Relics" => Gem,
         _ => Burlap,
     };
 
@@ -104,6 +116,8 @@ public partial class ResourceIcon : Control
             case "Wood": DrawLog(); break;
             case "Stone": DrawAshlar(); break;
             case "Gold": DrawCoins(); break;
+            case "Banners": DrawPennant(); break;
+            case "Relics": DrawRelic(); break;
             default: DrawSack(); break;
         }
         if (Mode() == ShellMode.Night) DrawWellSnow();
@@ -248,6 +262,60 @@ public partial class ResourceIcon : Control
             new Vector2(-0.06f * s, 0.03f * s) }, CoinEdge.Darkened(0.24f), Mathf.Max(1f, 0.02f * s), true);
         DrawArc(Vector2.Zero, 0.115f * s, -2.5f, -1.8f, 8, new Color(Colors.White, 0.18f * turn), 1f, true);
         DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+    }
+
+    private void DrawPennant()
+    {
+        // The pole with a gold finial, then a cloth whose free edge ripples. The cloth keeps its flat key colour.
+        DrawLine(U(0.28f, 0.16f), U(0.28f, 0.86f), Pole, Mathf.Max(1.5f, 0.045f * S), true);
+        DrawCircle(U(0.28f, 0.14f), Mathf.Max(1.5f, 0.04f * S), ShellTheme.BrightGold, antialiased: true);
+        const int steps = 10;
+        var top = new Vector2[steps + 1];
+        var bottom = new Vector2[steps + 1];
+        for (int i = 0; i <= steps; i++)
+        {
+            float k = i / (float)steps;
+            float wave = Mathf.Sin(_time * 2.2f - k * 4.2f) * 0.035f * k;
+            top[i] = U(0.30f + k * 0.48f, 0.22f + wave + k * 0.03f);
+            bottom[i] = U(0.30f + k * 0.48f, 0.62f + wave - k * 0.03f);
+        }
+        // Top edge, a swallowtail notch cut into the fly, then the bottom edge back to the pole.
+        var cloth = new Vector2[(steps + 1) * 2 + 1];
+        for (int i = 0; i <= steps; i++) cloth[i] = top[i];
+        cloth[steps + 1] = top[steps].Lerp(bottom[steps], 0.5f) + new Vector2(-0.10f * S, 0f);
+        for (int i = 0; i <= steps; i++) cloth[steps + 2 + i] = bottom[steps - i];
+        DrawColoredPolygon(cloth, Pennant);
+        // A gold chevron rides the cloth's ripple near the hoist.
+        int m = 4;
+        var mid = top[m].Lerp(bottom[m], 0.5f);
+        float h = (bottom[m].Y - top[m].Y) * 0.26f;
+        DrawPolyline(new[] { mid + new Vector2(-0.09f * S, -h), mid + new Vector2(0, h * 0.4f), mid + new Vector2(0.09f * S, -h) },
+            ShellTheme.BrightGold, Mathf.Max(1.5f, 0.04f * S), true);
+        // A soft fold shadow travels along the cloth.
+        float f = Frac(_time / 2.9f);
+        int fold = Mathf.Clamp((int)(f * steps), 1, steps - 1);
+        DrawLine(top[fold], bottom[fold], new Color(Pennant.Darkened(0.45f), 0.35f), Mathf.Max(1f, 0.02f * S), true);
+    }
+
+    private void DrawRelic()
+    {
+        // A small gold stand, then a cut gem; a halo breathes behind it and one mote circles slowly.
+        var c = U(0.50f, 0.44f);
+        float breathe = 0.5f + 0.5f * Mathf.Sin(_time * 1.3f);
+        DrawCircle(c, (0.25f + 0.03f * breathe) * S, new Color(Gem, 0.07f + 0.06f * breathe), antialiased: true);
+        DrawColoredPolygon(new[] { U(0.34f, 0.84f), U(0.66f, 0.84f), U(0.58f, 0.74f), U(0.42f, 0.74f) }, CoinEdge);
+        DrawLine(U(0.50f, 0.74f), U(0.50f, 0.66f), CoinEdge, Mathf.Max(1.5f, 0.05f * S), true);
+        // The gem: a crown of facets over a pointed pavilion.
+        var gem = new[] { U(0.36f, 0.38f), U(0.43f, 0.28f), U(0.57f, 0.28f), U(0.64f, 0.38f), U(0.50f, 0.66f) };
+        DrawColoredPolygon(gem, Gem);
+        DrawColoredPolygon(new[] { U(0.36f, 0.38f), U(0.64f, 0.38f), U(0.50f, 0.66f) }, GemDeep);
+        DrawColoredPolygon(new[] { U(0.43f, 0.38f), U(0.57f, 0.38f), U(0.50f, 0.58f) }, Gem);
+        DrawPolyline(new[] { U(0.36f, 0.38f), U(0.43f, 0.28f), U(0.57f, 0.28f), U(0.64f, 0.38f), U(0.50f, 0.66f), U(0.36f, 0.38f) },
+            GemDeep.Darkened(0.3f), 1f, true);
+        DrawArc(c + new Vector2(-0.04f * S, -0.08f * S), 0.03f * S, -2.6f, -1.2f, 6, new Color(Colors.White, 0.20f + 0.25f * breathe), 1f, true);
+        float a = _time * 0.9f;
+        var mote = c + new Vector2(Mathf.Cos(a) * 0.30f, Mathf.Sin(a) * 0.12f) * S;
+        DrawCircle(mote, Mathf.Max(1f, 0.02f * S), new Color(ShellTheme.BrightGold, Mathf.Sin(a) > 0 ? 0.55f : 0.22f), antialiased: true);
     }
 
     private void DrawWellSnow()

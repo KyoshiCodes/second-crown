@@ -41,6 +41,10 @@ public partial class AppShell : Control
     public SettingsView Settings { get; } = new();
     public ApiResult LastSettingsRead { get; private set; }
     public bool SettingsRefreshing { get; private set; }
+    /// <summary>True for the whole Inventory read (stores, then vault), so its cards and buttons wait for both.</summary>
+    public bool InventoryRefreshing { get; private set; }
+    /// <summary>The last Inventory read's two outcomes; null until Inventory has asked once.</summary>
+    public InventoryRead LastInventoryRead { get; private set; }
     public bool Busy { get; private set; }
     public ShellPanel Current { get; private set; }
 
@@ -87,6 +91,7 @@ public partial class AppShell : Control
         AddPanel("guild", new GuildPanel());
         AddPanel("research", new ResearchPanel());
         AddPanel("bank", new BankPanel());
+        AddPanel("inventory", new InventoryPanel());
         AddPanel("combat", new CombatPanel());
         AddPanel("settings", new SettingsPanel());
         BuildLogoutDialog();
@@ -229,6 +234,7 @@ public partial class AppShell : Control
         Nav("home", "Home");
         Nav("research", "Research");
         Nav("bank", "Bank");
+        Nav("inventory", "Inventory");
         Section("TRAINING");
         Nav("skills", "Skills");
         Section("REALM");
@@ -261,6 +267,7 @@ public partial class AppShell : Control
         _refresh = ShellTheme.Btn("Refresh", () =>
         {
             if (Current is BankPanel) _ = RefreshLedger();
+            else if (Current is InventoryPanel) _ = RefreshInventory();
             else if (Current is CombatPanel) _ = RefreshCombat();
             else if (Current is SkillsPanel) _ = RefreshSkills();
             else if (Current is GuildPanel) _ = RefreshGuild();
@@ -299,10 +306,12 @@ public partial class AppShell : Control
         {
             HomePanel => "Refresh stores",
             BankPanel => "Refresh ledger",
+            InventoryPanel => "Refresh inventory",
             CombatPanel or SkillsPanel or GuildPanel or SettingsPanel => "Check sign-in",
             _ => "Refresh",
         };
         _refresh.TooltipText = panel is BankPanel ? "Fetch the confirmed practice ledger from the server"
+            : panel is InventoryPanel ? "Fetch the confirmed stores and practice vault from the server"
             : panel is CombatPanel or SkillsPanel or GuildPanel or SettingsPanel ? "Verify this account with the server"
             : "Fetch the confirmed stores and research from the server";
         App.SetScene(SceneFor(id));
@@ -401,6 +410,59 @@ public partial class AppShell : Control
         }
         foreach (var p in _panels.Values) p.OnViewChanged();
         return r;
+    }
+
+    /// <summary>
+    /// Inventory: two read-only calls under one busy section, both with the login token as the Bearer identity.
+    /// POST /api/research/fetch replaces the store copy (Food, Wood, Stone, Gold) and GET /auction replaces the
+    /// practice vault (Banners, Relics) — each only when its own reply is confirmed for this account, exactly as Home
+    /// and Bank apply them. A refused or failed half keeps that half's last confirmed view. A 401 returns to sign-in.
+    /// </summary>
+    public async Task<InventoryRead> RefreshInventory()
+    {
+        if (Busy) return null;
+        InventoryRefreshing = true;
+        SetBusy(true);
+        SetStatus("Asking the server for your stores and vault…");
+        const string fetch = "/api/research/fetch";
+        var stores = await App.Api.Call(fetch, null);
+        if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return null;
+        if (stores.Outcome == ApiOutcome.SignIn)
+        {
+            InventoryRefreshing = false;
+            SetBusy(false);
+            App.SignOut(stores.Message);
+            return new InventoryRead(stores, null);
+        }
+        if (stores.IsOk && !View.Apply(stores, fetch, null))
+            stores = new ApiResult(ApiOutcome.Unavailable, stores.Http, null, "The server reply did not confirm the store copy.");
+        if (stores.IsOk) UpdateStores();
+
+        var vault = await App.Api.Ledger();
+        if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return null;
+        InventoryRefreshing = false;
+        SetBusy(false);
+        if (vault.Outcome == ApiOutcome.SignIn)
+        {
+            App.SignOut(vault.Message);
+            return new InventoryRead(stores, vault);
+        }
+        if (vault.IsOk && !Ledger.Apply(vault, App.Session.AccountId))
+            vault = new ApiResult(ApiOutcome.Unavailable, vault.Http, null, "The server reply did not confirm a vault for this account.");
+        LastLedgerRead = vault;
+        var read = new InventoryRead(stores, vault);
+        LastInventoryRead = read;
+
+        string Half(string what, ApiResult r) => r.Outcome switch
+        {
+            ApiOutcome.Ok => $"{what} confirmed",
+            ApiOutcome.Refused => $"{what} refused: {r.Message}",
+            _ => $"{what} unavailable: {r.Message}",
+        };
+        var tone = stores.IsOk && vault.IsOk ? Tone.Good : stores.IsOk || vault.IsOk ? Tone.Neutral : Tone.Bad;
+        SetStatus($"{Half("Stores", stores)} · {Half("Vault", vault)}", tone);
+        foreach (var p in _panels.Values) p.OnViewChanged();
+        return read;
     }
 
     /// <summary>Checks sign-in from Combat through GET /me with the login token.</summary>

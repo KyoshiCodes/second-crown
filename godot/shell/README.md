@@ -6,7 +6,7 @@ that talk to the existing Node server. It is a separate Godot project. It does n
 
 **Day** uses dusk-brown panels over dusk scenes. **Snowy night** uses slate panels over night scenes, with snow outside and in the windows. Both styles
 use gold keyboard focus and selection accents, with a green primary action. The top bar shows the account and
-confirmed balances. Open **Home**, **Research** or **Bank** under **Hold**, **Skills** under **Training**, or **Guild** under **Realm**, and **Settings** under **Other**, on the left. Research details sit to the right,
+confirmed balances. Open **Home**, **Research**, **Bank** or **Inventory** under **Hold**, **Skills** under **Training**, or **Guild** under **Realm**, and **Settings** under **Other**, on the left. Research details sit to the right,
 with actions and server messages along the bottom.
 
 ## Open and run
@@ -33,7 +33,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/login.tscn` | `LoginScreen.cs` | Centred sign-in modal: server address, game token, or guest. |
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
-Panels (plain C# nodes inside the shell): `HomePanel` (resource cards with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone switcher and
+Panels (plain C# nodes inside the shell): `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards for stores and vault items with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone switcher and
 confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, with `SkillsView`), `GuildPanel` (status line and member list, with `GuildView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
@@ -80,7 +80,7 @@ well with a 4.5:1 target in both styles.
 
 ## Living resource icons
 
-`ResourceIcon.cs` draws one icon per Home resource card in the same opaque gold-rimmed well as the skill and tech icons.
+`ResourceIcon.cs` draws one icon per Home resource card and Inventory item card in the same opaque gold-rimmed well as the skill and tech icons.
 
 | Store | Icon | Motion |
 |---|---|---|
@@ -88,9 +88,11 @@ well with a 4.5:1 target in both styles.
 | Wood | Timber log | A soft glint crosses the end grain and the sprout sways |
 | Stone | Ashlar block | A soft highlight and faint dust pass over the block |
 | Gold | Coin over a stack | The coin turns gently with its crown visible |
+| Banners (Inventory) | Crimson swallowtail pennant with a gold chevron | The cloth ripples on its pole and a soft fold shadow travels along it |
+| Relics (Inventory) | Violet reliquary gem on a gold stand | A soft halo breathes and a gold mote circles slowly |
 
 Resource icons add one faint flake at the edge of each well in Snowy night, redraw at most 30 times per second and
-pause while Home is hidden. The main mark stays fully drawn through every loop, and the self-check holds it to 4.5:1
+pause while their page is hidden. The main mark stays fully drawn through every loop, and the self-check holds it to 4.5:1
 against the well in both styles.
 
 ## Living tech icons
@@ -154,6 +156,14 @@ Confirming clears the saved account and token and leaves the server address and 
   saw that listing state in a confirmed read, since ledger entries carry no event timestamp.
 - Sign in with a game token from a Discord-linked account to access the practice ledger. A guest's refresh gets
   a 403 with the reason below the vault balances. An enrolled account gets balances. A 401 returns to sign-in.
+- **Inventory** shows six item cards in a three-column grid: Food, Wood, Stone and Gold (tagged **Store**) from the
+  confirmed store copy, and Banners and Relics (tagged **Vault**) from the confirmed practice vault. Each card has a
+  living icon, the amount and the signed change between the two latest confirmed snapshots. **Refresh inventory**
+  in the panel or footer sends the login Bearer token on read-only `POST /api/research/fetch`, then read-only
+  `GET /auction`, as one busy step. Each card changes only after its own source passes the same confirmation as Home
+  or Bank. A guest's vault read is refused, so Banners and Relics say **Vault not open to this account** while the
+  store cards still update. The footer reports both halves. Pending reads and outages keep every card, and a 401
+  returns to sign-in.
 - **Combat** previews **Forest** and **Mountain pass**. The gold selection shows the current preview. Switching
   starts zero requests and the choice lasts for the session. **Check sign-in** in the panel or footer sends
   read-only `GET /me` with the login Bearer token. A complete HTTP 200 reply for that account with the server's
@@ -199,6 +209,8 @@ The windowed check captures every background in both styles after the scene fade
 of at least 7:1, enabled button labels of at least 4.5:1, and the motion redraw cap. It also checks wrong-token and
 connection errors and guest and saved-token sign-in. For Home it checks a pending and confirmed Stone change,
 equal-timestamp replies, a footer refresh outage, and card and icon contrast and redraws in both styles.
+For Inventory it checks a pending and confirmed Gold change, the guest's refused vault, that the other panels'
+confirmed times stay put, a footer refresh outage, vault fixtures, and all six cards and icon marks in both styles.
 For Research it presses Start and Claim on Field Drills, checks missing or short stores, confirms the cost,
 checks an early refusal and retries a failed claim after the 30-second server timer. It samples every tech card
 and icon mark and the icon redraw cap in both styles. For Combat it captures both zones in both styles,

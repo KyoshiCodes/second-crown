@@ -11,7 +11,8 @@ namespace SecondCrownShell;
 /// http://localhost:8787, a local <c>node server/index.mjs</c>). Uses its own session file, so a real sign-in on this
 /// PC is untouched. Walks the real screens against the real server:
 ///   login (day + night) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
-///   saved-token sign-in · Home resource cards with living icons (card Refresh waits for the server) · Research tech cards with living icons: card Start · early claim refused ·
+///   saved-token sign-in · Home resource cards with living icons (card Refresh waits for the server) · Inventory item
+///   cards with living icons (one Refresh reads stores and vault; each card waits for its own confirmed source) · Research tech cards with living icons: card Start · early claim refused ·
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
 ///   (guest refusal and fixture replies through the confirmation gate) · Combat sign-in check (GET /me) and zone
 ///   switch · Skills sign-in check with living icons · Guild sign-in check and roster availability · Settings account
@@ -191,6 +192,8 @@ public partial class ShellCheck : Node
             shell.FindChild("HomeRefresh", recursive: true, owned: false) is Button { Disabled: false },
             "an unavailable footer Refresh keeps the balance, change, and signed-in server visible");
 
+        await Inventory(shell);
+
         // ---- Research
         Click(shell, "Navresearch");
         await Frames();
@@ -299,6 +302,121 @@ public partial class ShellCheck : Node
 
         string bankToken = OS.GetEnvironment("SECOND_CROWN_SHELL_TEST_BANK_TOKEN");
         if (!string.IsNullOrWhiteSpace(bankToken)) await SignedInBank(bankToken);
+    }
+
+    /// <summary>
+    /// Inventory against the real server: six item cards, stores from POST /api/research/fetch and the vault from
+    /// GET /auction (refused for a guest). Raises Gold on the server, then checks that the card waits for the
+    /// confirmed read, that the refused vault leaves Banners and Relics unconfirmed, and that an outage keeps every card.
+    /// Leaves the style on Snowy night and Gold at 320 (Research only needs 20).
+    /// </summary>
+    private async Task Inventory(AppShell shell)
+    {
+        Click(shell, "Navinventory");
+        await Frames();
+        Expect(_app.Backdrop.Scene == BackdropScene.Hold && AllInventoryCards(shell) && InventoryAmount(shell, "Stone") == "60" &&
+            InventoryAmount(shell, "Banners") == "—" && InventoryStatus(shell, "Relics") == "Not confirmed yet" &&
+            shell.LastInventoryRead == null && !shell.Busy &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Text: "Refresh inventory" },
+            "Inventory shows six item cards with living icons, the confirmed stores, and sends nothing on open");
+
+        var raised = await _app.Api.Call("/api/guild/stores", new JsonObject
+        {
+            ["stores"] = new JsonObject { ["Food"] = 400, ["Wood"] = 300, ["Stone"] = 60, ["Gold"] = 320 },
+        });
+        Expect(raised.Body?["stores"] is JsonObject, $"raised test Gold reported ({raised.Outcome}: {raised.Message})");
+        long storesAt = shell.View.ConfirmedAtMs;
+        long combat = shell.Combat.ConfirmedAtMs, skills = shell.Skills.ConfirmedAtMs, guild = shell.Guild.ConfirmedAtMs;
+        long settings = shell.Settings.ConfirmedAtMs;
+        int requests = _app.Api.RequestsStarted;
+        Click(shell, "InventoryRefresh");
+        Expect(shell.Busy && shell.InventoryRefreshing && shell.View.ConfirmedAtMs == storesAt && InventoryAmount(shell, "Gold") == "300" &&
+            shell.FindChild("InventoryRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh inventory" },
+            "both Inventory refresh controls wait while the confirmed Gold card stays visible");
+        await WaitForIdle(shell);
+        var read = shell.LastInventoryRead;
+        Expect(_app.Api.RequestsStarted == requests + 2 && read?.Stores.IsOk == true && shell.View.ConfirmedAtMs > storesAt &&
+            InventoryAmount(shell, "Gold") == "320" && InventoryStatus(shell, "Gold") == "+20 since last update" &&
+            shell.FindChild("InventoryStatus_Gold", recursive: true, owned: false) is Label { ThemeTypeVariation: var goldTone } && goldTone == "Good" &&
+            InventoryStatus(shell, "Stone") == "No change since last update" && HomeAmount(shell, "Gold") == "320",
+            "a confirmed Inventory Refresh updates the Gold card and Home together");
+        Expect(read?.Vault?.Outcome == ApiOutcome.Refused && shell.LastLedgerRead == read.Vault && !shell.Ledger.HasView &&
+            InventoryAmount(shell, "Banners") == "—" && InventoryStatus(shell, "Banners") == "Vault not open to this account" &&
+            InventoryStatus(shell, "Relics") == "Vault not open to this account",
+            $"a refused vault read leaves Banners and Relics unconfirmed and says so ({read?.Vault?.Message})");
+        Expect(shell.Combat.ConfirmedAtMs == combat && shell.Skills.ConfirmedAtMs == skills && shell.Guild.ConfirmedAtMs == guild &&
+            shell.Settings.ConfirmedAtMs == settings, "an Inventory read leaves Combat, Skills, Guild and Settings alone");
+        CheckVaultTrend();
+
+        foreach (var (mode, style) in new[] { (ShellMode.Night, "night"), (ShellMode.Day, "day") })
+        {
+            _app.ApplyMode(mode);
+            string name = mode == ShellMode.Day ? "Day" : "Snowy night";
+            await Shot($"inventory_{style}");
+            ExpectReadable(shell, "Content", $"Inventory ({name})");
+            foreach (var (item, _) in InventoryPanel.Items)
+            {
+                ExpectReadable(shell, "InventoryCard_" + item, $"{item} item card ({name})");
+                if (shell.FindChild("InventoryIcon_" + item, recursive: true, owned: false) is ResourceIcon icon)
+                    ExpectReadableMark(icon, icon.KeyColor, icon.WellColor, $"{item} item icon ({name})");
+                else Expect(false, $"{item} item icon ({name}): nothing rendered to measure");
+            }
+            ExpectReadableButtons(shell, $"Inventory ({name})");
+            await ExpectIconCadence(InventoryPanel.Items.Select(i => shell.FindChild("InventoryIcon_" + i.Item, recursive: true, owned: false) as Control).ToArray(),
+                InventoryPanel.Items.Length, $"Inventory item icons ({name})");
+        }
+
+        storesAt = shell.View.ConfirmedAtMs;
+        _app.Api.SetBase("http://127.0.0.1:9");
+        Click(shell, "Refresh");
+        await WaitForIdle(shell);
+        _app.Api.SetBase(_url);
+        Expect(shell.LastInventoryRead is { Stores.Outcome: ApiOutcome.Unavailable, Vault.Outcome: ApiOutcome.Unavailable } &&
+            shell.View.ConfirmedAtMs == storesAt && InventoryAmount(shell, "Gold") == "320" &&
+            InventoryStatus(shell, "Gold") == "+20 since last update" &&
+            shell.FindChild("Status", recursive: true, owned: false) is Label { Text: var line } &&
+            line.StartsWith("Stores unavailable", StringComparison.Ordinal) &&
+            shell.FindChild("InventoryRefresh", recursive: true, owned: false) is Button { Disabled: false },
+            "an unavailable footer Refresh keeps every Inventory card and allows a retry");
+        _app.ApplyMode(ShellMode.Night);
+    }
+
+    private static string InventoryAmount(AppShell shell, string item) =>
+        (shell.FindChild("InventoryAmount_" + item, recursive: true, owned: false) as Label)?.Text ?? "";
+
+    private static string InventoryStatus(AppShell shell, string item) =>
+        (shell.FindChild("InventoryStatus_" + item, recursive: true, owned: false) as Label)?.Text ?? "";
+
+    private static bool AllInventoryCards(AppShell shell) => InventoryPanel.Items.All(i =>
+        shell.FindChild("InventoryName_" + i.Item, recursive: true, owned: false) is Label { Text: var n } && n == i.Item &&
+        shell.FindChild("InventoryIcon_" + i.Item, recursive: true, owned: false) is ResourceIcon icon && icon.IsVisibleInTree() &&
+        icon.Store == i.Item);
+
+    /// <summary>Fixture vault replies through the ledger gate: amounts and changes appear only from confirmed reads.</summary>
+    private void CheckVaultTrend()
+    {
+        const string me = "inventory-fixture";
+        var ledger = new LedgerView();
+        var trend = new VaultTrend();
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        ApiResult Reply(string banners, string relics, long at) => new(ApiOutcome.Ok, 200, new JsonObject
+        {
+            ["mode"] = "practice",
+            ["userId"] = me,
+            ["account"] = new JsonObject { ["gold"] = "5", ["iron"] = "0", ["banners"] = banners, ["relics"] = relics },
+            ["listings"] = new JsonArray(),
+        }, "") { ServerDateMs = at };
+        Expect(ledger.Apply(Reply("1", "0", now), me) && InventoryPanel.VaultAmount(ledger, "Banners") == 1 &&
+            InventoryPanel.VaultAmount(ledger, "Relics") == 0, "a confirmed vault fills the Banners and Relics amounts");
+        trend.Observe(ledger);
+        Expect(!ledger.Apply(Reply("9", "9", 0), me) && InventoryPanel.VaultAmount(ledger, "Banners") == 1,
+            "a vault reply without the server's Date cannot change the cards");
+        Expect(ledger.Apply(Reply("3", "0", now), me), "a second confirmed vault can share the first one's time");
+        trend.Observe(ledger);
+        trend.Observe(ledger);
+        Expect(trend.Change("Banners") == 2 && trend.Change("Relics") == 0,
+            "Inventory computes vault changes between confirmed reads and keeps them across redraws");
     }
 
     /// <summary>
@@ -867,6 +985,13 @@ public partial class ShellCheck : Node
             shell.FindChild("BankStatus", recursive: true, owned: false) is Label { Visible: true } status &&
             status.Text.Contains("last confirmed ledger"), "outage keeps confirmed cards visible and explains their status");
         Expect(shell.View.ConfirmedAtMs == home && home > 0, "Bank reads leave the confirmed Home and Research snapshot intact");
+        Click(shell, "Navinventory");
+        Click(shell, "InventoryRefresh");
+        await WaitForIdle(shell);
+        Expect(shell.LastInventoryRead?.Vault?.IsOk == true && shell.Ledger.Vault != null &&
+            InventoryAmount(shell, "Banners") == InventoryPanel.VaultAmount(shell.Ledger, "Banners")?.ToString("N0") &&
+            InventoryAmount(shell, "Relics") == InventoryPanel.VaultAmount(shell.Ledger, "Relics")?.ToString("N0"),
+            "a Discord account's Inventory shows the confirmed vault Banners and Relics");
         _app.Api.Token = "not-a-real-token";
         var expired = await shell.RefreshLedger();
         Expect(expired?.Outcome == ApiOutcome.SignIn && _app.Screen is LoginScreen && !_app.Session.HasToken, "a Bank 401 clears the session");
