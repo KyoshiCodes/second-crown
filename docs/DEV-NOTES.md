@@ -1,3 +1,9 @@
+## 2026-12-02 — Shell Bank ledger cards and ink pips
+
+- **Panel.** `BankPanel._entries` is a `GridContainer` (`BankEntries`, `Columns = 2`, 10 px gaps). `OnViewChanged` still rebuilds it only when `LedgerView.Revision` moves, so pending and failed reads never touch the cards. `EntryCard(LedgerEntry, Func<ShellMode>)` is public and static. It uses the opaque `Card` variation because the 75% `Row` let the Day vault lanterns pull the edge contrast to 6.5:1.
+- **Pip.** `InkPip(status, id)`. `KeyColor` is the cream feather (`0.95, 0.90, 0.76`), and `InkColor` maps open → `BrightGold`, sold → `Good`, other → grey. The loop is a 4.2 s write / lift / dry cycle on `SceneBackdrop.MotionStep`. The seed is a stable string hash of the id, not `GetHashCode`, so the stagger matches across runs.
+- **Check.** `ShellCheck.BankPipSample` runs after `CheckLedgerReplies` on the guest path. It adds a `BankPipSample` grid of three fixture `EntryCard`s next to `BankEntries` inside a `try/finally`, captures `shell_bank_cards_{day,night}.png` and runs `ExpectReadable`, `ExpectReadableMark` and `ExpectIconCadence`. It then asserts `RequestsStarted` is unchanged and `Ledger.HasView` is still false. `SignedInBank` also measures the newest real card's pip.
+
 ## 2026-12-02 — Shell Skills XP bars
 
 - **Panel.** `SkillsPanel.SkillCard` uses `SkillProgress<Kind>`, the 12 px `SkillXp<Kind>` bar (`MinValue` 0, `MaxValue` 1, percentage hidden) and `SkillXpText<Kind>`. The Account check card reports the sign-in time and refresh errors.

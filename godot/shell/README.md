@@ -33,7 +33,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/login.tscn` | `LoginScreen.cs` | Centred sign-in modal: server address, game token, or guest. |
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
-Panels (plain C# nodes inside the shell): `CharacterPanel` (hero summary with a `HeroPortrait` living portrait, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards for stores and vault items with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone cards with `ZoneIcon` living icons and
+Panels (plain C# nodes inside the shell): `CharacterPanel` (hero summary with a `HeroPortrait` living portrait, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards for stores and vault items with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (ledger cards with `InkPip` living ink pips, with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone cards with `ZoneIcon` living icons and
 confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, progress lines and placeholder XP bars, with `SkillsView`), `GuildPanel` (status line and member list, with `GuildView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
@@ -90,6 +90,22 @@ mark to 4.5:1 against the well in both styles.
 
 Snowy night adds one faint flake near each well's edge. Icons redraw at most 30 times per second and pause while
 Combat is hidden. The self-check holds the pine green and the snow cap to 4.5:1 against the well in both styles.
+
+## Living ink pips
+
+`InkPip.cs` draws one pip on each Bank ledger card, in a 36 px opaque gold-rimmed well like the other icons.
+
+| Part | Motion |
+|---|---|
+| Quill | A cream quill writes a short wavy stroke, lifts and returns to the ink blot |
+| Stroke | The fresh ink fades before the next stroke |
+| Ink blot | Breathes gently under the nib |
+
+The ink is tinted by the entry's status: gold for **Open**, green for **Sold** and grey for **Withdrawn**. The quill
+stays the same cream in every style. Each entry's id staggers its loop, the same way every run, so neighbouring
+cards do not write in step. Snowy night adds one faint flake near the well's edge. Pips redraw at most 30 times per
+second, pause while Bank is hidden and send no requests. The self-check holds the quill to 4.5:1 against the well
+in both styles.
 
 ## Living skill icons
 
@@ -178,7 +194,9 @@ Confirming clears the saved account and token and leaves the server address and 
   The actions are disabled while waiting. The cost becomes **Paid** after a confirmed debit. The countdown uses
   server time plus elapsed time on the device and can enable **Claim**. **Complete** requires the server to confirm
   the claim. A refusal or outage keeps the last confirmed progress and explains the error in the footer.
-- **Bank** reads the practice vault (Gold, Iron, Banners, Relics) and up to 60 listing cards. Both **Refresh ledger**
+- **Bank** reads the practice vault (Gold, Iron, Banners, Relics) and up to 60 ledger cards in a two-column grid,
+  newest first. Each card shows a living ink pip, the first-seen time, the status (**Open**, **Sold** or
+  **Withdrawn**) and the entry text, in bold when it involves you. Both **Refresh ledger**
   buttons send read-only `GET /auction` with the login Bearer token. A complete HTTP 200 reply for that account,
   stamped with the server's HTTP `Date`, confirms the view. Pending and failed reads keep the last confirmed
   balances and cards visible. An identical list keeps its existing cards. Each time shows when the shell first
@@ -260,7 +278,9 @@ it checks account confirmation, roster availability, outage retention, card cont
 styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
 keyboard cancellation and saved-session clearing. It captures the cards and dialog in both styles and checks
 the redraw cap. For Bank it checks the guest's 403 refusal and rejects
-fixture replies with a wrong account, missing `Date` or invalid listing. It requires a loopback address and uses
+fixture replies with a wrong account, missing `Date` or invalid listing. It builds three sample ledger cards (open,
+sold, withdrawn) beside the empty guest grid. It measures card contrast, pip contrast and pip redraws in both
+styles, then removes them and checks that no request was sent and the ledger is unchanged. It requires a loopback address and uses
 `user://shell_check_session.json`.
 
 To also exercise a populated Bank, use an enrolled Discord-linked test account with at least one listing on this
@@ -271,7 +291,7 @@ Enter its game token in the Godot PowerShell window before running the same self
 $env:SECOND_CROWN_SHELL_TEST_BANK_TOKEN = Read-Host "Enter the local Bank test token"
 ```
 
-This adds Guild's sign-in check with the disposable account, confirmed and failed ledger reads, and populated Bank screenshots in both styles.
+This adds Guild's sign-in check with the disposable account, confirmed and failed ledger reads, and populated Bank screenshots in both styles, including the newest real card's ink pip.
 
 Look for `SHELL CHECK ok`. Screenshots are saved to `godot/shell/exports/shell_*.png`. Press **Ctrl+C** in the
 first PowerShell window to stop Node.

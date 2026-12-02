@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Bank ledger cards and living ink pips
+
+- **Ledger cards** (`godot/shell/scripts/BankPanel.cs`). **Recent listings** is now a two-column `GridContainer` (`BankEntries`, `BankPanel.Columns = 2`) of opaque `Card` boxes (`Entry<id>`), newest first, still capped at 60. Each card has a living ink pip (`InkPip_<id>`), the first-confirmed time (`EntryTime_<id>`), a status word (Open, Sold or Withdrawn) and the entry text (`EntryText_<id>`, bold when it involves you). `BankPanel.EntryCard(entry, mode)` is now public so the check can build sample cards.
+- **Living ink pips** (new `godot/shell/scripts/InkPip.cs`). A 36 px opaque gold-rimmed well holds a cream quill. Its nib writes a short wavy stroke, lifts and returns, the stroke's ink fades, and the blot under the nib breathes. The ink takes the status tint: gold for open, green for sold, grey for withdrawn. Each entry's id staggers the loop the same way every run. Snowy night adds one faint flake. Redraws at most 30 times per second, pauses while hidden, sends no requests.
+- **Unchanged.** Both **Refresh ledger** buttons send read-only `GET /auction` with the login Bearer token. Cards are rebuilt only when a confirmed reply changes `LedgerView.Revision`. Pending, refused and failed reads keep the last confirmed cards.
+- **Check.** A guest's ledger is refused, so the check builds three sample cards (open, sold, withdrawn) beside the empty grid, measures them in both styles and removes them. It then confirms zero requests and an untouched ledger. The optional Discord-linked run also measures the newest real card's pip. `SHELL CHECK ok 399/399`. Card panels 7.6:1 (Day) and 8.3:1 (Snowy night). Pip quill marks 13.9:1 to 15.3:1. Pips redraw 29 to 30 times per second.
+- No changes to `packages/*`, `server/`, `godot/buildings/` or `godot/core/`.
+
 ## 2026-12-02 — Godot shell Skills XP readability
 
 - Raised XP track height to 12 px, clarified the outline in both styles and used brighter, larger XP labels with a flat gold fill palette.

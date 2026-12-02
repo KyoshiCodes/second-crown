@@ -16,7 +16,7 @@ namespace SecondCrownShell;
 ///   saved-token sign-in · Home resource cards with living icons (card Refresh waits for the server) · Inventory item
 ///   cards with living icons (one Refresh reads stores and vault; each card waits for its own confirmed source) · Research tech cards with living icons: card Start · early claim refused ·
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
-///   (guest refusal and fixture replies through the confirmation gate) · Combat zone cards with living icons (Select sends nothing;
+///   (guest refusal and fixture replies through the confirmation gate; ledger cards with living ink pips) · Combat zone cards with living icons (Select sends nothing;
 ///   Refresh status waits for GET /me) · Character hero summary (GET /me) with a living portrait · Skills sign-in check with living icons, progress lines and placeholder XP bars · Guild sign-in check and roster availability · Settings account
 ///   summary, sign-in check and confirmed log out.
 /// A local Discord test token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN also checks confirmed reads and outage retention.
@@ -463,6 +463,59 @@ public partial class ShellCheck : Node
         await Shot("bank_refused_day");
         ExpectReadable(shell, "Content", "Bank empty (Day)");
         CheckLedgerReplies(_app.Session.AccountId);
+        await BankPipSample(shell);
+    }
+
+    /// <summary>
+    /// A guest's ledger is refused, so the real Bank grid stays empty. To measure the living ink pips anyway, this
+    /// builds three check-only cards (open, sold, withdrawn) with <see cref="BankPanel.EntryCard"/> beside the empty
+    /// grid, measures them in both styles, and removes them. They never touch <see cref="AppShell.Ledger"/>.
+    /// </summary>
+    private async Task BankPipSample(AppShell shell)
+    {
+        int requests = _app.Api.RequestsStarted;
+        if (shell.FindChild("BankEntries", recursive: true, owned: false) is not GridContainer grid)
+        {
+            Expect(false, "Bank ledger cards sit in a grid");
+            return;
+        }
+        Expect(grid.Columns == BankPanel.Columns && grid.GetChildCount() == 0, "Bank ledger cards sit in an empty grid until a confirmed read");
+        long at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var sample = new GridContainer { Name = "BankPipSample", Columns = BankPanel.Columns, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        var entries = new[]
+        {
+            new LedgerEntry("sample-open", "open", "You listed 2 Iron for 15 gold.", true, at),
+            new LedgerEntry("sample-sold", "sold", "Ash sold 1 Relic for 90 gold.", false, at - 60_000),
+            new LedgerEntry("sample-wd", "cancelled", "Bea withdrew 4 Iron.", false, at - 120_000),
+        };
+        foreach (var e in entries) sample.AddChild(BankPanel.EntryCard(e, () => _app.Mode));
+        grid.GetParent().AddChild(sample);
+        try
+        {
+            foreach (var (mode, style) in new[] { (ShellMode.Day, "day"), (ShellMode.Night, "night") })
+            {
+                _app.ApplyMode(mode);
+                await Shot($"bank_cards_{style}");
+                foreach (var e in entries)
+                {
+                    ExpectReadable(shell, "Entry" + e.Id, $"{e.Status} ledger card ({style})");
+                    if (sample.FindChild("InkPip_" + e.Id, recursive: true, owned: false) is InkPip pip &&
+                        sample.FindChild("EntryTime_" + e.Id, recursive: true, owned: false) is Label { Text.Length: > 0 } &&
+                        sample.FindChild("EntryText_" + e.Id, recursive: true, owned: false) is Label { Text: var text } && text == e.Text)
+                        ExpectReadableMark(pip, pip.KeyColor, pip.WellColor, $"{e.Status} ink pip ({style})");
+                    else Expect(false, $"{e.Status} ledger card ({style}): no pip, time or text rendered");
+                }
+                await ExpectIconCadence(entries.Select(e => sample.FindChild("InkPip_" + e.Id, recursive: true, owned: false) as Control).ToArray(),
+                    entries.Length, $"Bank ink pips ({style})");
+            }
+        }
+        finally
+        {
+            sample.GetParent().RemoveChild(sample);
+            sample.QueueFree();
+        }
+        Expect(!shell.Ledger.HasView && grid.GetChildCount() == 0 && _app.Api.RequestsStarted == requests,
+            "ink pips are purely visual: no requests and no change to the confirmed ledger");
     }
 
     /// <summary>
@@ -1115,6 +1168,12 @@ public partial class ShellCheck : Node
             await Shot($"bank_entries_{style}");
             ExpectReadable(shell, "BankVault", $"Bank vault ({style})");
             ExpectReadable(shell, "BankLedger", $"Bank listings ({style})");
+            if (first.FindChild("InkPip_*", recursive: true, owned: false) is InkPip pip)
+            {
+                ExpectReadableMark(pip, pip.KeyColor, pip.WellColor, $"newest ledger card's ink pip ({style})");
+                await ExpectIconCadence(new Control[] { pip }, 1, $"newest ledger card's ink pip ({style})");
+            }
+            else Expect(false, $"newest ledger card ({style}): no ink pip rendered");
         }
         Click(shell, "BankRefresh");
         Expect(shell.LedgerRefreshing && cards.GetChild(0) == first, "pending refresh keeps the confirmed cards visible");

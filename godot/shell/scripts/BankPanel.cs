@@ -7,18 +7,20 @@ namespace SecondCrownShell;
 
 /// <summary>
 /// Bank: the server's practice ledger (GET /auction, read-only) as the server last confirmed it for this account.
-/// A vault card holds the practice balances; below it each ledger entry is a small card with its time and text,
-/// newest first. "Refresh ledger" (here and in the bottom bar) asks the server again; the cards change only after a
+/// A vault card holds the practice balances; below it a Melvor-style grid of small ledger cards, newest first: each
+/// shows the time the entry was first confirmed, its status, the entry text and a living <see cref="InkPip"/> whose
+/// ink takes the status tint. "Refresh ledger" (here and in the bottom bar) asks the server again; the cards change only after a
 /// confirmed reply (<see cref="LedgerView.Apply"/>). The server allows the ledger only for Discord accounts, so a
 /// guest sees the server's refusal in the empty state. Nothing here is computed locally.
 /// </summary>
 public partial class BankPanel : ShellPanel
 {
     public const int MaxCards = 60;
+    public const int Columns = 2;
 
     private readonly Dictionary<string, Label> _vault = new();
     private Label _confirmed, _readStatus, _vaultNote, _empty, _count;
-    private VBoxContainer _entries;
+    private GridContainer _entries;
     private Button _refresh;
     private int _shownRevision = -1;
 
@@ -85,8 +87,9 @@ public partial class BankPanel : ShellPanel
         _empty = ShellTheme.Text("", "Dim", wrap: true);
         _empty.Name = "BankEmpty";
         ledger.AddChild(_empty);
-        _entries = ShellTheme.Column(6);
-        _entries.Name = "BankEntries";
+        _entries = new GridContainer { Name = "BankEntries", Columns = Columns, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _entries.AddThemeConstantOverride("h_separation", 10);
+        _entries.AddThemeConstantOverride("v_separation", 10);
         ledger.AddChild(_entries);
     }
 
@@ -130,30 +133,43 @@ public partial class BankPanel : ShellPanel
         if (_shownRevision == v.Revision) return;
         _shownRevision = v.Revision;
         foreach (var child in _entries.GetChildren()) { _entries.RemoveChild(child); child.QueueFree(); }
-        for (int i = 0; i < v.Entries.Count && i < MaxCards; i++) _entries.AddChild(EntryCard(v.Entries[i]));
+        for (int i = 0; i < v.Entries.Count && i < MaxCards; i++) _entries.AddChild(EntryCard(v.Entries[i], () => Shell.App.Mode));
     }
 
-    private static Control EntryCard(LedgerEntry e)
+    /// <summary>One ledger card: a living ink pip, the first-confirmed time and status, then the entry text.
+    /// Built only from a confirmed <see cref="LedgerEntry"/>; the shell check also builds one to measure the pip.</summary>
+    public static Control EntryCard(LedgerEntry e, Func<ShellMode> mode)
     {
-        var card = new PanelContainer { Name = "Entry" + e.Id, ThemeTypeVariation = "Row" };
-        var line = ShellTheme.RowBox(12);
+        var card = new PanelContainer { Name = "Entry" + e.Id, ThemeTypeVariation = "Card", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var line = ShellTheme.RowBox(10);
+        line.MouseFilter = MouseFilterEnum.Ignore;
         card.AddChild(line);
-        var when = ShellTheme.Column(0);
-        when.CustomMinimumSize = new Vector2(78f, 0f);
-        when.AddChild(ShellTheme.Text(ShellTheme.Clock(e.SeenAtMs), "HudValue"));
+        line.AddChild(new InkPip(e.Status, e.Id) { Name = "InkPip_" + e.Id, Mode = mode });
+
+        var col = ShellTheme.Column(2);
+        col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        col.MouseFilter = MouseFilterEnum.Ignore;
+        line.AddChild(col);
+        var head = ShellTheme.RowBox(6);
+        head.MouseFilter = MouseFilterEnum.Ignore;
+        col.AddChild(head);
+        var when = ShellTheme.Text(ShellTheme.Clock(e.SeenAtMs), "HudValue");
+        when.Name = "EntryTime_" + e.Id;
+        when.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        head.AddChild(when);
         var (statusText, statusTone) = e.Status switch
         {
             "open" => ("Open", "FieldLabel"),
             "sold" => ("Sold", "Good"),
             _ => ("Withdrawn", "Dim"),
         };
-        var status = ShellTheme.Text(statusText, statusTone);
-        when.AddChild(status);
-        line.AddChild(when);
+        head.AddChild(ShellTheme.Text(statusText, statusTone));
         var text = ShellTheme.Text(e.Text, e.Mine ? "Subheading" : null, wrap: true);
+        text.Name = "EntryText_" + e.Id;
         text.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        text.VerticalAlignment = VerticalAlignment.Center;
-        line.AddChild(text);
+        col.AddChild(text);
+        foreach (var l in new Control[] { when, text }) l.MouseFilter = MouseFilterEnum.Ignore;
+
         var seen = DateTimeOffset.FromUnixTimeMilliseconds(e.SeenAtMs).ToLocalTime();
         card.TooltipText = $"First seen in a confirmed read at {seen:g}" + (e.Mine ? " · involves you" : "");
         return card;
