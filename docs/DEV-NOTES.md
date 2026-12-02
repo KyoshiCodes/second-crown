@@ -1,10 +1,10 @@
 ## 2026-12-02 — Shell Character panel
 
-- **Panel.** `CharacterPanel` (sidebar id `character`, under **Training**, backdrop `BackdropScene.Guild` via `AppShell.SceneFor`). The top bar already owns a label named `CharacterName`, so the panel's name field is `CharacterAccountName`; keep `FindChild` names unique.
-- **View.** `CharacterView : IAccountCheck` reuses `CombatView.ConfirmedTime` (same ID, HTTP 200, server `Date`) and also requires a nonblank `name` and `kind`. `motto` and `crest` are optional, but a non-string value rejects the reply. It is not seeded from the sign-in reply, so the panel only ever shows what a Character refresh confirmed. `Revision` counts confirmed replies.
-- **Refresh.** `AppShell.RefreshCharacter` → `CheckAccount(Character, …)`, with `CharacterRefreshing` and `LastCharacterRead` alongside the other account checks. The footer button maps `CharacterPanel` to **Refresh character**.
-- **Portrait.** `HeroPortrait` is a code-drawn `Control` like `SkillIcon`: well from the theme's `LineEdit` fill, `KeyColor` = the armour colour for the contrast check, `SceneBackdrop.MotionStep` for the 30 Hz cap. `Crest` and `Mode` are delegates read every frame. `BannerFor(crest)` maps sun, moon, wolf and oak, and hashes other ids with a fixed char sum (not `string.GetHashCode`, which is randomised per process).
-- **Check.** `Character(shell)` plus a `character` entry in `Backgrounds`, which captures `shell_character_day.png` and `shell_character_night.png`.
+- **Panel.** `CharacterPanel` uses the Guild hall backdrop. `CharacterHeroName` is the single display name in this panel, while `CharacterConfirmed` is the **Last profile check**. The stats card labels its empty values as a preview.
+- **View.** `CharacterView : IAccountCheck` reuses `CombatView.ConfirmedTime` for a same-account HTTP 200 with a server `Date`. It requires a nonblank `name` and `kind`. Optional `motto` and `crest` must be strings when present. `Revision` counts each confirmed refresh even when the HTTP date repeats.
+- **Refresh.** Both **Refresh character** buttons use `AppShell.RefreshCharacter` and the login Bearer token through `CheckAccount`. Character shows profile-specific status text. A failed reply leaves the last validated summary and the portrait crest visible.
+- **Portrait.** `HeroPortrait` reads the confirmed crest from `CharacterView`. The face stays anchored while the shoulders breathe on a six-second cycle. The banner fold, blink, glint and two Snowy night flakes remain under the existing 30 Hz cap.
+- **Check.** `Character(shell)` sends a profile edit for the guest it created on the loopback server and checks the card and crest before, during and after refresh. Outages and malformed fixtures preserve the prior view. `Backgrounds` captures and samples Character in both styles.
 
 ## 2026-12-02 — Shell Inventory panel
 

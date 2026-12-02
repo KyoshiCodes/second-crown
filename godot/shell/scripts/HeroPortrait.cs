@@ -10,7 +10,7 @@ namespace SecondCrownShell;
 ///   · the chest and shoulders rise and fall in a slow breath
 ///   · the banner behind ripples and the cloak sways a little
 ///   · a soft glint crosses the circlet every few seconds
-///   · Snowy night adds three faint flakes near the edges of the well
+///   · Snowy night adds two faint flakes near the edges of the well
 /// The banner takes its colour from the confirmed crest (<see cref="Crest"/>); before a confirmed read it stays a
 /// neutral grey-blue. Motion advances at most 30 times per second (<see cref="SceneBackdrop.MotionStep"/>) and stops
 /// while the portrait is hidden. Purely visual: no state of its own, no requests.
@@ -115,30 +115,30 @@ public partial class HeroPortrait : Control
         for (int i = 0; i <= steps; i++)
         {
             float t = i / (float)steps;
-            float wave = Mathf.Sin(_time * 1.3f + t * 3.2f) * 0.012f * t;
+            float wave = Mathf.Sin(_time * 0.85f + t * 3.2f) * 0.007f * t;
             float y = 0.11f + t * 0.62f;
             points[i] = U(0.24f + wave, y);
             points[steps * 2 + 2 - i] = U(0.76f + wave, y);
         }
-        float tail = Mathf.Sin(_time * 1.3f + 3.2f) * 0.012f;
+        float tail = Mathf.Sin(_time * 0.85f + 3.2f) * 0.007f;
         // The tail notch sits between the left bottom and the right bottom corners.
         points[steps + 1] = U(0.50f + tail, 0.63f);
         DrawColoredPolygon(points, cloth);
         // A soft fold that drifts across the cloth.
-        float fold = Frac(_time / 5.0f);
+        float fold = Frac(_time / 7.0f);
         float fx = 0.28f + fold * 0.44f;
-        DrawLine(U(fx, 0.13f), U(fx + 0.01f, 0.66f), new Color(Colors.Black, 0.10f * Mathf.Sin(fold * Mathf.Pi)), 0.05f * W);
+        DrawLine(U(fx, 0.13f), U(fx + 0.01f, 0.66f), new Color(Colors.Black, 0.07f * Mathf.Sin(fold * Mathf.Pi)), 0.05f * W);
         // Gold trim along the top.
         DrawLine(U(0.24f, 0.13f), U(0.76f, 0.13f), new Color(ShellTheme.DeepGold, 0.85f), Mathf.Max(1.5f, 0.012f * W), true);
     }
 
     private void DrawBust()
     {
-        // One slow breath (about 4.2 s): shoulders rise a little and the chest widens a touch.
-        float breath = (Mathf.Sin(_time * Mathf.Tau / 4.2f) + 1f) * 0.5f;
-        float rise = breath * 0.012f;
-        float widen = 1f + breath * 0.018f;
-        float sway = Mathf.Sin(_time * 0.8f) * 0.008f;
+        // The breath moves the shoulders and chest while the face stays in place.
+        float breath = (Mathf.Sin(_time * Mathf.Tau / 6.0f) + 1f) * 0.5f;
+        float rise = breath * 0.006f;
+        float widen = 1f + breath * 0.010f;
+        float sway = Mathf.Sin(_time * 0.65f) * 0.004f;
 
         // Cloak behind the shoulders, swaying slightly at the hem.
         DrawColoredPolygon(new[]
@@ -163,10 +163,8 @@ public partial class HeroPortrait : Control
         DrawLine(U(cx, 0.68f - rise), U(cx, 0.95f), ArmorShade, Mathf.Max(1.5f, 0.012f * W), true);
         DrawCircle(U(cx, 0.68f - rise), 0.028f * W, ShellTheme.BrightGold);
 
-        // Neck and head, which rise slightly less than the shoulders.
-        float headRise = rise * 0.6f;
-        DrawRect(new Rect2(U(cx - 0.05f, 0.53f - headRise), new Vector2(0.10f * Size.X, 0.10f * Size.Y)), Skin.Darkened(0.12f));
-        var head = U(cx, 0.43f - headRise);
+        DrawRect(new Rect2(U(cx - 0.05f, 0.53f), new Vector2(0.10f * Size.X, 0.10f * Size.Y)), Skin.Darkened(0.12f));
+        var head = U(cx, 0.43f);
         float r = 0.13f * W;
         DrawCircle(head, r, Skin);
         // Hair cap over the top of the head.
@@ -178,7 +176,8 @@ public partial class HeroPortrait : Control
         }
         DrawColoredPolygon(hair, Hair);
         // Eyes: a slow blink every few seconds.
-        float blink = Frac(_time / 5.6f) > 0.97f ? 0.25f : 1f;
+        float blinkPhase = Frac(_time / 7.2f);
+        float blink = blinkPhase < 0.04f ? 1f - 0.72f * Mathf.Sin(blinkPhase / 0.04f * Mathf.Pi) : 1f;
         foreach (float side in new[] { -1f, 1f })
             DrawRect(new Rect2(head + new Vector2(side * r * 0.40f - r * 0.10f, r * 0.05f), new Vector2(r * 0.20f, r * 0.14f * blink)), Hair.Darkened(0.4f));
 
@@ -193,23 +192,23 @@ public partial class HeroPortrait : Control
             DrawColoredPolygon(new[] { new Vector2(px - r * 0.14f, cy), new Vector2(px, cy - h), new Vector2(px + r * 0.14f, cy) }, ShellTheme.DeepGold);
         }
         DrawCircle(new Vector2(head.X, cy + r * 0.12f), r * 0.09f, new Color(0.86f, 0.24f, 0.26f));
-        float g = Frac(_time / 4.0f);
+        float g = Frac(_time / 6.4f);
         if (g < 0.35f)
         {
             float k = g / 0.35f;
             var p = new Vector2(band.Position.X + band.Size.X * k, cy + r * 0.12f);
-            DrawCircle(p, r * 0.16f, new Color(Colors.White, 0.35f * Mathf.Sin(k * Mathf.Pi)), antialiased: true);
+            DrawCircle(p, r * 0.12f, new Color(Colors.White, 0.20f * Mathf.Sin(k * Mathf.Pi)), antialiased: true);
         }
     }
 
     private void DrawWellSnow()
     {
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 2; i++)
         {
-            float x = (i == 1 ? 0.92f : 0.08f + i * 0.02f) + Mathf.Sin(_time * 0.6f + i * 1.9f) * 0.01f;
-            float t = Frac(_time * 0.055f + i * 0.33f);
+            float x = (i == 0 ? 0.08f : 0.92f) + Mathf.Sin(_time * 0.45f + i * 1.9f) * 0.006f;
+            float t = Frac(_time * 0.042f + i * 0.45f);
             float y = 0.06f + t * 0.86f;
-            DrawCircle(U(x, y), Mathf.Max(0.9f, 0.012f * W), new Color(0.92f, 0.95f, 1f, 0.32f * Mathf.Sin(t * Mathf.Pi)));
+            DrawCircle(U(x, y), Mathf.Max(0.9f, 0.010f * W), new Color(0.92f, 0.95f, 1f, 0.20f * Mathf.Sin(t * Mathf.Pi)));
         }
     }
 }

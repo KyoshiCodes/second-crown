@@ -16,7 +16,7 @@ public sealed class CharacterView : IAccountCheck
     public string Motto { get; private set; } = "";
     /// <summary>The account's crest id from the web game (the server's default is "sun").</summary>
     public string Crest { get; private set; } = "";
-    /// <summary>Counts confirmed replies, so the portrait can tell a new summary from a redraw.</summary>
+    /// <summary>Counts confirmed replies, including replies that share an HTTP Date.</summary>
     public int Revision { get; private set; }
 
     /// <summary>Validates the whole reply before replacing the summary: same account ID, server <c>Date</c>, a
@@ -31,7 +31,7 @@ public sealed class CharacterView : IAccountCheck
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(kind)) return false;
         string motto = ShellApi.Str(body, "motto");
         string crest = ShellApi.Str(body, "crest");
-        if ((body["motto"] != null && motto == null) || (body["crest"] != null && crest == null)) return false;
+        if ((body.ContainsKey("motto") && motto == null) || (body.ContainsKey("crest") && crest == null)) return false;
         ConfirmedAtMs = server;
         AccountName = name.Trim();
         Kind = kind.Trim();

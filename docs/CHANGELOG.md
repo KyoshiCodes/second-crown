@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Character profile and portrait polish
+
+- Shows the account name once and lets long mottos wrap. Labels the timestamp **Last profile check** and presents Level, Might, Guard and Renown as a stats preview.
+- Keeps the portrait's face steady through a slower breathing cycle. Softened the banner, circlet glint and blink and reduced Snowy night to two faint edge flakes.
+- Uses profile-specific refresh feedback and validates optional fields before applying the reply. The windowed check edits a disposable Node profile and verifies the motto and banner wait for a successful refresh.
+
 ## 2026-12-02 — Godot shell Character panel and living hero portrait
 
 - **Character panel** (new `godot/shell/scripts/CharacterPanel.cs`). New **Character** sidebar entry under **Training**, over the Guild hall backdrop. The hero card (`CharacterHero`) holds the living portrait, the hero name (`CharacterHeroName`), a status line (`CharacterStatusLine`) and a stats grid: Name (`CharacterAccountName`), Account type (`CharacterKind`), Motto (`CharacterMotto`), Crest (`CharacterCrest`) and Last confirmed sign-in (`CharacterConfirmed`). A **Hero stats** card (`CharacterPlanned`) lists Level, Might, Guard and Renown as **Soon** placeholders.

@@ -22,11 +22,11 @@ public partial class CharacterPanel : ShellPanel
 
     private HeroPortrait _portrait;
     private Label _heroName, _statusLine, _readStatus;
-    private Label _name, _kind, _motto, _crest, _confirmed;
+    private Label _kind, _motto, _crest, _confirmed;
     private Button _refresh;
 
     public override string Title => "Character";
-    public override string Subtitle => "Your hero, as the server last confirmed it.";
+    public override string Subtitle => "Your profile and a preview of hero stats.";
 
     protected override void Build()
     {
@@ -54,10 +54,8 @@ public partial class CharacterPanel : ShellPanel
         var side = ShellTheme.Column(6);
         side.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         row.AddChild(side);
-        _heroName = ShellTheme.Text("", "Heading");
+        _heroName = ShellTheme.Text("", "Heading", wrap: true);
         _heroName.Name = "CharacterHeroName";
-        _heroName.ClipText = true;
-        _heroName.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         side.AddChild(_heroName);
         _statusLine = ShellTheme.Text("", "Dim", wrap: true);
         _statusLine.Name = "CharacterStatusLine";
@@ -71,20 +69,17 @@ public partial class CharacterPanel : ShellPanel
             var c = ShellTheme.Text(caption, "Dim");
             c.CustomMinimumSize = new Vector2(150f, 0f);
             grid.AddChild(c);
-            var v = ShellTheme.Text("—");
+            var v = ShellTheme.Text("—", wrap: true);
             v.Name = name;
             v.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            v.ClipText = true;
-            v.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
             v.MouseFilter = MouseFilterEnum.Pass;
             grid.AddChild(v);
             return v;
         }
-        _name = Field("Name", "CharacterAccountName");
         _kind = Field("Account type", "CharacterKind");
         _motto = Field("Motto", "CharacterMotto");
         _crest = Field("Crest", "CharacterCrest");
-        _confirmed = Field("Last confirmed sign-in", "CharacterConfirmed");
+        _confirmed = Field("Last profile check", "CharacterConfirmed");
         side.AddChild(grid);
 
         var foot = ShellTheme.RowBox(10);
@@ -93,7 +88,7 @@ public partial class CharacterPanel : ShellPanel
         note.VerticalAlignment = VerticalAlignment.Center;
         foot.AddChild(note);
         _refresh = ShellTheme.Btn("Refresh character", () => _ = Shell.RefreshCharacter(), "Primary",
-            "Ask the server for your confirmed hero summary");
+            "Ask the server for your confirmed profile");
         _refresh.Name = "CharacterRefresh";
         _refresh.CustomMinimumSize = new Vector2(170f, 36f);
         _refresh.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -108,6 +103,7 @@ public partial class CharacterPanel : ShellPanel
         statsCard.Name = "CharacterPlanned";
         statsCard.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         page.AddChild(statsCard);
+        stats.AddChild(ShellTheme.Text("Preview · Values will appear when the server provides hero stats.", "Dim", wrap: true));
         foreach (var (name, note2) in PlannedStats)
         {
             var line = new PanelContainer { Name = "CharacterStat_" + name, ThemeTypeVariation = "Row" };
@@ -115,11 +111,10 @@ public partial class CharacterPanel : ShellPanel
             var n = ShellTheme.Text(name, "Subheading");
             n.CustomMinimumSize = new Vector2(120f, 0f);
             r.AddChild(n);
-            var d = ShellTheme.Text(note2, "Dim");
+            var d = ShellTheme.Text(note2, "Dim", wrap: true);
             d.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             r.AddChild(d);
             r.AddChild(ShellTheme.Text("—", "Subheading"));
-            r.AddChild(ShellTheme.Text("Soon", "Caption"));
             line.AddChild(r);
             stats.AddChild(line);
         }
@@ -137,21 +132,21 @@ public partial class CharacterPanel : ShellPanel
         _refresh.Disabled = Shell.Busy;
         _refresh.Text = Shell.CharacterRefreshing ? "Refreshing…" : "Refresh character";
 
-        _heroName.Text = v.HasView ? v.AccountName : "Unconfirmed hero";
+        _heroName.Text = v.HasView ? v.AccountName : "Character profile";
         _statusLine.Text = v.HasView
-            ? $"{Capitalize(v.Kind)} hero · confirmed by the server at {ShellTheme.Clock(v.ConfirmedAtMs)}"
-            : "Refresh to confirm your hero with the server.";
-        _name.Text = v.HasView ? v.AccountName : "—";
+            ? "Server confirmed"
+            : "Refresh character to confirm your profile.";
+        _statusLine.ThemeTypeVariation = v.HasView ? "Good" : "Dim";
         _kind.Text = v.HasView ? Capitalize(v.Kind) : "—";
         _motto.Text = !v.HasView ? "—" : v.Motto.Length > 0 ? $"“{v.Motto}”" : "No motto set";
         _crest.Text = !v.HasView ? "—" : v.Crest.Length > 0 ? Capitalize(v.Crest) : "None";
         _confirmed.Text = v.HasView ? ShellTheme.Clock(v.ConfirmedAtMs) : "—";
-        foreach (var l in new[] { _heroName, _name, _kind, _motto, _crest, _confirmed }) l.TooltipText = l.Text;
+        foreach (var l in new[] { _heroName, _kind, _motto, _crest, _confirmed }) l.TooltipText = l.Text;
 
         var last = Shell.LastCharacterRead;
         _readStatus.ThemeTypeVariation = Shell.CharacterRefreshing ? "Dim" : "Bad";
-        _readStatus.Text = Shell.CharacterRefreshing ? "Asking the server for your hero…"
-            : last is { IsOk: false } ? last.Message + (v.HasView ? " Showing the last confirmed hero." : "")
+        _readStatus.Text = Shell.CharacterRefreshing ? "Checking your profile with the server…"
+            : last is { IsOk: false } ? last.Message + (v.HasView ? " Showing the last confirmed profile." : "")
             : "";
         _readStatus.Visible = _readStatus.Text.Length > 0;
     }

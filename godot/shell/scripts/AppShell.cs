@@ -501,9 +501,10 @@ public partial class AppShell : Control
     private async Task<ApiResult> CheckAccount(IAccountCheck view, Action<bool> refreshing, Action<ApiResult> remember)
     {
         if (Busy) return null;
+        bool profile = view == Character;
         refreshing(true);
         SetBusy(true);
-        SetStatus("Checking sign-in with the server…");
+        SetStatus(profile ? "Checking your profile with the server…" : "Checking sign-in with the server…");
         var r = await App.Api.Me(App.Api.Token);
         if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
         refreshing(false);
@@ -516,11 +517,12 @@ public partial class AppShell : Control
         if (r.IsOk && !view.Apply(r, App.Session.AccountId))
             r = new ApiResult(ApiOutcome.Unavailable, r.Http, null, "The server reply did not confirm this account.");
         remember(r);
-        string retained = view.HasView ? "\nShowing the last confirmed sign-in time." : "";
+        string retained = !view.HasView ? "" : profile ? "\nShowing the last confirmed profile."
+            : "\nShowing the last confirmed sign-in time.";
         switch (r.Outcome)
         {
             case ApiOutcome.Ok:
-                SetStatus($"Sign-in confirmed at {ShellTheme.Clock(view.ConfirmedAtMs)}", Tone.Good);
+                SetStatus($"{(profile ? "Profile" : "Sign-in")} confirmed at {ShellTheme.Clock(view.ConfirmedAtMs)}", Tone.Good);
                 break;
             case ApiOutcome.Refused:
                 SetStatus("Refused: " + r.Message + retained, Tone.Bad);

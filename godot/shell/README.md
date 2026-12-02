@@ -69,13 +69,13 @@ circlet in front of a swallowtail banner.
 
 | Part | Motion |
 |---|---|
-| Chest and shoulders | A slow breath on a 4.2-second cycle; the head rises a little less |
-| Cloak and banner | The cloak hem sways and the banner edges ripple, with a soft fold drifting across |
-| Circlet | A soft glint passes along the band every few seconds |
-| Eyes | An occasional blink |
+| Chest and shoulders | A shallow breath on a six-second cycle with a steady face |
+| Cloak and banner | A gentle sway and a softly fading fold on the banner |
+| Circlet | A faint glint passes along the band |
+| Eyes | An occasional smooth blink |
 
 The banner colour comes from the confirmed crest (sun, moon, wolf and oak have set colours; other crests get a stable
-colour). Before a confirmed read it is a neutral grey-blue. Snowy night adds three faint flakes near the edges. The
+colour). Before a confirmed read it is a neutral grey-blue. Snowy night adds two faint flakes near the edges. The
 portrait redraws at most 30 times per second and pauses while Character is hidden. The self-check holds the armour
 mark to 4.5:1 against the well in both styles.
 
@@ -186,11 +186,11 @@ Confirming clears the saved account and token and leaves the server address and 
   read-only `GET /me` with the login Bearer token. A complete HTTP 200 reply for that account with the server's
   HTTP `Date` updates the sign-in check time. Pending checks and outages preserve the last confirmed time.
   A 401 returns to sign-in. Hero, Expeditions and Raids are static until combat routes exist.
-- **Character** under **Training** shows the living portrait, a status line and the confirmed Name, Account type,
-  Motto, Crest and **Last confirmed sign-in**. It starts unconfirmed. **Refresh character** in the panel or footer
-  sends the login Bearer token on read-only `GET /me`. Only an HTTP 200 reply for the same account ID with the
-  server's `Date`, a name and a type updates the panel. Pending reads, outages and incomplete replies keep the last
-  confirmed hero and explain why. A 401 returns to sign-in. Level, Might, Guard and Renown are placeholders.
+- **Character** under **Training** shows the portrait, confirmed name, account type, motto and crest. **Last profile
+  check** uses the server's reply time. **Refresh character** in the panel or footer sends the login Bearer token on
+  read-only `GET /me`. It applies a dated HTTP 200 reply for the same account ID with a nonblank name and type.
+  Motto and crest must be strings when present. Pending or failed reads leave the profile and portrait banner as
+  last confirmed. A 401 returns to sign-in. Level, Might, Guard and Renown are marked as a stats preview.
 - **Skills** shows a three-column preview of Farming, Woodcutting, Mining, Combat and Research. Each card has
   a living icon, a skill name and a short description. **Check sign-in** in the panel or footer refreshes the
   confirmation time through read-only `GET /me` with the login Bearer token. A complete HTTP 200 reply for that
@@ -239,8 +239,9 @@ checks an early refusal and retries a failed claim after the 30-second server ti
 and icon mark and the icon redraw cap in both styles. For Combat it captures both zones in both styles,
 checks that zone changes start zero requests, and verifies the sign-in check, outage retention and validation
 of the account ID and server `Date`.
-For Character it checks the unconfirmed first view, that both refresh buttons wait for the server, outage retention,
-the reply gate, and portrait contrast and redraws in both styles. For Skills it verifies confirmed sign-in, outage retention, card and icon contrast and the redraw cap. For Guild
+For Character it checks the unconfirmed first view, a profile edit on the disposable Node account, and the refresh
+and outage behavior. It verifies reply validation and portrait contrast and redraws in both styles.
+For Skills it verifies confirmed sign-in, outage retention, card and icon contrast and the redraw cap. For Guild
 it checks account confirmation, roster availability, outage retention, card contrast and the redraw cap in both
 styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
 keyboard cancellation and saved-session clearing. It captures the cards and dialog in both styles and checks

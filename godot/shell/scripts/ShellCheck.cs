@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Godot;
@@ -558,41 +560,62 @@ public partial class ShellCheck : Node
         Click(shell, "Navcharacter");
         await Frames();
         Label L(string name) => (Label)shell.FindChild(name, recursive: true, owned: false);
-        bool Portrait() => shell.FindChild("CharacterPortrait", recursive: true, owned: false) is HeroPortrait p && p.IsVisibleInTree();
-        Expect(_app.Backdrop.Scene == BackdropScene.Guild && !shell.Character.HasView && !shell.Busy && Portrait() &&
-            _app.Api.RequestsStarted == requests && L("CharacterAccountName").Text == "—" && L("CharacterConfirmed").Text == "—" &&
-            L("CharacterHeroName").Text == "Unconfirmed hero",
+        var portrait = shell.FindChild("CharacterPortrait", recursive: true, owned: false) as HeroPortrait;
+        Expect(_app.Backdrop.Scene == BackdropScene.Guild && !shell.Character.HasView && !shell.Busy &&
+            portrait?.IsVisibleInTree() == true && portrait.Crest() == "" &&
+            _app.Api.RequestsStarted == requests && L("CharacterKind").Text == "—" && L("CharacterConfirmed").Text == "—" &&
+            L("CharacterHeroName").Text == "Character profile",
             "Character opens with a living portrait, an unconfirmed summary and no request");
 
         Click(shell, "CharacterRefresh");
         Expect(shell.CharacterRefreshing && !shell.Character.HasView && _app.Api.RequestsStarted == requests + 1 &&
-            L("CharacterAccountName").Text == "—" && L("CharacterHeroName").Text == "Unconfirmed hero" &&
+            L("CharacterKind").Text == "—" && L("CharacterHeroName").Text == "Character profile" &&
+            portrait?.Crest() == "" &&
             shell.FindChild("CharacterRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
             shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh character" },
             "both Character refresh controls wait for the server reply");
         await WaitForIdle(shell);
         Expect(shell.LastCharacterRead is { IsOk: true, ServerDateMs: > 0 } reply && shell.Character.HasView &&
             ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Character.AccountName == _app.Session.Name &&
-            L("CharacterAccountName").Text == _app.Session.Name && L("CharacterHeroName").Text == _app.Session.Name &&
+            L("CharacterHeroName").Text == _app.Session.Name &&
             L("CharacterKind").Text.Length > 1 && L("CharacterCrest").Text != "—" && L("CharacterConfirmed").Text != "—" &&
-            L("CharacterStatusLine").Text.Contains("confirmed by the server at") && Portrait(),
+            L("CharacterStatusLine").Text == "Server confirmed" && portrait?.Crest() == shell.Character.Crest,
             "the same-account reply fills the hero summary");
 
         long confirmed = shell.Character.ConfirmedAtMs;
-        string name = L("CharacterAccountName").Text, time = L("CharacterConfirmed").Text;
+        int revision = shell.Character.Revision;
+        string name = L("CharacterHeroName").Text, time = L("CharacterConfirmed").Text;
+        string oldMotto = L("CharacterMotto").Text, oldCrest = portrait?.Crest();
         _app.Api.SetBase("http://127.0.0.1:9");
         var down = await shell.RefreshCharacter();
         _app.Api.SetBase(_url);
         Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Character.ConfirmedAtMs == confirmed &&
-            L("CharacterAccountName").Text == name && L("CharacterConfirmed").Text == time &&
-            L("CharacterReadStatus") is { Visible: true } status && status.Text.Contains("last confirmed hero"),
-            "outage preserves the hero summary and explains why");
+            shell.Character.Revision == revision && L("CharacterHeroName").Text == name && L("CharacterConfirmed").Text == time &&
+            L("CharacterMotto").Text == oldMotto && portrait?.Crest() == oldCrest &&
+            L("CharacterReadStatus") is { Visible: true } status && status.Text.Contains("last confirmed profile"),
+            "outage keeps the profile and portrait crest");
+        const string mottoText = "Keep the watch through every winter. Hold the gates until dawn.";
+        // Update only the disposable loopback account to simulate an edit from the web client.
+        using (var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) })
+        using (var update = new HttpRequestMessage(HttpMethod.Put, _url + "/profile"))
+        {
+            update.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _app.Api.Token);
+            update.Content = new StringContent(new JsonObject { ["motto"] = mottoText, ["crest"] = "moon" }.ToJsonString(),
+                System.Text.Encoding.UTF8, "application/json");
+            using var updated = await client.SendAsync(update);
+            Expect(updated.IsSuccessStatusCode, "the disposable profile update was saved on Node");
+        }
+        Expect(L("CharacterMotto").Text == oldMotto && portrait?.Crest() == oldCrest,
+            "a server-side profile change leaves the open card unchanged until refresh");
         Click(shell, "Refresh");
-        Expect(shell.CharacterRefreshing && shell.Character.ConfirmedAtMs == confirmed && L("CharacterConfirmed").Text == time,
-            "footer refresh keeps the confirmed hero until the reply");
+        Expect(shell.CharacterRefreshing && shell.Character.Revision == revision && L("CharacterConfirmed").Text == time &&
+            L("CharacterMotto").Text == oldMotto && portrait?.Crest() == oldCrest,
+            "footer refresh keeps the former profile and crest until the reply");
         await WaitForIdle(shell);
-        Expect(shell.LastCharacterRead?.IsOk == true && shell.Character.ConfirmedAtMs >= confirmed,
-            "the footer confirms the hero summary");
+        Expect(shell.LastCharacterRead?.IsOk == true && shell.Character.Revision == revision + 1 &&
+            L("CharacterMotto").Text == $"“{mottoText}”" && L("CharacterCrest").Text == "Moon" && portrait?.Crest() == "moon" &&
+            L("Status").Text.StartsWith("Profile confirmed at ", StringComparison.Ordinal),
+            "the footer refresh confirms the new motto and updates the portrait crest");
         Expect(shell.View.ConfirmedAtMs == research && shell.Combat.ConfirmedAtMs == combat && shell.Skills.ConfirmedAtMs == skills &&
             shell.Guild.ConfirmedAtMs == guild && shell.Settings.ConfirmedAtMs == settings && shell.Ledger.Revision == ledger,
             "Character reads leave stores, research, Combat, Skills, Guild and Settings checks and the ledger alone");
@@ -607,10 +630,13 @@ public partial class ShellCheck : Node
         Expect(!gate.Apply(Reply("someone-else", now), me) && !gate.Apply(Reply(me, 0), me) &&
             !gate.Apply(Reply(me, now, ApiOutcome.Refused, 403), me) && !gate.Apply(Reply(me, now, kind: " "), me) && !gate.HasView,
             "Character ignores other accounts, undated, refused and kindless replies");
+        var nullCrest = Reply(me, now + 3000);
+        nullCrest.Body["crest"] = null;
         Expect(gate.Apply(Reply(me, now), me) && gate.ConfirmedAtMs == now && gate.Motto == "Hold fast" && gate.Crest == "moon" &&
             !gate.Apply(Reply(me, now + 1000, who: " "), me) && !gate.Apply(Reply(me, now + 2000, motto: JsonValue.Create(7)), me) &&
-            gate.ConfirmedAtMs == now && gate.AccountName == "Shell Check" && gate.Revision == 1,
-            "a complete reply confirms the hero and a blank name or malformed motto preserves it");
+            !gate.Apply(nullCrest, me) && gate.ConfirmedAtMs == now && gate.AccountName == "Shell Check" &&
+            gate.Crest == "moon" && gate.Revision == 1,
+            "a complete reply confirms the profile and blank or malformed fields preserve it");
         Expect(HeroPortrait.BannerFor("ember") == HeroPortrait.BannerFor("ember") && HeroPortrait.BannerFor("") != HeroPortrait.BannerFor("sun"),
             "the banner colour is stable for a crest and neutral before a confirmed read");
         Click(shell, "Navhome");
