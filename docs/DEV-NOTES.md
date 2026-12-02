@@ -1,8 +1,8 @@
 ## 2026-12-02 — Shell Bank ledger cards and ink pips
 
-- **Panel.** `BankPanel._entries` is a `GridContainer` (`BankEntries`, `Columns = 2`, 10 px gaps). `OnViewChanged` still rebuilds it only when `LedgerView.Revision` moves, so pending and failed reads never touch the cards. `EntryCard(LedgerEntry, Func<ShellMode>)` is public and static. It uses the opaque `Card` variation because the 75% `Row` let the Day vault lanterns pull the edge contrast to 6.5:1.
-- **Pip.** `InkPip(status, id)`. `KeyColor` is the cream feather (`0.95, 0.90, 0.76`), and `InkColor` maps open → `BrightGold`, sold → `Good`, other → grey. The loop is a 4.2 s write / lift / dry cycle on `SceneBackdrop.MotionStep`. The seed is a stable string hash of the id, not `GetHashCode`, so the stagger matches across runs.
-- **Check.** `ShellCheck.BankPipSample` runs after `CheckLedgerReplies` on the guest path. It adds a `BankPipSample` grid of three fixture `EntryCard`s next to `BankEntries` inside a `try/finally`, captures `shell_bank_cards_{day,night}.png` and runs `ExpectReadable`, `ExpectReadableMark` and `ExpectIconCadence`. It then asserts `RequestsStarted` is unchanged and `Ledger.HasView` is still false. `SignedInBank` also measures the newest real card's pip.
+- **Panel.** `BankEntries` stays a two-column grid of opaque cards. When `LedgerView.Revision` changes after a confirmed `GET /auction`, Bank reuses unchanged `LedgerEntry` nodes and orders them by the confirmed view. Replaced entries get new cards. Each card shows a status badge and labels `SeenAtMs` as **First seen**, the server time of the first confirmed read of that status.
+- **Pip.** `InkPip(status, id)` uses the 30 Hz cap and a fixed offset per ID. The quill follows a continuous shorter stroke and returns smoothly over a 6.4-second cycle. The cream feather stays opaque, and a fixed status-tinted blot remains visible through the gentler fade.
+- **Check.** `BankPipSample` captures the open, sold and withdrawn fixtures and measures each badge and pip in both styles. `SignedInBank` checks real refresh and outage retention, then applies a validated insert fixture and refreshes to prove that the unchanged card keeps its existing pip. The fixture stays in the test view.
 
 ## 2026-12-02 — Shell Skills XP bars
 

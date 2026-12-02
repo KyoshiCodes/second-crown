@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Bank ledger readability
+
+- Added distinct status badges and labelled each **First seen** time so it is clear when the shell saw the current listing state.
+- Slowed the quill loop, shortened its stroke and softened the ink and Snowy night flake. The status-tinted blot stays steady throughout the loop.
+- A changed confirmed ledger keeps existing cards for unchanged entries. The windowed check measures all three badge and pip states and verifies card reuse across an inserted fixture and the next server refresh.
+
 ## 2026-12-02 — Godot shell Bank ledger cards and living ink pips
 
 - **Ledger cards** (`godot/shell/scripts/BankPanel.cs`). **Recent listings** is now a two-column `GridContainer` (`BankEntries`, `BankPanel.Columns = 2`) of opaque `Card` boxes (`Entry<id>`), newest first, still capped at 60. Each card has a living ink pip (`InkPip_<id>`), the first-confirmed time (`EntryTime_<id>`), a status word (Open, Sold or Withdrawn) and the entry text (`EntryText_<id>`, bold when it involves you). `BankPanel.EntryCard(entry, mode)` is now public so the check can build sample cards.

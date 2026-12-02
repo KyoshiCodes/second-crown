@@ -6,7 +6,7 @@ namespace SecondCrownShell;
 /// <summary>
 /// A small living ink pip for the Bank ledger cards, drawn in code like the zone and skill icons (no image assets).
 /// A cream quill leans into an opaque gold-rimmed well; its nib traces a tiny writing stroke, the stroke's ink
-/// dries away, and the ink blot under the nib breathes. The ink takes the entry's status tint (open = gold,
+/// dries away, and a steady blot anchors the motion. The ink takes the entry's status tint (open = gold,
 /// sold = green, withdrawn = grey), while the quill stays the same bright cream, so the pip reads on Day's
 /// dusk-brown cards and Snowy night's slate cards alike. In Snowy night one flake drifts along the well's edge.
 /// Motion advances at most 30 times per second (<see cref="SceneBackdrop.MotionStep"/>) and stops while hidden.
@@ -60,7 +60,7 @@ public partial class InkPip : Control
     public override void _Ready()
     {
         CustomMinimumSize = new Vector2(Side, Side);
-        SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        SizeFlagsVertical = SizeFlags.ShrinkCenter;
         MouseFilter = MouseFilterEnum.Ignore;
     }
 
@@ -97,40 +97,41 @@ public partial class InkPip : Control
         DrawStyleBox(_well, new Rect2(O, new Vector2(S, S)));
 
         // One writing cycle: the nib traces a short wavy stroke, lifts, and the stroke's ink dries away.
-        const float cycle = 4.2f;
+        const float cycle = 6.4f;
         float t = Frac(_time / cycle);
-        float write = Mathf.Clamp(t / 0.55f, 0f, 1f);
-        float dry = t < 0.55f ? 1f : 1f - Mathf.Clamp((t - 0.55f) / 0.40f, 0f, 1f);
+        float write = Mathf.SmoothStep(0f, 1f, t / 0.55f);
+        float lift = Mathf.SmoothStep(0f, 1f, (t - 0.55f) / 0.45f);
+        float dry = 1f - lift;
 
         var ink = InkColor;
-        // The ink blot the quill rests over breathes a little.
-        float breathe = 1f + 0.10f * Mathf.Sin(_time * 1.9f);
-        DrawCircle(U(0.17f, 0.84f), 0.075f * S * breathe, new Color(ink, 0.85f), antialiased: true);
-        DrawCircle(U(0.26f, 0.87f), 0.03f * S, new Color(ink, 0.55f), antialiased: true);
+        DrawCircle(U(0.17f, 0.84f), 0.065f * S, new Color(ink, 0.70f), antialiased: true);
+        DrawCircle(U(0.25f, 0.87f), 0.027f * S, new Color(ink, 0.42f), antialiased: true);
 
         // The stroke written so far.
         const int steps = 10;
-        var line = new Vector2[steps + 1];
-        int drawn = Mathf.Max(1, Mathf.RoundToInt(write * steps));
-        for (int i = 0; i <= steps; i++) line[i] = U(Stroke(i / (float)steps));
-        if (dry > 0.01f)
-            DrawPolyline(line[..(drawn + 1)], new Color(ink, 0.9f * dry), Mathf.Max(1.2f, 0.045f * S), true);
-
-        // The nib follows the stroke while writing, then lifts back toward the blot.
-        var tip = t < 0.55f ? Stroke(write) : Stroke(1f).Lerp(new Vector2(0.17f, 0.76f), Mathf.Clamp((t - 0.55f) / 0.45f, 0f, 1f));
-        DrawQuill(tip);
+        var strokeEnd = Stroke(write);
+        if (write > 0f && dry > 0.01f)
+        {
+            int segments = Mathf.CeilToInt(write * steps);
+            var line = new Vector2[segments + 1];
+            for (int i = 0; i < segments; i++) line[i] = U(Stroke(i / (float)steps));
+            line[^1] = U(strokeEnd);
+            DrawPolyline(line, new Color(ink, 0.65f * dry), Mathf.Max(1.2f, 0.039f * S), true);
+        }
+        var tip = strokeEnd.Lerp(Stroke(0f), lift);
+        DrawQuill(tip - new Vector2(0f, 0.022f * Mathf.Sin(lift * Mathf.Pi)));
 
         if (Mode() == ShellMode.Night)
         {
-            float f = Frac(_time * 0.07f);
-            DrawCircle(U(0.90f + Mathf.Sin(_time * 0.7f) * 0.012f, 0.12f + f * 0.70f), Mathf.Max(0.8f, 0.03f * S),
-                new Color(0.92f, 0.95f, 1f, 0.22f * Mathf.Sin(f * Mathf.Pi)), antialiased: true);
+            float f = Frac(_time * 0.05f);
+            DrawCircle(U(0.90f + Mathf.Sin(_time * 0.6f) * 0.008f, 0.12f + f * 0.70f), Mathf.Max(0.8f, 0.025f * S),
+                new Color(0.92f, 0.95f, 1f, 0.16f * Mathf.Sin(f * Mathf.Pi)), antialiased: true);
         }
     }
 
     /// <summary>A short wavy line along the lower left of the well, from 0 to 1.</summary>
     private static Vector2 Stroke(float k) =>
-        new(0.16f + 0.30f * k, 0.78f - 0.04f * Mathf.Sin(k * Mathf.Tau * 1.5f));
+        new(0.16f + 0.20f * k, 0.78f - 0.020f * Mathf.Sin(k * Mathf.Tau * 1.5f));
 
     private void DrawQuill(Vector2 tip)
     {

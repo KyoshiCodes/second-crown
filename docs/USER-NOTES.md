@@ -5,9 +5,9 @@ Newest first. Plain language for playtesters.
 ## 2026-12-02 — Ledger cards with ink pips on the Bank page in the Godot client
 
 - Open **Bank** and press **Refresh ledger**. Recent listings now show as small cards in two columns, newest first.
-- Each card shows when the entry was first seen, whether it is **Open**, **Sold** or **Withdrawn**, and what happened.
-- A small quill on each card writes in coloured ink: gold for open, green for sold and grey for withdrawn. It is decoration only.
-- The cards only change after the server confirms your refresh. A guest account still sees no ledger. Sign in with a token from a Discord-linked account.
+- Each card labels when the shell first saw the current status and uses a badge for **Open**, **Sold** or **Withdrawn**.
+- The quill writes more slowly. Its steady blot is gold for open, green for sold and grey for withdrawn in both styles.
+- The cards only change after the server confirms a refresh. Unchanged listings keep their quill animation during the update. Use a game token from a Discord-linked account to see the ledger.
 
 ## 2026-12-02 — XP bars on the Skills page in the Godot client
 

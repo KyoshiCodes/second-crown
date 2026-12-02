@@ -499,11 +499,19 @@ public partial class ShellCheck : Node
                 foreach (var e in entries)
                 {
                     ExpectReadable(shell, "Entry" + e.Id, $"{e.Status} ledger card ({style})");
+                    string word = e.Status switch { "open" => "Open", "sold" => "Sold", _ => "Withdrawn" };
                     if (sample.FindChild("InkPip_" + e.Id, recursive: true, owned: false) is InkPip pip &&
-                        sample.FindChild("EntryTime_" + e.Id, recursive: true, owned: false) is Label { Text.Length: > 0 } &&
+                        sample.FindChild("EntryTime_" + e.Id, recursive: true, owned: false) is Label time &&
+                        time.Text == $"First seen {ShellTheme.Clock(e.SeenAtMs)}" &&
+                        sample.FindChild("EntryStatus_" + e.Id, recursive: true, owned: false) is Label status && status.Text == word &&
+                        status.GetParent() is PanelContainer badge && badge.GetThemeStylebox("panel") is StyleBoxFlat fill &&
                         sample.FindChild("EntryText_" + e.Id, recursive: true, owned: false) is Label { Text: var text } && text == e.Text)
+                    {
                         ExpectReadableMark(pip, pip.KeyColor, pip.WellColor, $"{e.Status} ink pip ({style})");
-                    else Expect(false, $"{e.Status} ledger card ({style}): no pip, time or text rendered");
+                        float ratio = (Luminance(status.GetThemeColor("font_color")) + 0.05f) / (Luminance(fill.BgColor) + 0.05f);
+                        Expect(ratio >= 4.5f, $"{word} ledger badge ({style}): {ratio:0.0}:1");
+                    }
+                    else Expect(false, $"{e.Status} ledger card ({style}): missing pip, first-seen time, status or description");
                 }
                 await ExpectIconCadence(entries.Select(e => sample.FindChild("InkPip_" + e.Id, recursive: true, owned: false) as Control).ToArray(),
                     entries.Length, $"Bank ink pips ({style})");
@@ -1187,6 +1195,27 @@ public partial class ShellCheck : Node
             shell.FindChild("BankStatus", recursive: true, owned: false) is Label { Visible: true } status &&
             status.Text.Contains("last confirmed ledger"), "outage keeps confirmed cards visible and explains their status");
         Expect(shell.View.ConfirmedAtMs == home && home > 0, "Bank reads leave the confirmed Home and Research snapshot intact");
+
+        // Use a validated fixture to exercise a change without writing to the configured test account's ledger.
+        var confirmed = await shell.RefreshLedger();
+        var body = (JsonObject)confirmed.Body.DeepClone();
+        const string fixtureId = "shell-listing-fixture";
+        body["listings"].AsArray().Insert(0, new JsonObject
+        {
+            ["id"] = fixtureId, ["sellerId"] = _app.Session.AccountId, ["sellerName"] = _app.Session.Name,
+            ["item"] = "iron", ["quantity"] = "1", ["price"] = "3", ["status"] = "open",
+        });
+        var fixture = confirmed with { Body = body, ServerDateMs = confirmed.ServerDateMs + 1000 };
+        Expect(shell.Ledger.Apply(fixture, _app.Session.AccountId), "a complete same-account fixture confirms a new ledger entry");
+        shell.Panel("bank").OnViewChanged();
+        Expect(cards.GetChild(0).Name == "Entry" + fixtureId && cards.GetChild(1) == first,
+            "a confirmed insert keeps the unchanged card and its ink pip");
+        Click(shell, "Refresh");
+        await WaitForIdle(shell);
+        Expect(shell.LastLedgerRead?.IsOk == true && cards.GetChild(0) == first &&
+            cards.FindChild("Entry" + fixtureId, recursive: false, owned: false) == null,
+            "the next confirmed server view removes the fixture and retains the original card");
+
         Click(shell, "Navinventory");
         Click(shell, "InventoryRefresh");
         await WaitForIdle(shell);

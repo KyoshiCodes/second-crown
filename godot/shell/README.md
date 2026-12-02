@@ -97,9 +97,9 @@ Combat is hidden. The self-check holds the pine green and the snow cap to 4.5:1 
 
 | Part | Motion |
 |---|---|
-| Quill | A cream quill writes a short wavy stroke, lifts and returns to the ink blot |
-| Stroke | The fresh ink fades before the next stroke |
-| Ink blot | Breathes gently under the nib |
+| Quill | A cream quill traces a short stroke and returns smoothly |
+| Stroke | The ink fades gently over a 6.4-second loop |
+| Ink blot | The status tint stays visible under the nib |
 
 The ink is tinted by the entry's status: gold for **Open**, green for **Sold** and grey for **Withdrawn**. The quill
 stays the same cream in every style. Each entry's id staggers its loop, the same way every run, so neighbouring
@@ -195,12 +195,12 @@ Confirming clears the saved account and token and leaves the server address and 
   server time plus elapsed time on the device and can enable **Claim**. **Complete** requires the server to confirm
   the claim. A refusal or outage keeps the last confirmed progress and explains the error in the footer.
 - **Bank** reads the practice vault (Gold, Iron, Banners, Relics) and up to 60 ledger cards in a two-column grid,
-  newest first. Each card shows a living ink pip, the first-seen time, the status (**Open**, **Sold** or
-  **Withdrawn**) and the entry text, in bold when it involves you. Both **Refresh ledger**
+  newest first. Each card shows a living ink pip, a **First seen** time, an **Open**, **Sold** or **Withdrawn**
+  badge, and the entry text in bold when it involves you. Both **Refresh ledger**
   buttons send read-only `GET /auction` with the login Bearer token. A complete HTTP 200 reply for that account,
   stamped with the server's HTTP `Date`, confirms the view. Pending and failed reads keep the last confirmed
-  balances and cards visible. An identical list keeps its existing cards. Each time shows when the shell first
-  saw that listing state in a confirmed read, since ledger entries carry no event timestamp.
+  balances and cards visible. A confirmed change keeps the existing nodes and animation for unchanged entries.
+  **First seen** is the time of the first confirmed read of the displayed listing state.
 - Sign in with a game token from a Discord-linked account to access the practice ledger. A guest's refresh gets
   a 403 with the reason below the vault balances. An enrolled account gets balances. A 401 returns to sign-in.
 - **Inventory** under **Hold** shows six item cards in a three-column grid. Food, Wood, Stone and Gold use
@@ -291,7 +291,9 @@ Enter its game token in the Godot PowerShell window before running the same self
 $env:SECOND_CROWN_SHELL_TEST_BANK_TOKEN = Read-Host "Enter the local Bank test token"
 ```
 
-This adds Guild's sign-in check with the disposable account, confirmed and failed ledger reads, and populated Bank screenshots in both styles, including the newest real card's ink pip.
+This adds Guild's sign-in check with the disposable account, confirmed and failed ledger reads, and populated Bank
+screenshots in both styles. The check also verifies that inserting and removing a fixture preserves an unchanged
+card and its pip.
 
 Look for `SHELL CHECK ok`. Screenshots are saved to `godot/shell/exports/shell_*.png`. Press **Ctrl+C** in the
 first PowerShell window to stop Node.

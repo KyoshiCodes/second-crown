@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Godot;
 
 namespace SecondCrownShell;
@@ -19,6 +20,7 @@ public partial class BankPanel : ShellPanel
     public const int Columns = 2;
 
     private readonly Dictionary<string, Label> _vault = new();
+    private readonly Dictionary<LedgerEntry, Control> _visibleEntries = new();
     private Label _confirmed, _readStatus, _vaultNote, _empty, _count;
     private GridContainer _entries;
     private Button _refresh;
@@ -132,8 +134,30 @@ public partial class BankPanel : ShellPanel
 
         if (_shownRevision == v.Revision) return;
         _shownRevision = v.Revision;
-        foreach (var child in _entries.GetChildren()) { _entries.RemoveChild(child); child.QueueFree(); }
-        for (int i = 0; i < v.Entries.Count && i < MaxCards; i++) _entries.AddChild(EntryCard(v.Entries[i], () => Shell.App.Mode));
+        UpdateEntryCards(v.Entries.Take(MaxCards).ToArray());
+    }
+
+    private void UpdateEntryCards(LedgerEntry[] entries)
+    {
+        var visible = entries.ToHashSet();
+        foreach (var entry in _visibleEntries.Keys.Where(entry => !visible.Contains(entry)).ToArray())
+        {
+            var card = _visibleEntries[entry];
+            _entries.RemoveChild(card);
+            card.QueueFree();
+            _visibleEntries.Remove(entry);
+        }
+        for (int i = 0; i < entries.Length; i++)
+        {
+            var entry = entries[i];
+            if (!_visibleEntries.TryGetValue(entry, out var card))
+            {
+                card = EntryCard(entry, () => Shell.App.Mode);
+                _visibleEntries.Add(entry, card);
+                _entries.AddChild(card);
+            }
+            if (card.GetIndex() != i) _entries.MoveChild(card, i);
+        }
     }
 
     /// <summary>One ledger card: a living ink pip, the first-confirmed time and status, then the entry text.
@@ -146,16 +170,17 @@ public partial class BankPanel : ShellPanel
         card.AddChild(line);
         line.AddChild(new InkPip(e.Status, e.Id) { Name = "InkPip_" + e.Id, Mode = mode });
 
-        var col = ShellTheme.Column(2);
+        var col = ShellTheme.Column(4);
         col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         col.MouseFilter = MouseFilterEnum.Ignore;
         line.AddChild(col);
         var head = ShellTheme.RowBox(6);
         head.MouseFilter = MouseFilterEnum.Ignore;
         col.AddChild(head);
-        var when = ShellTheme.Text(ShellTheme.Clock(e.SeenAtMs), "HudValue");
+        var when = ShellTheme.Text($"First seen {ShellTheme.Clock(e.SeenAtMs)}", "Dim", wrap: true);
         when.Name = "EntryTime_" + e.Id;
         when.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        when.VerticalAlignment = VerticalAlignment.Center;
         head.AddChild(when);
         var (statusText, statusTone) = e.Status switch
         {
@@ -163,7 +188,12 @@ public partial class BankPanel : ShellPanel
             "sold" => ("Sold", "Good"),
             _ => ("Withdrawn", "Dim"),
         };
-        head.AddChild(ShellTheme.Text(statusText, statusTone));
+        var badge = new PanelContainer { ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Ignore };
+        var status = ShellTheme.Text(statusText, statusTone);
+        status.Name = "EntryStatus_" + e.Id;
+        status.MouseFilter = MouseFilterEnum.Ignore;
+        badge.AddChild(status);
+        head.AddChild(badge);
         var text = ShellTheme.Text(e.Text, e.Mine ? "Subheading" : null, wrap: true);
         text.Name = "EntryText_" + e.Id;
         text.SizeFlagsHorizontal = SizeFlags.ExpandFill;
