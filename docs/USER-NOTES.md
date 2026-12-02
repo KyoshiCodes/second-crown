@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-02 — Clearer style controls in Settings (Godot client)
+
+- In **Settings ▸ Style**, the style you are using now says **· active** on its button, and a line underneath reads **Active style: Day** or **Active style: Snowy night**.
+- Below that, **Last confirmed check** shows when the server last confirmed your account. Press **Refresh** to check again. The time only changes after the server answers. While it waits you see **Waiting for the server…**; if the server is down, the old time stays and the card says why.
+
 ## 2026-12-02 — Map page with living region icons in the Godot client
 
 - Open **Map** under **Realm** to preview **Hold**, **Forest** and **Hills**. Travel and scouting are unavailable in the shell.

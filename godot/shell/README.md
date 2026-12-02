@@ -320,7 +320,11 @@ Confirming clears the saved account and token and leaves the server address and 
   The time comes from sign-in or a later account check. **Check sign-in** in the panel or footer sends the Bearer
   token on `GET /me`. Only an HTTP 200 reply for the same account ID with a name, type and server `Date` updates
   the summary. Pending, failed or incomplete reads keep the previous summary visible. A 401 returns to sign-in.
-  The **Day** and **Snowy night** buttons save your chosen style on this device.
+  The **Day** and **Snowy night** buttons save your chosen style on this device. The active one reads
+  **Day · active** or **Snowy night · active**, and **Active style** below repeats it. Under them, **Last confirmed
+  check** shows the server time of the last confirmed sign-in or account check (**at sign-in** or **server
+  confirmed**), with a **Refresh** button that sends the same read-only `GET /me`. That line changes only after a
+  confirmed reply. **Waiting for the server…** or the failure reason shows on a separate line below it.
 - One request runs at a time. The shell accepts valid, persisted snapshots. A Start reply must confirm the selected
   tech and its post-cost balances. A Claim reply must confirm the selected unlock. Refusals, outages and incomplete
   replies keep the last confirmed view and show why in the footer. A 401 returns you to sign-in.
@@ -365,7 +369,7 @@ both styles. For Events it checks the first view, both sign-in controls, outage 
 notice cards and other panel confirmations intact. It measures card and omen contrast, the Raid stripe against the
 cloth, and the omen redraw cap in both styles. For Map it checks the first view, both sign-in controls, pending and
 outage feedback, and retention of the region cards and other panel confirmations. It checks the sidebar and footer at
-1280×720 and measures card contrast, icon contrast and redraws in both styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
+1280×720 and measures card contrast, icon contrast and redraws in both styles. For Settings it checks the initial summary, refresh, outage retention, the Style status line through a pending, confirmed, failed and recovered Refresh, the active-style labels, both Log out entry points,
 keyboard cancellation and saved-session clearing. It captures the cards and dialog in both styles and checks
 the redraw cap. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It builds three sample ledger cards (open,

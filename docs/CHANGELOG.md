@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Settings theme controls and confirmed status line
+
+- **Active style.** The **Style** card marks the active style: its button reads **Day · active** or **Snowy night · active** (the pressed toggle keeps its gold frame), and a new **Active style: …** line (`StyleActive`) sits under the buttons. Tooltips say which style is active or what a press switches to. Switching style still sends no request.
+- **Confirmed status line.** New row under the buttons (`StyleStatusRow`): **Last confirmed check: HH:MM:SS · at sign-in** or **· server confirmed** (`StyleConfirmed`), with a **Refresh** button (`StyleRefresh`). The line reads only `SettingsView.ConfirmedAtMs`, so it changes only after the server confirms. Pending and failed reads show on a separate line (`StyleReadStatus`): **Waiting for the server…**, or the reason plus "Showing the last confirmed check."
+- **Refresh.** `StyleRefresh` runs the existing `AppShell.RefreshSettings`: the login Bearer token on read-only `GET /me` through `CheckAccount`. Only a dated HTTP 200 for the same account ID with a name and type updates it. A 401 returns to sign-in. The account card's **Check sign-in** and the footer share the same read and update the same line.
+- **Check.** `ShellCheck.Settings` covers the first view, Style Refresh pending (line unchanged, button disabled), confirmed, outage retention and recovery, and that the account card refresh moves the Style line too. `StyleSelected` also checks the button labels and the **Active style** line in both styles. `SHELL CHECK ok 580/580`. `npm test`: 222 passed, 1 skipped.
+- Only `godot/shell/` changed. No changes to `packages/*`, `server/`, `godot/buildings/` or `godot/core/`.
+
 ## 2026-12-02 — Godot shell Map readability and sign-in feedback
 
 - The Hold, Forest and Hills cards describe preview regions. Both refresh controls read **Check sign-in** and update the account name and time after a confirmed reply.

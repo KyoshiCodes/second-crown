@@ -21,7 +21,8 @@ namespace SecondCrownShell;
 ///   account check (Check sign-in waits for GET /me) and placeholder quest cards with living scrolls · Events account check
 ///   (Check sign-in waits for GET /me) and placeholder notice cards with living omens · Map account check (Check sign-in waits
 ///   for GET /me) and placeholder region cards with living region icons · Settings account
-///   summary, sign-in check and confirmed log out.
+///   summary, sign-in check, Style card active marker and confirmed status line (Refresh waits for GET /me) and
+///   confirmed log out.
 /// A local Discord test token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN also checks confirmed reads and outage retention.
 /// It also checks contrast on every living background in both styles and measures decorative redraws.
 /// It reports test stores (POST /api/guild/stores) to the loopback server so a start can be paid.
@@ -1171,19 +1172,47 @@ public partial class ShellCheck : Node
             shell.Settings.HasView && shell.Settings.FromSignIn && shell.Settings.AccountName == _app.Session.Name &&
             name.Text == _app.Session.Name && server.Text == _url && line.Text.EndsWith(" · at sign-in", StringComparison.Ordinal),
             "Settings opens with the sign-in's confirmed account summary and sends no request");
+        var styleLine = (Label)shell.FindChild("StyleConfirmed", recursive: true, owned: false);
+        var styleRefresh = (Button)shell.FindChild("StyleRefresh", recursive: true, owned: false);
+        var styleStatus = (Label)shell.FindChild("StyleReadStatus", recursive: true, owned: false);
+        Expect(styleLine.Text == $"Last confirmed check: {ShellTheme.Clock(shell.Settings.ConfirmedAtMs)} · at sign-in" &&
+            !styleRefresh.Disabled && !styleStatus.Visible,
+            "the Style status line opens with the sign-in's confirmed check time");
+
+        string signedInStyle = styleLine.Text;
+        int styleRequests = _app.Api.RequestsStarted;
+        Click(shell, "StyleRefresh");
+        Expect(shell.SettingsRefreshing && _app.Api.RequestsStarted == styleRequests + 1 && styleRefresh.Disabled &&
+            styleLine.Text == signedInStyle && styleStatus.Visible && styleStatus.Text == "Waiting for the server…",
+            "Style Refresh keeps the status line unchanged while the server reply is pending");
+        await WaitForIdle(shell);
+        Expect(shell.LastSettingsRead?.IsOk == true && !shell.Settings.FromSignIn && !styleRefresh.Disabled && !styleStatus.Visible &&
+            styleLine.Text == $"Last confirmed check: {ShellTheme.Clock(shell.Settings.ConfirmedAtMs)} · server confirmed",
+            "a confirmed GET /me from Style Refresh updates the status line");
+        string styleConfirmed = styleLine.Text;
+        _app.Api.SetBase("http://127.0.0.1:9");
+        var styleDown = await shell.RefreshSettings();
+        _app.Api.SetBase(_url);
+        Expect(styleDown?.Outcome == ApiOutcome.Unavailable && styleLine.Text == styleConfirmed && styleStatus.Visible &&
+            styleStatus.Text.Contains("last confirmed check"), "outage keeps the Style status line and explains why");
+        Click(shell, "StyleRefresh");
+        await WaitForIdle(shell);
+        Expect(shell.LastSettingsRead?.IsOk == true && !styleStatus.Visible, "Style Refresh recovers after the outage");
 
         long signedIn = shell.Settings.ConfirmedAtMs;
         string signedInLine = line.Text;
+        int accountRequests = _app.Api.RequestsStarted;
         Click(shell, "SettingsRefresh");
-        Expect(shell.SettingsRefreshing && shell.Settings.ConfirmedAtMs == signedIn && shell.Settings.FromSignIn &&
-            line.Text == signedInLine && _app.Api.RequestsStarted == requests + 1 &&
+        Expect(shell.SettingsRefreshing && shell.Settings.ConfirmedAtMs == signedIn &&
+            line.Text == signedInLine && _app.Api.RequestsStarted == accountRequests + 1 &&
             shell.FindChild("SettingsRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
             shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Check sign-in" },
             "Settings keeps the summary unchanged while the server reply is pending");
         await WaitForIdle(shell);
         Expect(shell.LastSettingsRead is { IsOk: true, ServerDateMs: > 0 } reply &&
             ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Settings.ConfirmedAtMs >= signedIn &&
-            !shell.Settings.FromSignIn && line.Text.EndsWith(" · after account check", StringComparison.Ordinal),
+            !shell.Settings.FromSignIn && line.Text.EndsWith(" · after account check", StringComparison.Ordinal) &&
+            styleLine.Text == $"Last confirmed check: {ShellTheme.Clock(shell.Settings.ConfirmedAtMs)} · server confirmed",
             "a confirmed GET /me updates Settings' last confirmed sign-in");
 
         long confirmed = shell.Settings.ConfirmedAtMs;
@@ -1752,7 +1781,11 @@ public partial class ShellCheck : Node
     private static bool StyleSelected(AppShell shell, ShellMode mode) =>
         shell.FindChild("StyleDay", recursive: true, owned: false) is Button day &&
         shell.FindChild("StyleNight", recursive: true, owned: false) is Button night &&
-        day.ButtonPressed == (mode == ShellMode.Day) && night.ButtonPressed == (mode == ShellMode.Night);
+        day.ButtonPressed == (mode == ShellMode.Day) && night.ButtonPressed == (mode == ShellMode.Night) &&
+        day.Text == (mode == ShellMode.Day ? "Day · active" : "Day") &&
+        night.Text == (mode == ShellMode.Night ? "Snowy night · active" : "Snowy night") &&
+        shell.FindChild("StyleActive", recursive: true, owned: false) is Label { Visible: true } active &&
+        active.Text == $"Active style: {(mode == ShellMode.Day ? "Day" : "Snowy night")}";
 
     /// <summary>Sample the rendered panel's inner margins, where the backdrop is visible through the fill.</summary>
     private void ExpectReadableSkillProgress(AppShell shell, SkillsView.Skill skill, string style)

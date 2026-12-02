@@ -1,3 +1,9 @@
+## 2026-12-02 — Shell Settings theme controls and confirmed status line
+
+- **Panel.** `SettingsPanel.OnModeChanged` sets the `StyleDay`/`StyleNight` labels and tooltips and the `StyleActive` line from `App.Mode`; the `ButtonGroup` toggles stay as before. A plain "· active" suffix is used instead of a check-mark glyph because the default theme font may not carry ✓. Buttons are 190 px wide so **Snowy night · active** fits.
+- **Status line.** `StyleConfirmed` is derived only from `Shell.Settings` (`SettingsView`), which changes only through `SettingsView.Apply`/`ApplySignIn`. `StyleReadStatus` mirrors `SettingsReadStatus` (pending and failure) so the confirmed line never shows a guess. No new endpoint, no new view: `StyleRefresh` calls `AppShell.RefreshSettings`.
+- **Check.** New Style assertions sit at the start of `ShellCheck.Settings`. The existing account-card pending check now counts requests from its own baseline (`accountRequests`) because Style Refresh runs first.
+
 ## 2026-12-02 — Shell Map panel and living region icons
 
 - **Panel.** `MapPanel.Build` creates the three preview cards once from `MapPanel.Regions`. `OnViewChanged` updates the check line, button and read status. Sidebar ID `map` uses the forest backdrop `BackdropScene.Skills`. Both refresh controls read **Check sign-in**.
