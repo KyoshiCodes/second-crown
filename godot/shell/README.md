@@ -33,8 +33,8 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/login.tscn` | `LoginScreen.cs` | Centred sign-in modal: server address, game token, or guest. |
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
-Panels (plain C# nodes inside the shell): `HomePanel`, `ResearchPanel`, `BankPanel` (with `LedgerView`), `SettingsPanel`, `CombatPanel` (placeholder plus zone
-preview), and `PlaceholderPanel` for Skills and Guild. Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
+Panels (plain C# nodes inside the shell): `HomePanel`, `ResearchPanel`, `BankPanel` (with `LedgerView`), `SettingsPanel`, `CombatPanel` (zone switcher and
+confirmed status, with `CombatView`), and `PlaceholderPanel` for Skills and Guild. Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
 ## Living backgrounds
@@ -48,7 +48,7 @@ Snowy night palette. Each sidebar section has its own scene.
 | Home | Hold courtyard: keep, curtain wall, gate, well | Swaying banners, flickering torches, fireflies or dust, chimney smoke |
 | Research | Library and observatory: shelves, telescope, arched window on the sky | Floating pages, twinkling stars, candle glow, snow in the window at night |
 | Guild | Great hall: pillars, long banners, hearth | Rising embers, hearth flicker, swaying banners |
-| Combat | Forest or mountain pass. Pick with **Forest** / **Mountain pass** on the Combat page (preview only, not saved) | Drifting mist, leaves or fireflies, camp fire |
+| Combat | Forest or mountain pass. Pick with the zone switcher on the Combat page (visual only, not saved, no request) | Drifting mist, leaves or fireflies, camp fire |
 | Skills | The forest | Lighter mist, leaves or fireflies |
 | Settings | Quiet study: window, desk, candle | Dust in the light, slow candle flicker |
 | Bank | Vault and counting house with a lower-set door, strongroom shelves, counting table and barred window | Steady vault glow, soft lanterns, sparse dust and slow coin glints, with window snow at night |
@@ -98,6 +98,12 @@ The token is the identity. Every API call sends it as a Bearer header, and no bo
   saw that listing state in a confirmed read, since ledger entries carry no event timestamp.
 - Sign in with a game token from a Discord-linked account to access the practice ledger. A guest's refresh gets
   a 403 with the reason below the vault balances. An enrolled account gets balances. A 401 returns to sign-in.
+- **Combat** shows the **Current zone** (Forest or Mountain pass), a zone switcher and a fight status line. The
+  switcher only changes the living background. It sends no request, is not saved and leaves stores, research
+  and the ledger alone. **Refresh status** (and the footer **Refresh** while Combat is open) sends read-only
+  `GET /me` with the login Bearer token, because the server has no combat routes yet. A complete HTTP 200 reply
+  naming the token's own account, stamped with the server's HTTP `Date`, confirms **No fight in progress.**
+  Pending and failed reads keep the last confirmed status and give the reason. A 401 returns to sign-in.
 - One request runs at a time. The shell accepts valid, persisted snapshots. A Start reply must confirm the selected
   tech and its post-cost balances. A Claim reply must confirm the selected unlock. Refusals, outages and incomplete
   replies keep the last confirmed view and show why in the footer. A 401 returns you to sign-in.
@@ -122,7 +128,9 @@ dotnet build godot/shell/SecondCrownShell.csproj
 The windowed check captures every background in both styles after the scene fade settles. It checks panel contrast
 of at least 7:1, enabled button labels of at least 4.5:1, and the motion redraw cap. It also checks wrong-token and
 connection errors, guest and saved-token sign-in, Home refresh, Field Drills' confirmed cost, an early refusal
-and a successful claim after the 30-second server timer. For Bank it checks the guest's 403 refusal and rejects
+and a successful claim after the 30-second server timer. For Combat it checks that the zone switch sends
+nothing, a confirmed `GET /me` status, outage retention and fixture replies with a wrong account or missing `Date`.
+For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It requires a loopback address and uses
 `user://shell_check_session.json`.
 
@@ -141,9 +149,9 @@ first PowerShell window to stop Node.
 
 ## Not done yet
 
-- Skills, Guild and Combat are placeholders.
+- Skills and Guild are placeholders. Combat has a status read and zone switcher, but no fights.
 - Bank is read-only: no enrol, list, buy or cancel yet. A guest account has no ledger.
 - There is no Discord sign-in. Use a token from the web game or a guest.
 - There are no image assets. The crown and the backgrounds are drawn in code.
-- The Combat zone background is a manual preview until combat zones exist on the server.
+- The Combat zone is a manual, visual-only choice until combat zones exist on the server.
 - Changing the server address requires logging out.

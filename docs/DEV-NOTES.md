@@ -1,3 +1,11 @@
+## 2026-12-01 — Shell Combat panel
+
+- **Which read.** The server has no combat or zone routes. Refresh status uses `GET /me` with the login Bearer token. It is read-only, needs no Discord link and marks no notices read. The account route mapping in `ShellApi` applies: 401 → SignIn, 404/5xx/no reply → Unavailable. `ShellApi` now sets `ServerDateMs` on account 200 replies. `LoginScreen` and `ShellApp.Resume` ignore it.
+- **Gate.** `CombatView.Apply` needs `IsOk`, HTTP 200, a body, a positive server `Date` and `id == Session.AccountId`. It stores only `ConfirmedAtMs`. While the server holds no combat state, a confirmed read means "no fight in progress". When combat routes exist, extend `CombatView` with the server's fight fields and keep the same gate shape.
+- **Shell wiring.** `RefreshCombat` mirrors `RefreshLedger`, with `CombatRefreshing`, `LastCombatRead` and the shared `Busy` lock. The footer dispatches it when `Current is CombatPanel`. `ServerView` and `LedgerView` are never touched.
+- **Zone.** `CombatPanel.SetZone` calls `ShellApp.SetScene(Combat, zone)` and relabels. The zone is held by `SceneBackdrop.Zone` for the session only. It is not in `ShellSession`. Both toggle buttons are set explicitly, because `SetPressedNoSignal` bypasses the `ButtonGroup`.
+- **Check.** The new `ShellCheck.Combat` step runs after Bank and before Backgrounds. Backgrounds also asserts the zone label and that `Combat.ConfirmedAtMs` does not move, and samples the `CombatStatus` card.
+
 ## 2026-12-01 — Shell Bank / Ledger panel
 
 - **Which ledger.** The server has one ledger route: `server/ledger.mjs`, served as `GET|POST /auction` and `/pvp`. A GET is a pure `view()` with no write. Bank uses `GET /auction`, so it marks no defender notices read, unlike `/api/guild/fetch` and `/api/raids/fetch`. The handler requires a token (401) and `kind === "discord"` (403). `ShellApi` maps 403/409/400 to Refused, 404, non-JSON and 5xx to Unavailable, and 401 to SignIn.
@@ -11,7 +19,7 @@
 
 - `SceneBackdrop.cs` draws seven scenes and two Combat previews. `Still` redraws on scene, style or size changes. `Motion` and `SnowLayer` share a 30 Hz redraw cap and limit the time advanced after a stall. Mist reuses the radial glow texture. Leaf and banner polygons reuse buffers. `Veil` is a fixed vignette, and `Fade` uses a subtle 0.30 s backdrop-only tween. Starting a new fade cancels the previous one. `Configure()` seeds fixtures and particles for each scene and style.
 - Each scene has a `Palette` record for each mode, separate for indoor and outdoor scenes. To add a scene, add an enum value, a `Configure` case (fixtures and motes) and a `PaintStill` case (silhouettes). The motion layer needs no changes for the existing mote kinds (Leaf, Firefly, Page, Ember, Mist, Dust, Smoke, WindowSnow).
-- `ShellApp.SetScene(scene, zone?)` is purely visual. `SnowLayer` processes only outdoors in Snowy night. Indoor snowfall is drawn inside the arched windows by `SceneBackdrop`. `AppShell.SceneFor(id)` maps sidebar IDs to scenes. `CombatPanel` subclasses `PlaceholderPanel` and adds the zone preview.
+- `ShellApp.SetScene(scene, zone?)` is purely visual. `SnowLayer` processes only outdoors in Snowy night. Indoor snowfall is drawn inside the arched windows by `SceneBackdrop`. `AppShell.SceneFor(id)` maps sidebar IDs to scenes. `CombatPanel` subclasses `PlaceholderPanel` and adds the zone preview (since extended into a status card, see the Combat panel entry above).
 - `ShellTheme` uses 0.89 alpha for Content, 0.95 for Detail, and opaque modal and card fills. `ShellCheck.ExpectReadable` checks the brightest sampled panel margin against the `Dim` text color, with a 7:1 target. It also checks enabled button styles against 4.5:1 and counts actual draw callbacks in stationary indoor and outdoor scenes. Captures wait for the background fade to finish.
 
 ## 2026-12-01 — Shell presentation and research confirmations

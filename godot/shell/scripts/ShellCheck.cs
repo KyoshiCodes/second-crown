@@ -12,7 +12,8 @@ namespace SecondCrownShell;
 /// PC is untouched. Walks the real screens against the real server:
 ///   login (day + night) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
 ///   saved-token sign-in · Home refresh · Research start · early claim refused · confirmed claim · Bank ledger read
-///   (guest refusal and fixture replies through the confirmation gate) · log out.
+///   (guest refusal and fixture replies through the confirmation gate) · Combat status read (GET /me) and zone
+///   switch · log out.
 /// A local Discord test token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN also checks confirmed reads and outage retention.
 /// It also checks contrast on every living background in both styles and measures decorative redraws.
 /// It reports test stores (POST /api/guild/stores) to the loopback server so a start can be paid.
@@ -176,6 +177,7 @@ public partial class ShellCheck : Node
         await Shot("research_claimed_day");
 
         await Bank(shell);
+        await Combat(shell);
         await Backgrounds(shell);
 
         _app.Api.Token = "not-a-real-token";
@@ -224,6 +226,65 @@ public partial class ShellCheck : Node
         await Shot("bank_refused_day");
         ExpectReadable(shell, "Content", "Bank empty (Day)");
         CheckLedgerReplies(_app.Session.AccountId);
+    }
+
+    /// <summary>
+    /// Combat against the real server: Refresh status confirms through the read-only GET /me, the zone switch sends
+    /// nothing, and neither touches the confirmed stores, research or ledger.
+    /// </summary>
+    private async Task Combat(AppShell shell)
+    {
+        long research = shell.View.ConfirmedAtMs;
+        long food = shell.View.Have("Food");
+        var done = shell.View.Completed.ToHashSet();
+        int ledger = shell.Ledger.Revision;
+        Click(shell, "Navcombat");
+        await Frames();
+        Expect(_app.Backdrop.Scene == BackdropScene.Combat && !shell.Combat.HasView && !shell.Busy &&
+            shell.FindChild("CombatFight", recursive: true, owned: false) is Label { Text: "Status not confirmed yet." },
+            "Combat opens unconfirmed and sends nothing until Refresh");
+
+        Click(shell, "ZoneMountain");
+        await Frames();
+        Expect(!shell.Busy && !shell.Combat.HasView && _app.Backdrop.Zone == BackdropZone.Mountain &&
+            shell.FindChild("CombatZone", recursive: true, owned: false) is Label { Text: "Mountain pass" },
+            "zone switch updates the zone name and background without a request");
+        Click(shell, "ZoneForest");
+        await Frames();
+        Expect(!shell.Busy && _app.Backdrop.Zone == BackdropZone.Forest &&
+            shell.FindChild("CombatZone", recursive: true, owned: false) is Label { Text: "Forest" }, "zone switch back to Forest");
+
+        Click(shell, "CombatRefresh");
+        Expect(shell.CombatRefreshing && !shell.Combat.HasView &&
+            shell.FindChild("CombatRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true },
+            "both Combat refresh controls wait for the server before showing a status");
+        await WaitForIdle(shell);
+        Expect(shell.LastCombatRead is { IsOk: true, ServerDateMs: > 0 } && shell.Combat.HasView &&
+            shell.FindChild("CombatFight", recursive: true, owned: false) is Label { Text: "No fight in progress." },
+            "confirmed GET /me shows 'No fight in progress'");
+        long confirmed = shell.Combat.ConfirmedAtMs;
+        _app.Api.SetBase("http://127.0.0.1:9");
+        var down = await shell.RefreshCombat();
+        _app.Api.SetBase(_url);
+        Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Combat.ConfirmedAtMs == confirmed &&
+            shell.FindChild("CombatReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
+            status.Text.Contains("last confirmed status"), "outage keeps the confirmed Combat status and says why");
+        Click(shell, "Refresh");
+        await WaitForIdle(shell);
+        Expect(shell.LastCombatRead?.IsOk == true && shell.Combat.ConfirmedAtMs >= confirmed, "bottom-bar Refresh re-confirms Combat");
+        Expect(shell.View.ConfirmedAtMs == research && shell.View.Have("Food") == food && shell.View.Completed.SetEquals(done) &&
+            shell.Ledger.Revision == ledger, "Combat reads and zone switches leave stores, research and the ledger alone");
+
+        var gate = new CombatView();
+        string me = _app.Session.AccountId;
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        ApiResult Reply(string id, long at, ApiOutcome outcome = ApiOutcome.Ok, int http = 200) =>
+            new(outcome, http, new JsonObject { ["id"] = id, ["name"] = "Shell Check" }, "") { ServerDateMs = at };
+        Expect(!gate.Apply(Reply("someone-else", now), me), "a Combat read for another account is ignored");
+        Expect(!gate.Apply(Reply(me, 0), me), "a Combat read without the server's Date is ignored");
+        Expect(!gate.Apply(Reply(me, now, ApiOutcome.Refused, 403), me) && !gate.HasView, "a refused Combat read confirms nothing");
+        Expect(gate.Apply(Reply(me, now), me) && gate.ConfirmedAtMs == now, "a complete Combat read for this account confirms");
     }
 
     private void CheckLedgerReplies(string me)
@@ -331,6 +392,7 @@ public partial class ShellCheck : Node
     {
         long confirmed = shell.View.ConfirmedAtMs;
         long food = shell.View.Have("Food");
+        long combat = shell.Combat.ConfirmedAtMs;
         foreach (var mode in new[] { ShellMode.Day, ShellMode.Night })
         {
             _app.ApplyMode(mode);
@@ -357,10 +419,13 @@ public partial class ShellCheck : Node
             Click(shell, "ZoneMountain");
             await Frames();
             Expect(_app.Backdrop.Scene == BackdropScene.Combat && _app.Backdrop.Zone == BackdropZone.Mountain &&
-                shell.FindChild("ZoneMountain", recursive: true, owned: false) is Button { ButtonPressed: true },
+                shell.FindChild("ZoneMountain", recursive: true, owned: false) is Button { ButtonPressed: true } &&
+                shell.FindChild("ZoneForest", recursive: true, owned: false) is Button { ButtonPressed: false } &&
+                shell.FindChild("CombatZone", recursive: true, owned: false) is Label { Text: "Mountain pass" },
                 $"combat zone preview selects and shows the mountain pass ({style})");
             await Shot($"combat_mountain_{style}");
             ExpectReadable(shell, "Content", $"combat mountain ({style})");
+            ExpectReadable(shell, "CombatStatus", $"combat status card ({style})");
             await ExpectMotionCadence($"Combat mountain ({style})", outdoorSnow: mode == ShellMode.Night);
             Click(shell, "ZoneForest");
             Click(shell, "Navresearch");
@@ -370,7 +435,7 @@ public partial class ShellCheck : Node
             if (mode == ShellMode.Night)
                 await ExpectMotionCadence("Research (Snowy night)", outdoorSnow: false);
         }
-        Expect(shell.View.ConfirmedAtMs == confirmed && shell.View.Have("Food") == food && !shell.Busy,
+        Expect(shell.View.ConfirmedAtMs == confirmed && shell.View.Have("Food") == food && shell.Combat.ConfirmedAtMs == combat && !shell.Busy,
             "switching backgrounds sends nothing and keeps the confirmed view");
         Click(shell, "Navhome");
     }

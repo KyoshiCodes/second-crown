@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-01 — Godot shell Combat panel and zone switcher
+
+- **Combat status card** (`godot/shell/scripts/CombatPanel.cs`). It sits above the planned Hero, Expeditions and Raids rows and shows the current zone name, the **Forest** / **Mountain pass** switcher, a fight status line, the last confirmed server time and a **Refresh status** button.
+- **Zone switcher.** It calls only `ShellApp.SetScene(Combat, zone)` and updates the zone label. It sends no request and is not saved. The confirmed stores, research and ledger do not change.
+- **Confirmed read.** `AppShell.RefreshCombat()` sends read-only `GET /me` with the login Bearer token, since the server has no combat routes. `CombatView.Apply` accepts only HTTP 200 with the token's own account `id` and a server `Date`. Only then does the panel show **No fight in progress.** The footer **Refresh** runs the same read while Combat is open. It shares the one-request lock with Home, Research and Bank.
+- `ShellApi` now stamps `ServerDateMs` on successful account replies (`/me`, `/guest`). `PlaceholderPanel` has an overridable `Note` line.
+- **Check.** It adds the zone switch with no request, both refresh controls waiting, a confirmed read, outage retention, footer re-confirm, untouched stores, research and ledger, fixture replies through the gate, and status-card contrast in both styles (7.6:1 Day, 8.3:1 Snowy night). `SHELL CHECK ok 123/123`.
+- No changes to `packages/*`, `server/`, `godot/buildings/` or `godot/core/`.
+
 ## 2026-12-01 — Bank refresh and vault polish
 
 - Both Bank refresh buttons read the ledger. The panel keeps its last confirmed balances and cards visible while a request runs or fails, with the reason next to the balances.

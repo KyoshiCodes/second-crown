@@ -20,6 +20,9 @@ public partial class PlaceholderPanel : ShellPanel
     public override string Title => _title;
     public override string Subtitle => _subtitle;
 
+    /// <summary>The line under the planned rows.</summary>
+    protected virtual string Note => "Placeholder only: nothing here talks to the server yet.";
+
     protected override void Build()
     {
         var (card, body) = Card("Planned");
@@ -39,6 +42,6 @@ public partial class PlaceholderPanel : ShellPanel
             row.AddChild(line);
             body.AddChild(row);
         }
-        body.AddChild(ShellTheme.Text("Placeholder only: nothing here talks to the server yet.", "Dim"));
+        body.AddChild(ShellTheme.Text(Note, "Dim"));
     }
 }

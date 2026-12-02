@@ -4,7 +4,7 @@ Asset and look test bench at `godot/buildings/`. The game does not use it: nothi
 
 The guild, raid and research server API it uses (`server/guildhttp.mjs`) is now shared with the web client (`packages/app/src/net/guildApi.ts`).
 
-Last updated 2026-11-30.
+Last updated 2026-12-01.
 
 ## How to open it
 
@@ -107,14 +107,16 @@ Full key list and file map: `godot/buildings/README.md`.
 - **Layout** puts Home, Research and Bank under **Hold** in the left sidebar. The top bar pairs store names with confirmed balances, the center shows the selected page, and the footer has the server status, primary action and **Refresh**.
 - **Style** switches between dusk-brown **Day** and slate **Snowy night**. Gold keyboard focus and selection accents and readable error panels work in both.
 - **Login** uses `GET /me` and `POST /guest`. The Bearer token establishes identity and saved sign-in stays scoped to the server address. **Wrong token**, **Server unavailable** and **Not signed in** each have their own message.
-- **Test panels** share the last confirmed snapshot. Home fetches with read-only `POST /api/research/fetch`. Research starts and claims via `POST /api/research/start` and `/claim`, applying the result only after the persisted reply confirms the specific tech. The countdown uses the server timestamp plus local elapsed time. Skills, Guild and Combat are placeholders.
+- **Test panels** share the last confirmed snapshot. Home fetches with read-only `POST /api/research/fetch`. Research starts and claims via `POST /api/research/start` and `/claim`, applying the result only after the persisted reply confirms the specific tech. The countdown uses the server timestamp plus local elapsed time. Skills and Guild are placeholders.
 - **Bank** (`BankPanel.cs`, `LedgerView.cs`) reads the practice ledger with the login Bearer token and read-only `GET /auction`. Both **Refresh ledger** buttons require a complete response for that account and the server's `Date` header before applying it. Prior balances and cards stay visible while pending or on failure. The status beneath the vault explains outages or the Discord-linked account requirement. First-seen times come from the confirmed server read.
+- **Combat** (`CombatPanel.cs`, `CombatView.cs`) shows the current zone name, a **Forest** / **Mountain pass** switcher for the living background and a fight status line. The switcher is visual only: it sends no request, is not saved and leaves the confirmed views alone. **Refresh status** (panel and footer) sends read-only `GET /me` with the login Bearer token, since the server has no combat routes yet. It shows **No fight in progress.** only after an HTTP 200 reply for that account with the server's `Date`. Pending reads and failures keep the last confirmed status. Hero, Expeditions and Raids stay listed as planned.
 - **Living backgrounds** in `SceneBackdrop.cs` draw each section in Day and Snowy night. The Bank vault has a lower-set door with a steady glow, faint coin glints and a snowy window. Background motion updates at most 30 times per second and the outdoor snow layer stops processing indoors and during Day.
 - **Check** with `-- --shell-check=http://localhost:8799` against a local `node server/index.mjs`. It covers the debit, early refusal and confirmed claim, samples panel contrast in every background, measures enabled button contrast and counts motion redraws. Both styles are captured under `godot/shell/exports/`.
 
 ## State for the next agent (2026-12-01)
 
-- Done (latest) — **Shell Bank / Ledger panel** (see *New shell* above). Next steps: add enrol, list and buy once the owner wants practice trading in the shell (the server routes exist as `POST /auction`), and ask before adding server times to ledger records.
+- Done (latest) — **Shell Combat panel and zone switcher** (see *New shell* above). Next steps: when the server gains combat or zone routes, replace the `GET /me` confirmation with that read, extend `CombatView` with the server's fight fields, and drive the zone from it. Ask before adding combat math anywhere.
+- Done — **Shell Bank / Ledger panel** (see *New shell* above). Next steps: add enrol, list and buy once the owner wants practice trading in the shell (the server routes exist as `POST /auction`), and ask before adding server times to ledger records.
 - Done — **Shell living backgrounds** (see *New shell* above). Next steps: drive the Combat zone from real server data once zones exist, and swap in painted art later if wanted. The `Palette` and fixture hooks are in `SceneBackdrop.cs`.
 - Done — **New Godot app shell** in `godot/shell/` (see *New shell* above). Next steps: move the real Guild panel into the shell (read-only `/api/guild/fetch` would mark notices read, so add an inbox at the same time), add the Skills list, and consider an `/api/auth/*` alias if the owner wants one.
 - Done — **Web Cloud tab and web store reports.** The web **Cloud** tab shows confirmed server stores, guild, research and defender notices. It reports changed stores every five seconds on a visible page and before store actions. The web strip updates from a confirmed post-action balance for the same Cloud account and loaded hold. If a saved raid claim has no confirmed updated balance yet, web reports pause until refresh. Godot and web share one store copy when signed into the same account. See `packages/app/src/guild/storeSync.ts` and `useServerHold.ts`.

@@ -24,7 +24,7 @@ internal enum RouteKind { Account, Wire, Ledger }
 /// <summary>
 /// The shell's only network code. It speaks the routes the Node server (server/index.mjs) already has:
 ///   POST /guest?name=…      → { id, token, name }      a new guest account and its token
-///   GET  /me  (Bearer)      → { id, name, kind, … }     checks a pasted token
+///   GET  /me  (Bearer)      → { id, name, kind, … }     checks a pasted token; also the Combat status read
 ///   POST /api/research/fetch|start|claim  (Bearer)  { "wire": 1, "tech": "…" }  → ResearchWire
 ///   GET  /auction (Bearer)  → { mode: "practice", userId, account, listings }   the practice ledger, read-only
 /// Every API call carries the login token as <c>Authorization: Bearer</c>; the token decides identity, so no body
@@ -129,7 +129,7 @@ public sealed class ShellApi : IDisposable
             {
                 if (!string.IsNullOrWhiteSpace(Str(json, "id")) &&
                     (path == "/me" || !string.IsNullOrWhiteSpace(Str(json, "token"))))
-                    return new ApiResult(ApiOutcome.Ok, status, json, "");
+                    return new ApiResult(ApiOutcome.Ok, status, json, "") { ServerDateMs = date };
                 return new ApiResult(ApiOutcome.Unavailable, status, null, "The server did not confirm an account. Check the server address and try again.");
             }
             if (status == 404) return new ApiResult(ApiOutcome.Unavailable, status, json,

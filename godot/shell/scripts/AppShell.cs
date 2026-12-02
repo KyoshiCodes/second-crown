@@ -25,6 +25,10 @@ public partial class AppShell : Control
     /// <summary>The last ledger read's outcome, displayed in Bank alongside the confirmed snapshot.</summary>
     public ApiResult LastLedgerRead { get; private set; }
     public bool LedgerRefreshing { get; private set; }
+    /// <summary>The last confirmed Combat status read (GET /me), for the Combat panel.</summary>
+    public CombatView Combat { get; } = new();
+    public ApiResult LastCombatRead { get; private set; }
+    public bool CombatRefreshing { get; private set; }
     public bool Busy { get; private set; }
     public ShellPanel Current { get; private set; }
 
@@ -200,6 +204,7 @@ public partial class AppShell : Control
         _refresh = ShellTheme.Btn("Refresh", () =>
         {
             if (Current is BankPanel) _ = RefreshLedger();
+            else if (Current is CombatPanel) _ = RefreshCombat();
             else _ = Refresh();
         });
         _refresh.Name = "Refresh";
@@ -231,6 +236,7 @@ public partial class AppShell : Control
         Current = panel;
         _refresh.Text = panel is BankPanel ? "Refresh ledger" : "Refresh";
         _refresh.TooltipText = panel is BankPanel ? "Fetch the confirmed practice ledger from the server"
+            : panel is CombatPanel ? "Ask the server to confirm your combat status"
             : "Fetch the confirmed stores and research from the server";
         App.SetScene(SceneFor(id));
         SetDetail(null);
@@ -318,6 +324,44 @@ public partial class AppShell : Control
         {
             case ApiOutcome.Ok:
                 SetStatus($"Ledger confirmed at {ShellTheme.Clock(Ledger.ConfirmedAtMs)}", Tone.Good);
+                break;
+            case ApiOutcome.Refused:
+                SetStatus("Refused: " + r.Message + retained, Tone.Bad);
+                break;
+            default:
+                SetStatus("Server unavailable: " + r.Message + retained, Tone.Bad);
+                break;
+        }
+        foreach (var p in _panels.Values) p.OnViewChanged();
+        return r;
+    }
+
+    /// <summary>GET /me with the login token: read-only. The server has no combat routes yet, so a confirmed reply for
+    /// this account (<see cref="CombatView.Apply"/>) confirms "no fight in progress". Refusals and outages keep the
+    /// last confirmed status; stores, research and the ledger are never touched.</summary>
+    public async Task<ApiResult> RefreshCombat()
+    {
+        if (Busy) return null;
+        CombatRefreshing = true;
+        SetBusy(true);
+        SetStatus("Asking the server for your combat status…");
+        var r = await App.Api.Me(App.Api.Token);
+        if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
+        CombatRefreshing = false;
+        SetBusy(false);
+        if (r.Outcome == ApiOutcome.SignIn)
+        {
+            App.SignOut(r.Message);
+            return r;
+        }
+        if (r.IsOk && !Combat.Apply(r, App.Session.AccountId))
+            r = new ApiResult(ApiOutcome.Unavailable, r.Http, null, "The server reply did not confirm this account.");
+        LastCombatRead = r;
+        string retained = Combat.HasView ? "\nShowing the last confirmed status." : "";
+        switch (r.Outcome)
+        {
+            case ApiOutcome.Ok:
+                SetStatus($"Combat status confirmed at {ShellTheme.Clock(Combat.ConfirmedAtMs)}", Tone.Good);
                 break;
             case ApiOutcome.Refused:
                 SetStatus("Refused: " + r.Message + retained, Tone.Bad);
