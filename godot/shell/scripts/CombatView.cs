@@ -15,11 +15,20 @@ public sealed class CombatView
     /// <summary>Validates the whole reply before replacing the view; anything else keeps the last confirmed read.</summary>
     public bool Apply(ApiResult result, string accountId)
     {
+        long server = ConfirmedTime(result, accountId);
+        if (server <= 0) return false;
+        ConfirmedAtMs = server;
+        return true;
+    }
+
+    /// <summary>The server time of a complete HTTP 200 <c>GET /me</c> reply for this account, or 0 when the reply
+    /// does not confirm it. Shared by every panel that confirms through the sign-in route.</summary>
+    internal static long ConfirmedTime(ApiResult result, string accountId)
+    {
         long server = result?.ServerDateMs ?? 0;
         if (result == null || !result.IsOk || result.Http != 200 || result.Body == null || string.IsNullOrEmpty(accountId) ||
             server <= 0 || server > DateTimeOffset.MaxValue.ToUnixTimeMilliseconds() ||
-            ShellApi.Str(result.Body, "id") != accountId) return false;
-        ConfirmedAtMs = server;
-        return true;
+            ShellApi.Str(result.Body, "id") != accountId) return 0;
+        return server;
     }
 }

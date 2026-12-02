@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-01 — Godot shell Skills panel
+
+- **Skills panel** (`godot/shell/scripts/SkillsPanel.cs`) replaces the Skills placeholder. A three-column grid of cards for Farming, Woodcutting, Mining, Combat and Research, each with a living icon, name, short description and status line, above a status card with **Refresh skills**. The sidebar entry no longer says soon.
+- **Living icons** (`SkillIcon.cs`). Drawn in code with no assets: a sprout grows and unfolds two leaves, a tree drops a drifting autumn leaf, a pickaxe winds up and strikes a rock with sparks, a sword sways with a glint running up the blade, a book turns a page. Each sits in a dark well using the theme's field colour with a gold rim, and Snowy night adds a few falling flakes. Motion uses the backdrop's 30 Hz `MotionStep` and stops while hidden.
+- **Confirmed read.** `AppShell.RefreshSkills()` sends read-only `GET /me` with the login Bearer token, since the server has no skills route. `SkillsView.Apply` uses the same gate as Combat (moved to `CombatView.ConfirmedTime`): HTTP 200, the token's own account `id` and a server `Date`. Until then every card reads **Awaiting server check**; after it, **Not started**. The footer **Refresh skills** runs the same read and shares the one-request lock. Skills keeps its own confirmation time, so it never moves Combat's.
+- **Check.** Adds Skills opening with no request, both refresh controls waiting with the cards unchanged, a confirmed read, outage retention, footer re-confirm, untouched stores, research, Combat check and ledger, fixture replies through the gate, icon contrast from the rendered pixels and the key colour against the well (8.2:1 or better in both styles), and icon redraws within the 30 Hz budget. `SHELL CHECK ok 157/157`.
+- No changes to `packages/*`, `server/`, `godot/buildings/` or `godot/core/`.
+
 ## 2026-12-01 — Combat preview polish
 
 - Gave Forest and Mountain pass a stronger selected state in Day and Snowy night. Reduced drifting particles and softened the campfire glow. The nearer ridge and camp sit lower so more of the scenery is visible below the cards.

@@ -1,3 +1,10 @@
+## 2026-12-01 — Shell Skills panel
+
+- **Read.** No skills route exists on the server, so `RefreshSkills` uses the login Bearer token on read-only `GET /me` as the confirmation. `SkillsView.Apply` and `CombatView.Apply` share `CombatView.ConfirmedTime` (HTTP 200, valid server `Date`, `id == Session.AccountId`). `SkillsView.Status` is the only source of the card status line, so a later skills endpoint only needs to change `SkillsView` and the route in `RefreshSkills`.
+- **Shell wiring.** `SkillsRefreshing` and `LastSkillsRead` drive the pending and failure line, with the shared `Busy` lock. The footer dispatches `RefreshSkills` while Skills is open. Refusals and outages keep the previous check, and a 401 signs out. `Skills.ConfirmedAtMs` is separate from `Combat.ConfirmedAtMs`.
+- **Icons.** `SkillIcon` draws in unit space inside a square well (`ShellTheme.Box` with the theme's `LineEdit` field colour, rebuilt on `NotificationThemeChanged`). Marks use fixed bright colours; `KeyColor` names the main one for the check. Loops are staggered by kind. `Mode` is a delegate to `ShellApp.Mode`, so a style switch adds or removes the well snow on the next frame. `_Process` uses `SceneBackdrop.MotionStep` and returns while hidden.
+- **Check.** `ShellCheck.Skills` covers the request count on open, both buttons disabled during the read with cards unchanged, the confirmed read, outage retention, footer re-confirm and isolation from the other views. `Backgrounds` adds `ExpectReadableIcons` (brightest rendered pixel and `KeyColor` against `WellColor`, 4.5:1 floor) and `ExpectIconCadence` (draw callbacks per icon within the 30 Hz budget) in both styles.
+
 ## 2026-12-01 — Shell Combat panel
 
 - **Account read.** **Check sign-in** calls `RefreshCombat`, which sends the login Bearer token to read-only `GET /me`. `CombatView.Apply` requires HTTP 200, a valid server `Date` and `id == Session.AccountId`. It stores the sign-in check time. Combat's planned features are static pending a combat endpoint.

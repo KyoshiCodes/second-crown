@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-01 — Skills page in the Godot client
+
+- **Skills** under **Training** now shows a card for each skill: Farming, Woodcutting, Mining, Combat and Research. Each card has a small moving picture: a sprout growing, a leaf falling from a tree, a pickaxe striking a rock, a sword catching the light and a book turning its pages.
+- Press **Refresh skills** in the page or the footer. The cards say **Awaiting server check** until the server answers, then **Not started**. If the server cannot be reached, the last confirmed cards stay with the reason.
+- Training is not in yet, so every skill starts at **Not started**. Both **Day** and **Snowy night** show the icons clearly; at night a little snow falls in each one.
+
 ## 2026-12-01 — Combat page in the Godot client
 
 - Use **Forest** or **Mountain pass** to preview that zone. The gold highlight marks your choice, and the background uses softer mist and campfire light in Day and Snowy night. Your choice lasts for the current session.

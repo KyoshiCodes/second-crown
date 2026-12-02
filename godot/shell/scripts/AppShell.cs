@@ -14,7 +14,7 @@ namespace SecondCrownShell;
 ///   └ bottom bar: status line ·························· primary action · Refresh   ┘
 ///
 /// The shell owns the one <see cref="ServerView"/> (last confirmed stores and research) and the one
-/// <see cref="LedgerView"/> (last confirmed practice ledger, for Bank), and runs every server call, one at a time. A reply that carries a confirmed view replaces it; a failure keeps it and shows why in the status
+/// <see cref="LedgerView"/> (last confirmed practice ledger, for Bank), the Combat and Skills checks, and runs every server call, one at a time. A reply that carries a confirmed view replaces it; a failure keeps it and shows why in the status
 /// line. A 401 sends the player back to the login screen with the reason.
 /// </summary>
 public partial class AppShell : Control
@@ -29,6 +29,10 @@ public partial class AppShell : Control
     public CombatView Combat { get; } = new();
     public ApiResult LastCombatRead { get; private set; }
     public bool CombatRefreshing { get; private set; }
+    /// <summary>The last confirmed skills check from the Skills panel (GET /me until the server keeps skills).</summary>
+    public SkillsView Skills { get; } = new();
+    public ApiResult LastSkillsRead { get; private set; }
+    public bool SkillsRefreshing { get; private set; }
     public bool Busy { get; private set; }
     public ShellPanel Current { get; private set; }
 
@@ -69,8 +73,7 @@ public partial class AppShell : Control
         root.AddChild(BuildBottomBar());
 
         AddPanel("home", new HomePanel());
-        AddPanel("skills", new PlaceholderPanel("Skills", "Gathering and craft skills will live here.",
-            new[] { ("Woodcutting", "Fell trees for Wood"), ("Mining", "Quarry Stone and ore"), ("Farming", "Grow Food for the hold"), ("Smithing", "Turn ore into gear") }));
+        AddPanel("skills", new SkillsPanel());
         AddPanel("guild", new PlaceholderPanel("Guild", "The server guild (treasury, halls, roster) will move here.",
             new[] { ("Treasury", "Donations paid from your server stores"), ("Halls", "War Hall, Sanctum, Hospice, Bastion"), ("Roster", "Members, ranks and last seen") }));
         AddPanel("research", new ResearchPanel());
@@ -173,7 +176,7 @@ public partial class AppShell : Control
         Nav("research", "Research");
         Nav("bank", "Bank");
         Section("TRAINING");
-        Nav("skills", "Skills", soon: true);
+        Nav("skills", "Skills");
         Section("REALM");
         Nav("guild", "Guild", soon: true);
         Nav("combat", "Combat", soon: true);
@@ -205,6 +208,7 @@ public partial class AppShell : Control
         {
             if (Current is BankPanel) _ = RefreshLedger();
             else if (Current is CombatPanel) _ = RefreshCombat();
+            else if (Current is SkillsPanel) _ = RefreshSkills();
             else _ = Refresh();
         });
         _refresh.Name = "Refresh";
@@ -234,9 +238,10 @@ public partial class AppShell : Control
         // SetPressedNoSignal bypasses the ButtonGroup, so set every entry explicitly.
         foreach (var (key, button) in _nav) button.SetPressedNoSignal(key == id);
         Current = panel;
-        _refresh.Text = panel switch { BankPanel => "Refresh ledger", CombatPanel => "Check sign-in", _ => "Refresh" };
+        _refresh.Text = panel switch { BankPanel => "Refresh ledger", CombatPanel => "Check sign-in", SkillsPanel => "Refresh skills", _ => "Refresh" };
         _refresh.TooltipText = panel is BankPanel ? "Fetch the confirmed practice ledger from the server"
             : panel is CombatPanel ? "Verify this account with the server"
+            : panel is SkillsPanel ? "Ask the server to confirm your skills"
             : "Fetch the confirmed stores and research from the server";
         App.SetScene(SceneFor(id));
         SetDetail(null);
@@ -360,6 +365,43 @@ public partial class AppShell : Control
         {
             case ApiOutcome.Ok:
                 SetStatus($"Sign-in confirmed at {ShellTheme.Clock(Combat.ConfirmedAtMs)}", Tone.Good);
+                break;
+            case ApiOutcome.Refused:
+                SetStatus("Refused: " + r.Message + retained, Tone.Bad);
+                break;
+            default:
+                SetStatus("Server unavailable: " + r.Message + retained, Tone.Bad);
+                break;
+        }
+        foreach (var p in _panels.Values) p.OnViewChanged();
+        return r;
+    }
+
+    /// <summary>Confirms the Skills panel through GET /me with the login token: the server keeps no skill progress
+    /// yet, so a complete reply for this account confirms that none has started. Failures keep the last check.</summary>
+    public async Task<ApiResult> RefreshSkills()
+    {
+        if (Busy) return null;
+        SkillsRefreshing = true;
+        SetBusy(true);
+        SetStatus("Asking the server for your skills…");
+        var r = await App.Api.Me(App.Api.Token);
+        if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
+        SkillsRefreshing = false;
+        SetBusy(false);
+        if (r.Outcome == ApiOutcome.SignIn)
+        {
+            App.SignOut(r.Message);
+            return r;
+        }
+        if (r.IsOk && !Skills.Apply(r, App.Session.AccountId))
+            r = new ApiResult(ApiOutcome.Unavailable, r.Http, null, "The server reply did not confirm this account.");
+        LastSkillsRead = r;
+        string retained = Skills.HasView ? "\nShowing the last confirmed skills." : "";
+        switch (r.Outcome)
+        {
+            case ApiOutcome.Ok:
+                SetStatus($"Skills confirmed at {ShellTheme.Clock(Skills.ConfirmedAtMs)}", Tone.Good);
                 break;
             case ApiOutcome.Refused:
                 SetStatus("Refused: " + r.Message + retained, Tone.Bad);
