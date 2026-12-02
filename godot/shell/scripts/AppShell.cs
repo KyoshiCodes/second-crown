@@ -297,6 +297,7 @@ public partial class AppShell : Control
         _content.ThemeTypeVariation = panel is SettingsPanel ? "SettingsContent" : "Content";
         _refresh.Text = panel switch
         {
+            HomePanel => "Refresh stores",
             BankPanel => "Refresh ledger",
             CombatPanel or SkillsPanel or GuildPanel or SettingsPanel => "Check sign-in",
             _ => "Refresh",

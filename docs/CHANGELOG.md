@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Home balance and icon polish
+
+- Enlarged Home balances and made confirmed gains green and spending amber. The signed change lines compare confirmed snapshots, including replies that share a timestamp.
+- Matched **Refresh stores** on Home and in the footer. While a refresh is pending or unavailable, the cards keep their last confirmed values and changes. The account card displays the signed-in server address.
+- Softened the wheat and sprout motion, grain, glints and dust. The gold coin turns gently and keeps its crown visible in both styles.
+
 ## 2026-12-02 — Godot shell Home resource cards and living icons
 
 - **Resource cards** (`godot/shell/scripts/HomePanel.cs`). The plain store list is now a two-column `ResourceGrid` of `ResourceCard_<store>` cards for Food, Wood, Stone and Gold. Each card has a living icon, the store name, the confirmed amount (`Home<store>`) and a short status line (`Home<store>Status`): **Not confirmed yet**, **No server stores yet**, **First confirmed read**, **No change since last read**, or **+n / −n since last read**. The server sends no production rate, so the line compares the two most recent confirmed store copies (`StoreTrend`). Research and Account sit side by side under the cards.

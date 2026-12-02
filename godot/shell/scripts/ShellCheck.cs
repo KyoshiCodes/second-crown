@@ -141,8 +141,9 @@ public partial class ShellCheck : Node
         Expect(_app.Backdrop.Scene == BackdropScene.Hold, "Home shows the hold courtyard");
         // The menu's own startup read and the read above are two confirmed copies of the same stores.
         Expect(AllResourceCards(shell) && HomeAmount(shell, "Stone") == "70" &&
-            ServerView.StoreNames.All(s => HomeStatus(shell, s) == "No change since last read"),
+            ServerView.StoreNames.All(s => HomeStatus(shell, s) == "No change since last update"),
             "Home shows four resource cards with living icons, confirmed amounts and status lines");
+        if (r?.IsOk == true && r.Body?["stores"] is JsonObject) CheckHomeTrend(r);
         // Lower Stone on the server (70 → 60 still leaves Tempered Steel short later), then refresh from the card.
         var lowered = await _app.Api.Call("/api/guild/stores", new JsonObject
         {
@@ -152,32 +153,43 @@ public partial class ShellCheck : Node
         long homeAt = shell.View.ConfirmedAtMs;
         Click(shell, "HomeRefresh");
         Expect(shell.Busy && shell.View.ConfirmedAtMs == homeAt && HomeAmount(shell, "Stone") == "70" &&
-            HomeStatus(shell, "Stone") == "No change since last read" &&
-            shell.FindChild("HomeRefresh", recursive: true, owned: false) is Button { Disabled: true },
-            "the card Refresh keeps the confirmed Stone card until the server answers");
+            HomeStatus(shell, "Stone") == "No change since last update" &&
+            shell.FindChild("HomeRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh stores" },
+            "both refresh controls wait while the confirmed Stone card stays visible");
         await WaitForIdle(shell);
         Expect(shell.View.ConfirmedAtMs > homeAt && HomeAmount(shell, "Stone") == "60" &&
-            HomeStatus(shell, "Stone") == "−10 since last read" && HomeAmount(shell, "Food") == "400" &&
-            HomeStatus(shell, "Food") == "No change since last read",
+            HomeStatus(shell, "Stone") == "−10 since last update" && HomeAmount(shell, "Food") == "400" &&
+            HomeStatus(shell, "Food") == "No change since last update" &&
+            shell.FindChild("HomeStoneStatus", recursive: true, owned: false) is Label { ThemeTypeVariation: var tone } &&
+            tone == "Warn",
             "a confirmed card Refresh updates the Stone card and its status line");
         await Shot("home_day");
         ExpectReadable(shell, "Content", "Home (Day)");
         ExpectReadableResources(shell, "Day");
+        ExpectReadableButtons(shell, "Home (Day)");
         await ExpectIconCadence(ServerView.StoreNames.Select(s => shell.FindChild("ResourceIcon_" + s, recursive: true, owned: false) as Control).ToArray(),
             ServerView.StoreNames.Length, "Home resource icons (Day)");
         _app.ApplyMode(ShellMode.Night);
         await Shot("home_night");
         ExpectReadable(shell, "Content", "Home (Snowy night)");
         ExpectReadableResources(shell, "Snowy night");
+        ExpectReadableButtons(shell, "Home (Snowy night)");
         await ExpectIconCadence(ServerView.StoreNames.Select(s => shell.FindChild("ResourceIcon_" + s, recursive: true, owned: false) as Control).ToArray(),
             ServerView.StoreNames.Length, "Home resource icons (Snowy night)");
         homeAt = shell.View.ConfirmedAtMs;
         _app.Api.SetBase("http://127.0.0.1:9");
-        var homeDown = await shell.Refresh();
+        Click(shell, "Refresh");
+        await WaitForIdle(shell);
         _app.Api.SetBase(_url);
-        Expect(homeDown?.Outcome == ApiOutcome.Unavailable && shell.View.ConfirmedAtMs == homeAt &&
-            HomeAmount(shell, "Wood") == "300" && HomeStatus(shell, "Wood") == "No change since last read",
-            "an unavailable Refresh leaves the resource cards as last confirmed");
+        var unavailableStatus = shell.FindChild("Status", recursive: true, owned: false) as Label;
+        var account = shell.FindChild("HomeAccountSummary", recursive: true, owned: false) as Label;
+        Expect(unavailableStatus?.Text.StartsWith("Server unavailable", StringComparison.Ordinal) == true &&
+            shell.View.ConfirmedAtMs == homeAt && HomeAmount(shell, "Stone") == "60" &&
+            HomeStatus(shell, "Stone") == "−10 since last update" &&
+            account?.Text.EndsWith($"Server: {_url}", StringComparison.Ordinal) == true &&
+            shell.FindChild("HomeRefresh", recursive: true, owned: false) is Button { Disabled: false },
+            "an unavailable footer Refresh keeps the balance, change, and signed-in server visible");
 
         // ---- Research
         Click(shell, "Navresearch");
@@ -198,8 +210,8 @@ public partial class ShellCheck : Node
         Expect(shell.View.ActiveId == "field_drills" && shell.View.ActiveFinishesMs - shell.View.ActiveStartedMs == ResearchTree.Find("field_drills").DurationMs,
             "Start confirms Field Drills and its server deadline");
         Expect(shell.View.Have("Food") == 340 && shell.View.Have("Wood") == 260, "confirmed start deducts 60 Food and 40 Wood");
-        Expect(HomeAmount(shell, "Food") == "340" && HomeStatus(shell, "Food") == "−60 since last read" &&
-            HomeStatus(shell, "Stone") == "No change since last read", "Home's cards show the confirmed debit");
+        Expect(HomeAmount(shell, "Food") == "340" && HomeStatus(shell, "Food") == "−60 since last update" &&
+            HomeStatus(shell, "Stone") == "No change since last update", "Home's cards show the confirmed debit");
         if (shell.View.ActiveId != "field_drills") return;
         Expect(TechStatus(shell, "field_drills").StartsWith("In progress", StringComparison.Ordinal) &&
             TechAction(shell, "field_drills") is { Visible: false } && TechStatus(shell, "herb_lore") == "Waiting" &&
@@ -701,6 +713,23 @@ public partial class ShellCheck : Node
 
     private static string HomeAmount(AppShell shell, string store) =>
         (shell.FindChild("Home" + store, recursive: true, owned: false) as Label)?.Text ?? "";
+
+    private void CheckHomeTrend(ApiResult confirmed)
+    {
+        const string fetch = "/api/research/fetch";
+        var view = new ServerView();
+        var trend = new StoreTrend();
+        Expect(view.Apply(confirmed, fetch, null), "Home trend fixture accepts a confirmed store copy");
+        trend.Observe(view);
+        var body = (JsonObject)confirmed.Body.DeepClone();
+        body["stores"]["Gold"] = view.Have("Gold") + 20;
+        Expect(trend.Change("Gold") == null && view.Apply(confirmed with { Body = body }, fetch, null),
+            "a second confirmed store copy can share the first copy's timestamp");
+        trend.Observe(view);
+        trend.Observe(view);
+        Expect(trend.Change("Gold") == 20 && trend.Change("Stone") == 0,
+            "Home computes the new delta at the same timestamp and preserves it across redraws");
+    }
 
     private static string HomeStatus(AppShell shell, string store) =>
         (shell.FindChild("Home" + store + "Status", recursive: true, owned: false) as Label)?.Text ?? "";

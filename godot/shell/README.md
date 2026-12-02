@@ -84,10 +84,10 @@ well with a 4.5:1 target in both styles.
 
 | Store | Icon | Motion |
 |---|---|---|
-| Food | Grain sack with wheat | The wheat ears sway and a grain now and then drops |
-| Wood | Timber log | A slow light crosses the end grain and a sprout on the bark sways |
-| Stone | Ashlar block | A glint runs along the top edge and a faint puff of dust rises |
-| Gold | Coin over a stack | The coin spins above the stack and catches a gleam |
+| Food | Grain sack with wheat | The wheat sways gently and a faint grain drifts down |
+| Wood | Timber log | A soft glint crosses the end grain and the sprout sways |
+| Stone | Ashlar block | A soft highlight and faint dust pass over the block |
+| Gold | Coin over a stack | The coin turns gently with its crown visible |
 
 Resource icons add one faint flake at the edge of each well in Snowy night, redraw at most 30 times per second and
 pause while Home is hidden. The main mark stays fully drawn through every loop, and the self-check holds it to 4.5:1
@@ -133,14 +133,12 @@ Confirming clears the saved account and token and leaves the server address and 
 
 ## Test panels
 
-- **Home** shows the last stores the server confirmed as four resource cards (Food, Wood, Stone, Gold) and the
-  server time it confirmed them. Each card has a living icon, the confirmed amount and a status line: **First
-  confirmed read**, **No change since last read** or **+n / −n since last read**. The server sends no production
-  rate, so the line compares the two latest confirmed reads. **Refresh stores** on the cards (or **Refresh** in the
-  footer) sends the login Bearer token on `POST /api/research/fetch`. The cards keep their last confirmed values
-  while it runs and change only after the shell applies a confirmed reply; an outage leaves them as they were. That call is read-only, and its reply carries the server's
-  store copy. Calling `/api/guild/fetch` instead would mark defender notices as read. If the server has no stores for
-  the account yet, Home says so.
+- **Home** shows four resource cards (Food, Wood, Stone, Gold) and the time the server confirmed their balances.
+  Each card shows the amount and the signed difference between the two latest confirmed updates. Gains appear in
+  green and spending in amber. Confirmed Research debits also appear on the cards. **Refresh stores** below the
+  cards or in the footer sends the login Bearer token on read-only `POST /api/research/fetch`. The cards keep
+  their amounts and changes while the request runs or if it fails. The footer shows the request status and
+  Home explains when the account has no server stores yet. `/api/guild/fetch` can mark defender notices as read.
 - **Research** shows the six techs from `godot/core/Game.Core/research.json` (embedded at build time) as a
   three-column grid. Each card has a living icon, name, bonus and separate requirement, cost and duration lines.
   Click or **Tab** to a card for details on the right and the same action in the footer. **Start** is disabled
@@ -199,11 +197,11 @@ dotnet build godot/shell/SecondCrownShell.csproj
 
 The windowed check captures every background in both styles after the scene fade settles. It checks panel contrast
 of at least 7:1, enabled button labels of at least 4.5:1, and the motion redraw cap. It also checks wrong-token and
-connection errors, guest and saved-token sign-in, the Home resource cards (a server-side Stone change shows only after the
-confirmed card Refresh, outages keep the cards, card and icon contrast and the icon redraw cap in both styles), Field Drills' confirmed cost, an early refusal
-and a successful claim after the 30-second server timer. The check presses Start and Claim on the Field Drills card
-and checks pending state, missing or short stores, and a Claim retry after a connection failure. It samples every tech card and icon mark
-and the icon redraw cap in both styles. For Combat it captures both zones in both styles,
+connection errors and guest and saved-token sign-in. For Home it checks a pending and confirmed Stone change,
+equal-timestamp replies, a footer refresh outage, and card and icon contrast and redraws in both styles.
+For Research it presses Start and Claim on Field Drills, checks missing or short stores, confirms the cost,
+checks an early refusal and retries a failed claim after the 30-second server timer. It samples every tech card
+and icon mark and the icon redraw cap in both styles. For Combat it captures both zones in both styles,
 checks that zone changes start zero requests, and verifies the sign-in check, outage retention and validation
 of the account ID and server `Date`.
 For Skills it verifies confirmed sign-in, outage retention, card and icon contrast and the redraw cap. For Guild

@@ -9,7 +9,7 @@ namespace SecondCrownShell;
 /// research at a glance and the account. "Refresh stores" (here and in the bottom bar) runs POST /api/research/fetch
 /// with the login token as the Bearer identity: a read-only call whose reply carries the server's store copy. The
 /// cards are drawn only from the confirmed <see cref="ServerView"/>, so a pending, refused or failed read leaves them
-/// as they were. Nothing here is computed locally except the change between two confirmed reads.
+/// as they were. The delta compares the two latest confirmed store snapshots, including Research replies.
 /// </summary>
 public partial class HomePanel : ShellPanel
 {
@@ -79,6 +79,7 @@ public partial class HomePanel : ShellPanel
         accountCard.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         cols.AddChild(accountCard);
         _account = ShellTheme.Text("", "Dim", wrap: true);
+        _account.Name = "HomeAccountSummary";
         account.AddChild(_account);
     }
 
@@ -107,17 +108,17 @@ public partial class HomePanel : ShellPanel
         var name = ShellTheme.Text(store, "TechTitle");
         name.Name = "ResourceName_" + store;
         name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        name.VerticalAlignment = VerticalAlignment.Center;
         top.AddChild(name);
-        var value = ShellTheme.Text("—", "Value");
+        var value = ShellTheme.Text("—", "ResourceAmount");
         value.Name = "Home" + store;
         value.HorizontalAlignment = HorizontalAlignment.Right;
         _values[store] = value;
         top.AddChild(value);
         col.AddChild(top);
 
-        var status = ShellTheme.Text("Not confirmed yet", "Dim");
+        var status = ShellTheme.Text("Not confirmed yet", "Dim", wrap: true);
         status.Name = "Home" + store + "Status";
-        status.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         _status[store] = status;
         col.AddChild(status);
 
@@ -139,7 +140,14 @@ public partial class HomePanel : ShellPanel
         foreach (var name in ServerView.StoreNames)
         {
             _values[name].Text = v.Stores == null ? "—" : v.Have(name).ToString("N0");
-            _status[name].Text = _trend.Line(v, name, Shell.Busy);
+            (_status[name].Text, _status[name].ThemeTypeVariation) = _trend.Change(name) switch
+            {
+                > 0 and var gain => ($"+{gain:N0} since last update", "Good"),
+                < 0 and var spent => ($"−{-spent:N0} since last update", "Warn"),
+                0 => ("No change since last update", "Dim"),
+                _ => (v.Stores != null ? "First confirmed update"
+                    : v.HasView ? "No server stores yet" : "Not confirmed yet", "Dim"),
+            };
         }
         _confirmed.Text = !v.HasView ? (Shell.Busy ? "Asking the server…" : "Not confirmed yet. Press Refresh.")
             : $"Server confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}";
@@ -156,7 +164,7 @@ public partial class HomePanel : ShellPanel
             _research.Text = $"{v.Completed.Count} of {ResearchTree.Techs.Count} techs complete.\n{active}";
         }
         var s = Shell.App.Session;
-        _account.Text = $"{s.Name}\n{(s.Kind.Length > 0 ? s.Kind : "account")} · {s.AccountId}\nServer: {Shell.App.Api.BaseUrl}";
+        _account.Text = $"{s.Name}\n{(s.Kind.Length > 0 ? s.Kind : "account")} · {s.AccountId}\nServer: {s.BaseUrl}";
     }
 
     private double _tick;
@@ -172,32 +180,20 @@ public partial class HomePanel : ShellPanel
 }
 
 /// <summary>
-/// The status line under each Home resource card. It compares the two most recent confirmed store copies (the server
-/// sends no production rate), so the line only moves when a new confirmed view is applied.
+/// Compares the two latest confirmed store snapshots for Home's change labels.
 /// </summary>
 public sealed class StoreTrend
 {
-    private long _seenAt, _prevAt;
-    private Dictionary<string, long> _seen, _prev;
+    private IReadOnlyDictionary<string, long> _latest, _previous;
 
-    /// <summary>Records a newly confirmed view; repeated calls with the same confirmed view change nothing.</summary>
+    /// <summary>Apply replaces the snapshot even when replies share a server timestamp.</summary>
     public void Observe(ServerView v)
     {
-        if (!v.HasView || v.ConfirmedAtMs == _seenAt) return;
-        _prev = _seen;
-        _prevAt = _seenAt;
-        _seen = v.Stores == null ? null : new Dictionary<string, long>(v.Stores);
-        _seenAt = v.ConfirmedAtMs;
+        if (ReferenceEquals(v.Stores, _latest)) return;
+        _previous = _latest;
+        _latest = v.Stores;
     }
 
-    public string Line(ServerView v, string store, bool busy)
-    {
-        if (!v.HasView) return busy ? "Asking the server…" : "Not confirmed yet";
-        if (v.Stores == null) return "No server stores yet";
-        if (_prev == null || _prevAt == 0) return "First confirmed read";
-        long delta = v.Have(store) - (_prev.TryGetValue(store, out var before) ? before : 0);
-        return delta == 0 ? "No change since last read"
-            : delta > 0 ? $"+{delta:N0} since last read"
-            : $"−{-delta:N0} since last read";
-    }
+    public long? Change(string store) =>
+        _latest == null || _previous == null ? null : _latest[store] - _previous[store];
 }

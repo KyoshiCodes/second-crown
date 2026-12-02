@@ -46,7 +46,7 @@ public sealed class ServerView
     public static readonly string[] StoreNames = { "Food", "Wood", "Stone", "Gold" };
 
     /// <summary>Null until the server has a store copy for this account.</summary>
-    public Dictionary<string, long> Stores { get; private set; }
+    public IReadOnlyDictionary<string, long> Stores { get; private set; }
     public IReadOnlySet<string> Completed { get; private set; } = new HashSet<string>();
     public string ActiveId { get; private set; }
     public long ActiveStartedMs { get; private set; }

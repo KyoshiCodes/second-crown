@@ -73,6 +73,7 @@ public static class ShellTheme
         Label(th, "Subheading", t.Text, 15, Serif);
         Label(th, "TechTitle", BrightGold, 17, Serif);
         Label(th, "Value", t.Text, 22, Serif);
+        Label(th, "ResourceAmount", t.Text, 26, Serif);
         Label(th, "Dim", t.Dim, 13);
         Label(th, "Caption", BrightGold, 11);
         Label(th, "FieldLabel", BrightGold, 14);

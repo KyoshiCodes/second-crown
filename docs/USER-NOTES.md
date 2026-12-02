@@ -4,10 +4,9 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-02 — Home resource cards in the Godot client
 
-- **Home** now shows your Food, Wood, Stone and Gold as four cards, each with its own small animated icon: a grain sack with swaying wheat, a timber log, a dressed stone block and a spinning gold coin.
-- Each card shows the amount the server last confirmed and a short line saying how it changed since the previous read, such as **+20 since last read** or **No change since last read**.
-- Press **Refresh stores** to ask the server again. The cards only change once the server answers. If it cannot be reached, they keep the last confirmed numbers and the footer says why.
-- The icons stay clear in both **Day** and **Snowy night**.
+- **Home** shows larger Food, Wood, Stone and Gold balances with quieter animated icons. The coin stays face-on enough to see its crown in **Day** and **Snowy night**.
+- The line below each balance shows what changed since the previous confirmed update. Gains appear in green with a plus sign and spending in amber with a minus sign. Confirmed research costs appear here too.
+- Use **Refresh stores** below the cards or in the footer. The previous balances and changes stay visible while you wait. If the request fails, the footer explains why.
 
 ## 2026-12-02 — Easier-to-read Research cards
 

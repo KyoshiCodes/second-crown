@@ -10,7 +10,7 @@ namespace SecondCrownShell;
 ///   Food · a grain sack whose wheat ears sway, with a grain that now and then drops
 ///   Wood · a timber log whose end grain catches a slow light while a sprout on the bark sways
 ///   Stone · an ashlar block with a glint running along its top edge and a faint puff of dust
-///   Gold · a coin spins above a short stack and catches a gleam
+///   Gold · a coin gently turns above a short stack and catches a gleam
 /// In Snowy night a faint flake drifts along the edge of the well. Motion advances at most 30 times per second
 /// (<see cref="SceneBackdrop.MotionStep"/>) and stops while the icon is hidden. Purely visual: no state, no requests.
 /// </summary>
@@ -114,7 +114,7 @@ public partial class ResourceIcon : Control
         // Wheat ears first, so the sack's mouth covers their stalks. Each stalk sways from the sack's neck.
         for (int i = 0; i < 3; i++)
         {
-            float lean = (i - 1) * 0.30f + Mathf.Sin(_time * 1.5f + i * 1.3f) * 0.07f;
+            float lean = (i - 1) * 0.30f + Mathf.Sin(_time * 1.5f + i * 1.3f) * 0.045f;
             var root = U(0.50f + (i - 1) * 0.05f, 0.40f);
             var dir = new Vector2(Mathf.Sin(lean), -Mathf.Cos(lean));
             var head = root + dir * 0.30f * S;
@@ -152,7 +152,7 @@ public partial class ResourceIcon : Control
         if (t < 0.35f)
         {
             float k = t / 0.35f;
-            DrawCircle(U(0.80f, 0.20f + k * 0.62f), Mathf.Max(1f, 0.018f * S), new Color(Wheat, 0.55f * (1f - k)), antialiased: true);
+            DrawCircle(U(0.80f, 0.20f + k * 0.62f), Mathf.Max(1f, 0.018f * S), new Color(Wheat, 0.30f * Mathf.Sin(k * Mathf.Pi)), antialiased: true);
         }
     }
 
@@ -177,9 +177,9 @@ public partial class ResourceIcon : Control
         DrawCircle(c, Mathf.Max(1f, 0.025f * S), Ring, antialiased: true);
         DrawArc(c, r, 0, Mathf.Tau, 28, Bark.Darkened(0.2f), Mathf.Max(1.5f, 0.035f * S), true);
         float glow = 0.5f + 0.5f * Mathf.Sin(_time * 1.1f);
-        DrawArc(c, r * 0.86f, -2.4f + glow * 0.6f, -1.4f + glow * 0.6f, 10, new Color(Colors.White, 0.22f), Mathf.Max(1f, 0.03f * S), true);
+        DrawArc(c, r * 0.86f, -2.4f + glow * 0.4f, -1.4f + glow * 0.4f, 10, new Color(Colors.White, 0.13f), Mathf.Max(1f, 0.03f * S), true);
         // A small sprout on the bark sways.
-        float sway = Mathf.Sin(_time * 1.7f) * 0.18f;
+        float sway = Mathf.Sin(_time * 1.7f) * 0.10f;
         var root = U(0.40f, 0.34f);
         var tip = root + new Vector2(Mathf.Sin(sway), -Mathf.Cos(sway)) * 0.14f * S;
         DrawLine(root, tip, Leaf.Darkened(0.2f), Mathf.Max(1.2f, 0.025f * S), true);
@@ -209,8 +209,8 @@ public partial class ResourceIcon : Control
             float k = Mathf.SmoothStep(0f, 1f, t / 0.45f);
             var p = U(0.22f + k * 0.38f, 0.36f);
             float a = Mathf.Sin(k * Mathf.Pi);
-            DrawCircle(p, 0.05f * S, new Color(Colors.White, 0.18f * a), antialiased: true);
-            DrawLine(p - new Vector2(0.04f * S, 0), p + new Vector2(0.04f * S, 0), new Color(Colors.White, 0.55f * a), 1.2f, true);
+            DrawCircle(p, 0.04f * S, new Color(Colors.White, 0.10f * a), antialiased: true);
+            DrawLine(p - new Vector2(0.04f * S, 0), p + new Vector2(0.04f * S, 0), new Color(Colors.White, 0.30f * a), 1.2f, true);
         }
         // A faint puff of dust at the foot of the block.
         float d = Frac(_time / 5.4f + 0.5f);
@@ -219,7 +219,7 @@ public partial class ResourceIcon : Control
             float k = d / 0.4f;
             for (int i = 0; i < 3; i++)
                 DrawCircle(U(0.24f + i * 0.06f - k * 0.04f, 0.82f - k * 0.06f - i * 0.01f), (0.02f + 0.02f * k) * S,
-                    new Color(AshlarTop, 0.22f * (1f - k)), antialiased: true);
+                    new Color(AshlarTop, 0.13f * Mathf.Sin(k * Mathf.Pi)), antialiased: true);
         }
     }
 
@@ -234,30 +234,20 @@ public partial class ResourceIcon : Control
             DrawSetTransform(U(0.42f, y - 0.025f), 0f, new Vector2(1f, 0.38f));
             DrawCircle(Vector2.Zero, 0.20f * S, Coin, antialiased: true);
         }
-        // A coin spins above the stack (its width follows a slow cosine), bobbing gently.
-        float spin = Mathf.Cos(_time * 1.6f);
-        float bob = Mathf.Sin(_time * 0.8f) * 0.02f;
+        // The coin turns partway so the face and crown stay visible.
+        float turn = 0.5f + 0.5f * Mathf.Cos(_time * 1.15f);
+        float bob = Mathf.Sin(_time * 0.8f) * 0.012f;
         var c = U(0.66f, 0.34f + bob);
-        float w = Mathf.Max(0.12f, Mathf.Abs(spin));
+        float w = Mathf.Lerp(0.64f, 1f, turn);
         DrawSetTransform(c, 0f, new Vector2(w, 1f));
         DrawCircle(Vector2.Zero, 0.17f * S, CoinEdge, antialiased: true);
-        DrawCircle(Vector2.Zero, 0.135f * S, spin >= 0 ? Coin : Coin.Darkened(0.08f), antialiased: true);
-        if (w > 0.4f)
-        {
-            // A crown stamp on the face.
-            var stamp = CoinEdge;
-            float s = S;
-            DrawPolyline(new[] { new Vector2(-0.06f * s, 0.03f * s), new Vector2(-0.06f * s, -0.04f * s), new Vector2(-0.03f * s, -0.01f * s),
-                new Vector2(0, -0.05f * s), new Vector2(0.03f * s, -0.01f * s), new Vector2(0.06f * s, -0.04f * s), new Vector2(0.06f * s, 0.03f * s),
-                new Vector2(-0.06f * s, 0.03f * s) }, stamp, Mathf.Max(1f, 0.02f * s), true);
-        }
+        DrawCircle(Vector2.Zero, 0.135f * S, Coin, antialiased: true);
+        float s = S;
+        DrawPolyline(new[] { new Vector2(-0.06f * s, 0.03f * s), new Vector2(-0.06f * s, -0.04f * s), new Vector2(-0.03f * s, -0.01f * s),
+            new Vector2(0, -0.05f * s), new Vector2(0.03f * s, -0.01f * s), new Vector2(0.06f * s, -0.04f * s), new Vector2(0.06f * s, 0.03f * s),
+            new Vector2(-0.06f * s, 0.03f * s) }, CoinEdge.Darkened(0.24f), Mathf.Max(1f, 0.02f * s), true);
+        DrawArc(Vector2.Zero, 0.115f * s, -2.5f, -1.8f, 8, new Color(Colors.White, 0.18f * turn), 1f, true);
         DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
-        // A gleam crosses the spinning coin when it faces out.
-        if (spin > 0.85f)
-        {
-            float a = (spin - 0.85f) / 0.15f;
-            DrawLine(c + new Vector2(-0.04f, -0.08f) * S, c + new Vector2(0.03f, 0.06f) * S, new Color(Colors.White, 0.45f * a), Mathf.Max(1f, 0.025f * S), true);
-        }
     }
 
     private void DrawWellSnow()

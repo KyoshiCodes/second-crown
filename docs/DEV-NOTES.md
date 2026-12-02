@@ -1,10 +1,10 @@
 ## 2026-12-02 — Shell Home resource cards
 
 - **Panel.** `HomePanel` builds a 2-column `GridContainer` (`ResourceGrid`) of `ResourceCard_<store>` from `ServerView.StoreNames`. Stable node names for the check: `ResourceCard_<store>`, `ResourceIcon_<store>`, `ResourceName_<store>`, `Home<store>` (amount, kept from the old row list so existing checks still match) and `Home<store>Status`. `StoresConfirmed`, `StoresNote` and `HomeRefresh` remain.
-- **Status line.** `StoreTrend.Observe(ServerView)` records a new snapshot only when `ConfirmedAtMs` changes, so the 0.5 s research tick and failed reads leave the line alone. `Line` diffs the latest confirmed copy against the one before it. There is no rate field on the wire; if the server ever sends one, show it here instead of the diff.
-- **Confirmation.** No new request path: the card button and the footer **Refresh** both use `AppShell.Run("/api/research/fetch")`, one request in flight, Bearer-token identity and the `ServerView.Apply` gate. Every panel's `OnViewChanged` runs after a reply, so Home sees Research debits even while hidden.
-- **Icons.** `ResourceIcon` mirrors `TechIcon` (unit-space drawing, opaque field-colour well, staggered loops, `SceneBackdrop.MotionStep`, skip while hidden). Key marks: Burlap (sack), EndGrain (log end), Ashlar (front face), Coin (stack); each stays drawn at full alpha through the loop.
-- **Check.** The Home step reports Stone 70 → 60 through `/api/guild/stores` (a decrease, so the growth cap does not apply; Tempered Steel stays short later). The outage step runs after the screenshots so the captures show the real server address. `ExpectReadableResources` samples cards and icon marks; `ExpectIconCadence` covers the four icons.
+- **Status line.** `StoreTrend.Observe` tracks the reference of the read-only `ServerView.Stores` snapshot. `Apply` replaces it on confirmation, including replies with equal `ConfirmedAtMs`. A redraw reuses that reference and keeps the previous delta. The card uses green for gains, amber for reductions and muted text for zero or missing data.
+- **Confirmation.** Both **Refresh stores** buttons go through `AppShell.Run("/api/research/fetch")` with the Bearer token and the same `ServerView.Apply` validation. Every panel's `OnViewChanged` runs after a reply, so Home sees confirmed Research debits even while hidden. The account card uses `Session.BaseUrl`.
+- **Icons.** `ResourceIcon` uses opaque wells and the same 30 Hz motion cap and hidden-panel pause as `TechIcon`. The wheat, timber sprout and stone accents move more gently. The gold coin's turn leaves its crown visible.
+- **Check.** The windowed check reports Stone 70 → 60 on Node and tests pending and confirmed refresh, a footer refresh during an outage, and the Research debit. A fixture tests equal timestamps and repeated redraws. The check samples each card and icon, button contrast and icon cadence in both styles.
 
 ## 2026-12-02 — Shell Research card polish
 
