@@ -1,3 +1,10 @@
+## 2026-12-02 — Shell Quests panel and living scrolls
+
+- **Panel.** `QuestsPanel` copies the Guild shape: an Account check card, then a card grid built once in `Build` from the static `QuestsPanel.Quests` list of `QuestSlot(Id, Title, Status, Seal)`. `OnViewChanged` only touches the check line, button and read status, so no reply or failure can change the quest cards. Sidebar id `quests`, backdrop `BackdropScene.Research` (no new scene).
+- **Identity.** `AppShell.RefreshQuests` is `CheckAccount(Quests, …)`: the login Bearer token on read-only `GET /me`. `QuestsView.Apply` reuses `CombatView.ConfirmedTime` (HTTP 200, server `Date`, same account ID) and needs a nonblank name. Each scroll's seed is `Session.AccountId + ":" + slot.Id`. When a quest route exists, give `QuestsView` the parsed quests and rebuild the cards from it; until then `/api/guild/fetch` and other write-capable routes stay off this panel.
+- **Scroll.** `QuestScroll(seal, seed)` follows `GuildBanner`: 30 Hz `SceneBackdrop.MotionStep` cap, theme-following opaque 44 px well, `KeyColor` parchment cream (0.95, 0.90, 0.76), `InkColor` dark brown (0.30, 0.20, 0.12). The lower roller rides a cosine ease, so it never snaps; ink lines write over 60 % of the loop and fade over the last 20 %.
+- **Check.** `QuestCardsShown` is the card invariant used through `ShellCheck.Quests` (node references compared, not just text). `Backgrounds` adds per-card `ExpectReadable`, parchment and seal `ExpectReadableMark`, an ink-on-parchment palette ratio and `ExpectIconCadence` in both styles. The request-count and confirmed-time assertions now include Quests.
+
 ## 2026-12-02 — Shell Guild roster cards and living banners
 
 - **Panel.** `GuildPanel.Roster` builds the Members, Invitations and Member ranks cards once in `Build`. The shared card theme uses gold titles and standard label text. Guild clears the shared footer's prior message when opened while idle, and its Account check card retains the last confirmed details from `GuildView`.

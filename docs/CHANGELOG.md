@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Quests panel and living scrolls
+
+- **Quests panel** (new `godot/shell/scripts/QuestsPanel.cs`, `QuestsView.cs`). New sidebar entry **Quests · soon** under **Realm**, on the Research library backdrop. An **Account check** card (`QuestsStatus`) shows the last confirmed check and a **Refresh quests** button (`QuestsRefresh`). A **Quest board preview** card (`QuestsBoard`) holds a three-column grid (`QuestsGrid`) of opaque cards (`Quest_<id>`): **Tutorial**, **Daily** and **Story**, each with a title (`QuestTitle_<id>`), a short status line (`QuestStatus_<id>`) and a living scroll (`QuestScroll_<id>`). The slots come from the static `QuestsPanel.Quests` list.
+- **Refresh.** **Refresh quests** in the panel or footer runs `AppShell.RefreshQuests`, which sends the login Bearer token on read-only `GET /me` through the shared `CheckAccount`. Only a dated HTTP 200 reply for the same account ID with a nonblank name updates the check. Pending and failed reads keep the last confirmation and explain why. A 401 returns to sign-in. The quest cards are fixed text and never change with a reply. The server has no quest route yet.
+- **Living scrolls** (new `godot/shell/scripts/QuestScroll.cs`). A 44 px opaque gold-rimmed well holds a cream parchment between two wooden rollers. The lower roller eases down and back over 7.2 seconds, three dark ink lines write in turn and fade, and a wax seal (crimson, blue or green) hangs below with a soft glint. Snowy night adds one faint flake. Each loop is staggered by the login account ID plus the card ID. Redraws at most 30 times per second, pauses while hidden, sends no requests.
+- **Check.** New `ShellCheck.Quests` covers the unchecked first view, pending panel and footer refresh, the confirmed reply, outage retention, footer clearing on reopen and the `QuestsView` reply gate. `Backgrounds` adds Quests in both styles. `SHELL CHECK ok 484/484`. Quest cards 7.6:1 (Day) and 8.3:1 (Snowy night). Parchment 14.2:1 to 14.7:1, ink on parchment 9.3:1, seals 4.4:1 to 4.7:1 against the well. Scrolls redraw 27 to 28 times per second. Switching backgrounds still sends no requests.
+- No changes to `packages/*`, `server/`, `godot/buildings/` or `godot/core/`.
+
 ## 2026-12-02 — Godot shell Guild roster readability
 
 - Clarified the **Roster preview** and **Account check** sections. Members, Invitations and Member ranks have larger titles and clearer descriptions. The rank preview now lives in one place.

@@ -6,7 +6,7 @@ that talk to the existing Node server. It is a separate Godot project. It does n
 
 **Day** uses dusk-brown panels over dusk scenes. **Snowy night** uses slate panels over night scenes, with snow outside and in the windows. Both styles
 use gold keyboard focus and selection accents, with a green primary action. The top bar shows the account and
-confirmed balances. Open **Home**, **Research**, **Bank** or **Inventory** under **Hold**, **Character** or **Skills** under **Training**, or **Guild** under **Realm**, and **Settings** under **Other**, on the left. Research details sit to the right,
+confirmed balances. Open **Home**, **Research**, **Bank** or **Inventory** under **Hold**, **Character** or **Skills** under **Training**, or **Guild** and **Quests** under **Realm**, and **Settings** under **Other**, on the left. Research details sit to the right,
 with actions and server messages along the bottom.
 
 ## Open and run
@@ -34,7 +34,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
 Panels (plain C# nodes inside the shell): `CharacterPanel` (hero summary with a `HeroPortrait` living portrait, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards for stores and vault items with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (ledger cards with `InkPip` living ink pips, with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone cards with `ZoneIcon` living icons and
-confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, progress lines and placeholder XP bars, with `SkillsView`), `GuildPanel` (status line and placeholder roster cards with `GuildBanner` living banners, with `GuildView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
+confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, progress lines and placeholder XP bars, with `SkillsView`), `GuildPanel` (status line and placeholder roster cards with `GuildBanner` living banners, with `GuildView`), `QuestsPanel` (account check and placeholder quest cards with `QuestScroll` living scrolls, with `QuestsView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
 ## Living backgrounds
@@ -46,7 +46,7 @@ Snowy night palette. Each sidebar section has its own scene.
 |---|---|---|
 | Sign-in | Valley at dusk or night, distant keep, lantern posts | Falling leaves (day) or snow (night), twinkling stars, lantern flicker |
 | Home | Hold courtyard: keep, curtain wall, gate, well | Swaying banners, flickering torches, fireflies or dust, chimney smoke |
-| Research | Library and observatory: shelves, telescope, arched window on the sky | Floating pages, twinkling stars, candle glow, snow in the window at night |
+| Research, Quests | Library and observatory: shelves, telescope, arched window on the sky | Floating pages, twinkling stars, candle glow, snow in the window at night |
 | Guild, Character | Great hall with pillars, long banners and a still ember bed | Short, softly fading ember trails, a steady hearth glow and subtle banner sway |
 | Combat | Forest or mountain pass. Pick with a zone card's **Select** for the current session | Soft mist, sparse leaves or fireflies, subdued campfire |
 | Skills | The forest | Lighter mist, leaves or fireflies |
@@ -123,6 +123,23 @@ finial and chevron stay the same cream in every style. Each banner's ripple is s
 (from the login token) plus the card ID, the same way every run. Snowy night adds one faint flake near the well's
 edge. Banners redraw at most 30 times per second, pause while Guild is hidden and send no requests. The self-check
 holds the cream marks to 4.5:1 against the well in both styles.
+
+## Living quest scrolls
+
+`QuestScroll.cs` draws one scroll on each Quests card, in a 44 px opaque gold-rimmed well.
+
+| Part | Motion |
+|---|---|
+| Parchment | The lower roller eases down and back over 7.2 seconds, so the sheet unrolls a little and rolls up again |
+| Ink | Three dark brown lines write in turn, hold, then fade before the loop restarts |
+| Wax seal | Hangs from the lower roller on a short ribbon; a soft glint passes over it |
+| Rollers | Wooden rods with bright end caps stay level |
+
+The seal is crimson for **Tutorial**, blue for **Daily** and green for **Story**. The parchment and ink stay the same in
+every style. Each scroll's loop is staggered by the signed-in account ID (from the login token) plus the card ID, the
+same way every run. Snowy night adds one faint flake near the well's edge. Scrolls redraw at most 30 times per second,
+pause while Quests is hidden and send no requests. The self-check holds the parchment to 4.5:1 against the well, the
+ink to 4.5:1 against the parchment and the seal to 3:1 against the well, in both styles.
 
 ## Living skill icons
 
@@ -250,6 +267,11 @@ Confirming clears the saved account and token and leaves the server address and 
   with the same account ID, a nonblank name and the server's HTTP `Date` confirms the name and time. Pending reads
   and outages preserve the previous confirmation, and a 401 returns to sign-in. Roster access awaits a read-only
   endpoint because `/api/guild/fetch` can settle raids and mark defender notices read.
+- **Quests** under **Realm** has a **Quest board preview** with **Tutorial**, **Daily** and **Story** cards, each with a
+  living scroll and a short status line. The cards are fixed previews. **Refresh quests** in the panel or footer sends
+  the login Bearer token on read-only `GET /me`. HTTP 200 with the same account ID, a nonblank name and the server's
+  HTTP `Date` confirms the name and time in **Account check**. Pending reads and outages preserve the previous
+  confirmation, and a 401 returns to sign-in. Quest progress awaits a server quest route.
 - **Settings** shows the account name, type and ID, the signed-in server address and **Last confirmed sign-in**.
   The time comes from sign-in or a later account check. **Check sign-in** in the panel or footer sends the Bearer
   token on `GET /me`. Only an HTTP 200 reply for the same account ID with a name, type and server `Date` updates
@@ -293,7 +315,9 @@ and outage behavior. It verifies reply validation and portrait contrast and redr
 For Skills it checks sign-in confirmation, outage retention and the unchanged XP preview. It measures the bar
 outline and label contrast alongside card and icon readability in both styles. For Guild
 it checks account confirmation, roster-card retention through refresh and outage, and the card, cloth and trim
-contrast and redraw caps in both styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
+contrast and redraw caps in both styles. For Quests it checks the unchecked first view, pending panel and footer
+refreshes, outage retention and quest-card retention, and measures the cards, parchment, ink and seals and the scroll
+redraw cap in both styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
 keyboard cancellation and saved-session clearing. It captures the cards and dialog in both styles and checks
 the redraw cap. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It builds three sample ledger cards (open,
@@ -318,6 +342,7 @@ first PowerShell window to stop Node.
 
 ## Not done yet
 
+- Quests has no quest data yet: the Tutorial, Daily and Story cards are placeholders until the server has a quest route.
 - Guild has no roster yet: Members shows placeholder cards until the server has a read-only roster route. Combat previews zones and lists planned features.
 - Character stats (Level, Might, Guard, Renown) are placeholders until the server has a hero route.
 - Skills is a training preview. The XP bars are empty placeholders; levels and XP await a server skills route.
