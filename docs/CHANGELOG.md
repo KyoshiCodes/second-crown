@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-01 — Godot shell Settings refresh and log-out polish
+
+- Settings shows the signed-in server address and distinguishes the initial sign-in time from a later account check. Refresh requires a dated, same-account HTTP 200 reply with a name and account type. Incomplete replies leave the previous summary visible.
+- Settings and the top bar share a log-out confirmation. **Stay signed in** has keyboard focus by default. Confirming clears the account and token while retaining the server and style. The sign-in screen reports a session file write failure.
+- Let more of the study show around the opaque Settings cards. Dimmed the candle and reduced the study to four drifting motes and four slower, fainter window flakes in Snowy night.
+
 ## 2026-12-01 — Godot shell Settings account summary
 
 - **Settings panel** (`godot/shell/scripts/SettingsPanel.cs`, new `SettingsView.cs`). An **Account** card shows the name (or **Guest** when blank), the account kind and ID, the server address and **Last confirmed sign-in** (`hh:mm:ss · at sign-in` or `· Check sign-in`). The **Style** card moves below it.

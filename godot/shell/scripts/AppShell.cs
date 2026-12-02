@@ -52,6 +52,8 @@ public partial class AppShell : Control
     private Button _mode, _refresh, _primary;
     private Action _primaryAction;
     private PanelContainer _content, _detail;
+    private ConfirmationDialog _confirmLogout;
+    private Control _logoutOrigin;
 
     public override void _Ready()
     {
@@ -87,7 +89,7 @@ public partial class AppShell : Control
         AddPanel("bank", new BankPanel());
         AddPanel("combat", new CombatPanel());
         AddPanel("settings", new SettingsPanel());
-        Settings.ApplySignIn(App.SignInReply, App.Session.AccountId);
+        BuildLogoutDialog();
 
         OnModeChanged();
         Open("home");
@@ -148,11 +150,55 @@ public partial class AppShell : Control
         _mode = ShellTheme.Btn("", () => App.ToggleMode(), tooltip: "Switch between the Day and Snowy night styles");
         _mode.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         row.AddChild(_mode);
-        var logout = ShellTheme.Btn("Log out", () => App.SignOut(), "Danger", "Forget the token on this PC and return to sign-in");
+        var logout = ShellTheme.Btn("Log out", null, "Danger", "Review the sign-out confirmation");
         logout.Name = "Logout";
+        logout.Pressed += () => AskLogout(logout);
         logout.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         row.AddChild(logout);
         return bar;
+    }
+
+    private void BuildLogoutDialog()
+    {
+        _confirmLogout = new ConfirmationDialog
+        {
+            Name = "LogoutConfirm",
+            Title = "Log out?",
+            OkButtonText = "Log out",
+            CancelButtonText = "Stay signed in",
+            DialogAutowrap = true,
+            DialogCloseOnEscape = true,
+            Transient = true,
+            Exclusive = true,
+            Unresizable = true,
+        };
+        _confirmLogout.GetOkButton().ThemeTypeVariation = "Danger";
+        _confirmLogout.Confirmed += () => App.SignOut();
+        _confirmLogout.Canceled += () =>
+        {
+            var origin = _logoutOrigin;
+            _logoutOrigin = null;
+            Callable.From(() =>
+            {
+                if (IsInstanceValid(origin) && origin.IsInsideTree() && origin.IsVisibleInTree())
+                    origin.GrabFocus();
+            }).CallDeferred();
+        };
+        AddChild(_confirmLogout);
+    }
+
+    public void AskLogout(Control origin)
+    {
+        if (_confirmLogout.Visible) return;
+        _logoutOrigin = origin;
+        string name = Settings.HasView ? Settings.AccountName : App.Session.Name;
+        _confirmLogout.DialogText = $"Log out of {name}?\n\nThis clears the saved sign-in on this device. You’ll need your game token to sign back in.";
+        _confirmLogout.PopupCentered(new Vector2I(460, 0));
+        Callable.From(() =>
+        {
+            if (IsInstanceValid(_confirmLogout) && _confirmLogout.IsInsideTree() && _confirmLogout.Visible)
+                _confirmLogout.GetCancelButton().GrabFocus();
+        }).CallDeferred();
     }
 
     private Control BuildSidebar()
@@ -248,6 +294,7 @@ public partial class AppShell : Control
         // SetPressedNoSignal bypasses the ButtonGroup, so set every entry explicitly.
         foreach (var (key, button) in _nav) button.SetPressedNoSignal(key == id);
         Current = panel;
+        _content.ThemeTypeVariation = panel is SettingsPanel ? "SettingsContent" : "Content";
         _refresh.Text = panel switch
         {
             BankPanel => "Refresh ledger",

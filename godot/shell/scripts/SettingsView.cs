@@ -11,7 +11,7 @@ public sealed class SettingsView : IAccountCheck
     public bool HasView => ConfirmedAtMs > 0;
     /// <summary>The account name from the last confirmed reply.</summary>
     public string AccountName { get; private set; } = "";
-    /// <summary>The account kind from the last confirmed reply ("guest", "discord" …), or "" when the reply had none.</summary>
+    /// <summary>The confirmed account kind. Guest creation omits it, so the initial summary can use the session kind.</summary>
     public string Kind { get; private set; } = "";
     /// <summary>True while the time shown came from the sign-in itself rather than a Settings check.</summary>
     public bool FromSignIn { get; private set; }
@@ -27,10 +27,12 @@ public sealed class SettingsView : IAccountCheck
         long server = CombatView.ConfirmedTime(result, accountId);
         if (server <= 0) return false;
         string name = ShellApi.Str(result.Body, "name");
-        if (string.IsNullOrWhiteSpace(name)) return false;
+        string kind = ShellApi.Str(result.Body, "kind");
+        if (string.IsNullOrWhiteSpace(name) ||
+            (string.IsNullOrWhiteSpace(kind) && (!signIn || result.Body.ContainsKey("kind")))) return false;
         ConfirmedAtMs = server;
         AccountName = name.Trim();
-        Kind = ShellApi.Str(result.Body, "kind")?.Trim() ?? "";
+        Kind = kind?.Trim() ?? "";
         FromSignIn = signIn;
         return true;
     }

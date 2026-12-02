@@ -50,13 +50,14 @@ Snowy night palette. Each sidebar section has its own scene.
 | Guild | Great hall with pillars, long banners and a still ember bed | Short, softly fading ember trails, a steady hearth glow and subtle banner sway |
 | Combat | Forest or mountain pass. Pick with the zone switcher for the current session | Soft mist, sparse leaves or fireflies, subdued campfire |
 | Skills | The forest | Lighter mist, leaves or fireflies |
-| Settings | Quiet study: draped window, wall shelf, desk, candle | Six faint, slow motes and a steady candle; window snow at night |
+| Settings | Quiet study with a draped window, wall shelf and desk | Four slow dust motes, a dim candle and four faint window flakes in Snowy night |
 | Bank | Vault and counting house with a lower-set door, strongroom shelves, counting table and barred window | Steady vault glow, soft lanterns, sparse dust and slow coin glints, with window snow at night |
 
 - **Layers.** The still layer redraws on scene, style or window size changes. The backdrop and outdoor snow update
   at most 30 times per second. Glows and soft mist use one textured quad each, and the vignette stays fixed.
-- **Readability.** The sign-in form, bars, sidebar and cards are opaque. Content is 89% opaque and Detail is 95%.
-  Scene transitions use a light 0.30-second fade behind the controls.
+- **Readability.** The sign-in form, bars, sidebar and cards are opaque. Settings uses a 79% content fill so
+  the study shows around its cards. Other content uses 89% and the detail panel uses 95%. Scene transitions
+  use a light 0.30-second fade behind the controls.
 - **Purely visual.** Switching backgrounds never calls the server or changes the confirmed view.
 - **Snow.** Outdoor night scenes use 72 small flakes in the shared `SnowLayer`. The layer stops processing in Day
   and indoors. Indoor night scenes draw snow inside their windows.
@@ -95,7 +96,8 @@ and shows sign-in. Launching with `--server=URL` for a different address opens s
 
 The token is the identity. Every API call sends it as a Bearer header, and no body names an account.
 `user://shell_session.json` holds the server address, token, account name and id, and the Day/Night choice.
-**Log out** clears the token.
+**Log out** in the top bar or Settings opens the same confirmation. **Stay signed in** is focused by default.
+Confirming clears the saved account and token and leaves the server address and style available next time.
 
 ## Test panels
 
@@ -129,11 +131,11 @@ The token is the identity. Every API call sends it as a Bearer header, and no bo
   with the same account ID, a nonblank name and the server's HTTP `Date` confirms the name and time. Pending reads
   and outages preserve the previous confirmation, and a 401 returns to sign-in. Roster access awaits a read-only
   endpoint because `/api/guild/fetch` can settle raids and mark defender notices read.
-- **Settings** shows the account name (or **Guest**), kind and ID, server address and **Last confirmed sign-in**.
-  The summary starts from the sign-in reply and changes only after **Check sign-in** (panel or footer) gets a
-  complete HTTP 200 `GET /me` for the same account, with a name and the server's HTTP `Date`. Pending reads and
-  outages keep the previous summary, and a 401 returns to sign-in. **Log out** asks for confirmation; **Stay signed
-  in** keeps everything. The Day / Snowy night style buttons sit below.
+- **Settings** shows the account name, type and ID, the signed-in server address and **Last confirmed sign-in**.
+  The time comes from sign-in or a later account check. **Check sign-in** in the panel or footer sends the Bearer
+  token on `GET /me`. Only an HTTP 200 reply for the same account ID with a name, type and server `Date` updates
+  the summary. Pending, failed or incomplete reads keep the previous summary visible. A 401 returns to sign-in.
+  The **Day** and **Snowy night** buttons save your chosen style on this device.
 - One request runs at a time. The shell accepts valid, persisted snapshots. A Start reply must confirm the selected
   tech and its post-cost balances. A Claim reply must confirm the selected unlock. Refusals, outages and incomplete
   replies keep the last confirmed view and show why in the footer. A 401 returns you to sign-in.
@@ -163,8 +165,9 @@ checks that zone changes start zero requests, and verifies the sign-in check, ou
 of the account ID and server `Date`.
 For Skills it verifies confirmed sign-in, outage retention, card and icon contrast and the redraw cap. For Guild
 it checks account confirmation, roster availability, outage retention, card contrast and the redraw cap in both
-styles. For Settings it checks the sign-in seed, confirmed refresh, outage retention, Log out cancel and confirm,
-card contrast and the redraw cap in both styles. For Bank it checks the guest's 403 refusal and rejects
+styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
+keyboard cancellation and saved-session clearing. It captures the cards and dialog in both styles and checks
+the redraw cap. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It requires a loopback address and uses
 `user://shell_check_session.json`.
 

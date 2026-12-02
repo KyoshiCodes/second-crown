@@ -1,5 +1,4 @@
 using System.Linq;
-using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Godot;
 
@@ -99,13 +98,11 @@ public partial class ShellApp : Control
         string token = Session.Token;
         var r = await Api.Me(token);
         if (!GodotObject.IsInstanceValid(login) || !login.IsInsideTree() || Screen != login) return;
-        if (r.IsOk) { SignedIn(token, r.Body, Session.Kind, r); return; }
+        if (r.IsOk) { SignedIn(token, r, Session.Kind); return; }
         login.SetBusy(false, "");
         if (r.Outcome == ApiOutcome.SignIn)
         {
-            Session.ForgetAccount();
-            Session.Save();
-            login.ShowError(ApiOutcome.SignIn, "Your saved token was refused by the server. Sign in again.");
+            SignOut("Your saved token was refused by the server. Sign in again.");
         }
         else login.ShowError(r.Outcome, r.Message);
     }
@@ -120,14 +117,10 @@ public partial class ShellApp : Control
         return login;
     }
 
-    /// <summary>The server reply that opened the current menu (GET /me or POST /guest). Kept in memory only, so
-    /// Settings can show when this sign-in was confirmed; it never leaves this PC.</summary>
-    public ApiResult SignInReply { get; private set; }
-
     /// <summary>Called by the login screen once the server accepted a token (from /me or /guest).</summary>
-    public void SignedIn(string token, JsonObject account, string fallbackKind, ApiResult reply = null)
+    public void SignedIn(string token, ApiResult reply, string fallbackKind)
     {
-        SignInReply = reply;
+        var account = reply.Body;
         Session.BaseUrl = Api.BaseUrl;
         Session.Token = token;
         Session.AccountId = ShellApi.Str(account, "id") ?? "";
@@ -137,16 +130,22 @@ public partial class ShellApp : Control
         Api.Token = token;
         var shell = GD.Load<PackedScene>("res://scenes/shell.tscn").Instantiate<AppShell>();
         shell.App = this;
+        shell.Settings.ApplySignIn(reply, Session.AccountId);
         SwapScreen(shell);
     }
 
     public void SignOut(string reason = null)
     {
         Session.ForgetAccount();
-        Session.Save();
         Api.Token = "";
-        SignInReply = null;
-        ShowLogin(reason == null ? null : ApiOutcome.SignIn, reason);
+        bool saved = Session.Save();
+        var login = ShowLogin(reason == null ? null : ApiOutcome.SignIn, reason);
+        if (!saved)
+        {
+            string failure = "The session file could not be updated. A saved sign-in may still be present on this device.";
+            login.ShowError(reason == null ? ApiOutcome.Refused : ApiOutcome.SignIn,
+                reason == null ? failure : $"{reason}\n{failure}");
+        }
     }
 
     private void SwapScreen(Control next)

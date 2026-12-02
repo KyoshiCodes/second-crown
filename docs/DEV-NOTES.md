@@ -1,11 +1,11 @@
 ## 2026-12-01 — Shell Settings panel
 
-- **View.** `SettingsView : IAccountCheck` commits `ConfirmedAtMs`, `AccountName`, `Kind` and `FromSignIn` together, behind `CombatView.ConfirmedTime` plus a nonblank `name`. `Apply` is the Settings refresh; `ApplySignIn` is the same gate for the reply that opened the menu.
-- **Sign-in seed.** `ShellApp.SignedIn(..., ApiResult reply)` keeps the `GET /me` / `POST /guest` reply as `SignInReply` (in memory only; cleared by `SignOut`). `AppShell._Ready` passes it through `Settings.ApplySignIn`, so the first summary is still a validated server reply. The login screen and `Resume` pass their replies; nothing new is written to `user://shell_session.json`.
-- **Shell wiring.** `RefreshSettings` uses `CheckAccount` with its own `SettingsRefreshing` / `LastSettingsRead`. The footer shows **Check sign-in** while Settings is open.
-- **Log out.** A `ConfirmationDialog` child of the panel (`SettingsLogoutConfirm`, OK button uses `Danger`). Only `Confirmed` calls `App.SignOut()`. `ShellTheme` adds `Window.embedded_border`, title colour/font and `AcceptDialog.panel` so dialogs use the modal frame. The top-bar Log out still signs out directly.
-- **Backdrop.** Settings dust is scaled like Combat (alpha ×0.55, speed ×0.6) and capped at 6; candle flicker 0.025, alpha 0.22; 6 window flakes at night. `Drapes` and `WallShelf` are still-layer only, so redraw cost is unchanged.
-- **Check.** `ShellCheck.Settings` covers the seed, pending/confirmed/outage/footer reads, isolation from other views, fixture replies and Log out cancel. The end of the run now logs out through the Settings dialog. `Backgrounds` samples the Account and Style cards, buttons and motion cadence in both styles.
+- **View.** `SettingsView : IAccountCheck` commits the name, kind, server time and time source together. A refresh must pass `CombatView.ConfirmedTime` (HTTP 200, matching account ID and server `Date`) and include a nonblank name and kind. The panel reads the server address from `ShellSession.BaseUrl`.
+- **Sign-in seed.** `ShellApp.SignedIn` passes the confirmed `GET /me` or `POST /guest` reply to the new `AppShell.Settings` before showing the shell. Guest creation can omit `kind` and the panel uses the session's known guest kind. The session JSON format is unchanged.
+- **Shell wiring.** `RefreshSettings` uses `CheckAccount` with `SettingsRefreshing` and `LastSettingsRead`. The footer shares the same Bearer-token read as **Check sign-in** in the panel.
+- **Log out.** The top-bar and Settings buttons open the same transient, exclusive `ConfirmationDialog`. A guarded deferred callback focuses **Stay signed in** on open and returns focus to the opening button on cancel. The dialog's `Confirmed` signal clears the session. A 401 also clears it when the server refuses the token. `ShellSession.Save()` reports write success so sign-in can show a persistence error.
+- **Backdrop.** `SettingsContent` uses a 79% fill around opaque cards. Settings draws four faint dust motes, a dimmer candle and four fainter window flakes at night. Drapes and shelves remain on the still layer and motion is capped at 30 redraws per second.
+- **Check.** `ShellCheck` exercises initial and confirmed account details, incomplete replies, pending and failed reads, both log-out entry points, cancellation, and confirmation during a pending read. It samples the Account and Style cards, buttons and motion in both styles.
 
 ## 2026-12-01 — Shell Guild panel
 

@@ -195,16 +195,22 @@ public partial class ShellCheck : Node
         Expect(again.Settings.HasView && again.Settings.FromSignIn && again.Settings.ConfirmedAtMs == r.ServerDateMs,
             "the token sign-in reply seeds Settings' last confirmed sign-in");
 
+        await Frames();
+        await WaitForIdle(again);
         Click(again, "Navsettings");
-        await Frames();
+        _app.SetMode(ShellMode.Night);
+        var pending = again.RefreshSettings();
         Click(again, "SettingsLogout");
-        await Frames();
-        var confirmLogout = (ConfirmationDialog)again.FindChild("SettingsLogoutConfirm", recursive: true, owned: false);
-        Expect(confirmLogout.Visible && _app.Screen == again && _app.Session.HasToken, "Settings log out waits for confirmation");
+        var confirmLogout = (ConfirmationDialog)again.FindChild("LogoutConfirm", recursive: true, owned: false);
+        Expect(confirmLogout.Visible && _app.Screen == again && _app.Session.HasToken && again.SettingsRefreshing,
+            "Settings log out waits for confirmation during a refresh");
         confirmLogout.GetOkButton().EmitSignal(Button.SignalName.Pressed);
+        await pending;
         await Frames();
-        Expect(_app.Screen is LoginScreen && !_app.Session.HasToken && _app.SignInReply == null,
-            "confirmed log out returns to sign-in and forgets the token");
+        var savedSession = ShellSession.Load(_app.Session.FilePath);
+        Expect(_app.Screen is LoginScreen && !_app.Session.HasToken && _app.Api.Token == "" &&
+            !savedSession.HasToken && savedSession.AccountId == "" && savedSession.BaseUrl == _url &&
+            savedSession.Night, "confirmed log out clears the saved account and keeps server and style preferences");
 
         string bankToken = OS.GetEnvironment("SECOND_CROWN_SHELL_TEST_BANK_TOKEN");
         if (!string.IsNullOrWhiteSpace(bankToken)) await SignedInBank(bankToken);
@@ -474,15 +480,18 @@ public partial class ShellCheck : Node
         await WaitForIdle(shell);
         Expect(shell.LastSettingsRead is { IsOk: true, ServerDateMs: > 0 } reply &&
             ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Settings.ConfirmedAtMs >= signedIn &&
-            !shell.Settings.FromSignIn && line.Text.EndsWith(" · Check sign-in", StringComparison.Ordinal),
+            !shell.Settings.FromSignIn && line.Text.EndsWith(" · after account check", StringComparison.Ordinal),
             "a confirmed GET /me updates Settings' last confirmed sign-in");
 
         long confirmed = shell.Settings.ConfirmedAtMs;
         string confirmedLine = line.Text;
         _app.Api.SetBase("http://127.0.0.1:9");
-        var down = await shell.RefreshSettings();
+        var failedRead = shell.RefreshSettings();
+        Expect(server.Text == _url && line.Text == confirmedLine, "pending refresh keeps the signed-in server and account summary");
+        var down = await failedRead;
         _app.Api.SetBase(_url);
         Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Settings.ConfirmedAtMs == confirmed && line.Text == confirmedLine &&
+            server.Text == _url && name.Text == _app.Session.Name &&
             shell.FindChild("SettingsReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
             status.Text.Contains("last confirmed sign-in time"), "outage keeps Settings' confirmed summary and explains why");
         Click(shell, "Refresh");
@@ -496,26 +505,45 @@ public partial class ShellCheck : Node
         int beforeLogout = _app.Api.RequestsStarted;
         Click(shell, "SettingsLogout");
         await Frames();
-        var dialog = (ConfirmationDialog)shell.FindChild("SettingsLogoutConfirm", recursive: true, owned: false);
+        var dialog = (ConfirmationDialog)shell.FindChild("LogoutConfirm", recursive: true, owned: false);
         Expect(dialog.Visible && dialog.DialogText.Contains(shell.Settings.AccountName) && _app.Screen == shell &&
-            _app.Session.HasToken && _app.Api.Token.Length > 0 && _app.Api.RequestsStarted == beforeLogout,
+            dialog.GuiGetFocusOwner() == dialog.GetCancelButton() && dialog.Transient && dialog.Exclusive &&
+            _app.Session.HasToken && ShellSession.Load(_app.Session.FilePath).HasToken &&
+            _app.Api.Token.Length > 0 && _app.Api.RequestsStarted == beforeLogout,
             "Log out asks for confirmation before clearing anything");
-        await Shot("settings_logout_confirm");
-        dialog.GetCancelButton().EmitSignal(Button.SignalName.Pressed);
+        await Shot("settings_logout_confirm_day");
+        dialog.PushInput(new InputEventKey { Keycode = Key.Enter, Pressed = true });
+        dialog.PushInput(new InputEventKey { Keycode = Key.Enter, Pressed = false });
         await Frames();
-        Expect(!dialog.Visible && _app.Screen == shell && _app.Session.HasToken && shell.Settings.ConfirmedAtMs >= confirmed,
-            "Stay signed in keeps the session and the summary");
+        Expect(!dialog.Visible && _app.Screen == shell && _app.Session.HasToken && shell.Settings.ConfirmedAtMs >= confirmed &&
+            shell.GetViewport().GuiGetFocusOwner()?.Name == "SettingsLogout",
+            "Enter chooses Stay signed in and restores focus to Settings Log out");
+        if (_app.Screen != shell) throw new InvalidOperationException("The default dialog action signed out.");
+        Click(shell, "Navhome");
+        _app.ApplyMode(ShellMode.Night);
+        Click(shell, "Logout");
+        await Shot("settings_logout_confirm_night");
+        Expect(dialog.Visible && _app.Api.RequestsStarted == beforeLogout && _app.Session.HasToken &&
+            dialog.GuiGetFocusOwner() == dialog.GetCancelButton(), "top-bar Log out opens the same confirmation outside Settings");
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, Pressed = true });
+        await Frames();
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, Pressed = false });
+        await Frames();
+        Expect(!dialog.Visible && _app.Screen == shell && _app.Session.HasToken && ShellSession.Load(_app.Session.FilePath).HasToken &&
+            shell.GetViewport().GuiGetFocusOwner()?.Name == "Logout", "Escape cancels top-bar Log out and preserves the saved session");
+        if (dialog.Visible) dialog.GetCancelButton().EmitSignal(Button.SignalName.Pressed);
 
         var gate = new SettingsView();
         string me = _app.Session.AccountId;
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        ApiResult Reply(string id, long at, ApiOutcome outcome = ApiOutcome.Ok, int http = 200, string who = "Shell Check") =>
-            new(outcome, http, new JsonObject { ["id"] = id, ["name"] = who, ["kind"] = "guest" }, "") { ServerDateMs = at };
+        ApiResult Reply(string id, long at, ApiOutcome outcome = ApiOutcome.Ok, int http = 200, string who = "Shell Check", string kind = "guest") =>
+            new(outcome, http, new JsonObject { ["id"] = id, ["name"] = who, ["kind"] = kind }, "") { ServerDateMs = at };
         Expect(!gate.ApplySignIn(null, me) && !gate.Apply(Reply("someone-else", now), me) && !gate.Apply(Reply(me, 0), me) &&
             !gate.Apply(Reply(me, now, ApiOutcome.Refused, 403), me) && !gate.HasView && gate.AccountName == "",
             "Settings ignores missing, other-account, undated and refused replies");
         Expect(gate.ApplySignIn(Reply(me, now), me) && gate.FromSignIn && gate.Kind == "guest" &&
             !gate.Apply(Reply(me, now + 1000, who: " "), me) && gate.FromSignIn && gate.ConfirmedAtMs == now &&
+            !gate.Apply(Reply(me, now + 1000, kind: ""), me) && gate.Kind == "guest" && gate.ConfirmedAtMs == now &&
             gate.Apply(Reply(me, now + 2000), me) && !gate.FromSignIn && gate.ConfirmedAtMs == now + 2000,
             "Settings takes the sign-in reply, then only complete account replies");
         Click(shell, "Navhome");

@@ -4,10 +4,10 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-01 — Settings account summary in the Godot client
 
-- **Settings** now shows who you are signed in as (or **Guest**), your account type, the server address and when your sign-in was last confirmed.
-- Press **Check sign-in** in Settings or in the footer to confirm it again with the server. If the server cannot be reached, the previous details stay visible with the reason.
-- **Log out** in Settings now asks first. Choose **Stay signed in** to keep playing. Keep a copy of your game token if you want to sign back in to the same account.
-- The study behind Settings is calmer: fewer drifting motes, a steadier candle, curtains and a book shelf.
+- **Settings** shows your name, account type and ID, and the server you signed in to. The time says whether it came from sign-in or a later account check.
+- Press **Check sign-in** in Settings or in the footer to refresh the summary. If the check fails, the previous details stay visible alongside the reason.
+- **Log out** in Settings or the top bar asks first. **Stay signed in** is selected by default. Confirming forgets the saved sign-in and keeps your server address and display style. Keep your game token handy if you want to return to the same account.
+- The Settings study has a dimmer candle, fewer drifting motes and slower window snow in **Snowy night**.
 
 ## 2026-12-01 — Guild page in the Godot client
 

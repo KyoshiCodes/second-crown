@@ -9,12 +9,11 @@ namespace SecondCrownShell;
 /// </summary>
 public partial class SettingsPanel : ShellPanel
 {
-    private Button _day, _night, _refresh, _logout;
+    private Button _day, _night, _refresh;
     private Label _name, _kind, _server, _confirmed, _readStatus;
-    private ConfirmationDialog _confirmLogout;
 
     public override string Title => "Settings";
-    public override string Subtitle => "Saved on this PC in user://shell_session.json.";
+    public override string Subtitle => "Account details and display style.";
 
     protected override void Build()
     {
@@ -40,7 +39,7 @@ public partial class SettingsPanel : ShellPanel
             return v;
         }
         _name = Field("Name", "SettingsName", "Subheading");
-        _kind = Field("Account", "SettingsKind");
+        _kind = Field("Type and ID", "SettingsKind");
         _server = Field("Server", "SettingsServer");
         _confirmed = Field("Last confirmed sign-in", "SettingsConfirmed");
         account.AddChild(grid);
@@ -56,11 +55,12 @@ public partial class SettingsPanel : ShellPanel
         _refresh.CustomMinimumSize = new Vector2(138f, 36f);
         _refresh.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         foot.AddChild(_refresh);
-        _logout = ShellTheme.Btn("Log out", AskLogout, "Danger", "Forget the token on this PC and return to sign-in");
-        _logout.Name = "SettingsLogout";
-        _logout.CustomMinimumSize = new Vector2(110f, 36f);
-        _logout.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        foot.AddChild(_logout);
+        var logout = ShellTheme.Btn("Log out", null, "Danger", "Review the sign-out confirmation");
+        logout.Name = "SettingsLogout";
+        logout.CustomMinimumSize = new Vector2(110f, 36f);
+        logout.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        logout.Pressed += () => Shell.AskLogout(logout);
+        foot.AddChild(logout);
         account.AddChild(foot);
         _readStatus = ShellTheme.Text("", "Bad", wrap: true);
         _readStatus.Name = "SettingsReadStatus";
@@ -84,27 +84,7 @@ public partial class SettingsPanel : ShellPanel
             row.AddChild(b);
         }
         style.AddChild(row);
-        style.AddChild(ShellTheme.Text("Day uses dusk-brown panels over dusk scenes. Snowy night uses night-slate panels, with snow outside and in the windows.", "Dim", wrap: true));
-
-        _confirmLogout = new ConfirmationDialog
-        {
-            Name = "SettingsLogoutConfirm",
-            Title = "Log out?",
-            OkButtonText = "Log out",
-            CancelButtonText = "Stay signed in",
-            Exclusive = true,
-        };
-        _confirmLogout.GetOkButton().ThemeTypeVariation = "Danger";
-        _confirmLogout.Confirmed += () => Shell.App.SignOut();
-        AddChild(_confirmLogout);
-    }
-
-    /// <summary>Opens the confirmation; nothing is cleared until the player presses Log out in it.</summary>
-    private void AskLogout()
-    {
-        string who = Shell.Settings.HasView ? Shell.Settings.AccountName : DisplayName(Shell.App.Session.Name);
-        _confirmLogout.DialogText = $"Log out of {who}?\nThis forgets the token on this PC. Keep a copy of your game token to sign in again.";
-        _confirmLogout.PopupCentered(new Vector2I(440, 0));
+        style.AddChild(ShellTheme.Text("Your style is saved on this device.", "Dim", wrap: true));
     }
 
     public override void OnShown()
@@ -122,9 +102,9 @@ public partial class SettingsPanel : ShellPanel
         _name.Text = DisplayName(v.HasView ? v.AccountName : s.Name);
         string kind = v.Kind.Length > 0 ? v.Kind : s.Kind;
         _kind.Text = $"{(kind.Length > 0 ? Capitalize(kind) : "Account")} · {s.AccountId}";
-        _server.Text = Shell.App.Api.BaseUrl;
+        _server.Text = s.BaseUrl;
         _confirmed.Text = !v.HasView ? "—"
-            : $"{ShellTheme.Clock(v.ConfirmedAtMs)} · {(v.FromSignIn ? "at sign-in" : "Check sign-in")}";
+            : $"{ShellTheme.Clock(v.ConfirmedAtMs)} · {(v.FromSignIn ? "at sign-in" : "after account check")}";
         foreach (var l in new[] { _name, _kind, _server, _confirmed }) l.TooltipText = l.Text;
         var last = Shell.LastSettingsRead;
         _readStatus.ThemeTypeVariation = Shell.SettingsRefreshing ? "Dim" : "Bad";

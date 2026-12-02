@@ -87,6 +87,7 @@ public static class ShellTheme
         Panel(th, "BottomBar", Box(t.Bar, t.Rim, 0, 0, 16, 8, top: 1));
         Panel(th, "SideBar", Box(t.Bar, new Color(t.Rim, 0.55f), 1, 6, 10, 10));
         Panel(th, "Content", Box(new Color(t.Panel, 0.89f), new Color(t.Rim, 0.48f), 1, 6, 18, 16));
+        Panel(th, "SettingsContent", Box(new Color(t.Panel, 0.79f), new Color(t.Rim, 0.48f), 1, 6, 18, 16));
         Panel(th, "Detail", Box(new Color(t.PanelAlt, 0.95f), new Color(t.Rim, 0.55f), 1, 6, 16, 14));
         Panel(th, "Card", Box(new Color(t.PanelAlt, 1f), new Color(t.Rim, 0.45f), 1, 6, 14, 12));
         Panel(th, "Row", Box(new Color(t.Field, 0.75f), new Color(t.Rim, 0.18f), 1, 4, 10, 7));

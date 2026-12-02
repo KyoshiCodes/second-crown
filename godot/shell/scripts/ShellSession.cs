@@ -45,7 +45,7 @@ public sealed class ShellSession
         return s;
     }
 
-    public void Save()
+    public bool Save()
     {
         var o = new JsonObject
         {
@@ -57,7 +57,7 @@ public sealed class ShellSession
             ["night"] = Night,
         };
         using var f = FileAccess.Open(FilePath, FileAccess.ModeFlags.Write);
-        f?.StoreString(o.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        return f != null && f.StoreString(o.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
     }
 
     public void ForgetAccount()

@@ -234,9 +234,8 @@ public partial class SceneBackdrop : Control
                 break;
             case BackdropScene.Settings:
                 _windows.Add(new Rect2(0.62f, 0.14f, 0.15f, 0.30f));
-                // Calm on purpose: a steady candle and a few faint, slow motes keep the cards readable.
-                AddLight(0.33f, 0.665f, 0.034f, lamp, rng, flicker: 0.025f, alpha: 0.22f);
-                Motes(rng, MoteKind.Dust, 6);
+                AddLight(0.33f, 0.665f, 0.032f, lamp, rng, flicker: 0.012f, alpha: 0.18f);
+                Motes(rng, MoteKind.Dust, 4);
                 break;
             case BackdropScene.Bank:
                 _windows.Add(new Rect2(0.855f, 0.10f, 0.08f, 0.20f));
@@ -247,16 +246,18 @@ public partial class SceneBackdrop : Control
                 Sparkles(rng);
                 break;
         }
+        bool study = Scene == BackdropScene.Settings;
         if (night)
             foreach (var w in _windows)
-                for (int i = 0, n = Scene == BackdropScene.Settings ? 6 : 9; i < n; i++)
+                for (int i = 0, n = study ? 4 : 9; i < n; i++)
                     _motes.Add(new Mote
                     {
                         Kind = MoteKind.WindowSnow,
                         Window = w,
                         P = new Vector2(w.Position.X + rng.Randf() * w.Size.X, w.Position.Y + rng.Randf() * w.Size.Y),
-                        V = new Vector2(0f, rng.RandfRange(0.012f, 0.03f)),
+                        V = new Vector2(0f, rng.RandfRange(0.012f, 0.03f) * (study ? 0.65f : 1f)),
                         R = rng.RandfRange(0.8f, 1.8f),
+                        C = new Color(0.92f, 0.95f, 1f, study ? 0.30f : 0.48f),
                         Phase = rng.Randf() * Mathf.Tau,
                     });
         _still.QueueRedraw();
@@ -1015,7 +1016,7 @@ public partial class SceneBackdrop : Control
                 case MoteKind.WindowSnow:
                     at.X += Mathf.Sin(_time * 0.8f + m.Phase) * 2f;
                     if (InsideWindow(m.Window, at, m.R))
-                        c.DrawCircle(at, m.R, new Color(0.92f, 0.95f, 1f, 0.48f), antialiased: true);
+                        c.DrawCircle(at, m.R, m.C, antialiased: true);
                     break;
             }
         }
