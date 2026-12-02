@@ -337,8 +337,7 @@ public partial class AppShell : Control
             InventoryPanel => "Refresh inventory",
             CharacterPanel => "Refresh character",
             CombatPanel => "Refresh status",
-            MapPanel => "Refresh",
-            SkillsPanel or GuildPanel or QuestsPanel or EventsPanel or SettingsPanel => "Check sign-in",
+            SkillsPanel or GuildPanel or QuestsPanel or EventsPanel or MapPanel or SettingsPanel => "Check sign-in",
             _ => "Refresh",
         };
         _refresh.TooltipText = panel is BankPanel ? "Fetch the confirmed practice ledger from the server"

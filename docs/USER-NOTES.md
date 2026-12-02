@@ -4,10 +4,9 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-02 — Map page with living region icons in the Godot client
 
-- Open **Map** under **Realm** to see the **Overworld preview**: **Hold**, **Forest** and **Hills**, each with a one-line status. Travel and scouting are not on the server yet, so these are placeholders.
-- Each region has a small moving icon: your keep with a fluttering gold pennant and a glowing window, a tree swaying in the wind as a leaf falls, or green hills with a winding path as a cloud drifts by. They are easy to read in both **Day** and **Snowy night**.
-- Press **Refresh** on the page or in the footer. **Account check** only changes after the server confirms your account. If the server is down, the last confirmed time stays and the page says why.
-- The sidebar entries are a little shorter again so all thirteen, plus the footer, fit on screen.
+- Open **Map** under **Realm** to preview **Hold**, **Forest** and **Hills**. Travel and scouting are unavailable in the shell.
+- In **Day** and **Snowy night**, the keep has a framed gold window, the forest leaf drifts more gently, and the hillside has a clearer trail.
+- Use **Check sign-in** on the page or in the footer. A successful check updates **Account check**. During an outage, the last confirmed name and time stay visible and the cards stay in place.
 
 ## 2026-12-02 — Events page with living omens in the Godot client
 

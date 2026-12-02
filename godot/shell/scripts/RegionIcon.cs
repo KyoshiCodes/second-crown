@@ -8,12 +8,10 @@ public enum RegionKind { Hold, Forest, Hills }
 
 /// <summary>
 /// A small living region icon for the Map cards, drawn in code like the event omens (no image assets), in an opaque
-/// gold-rimmed well. Hold: a pale stone keep with a gold pennant that flutters and a gold window that glows while
-/// faint chimney smoke rises. Forest: a broad green tree whose canopy sways over a light wooden trunk while a leaf
-/// drifts down. Hills: two sage hills with a cream path winding over the front one while a cloud and a bird drift
-/// across the sky. The key mark and the accent stay the same bright colours in every style and are always drawn
-/// solid, so the icon reads on Day's dusk-brown cards and Snowy night's slate cards alike; only decorative extras
-/// fade. In Snowy night one flake drifts along the well's edge. Motion advances at most 30 times per second
+/// gold-rimmed well. Hold: a pale stone keep with a gently moving gold pennant and an inset gold window.
+/// Forest: a broad tree with a lightly swaying canopy and drifting leaf. Hills: a dark trail across sage hills
+/// under a faint cloud and a gliding bird. The main silhouettes and accents stay opaque in both styles while
+/// decorative details fade. In Snowy night one flake drifts along the well's edge. Motion advances at most 30 times per second
 /// (<see cref="SceneBackdrop.MotionStep"/>) and stops while hidden. Purely visual: no state, no requests.
 /// </summary>
 public partial class RegionIcon : Control
@@ -43,18 +41,20 @@ public partial class RegionIcon : Control
     // ---- fixed marks: bright enough against both wells (checked by the shell check)
     private static readonly Color Stone = new(0.90f, 0.87f, 0.80f);
     private static readonly Color Gold = new(0.98f, 0.80f, 0.36f);
+    private static readonly Color WindowFrame = new(0.32f, 0.24f, 0.15f);
     private static readonly Color Canopy = new(0.56f, 0.82f, 0.46f);
     private static readonly Color CanopyShade = new(0.40f, 0.64f, 0.34f);
     private static readonly Color Trunk = new(0.80f, 0.60f, 0.38f);
     private static readonly Color Sage = new(0.70f, 0.84f, 0.54f);
     private static readonly Color FarHill = new(0.42f, 0.54f, 0.40f);
-    private static readonly Color Path = new(0.96f, 0.91f, 0.78f);
+    private static readonly Color Trail = new(0.34f, 0.25f, 0.15f);
     private static readonly Color Leaf = new(0.92f, 0.70f, 0.30f);
 
     /// <summary>The icon's main mark (keep stone, canopy or front hill), held at 4.5:1 against the well.</summary>
     public Color KeyColor => Kind switch { RegionKind.Forest => Canopy, RegionKind.Hills => Sage, _ => Stone };
-    /// <summary>The icon's accent (pennant and window, trunk or path), held at 3:1 against the well.</summary>
-    public Color AccentColor => Kind switch { RegionKind.Forest => Trunk, RegionKind.Hills => Path, _ => Gold };
+    /// <summary>The icon's accent (gold trim, trunk or trail), held at 3:1 against its surrounding colour.</summary>
+    public Color AccentColor => Kind switch { RegionKind.Forest => Trunk, RegionKind.Hills => Trail, _ => Gold };
+    public Color AccentBackgroundColor => Kind == RegionKind.Hills ? Sage : WellColor;
 
     /// <summary>The well's fill: the theme's field colour, so it follows the style.</summary>
     public Color WellColor => (GetThemeStylebox("normal", "LineEdit") as StyleBoxFlat)?.BgColor ?? Colors.Black;
@@ -122,7 +122,7 @@ public partial class RegionIcon : Control
         }
     }
 
-    /// <summary>A pale keep with a fluttering gold pennant and a glowing gold window; faint smoke rises behind.</summary>
+    /// <summary>A pale keep with a gold pennant, an inset window and faint chimney smoke.</summary>
     private void DrawHold()
     {
         // Smoke first, behind the keep: two soft puffs from the left tower.
@@ -132,10 +132,6 @@ public partial class RegionIcon : Control
             DrawCircle(U(0.27f + f * 0.06f, 0.36f - f * 0.24f), (0.04f + f * 0.04f) * S,
                 new Color(0.78f, 0.78f, 0.80f, 0.10f * Mathf.Sin(f * Mathf.Pi)), antialiased: true);
         }
-
-        // Window glow: a soft halo that breathes behind the solid window.
-        float glow = 0.5f + 0.5f * Mathf.Sin(_time * 1.1f);
-        DrawCircle(U(0.50f, 0.55f), 0.10f * S, new Color(Gold, 0.10f + 0.08f * glow), antialiased: true);
 
         // Side towers, central keep, crenels.
         Box(Stone, 0.20f, 0.44f, 0.16f, 0.40f);
@@ -148,13 +144,14 @@ public partial class RegionIcon : Control
         Box(_well.BgColor, 0.44f, 0.68f, 0.12f, 0.16f);
         DrawCircle(U(0.50f, 0.68f), 0.06f * S, _well.BgColor, antialiased: true);
 
-        // Window: always solid gold.
+        // A dark frame separates the solid gold window from the pale stone.
+        Box(WindowFrame, 0.425f, 0.425f, 0.15f, 0.18f);
         Box(Gold, 0.45f, 0.45f, 0.10f, 0.13f);
 
         // Pole and pennant: the pennant is convex strips following a small travelling wave away from the pole.
         DrawLine(U(0.50f, 0.29f), U(0.50f, 0.10f), Stone, Mathf.Max(1.5f, 0.035f * S), true);
         const float left = 0.51f, right = 0.74f, top = 0.11f, bottom = 0.21f;
-        float W(float x) => Mathf.Sin(_time * 1.6f - x * 10f) * 0.020f * ((x - left) / (right - left));
+        float W(float x) => Mathf.Sin(_time * 1.1f - x * 10f) * 0.012f * ((x - left) / (right - left));
         float[] xs = { left, 0.57f, 0.63f, 0.68f };
         for (int i = 0; i < xs.Length - 1; i++)
         {
@@ -171,12 +168,12 @@ public partial class RegionIcon : Control
     /// <summary>A broad tree whose canopy sways over a light trunk; one leaf drifts down and fades.</summary>
     private void DrawForest()
     {
-        float sway = Mathf.Sin(_time * 0.9f) * 0.018f;
+        float sway = Mathf.Sin(_time * 0.65f) * 0.012f;
 
         // A falling leaf, drawn first so it never covers the tree.
-        float f = Frac(_time * 0.16f);
-        float lx = 0.70f + Mathf.Sin(_time * 1.6f) * 0.05f, ly = 0.30f + f * 0.52f;
-        DrawCircle(U(lx, ly), Mathf.Max(1f, 0.028f * S), new Color(Leaf, 0.55f * Mathf.Sin(f * Mathf.Pi)), antialiased: true);
+        float f = Frac(_time * 0.12f);
+        float lx = 0.70f + Mathf.Sin(_time * 1.1f) * 0.03f, ly = 0.30f + f * 0.52f;
+        DrawCircle(U(lx, ly), Mathf.Max(1f, 0.028f * S), new Color(Leaf, 0.32f * Mathf.Sin(f * Mathf.Pi)), antialiased: true);
 
         // Ground shadow under the tree.
         DrawCircle(U(0.48f, 0.84f), 0.04f * S, new Color(0f, 0f, 0f, 0.12f), antialiased: true);
@@ -195,22 +192,22 @@ public partial class RegionIcon : Control
         DrawCircle(U(0.50f + sway, 0.46f), 0.12f * S, Canopy, antialiased: true);
     }
 
-    /// <summary>Two hills with a cream path over the front one; a cloud and a bird drift across the sky.</summary>
+    /// <summary>Two hills with a dark trail over the front one and faint motion in the sky.</summary>
     private void DrawHills()
     {
         // Sky extras first, so the hills always cover them.
         float c = Frac(_time * 0.03f);
-        float cx = 0.10f + c * 0.80f, ca = 0.45f * Mathf.Sin(c * Mathf.Pi);
+        float cx = 0.12f + c * 0.64f, ca = 0.24f * Mathf.Sin(c * Mathf.Pi);
         var cloud = new Color(0.94f, 0.95f, 0.98f, ca);
         DrawCircle(U(cx, 0.24f), 0.055f * S, cloud, antialiased: true);
         DrawCircle(U(cx + 0.06f, 0.21f), 0.07f * S, cloud, antialiased: true);
         DrawCircle(U(cx + 0.12f, 0.24f), 0.05f * S, cloud, antialiased: true);
-        float b = Frac(_time * 0.05f + 0.4f);
-        float bx = 0.85f - b * 0.70f, by = 0.32f + Mathf.Sin(_time * 0.8f) * 0.02f, flap = Mathf.Sin(_time * 4f) * 0.02f;
-        var bird = new Color(Path, 0.55f * Mathf.Sin(b * Mathf.Pi));
+        float b = Frac(_time * 0.04f + 0.4f);
+        float bx = 0.85f - b * 0.70f, by = 0.32f + Mathf.Sin(_time * 0.6f) * 0.012f;
+        var bird = new Color(Stone, 0.28f * Mathf.Sin(b * Mathf.Pi));
         float bw = Mathf.Max(1f, 0.025f * S);
-        DrawLine(U(bx - 0.04f, by - 0.02f - flap), U(bx, by), bird, bw, true);
-        DrawLine(U(bx, by), U(bx + 0.04f, by - 0.02f - flap), bird, bw, true);
+        DrawLine(U(bx - 0.04f, by - 0.025f), U(bx, by), bird, bw, true);
+        DrawLine(U(bx, by), U(bx + 0.04f, by - 0.025f), bird, bw, true);
 
         // Hills: convex domes with flat bases.
         Dome(FarHill, 0.52f, 0.92f, 0.86f, 0.30f);
@@ -223,14 +220,14 @@ public partial class RegionIcon : Control
         foreach (float x in new[] { 0.76f, 0.82f })
             DrawLine(U(x, 0.64f), U(x + sway, 0.59f), tuft, tw, true);
 
-        // The path: a cream ribbon winding up the front hill, always solid.
+        // The trail: a dark ribbon contained within the front hill.
         var path = new Vector2[9];
         for (int i = 0; i < path.Length; i++)
         {
             float t = i / (float)(path.Length - 1);
-            path[i] = U(0.40f + Mathf.Sin(t * Mathf.Pi * 1.5f) * 0.06f * (1f - t * 0.5f), 0.86f - t * 0.26f);
+            path[i] = U(0.40f + Mathf.Sin(t * Mathf.Pi * 1.5f) * 0.06f * (1f - t * 0.5f), 0.83f - t * 0.23f);
         }
-        DrawPolyline(path, Path, Mathf.Max(2.5f, 0.07f * S), true);
+        DrawPolyline(path, Trail, Mathf.Max(2.5f, 0.07f * S), true);
     }
 
     private void Dome(Color color, float x0, float x1, float baseY, float height)

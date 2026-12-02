@@ -4,8 +4,8 @@ using Godot;
 namespace SecondCrownShell;
 
 /// <summary>
-/// Map shows placeholder overworld region cards (each with a living <see cref="RegionIcon"/>). Refresh confirms the
-/// account through read-only <c>GET /me</c> (see <see cref="MapView"/>); the regions wait for a map route.
+/// Map shows placeholder overworld region cards (each with a living <see cref="RegionIcon"/>). Check sign-in
+/// confirms the account through read-only <c>GET /me</c> (see <see cref="MapView"/>).
 /// </summary>
 public partial class MapPanel : ShellPanel
 {
@@ -17,9 +17,9 @@ public partial class MapPanel : ShellPanel
     /// <summary>Placeholder regions. Fixed text: none of it comes from or goes to the server.</summary>
     public static readonly RegionSlot[] Regions =
     {
-        new("hold", "Hold", "Your walled keep. Safe ground.", RegionKind.Hold),
-        new("forest", "Forest", "Timber and game. Not yet scouted.", RegionKind.Forest),
-        new("hills", "Hills", "Stone and ore. Not yet scouted.", RegionKind.Hills),
+        new("hold", "Hold", "A keep within stone walls.", RegionKind.Hold),
+        new("forest", "Forest", "Woodlands with timber and game.", RegionKind.Forest),
+        new("hills", "Hills", "Rocky slopes with stone and ore.", RegionKind.Hills),
     };
 
     private Button _refresh;
@@ -39,7 +39,7 @@ public partial class MapPanel : ShellPanel
         _confirmed.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _confirmed.VerticalAlignment = VerticalAlignment.Center;
         foot.AddChild(_confirmed);
-        _refresh = ShellTheme.Btn("Refresh", () => _ = Shell.RefreshMap(),
+        _refresh = ShellTheme.Btn("Check sign-in", () => _ = Shell.RefreshMap(),
             tooltip: "Verify this account with the server");
         _refresh.Name = "MapRefresh";
         _refresh.CustomMinimumSize = new Vector2(138f, 36f);

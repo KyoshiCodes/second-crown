@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Map readability and sign-in feedback
+
+- The Hold, Forest and Hills cards describe preview regions. Both refresh controls read **Check sign-in** and update the account name and time after a confirmed reply.
+- The Hold window has a dark frame and the pennant sways less. The Forest leaf drifts more slowly. The Hills trail is darker and the cloud and bird are dimmer.
+- The windowed check measures the Hills trail against the hillside in Day and Snowy night and checks that the cards and prior confirmation stay visible during a refresh or outage.
+- Verified with Godot 4.7.2 and local Node. All 600 windowed checks passed. Region card contrast measured 7.6:1 in Day and 8.3:1 in Snowy night, with the Hills trail at 5.6:1 in both styles. All 13 Node regression tests passed, and the local server logged zero unexpected errors.
+
 ## 2026-12-02 — Godot shell Map panel and living region icons
 
 - **Map panel** (new `godot/shell/scripts/MapPanel.cs`, `MapView.cs`). New sidebar entry **Map · soon** under **Realm**, on the forest backdrop. An **Account check** card (`MapStatus`) shows the last confirmed check and a **Refresh** button (`MapRefresh`). An **Overworld preview** card (`MapBoard`) labels region travel and scouting as unavailable and holds a three-column grid (`MapGrid`) of cards (`Region_<id>`): **Hold**, **Forest** and **Hills**, each with a title (`RegionTitle_<id>`), a short status line (`RegionStatus_<id>`) and a living region icon (`RegionIcon_<id>`). The slots come from the static `MapPanel.Regions` list.

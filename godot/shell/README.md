@@ -163,15 +163,15 @@ and the accent to 3:1 against the well. It also checks the raid stripe against t
 
 | Region | Icon | Motion |
 |---|---|---|
-| Hold | Pale stone keep with crenels, a gate, a gold window and a gold pennant | The pennant flutters, a soft halo breathes behind the window, and faint smoke rises behind the left tower |
-| Forest | Broad green tree on a light wooden trunk | The canopy sways gently while a gold leaf drifts down and fades |
-| Hills | Two sage hills with a cream path winding up the front one | Grass tufts sway, and a faint cloud and a bird drift across the sky |
+| Hold | Pale stone keep with a gate, a framed gold window and a gold pennant | The pennant moves gently and faint smoke rises behind the left tower |
+| Forest | Broad green tree on a light wooden trunk | The canopy sways slightly while a dim gold leaf drifts down |
+| Hills | Two sage hills with a dark trail across the front hill | Grass tufts sway while a faint cloud and a gliding bird drift across the sky |
 
-The main mark (stone, canopy or front hill) and the accent (pennant and window, trunk or path) are always drawn solid
-in the same colours in every style. Only the smoke, halo, leaf, cloud and bird fade. Each icon's loop is staggered by
+The main mark (stone, canopy or front hill) and the accent (pennant and window, trunk or trail) stay opaque in both
+styles. The smoke, leaf, cloud and bird fade. Each icon's loop is staggered by
 the signed-in account ID (from the login token) plus the region ID. Snowy night adds one faint flake near the well's
 edge. Icons redraw at most 30 times per second, pause while Map is hidden and send no requests. The self-check holds
-the main mark to 4.5:1 and the accent to 3:1 against the well, in both styles.
+the main mark to 4.5:1 against the well and accents to 3:1 against their surroundings. The Hills trail is sampled against the front hill.
 
 ## Living skill icons
 
@@ -311,7 +311,7 @@ Confirming clears the saved account and token and leaves the server address and 
   reads and outages preserve the previous confirmation, and a 401 returns to sign-in. The notices never change with a
   reply. Live events await a server events route.
 - **Map** under **Realm** (forest backdrop) has an **Overworld preview** with **Hold**, **Forest** and **Hills** cards,
-  each with a living region icon and a short status line. Region travel and scouting are unavailable. **Refresh** in
+  each with a living region icon and a short region description. Region travel and scouting are unavailable. **Check sign-in** in
   the panel or footer sends the login Bearer token on read-only `GET /me`. HTTP 200 with the same account ID, a
   nonblank name and the server's HTTP `Date` confirms the name and time in **Account check**. Pending reads and
   outages preserve the previous confirmation, and a 401 returns to sign-in. The region cards never change with a
@@ -363,10 +363,9 @@ contrast and redraw caps in both styles. For Quests it checks the first view, bo
 and the unchanged preview cards. It measures the rendered parchment, ink and seals and the scroll redraw cap in
 both styles. For Events it checks the first view, both sign-in controls, outage retention, and that Events keeps the
 notice cards and other panel confirmations intact. It measures card and omen contrast, the Raid stripe against the
-cloth, and the omen redraw cap in both styles. For Map it checks the first view, both Refresh controls, outage
-retention, the unchanged region cards, that a Map read leaves every other panel's confirmation alone, and that all
-thirteen sidebar entries and the footer fit at 1280×720. It measures the cards, each icon's main mark and accent
-and the icon redraw cap in both styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
+cloth, and the omen redraw cap in both styles. For Map it checks the first view, both sign-in controls, pending and
+outage feedback, and retention of the region cards and other panel confirmations. It checks the sidebar and footer at
+1280×720 and measures card contrast, icon contrast and redraws in both styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
 keyboard cancellation and saved-session clearing. It captures the cards and dialog in both styles and checks
 the redraw cap. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It builds three sample ledger cards (open,
