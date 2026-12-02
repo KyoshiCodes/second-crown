@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-02 — Combat zone cards in the Godot client
+
+- Open **Combat**. There are now two zone cards, **Forest** and **Mountain pass**, each with a small animated picture: a pine and a flickering campfire, or a snowy peak with a drifting cloud. Both read clearly in **Day** and **Snowy night**.
+- Press **Select** on a card to change the background. This is only a preview and does not talk to the server.
+- Press **Refresh status** on the page or in the footer. The status line on each card changes only after the server confirms your account. If the server is down, the cards keep the last confirmed status and say why.
+
 ## 2026-12-02 — Character page in the Godot client
 
 - Open **Character** under **Training**. The portrait keeps its face steady as the armour breathes and the banner moves gently in **Day** and **Snowy night**.

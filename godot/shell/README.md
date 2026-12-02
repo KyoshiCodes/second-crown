@@ -33,7 +33,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/login.tscn` | `LoginScreen.cs` | Centred sign-in modal: server address, game token, or guest. |
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
-Panels (plain C# nodes inside the shell): `CharacterPanel` (hero summary with a `HeroPortrait` living portrait, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards for stores and vault items with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone switcher and
+Panels (plain C# nodes inside the shell): `CharacterPanel` (hero summary with a `HeroPortrait` living portrait, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards for stores and vault items with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone cards with `ZoneIcon` living icons and
 confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, with `SkillsView`), `GuildPanel` (status line and member list, with `GuildView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
@@ -48,7 +48,7 @@ Snowy night palette. Each sidebar section has its own scene.
 | Home | Hold courtyard: keep, curtain wall, gate, well | Swaying banners, flickering torches, fireflies or dust, chimney smoke |
 | Research | Library and observatory: shelves, telescope, arched window on the sky | Floating pages, twinkling stars, candle glow, snow in the window at night |
 | Guild, Character | Great hall with pillars, long banners and a still ember bed | Short, softly fading ember trails, a steady hearth glow and subtle banner sway |
-| Combat | Forest or mountain pass. Pick with the zone switcher for the current session | Soft mist, sparse leaves or fireflies, subdued campfire |
+| Combat | Forest or mountain pass. Pick with a zone card's **Select** for the current session | Soft mist, sparse leaves or fireflies, subdued campfire |
 | Skills | The forest | Lighter mist, leaves or fireflies |
 | Settings | Quiet study with a draped window, wall shelf and desk | Four slow dust motes, a dim candle and four faint window flakes in Snowy night |
 | Bank | Vault and counting house with a lower-set door, strongroom shelves, counting table and barred window | Steady vault glow, soft lanterns, sparse dust and slow coin glints, with window snow at night |
@@ -78,6 +78,18 @@ The banner colour comes from the confirmed crest (sun, moon, wolf and oak have s
 colour). Before a confirmed read it is a neutral grey-blue. Snowy night adds two faint flakes near the edges. The
 portrait redraws at most 30 times per second and pauses while Character is hidden. The self-check holds the armour
 mark to 4.5:1 against the well in both styles.
+
+## Living zone icons
+
+`ZoneIcon.cs` draws each Combat zone card's icon in the same opaque 64 px gold-rimmed well as the skill icons.
+
+| Zone | Icon | Motion |
+|---|---|---|
+| Forest | A pine beside a campfire | The pine tip sways, the flame flickers and leans, one spark rises and fades |
+| Mountain pass | A snow-capped peak with a switchback trail | A glint crosses the snow cap and a small cloud drifts past |
+
+Snowy night adds two faint flakes near the well edges. Icons redraw at most 30 times per second and pause while
+Combat is hidden. The self-check holds the pine green and the snow cap to 4.5:1 against the well in both styles.
 
 ## Living skill icons
 
@@ -181,10 +193,11 @@ Confirming clears the saved account and token and leaves the server address and 
   reply to its shared view, so Inventory, Home and Bank see the same balances. A failed reply leaves that source's
   previous snapshot visible. The footer reports separate Store and Vault outcomes. Guest vault cards say
   **Requires Discord**. A 401 returns to sign-in before either result is published.
-- **Combat** previews **Forest** and **Mountain pass**. The gold selection shows the current preview. Switching
-  starts zero requests and the choice lasts for the session. **Check sign-in** in the panel or footer sends
-  read-only `GET /me` with the login Bearer token. A complete HTTP 200 reply for that account with the server's
-  HTTP `Date` updates the sign-in check time. Pending checks and outages preserve the last confirmed time.
+- **Combat** shows **Forest** and **Mountain pass** zone cards with living icons, a description, a status line and
+  **Select**. The selected card has a gold frame and its button reads **Selected**. Select starts zero requests and
+  the choice lasts for the session. **Refresh status** in the panel or footer sends read-only `GET /me` with the
+  login Bearer token. A complete HTTP 200 reply for that account with the server's HTTP `Date` updates the card
+  status lines and the check time. Pending checks and outages preserve the last confirmed status.
   A 401 returns to sign-in. Hero, Expeditions and Raids are static until combat routes exist.
 - **Character** under **Training** shows the portrait, confirmed name, account type, motto and crest. **Last profile
   check** uses the server's reply time. **Refresh character** in the panel or footer sends the login Bearer token on
@@ -237,8 +250,9 @@ The optional Discord-linked account also checks that a failed refresh retains co
 For Research it presses Start and Claim on Field Drills, checks missing or short stores, confirms the cost,
 checks an early refusal and retries a failed claim after the 30-second server timer. It samples every tech card
 and icon mark and the icon redraw cap in both styles. For Combat it captures both zones in both styles,
-checks that zone changes start zero requests, and verifies the sign-in check, outage retention and validation
-of the account ID and server `Date`.
+checks that Select starts zero requests and leaves the status lines alone, that the status lines wait for the
+confirmed read, outage retention, validation of the account ID and server `Date`, and zone card and icon contrast
+and redraws.
 For Character it checks the unconfirmed first view, a profile edit on the disposable Node account, and the refresh
 and outage behavior. It verifies reply validation and portrait contrast and redraws in both styles.
 For Skills it verifies confirmed sign-in, outage retention, card and icon contrast and the redraw cap. For Guild

@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Combat zone cards and living zone icons
+
+- **Zone cards** (`godot/shell/scripts/CombatPanel.cs`). The two-button zone switcher is replaced by a two-column grid (`CombatZones`) of **Forest** and **Mountain pass** cards (`ZoneCard_Forest`, `ZoneCard_Mountain`). Each card has a living icon (`ZoneIcon_<zone>`), the zone name (`ZoneName_<zone>`), a one-line description, a status line (`ZoneStatus_<zone>`) and a **Select** button (still named `ZoneForest` / `ZoneMountain`). The selected card gets the gold `CardSelected` frame and its button reads **Selected**. Select only changes the local background: no request and no confirmed data.
+- **Refresh status.** The panel button and the footer now read **Refresh status** on Combat. Both run the existing `AppShell.RefreshCombat` (read-only `GET /me` with the login Bearer token). The status lines read **Status not confirmed yet** until a dated HTTP 200 reply for the same account arrives, then **Open for preview · confirmed HH:MM:SS**. Pending reads and outages keep the last confirmed lines and explain why; a 401 returns to sign-in.
+- **Living zone icons** (new `godot/shell/scripts/ZoneIcon.cs`). Forest: a swaying pine over a campfire whose flame flickers and sends up one spark. Mountain: a snow-capped peak with a switchback trail, a glint crossing the cap and a small drifting cloud. Same opaque gold-rimmed 64 px well as the skill icons, faint edge flakes in Snowy night, 30 Hz cap, pauses while hidden.
+- **Check.** The Combat step now covers the cards, Select with zero requests and unchanged status lines, status lines waiting for the confirmed read, outage retention and the highlight after reopening. The background sweep samples both cards and icon marks in both styles. `SHELL CHECK ok 366/366`. Icon marks: Forest 8.3:1, Mountain 16.1:1 (Day) and 16.7:1 (Snowy night).
+- No changes to `packages/*`, `server/`, `godot/buildings/` or `godot/core/`.
+
 ## 2026-12-02 — Godot shell Character profile and portrait polish
 
 - Shows the account name once and lets long mottos wrap. Labels the timestamp **Last profile check** and presents Level, Might, Guard and Renown as a stats preview.

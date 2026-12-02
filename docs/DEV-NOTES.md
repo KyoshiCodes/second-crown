@@ -1,3 +1,10 @@
+## 2026-12-02 — Shell Combat zone cards
+
+- **Panel.** `CombatPanel` builds its cards from `CombatPanel.Zones` (`(BackdropZone Zone, string Blurb)`); add a zone there and give `ZoneIcon` a drawing for it. Node names: `CombatZones`, `ZoneCard_<zone>`, `ZoneIcon_<zone>`, `ZoneName_<zone>`, `ZoneStatus_<zone>`. The Select buttons keep the old names `ZoneForest` and `ZoneMountain` so existing `Click(...)` calls still work. `CombatZone`, `CombatConfirmed`, `CombatRefresh` and `CombatReadStatus` live in the `CombatStatus` card.
+- **Status line.** `CombatPanel.StatusLine(CombatView)` is the only source for the card status text and reads only the confirmed view, so selection or a pending read cannot change it. `ShowZone` (selection) touches only the button text, pressed state and card frame.
+- **Footer.** `AppShell.Open` maps `CombatPanel` to **Refresh status**; Skills, Guild and Settings keep **Check sign-in**. The footer's global status line still says "Sign-in confirmed at" from the shared `CheckAccount`.
+- **Icon.** `ZoneIcon` mirrors `SkillIcon` (theme `LineEdit` well, `SceneBackdrop.MotionStep`, `Mode` delegate). `KeyColor` is the pine green for Forest and the snow cap for Mountain; the readability check matches pixels of exactly that colour, so keep a solid region of it in the drawing.
+
 ## 2026-12-02 — Shell Character panel
 
 - **Panel.** `CharacterPanel` uses the Guild hall backdrop. `CharacterHeroName` is the single display name in this panel, while `CharacterConfirmed` is the **Last profile check**. The stats card labels its empty values as a preview.

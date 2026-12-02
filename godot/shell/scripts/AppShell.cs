@@ -315,13 +315,15 @@ public partial class AppShell : Control
             BankPanel => "Refresh ledger",
             InventoryPanel => "Refresh inventory",
             CharacterPanel => "Refresh character",
-            CombatPanel or SkillsPanel or GuildPanel or SettingsPanel => "Check sign-in",
+            CombatPanel => "Refresh status",
+            SkillsPanel or GuildPanel or SettingsPanel => "Check sign-in",
             _ => "Refresh",
         };
         _refresh.TooltipText = panel is BankPanel ? "Fetch the confirmed practice ledger from the server"
             : panel is InventoryPanel ? "Fetch the confirmed stores and practice vault from the server"
             : panel is CharacterPanel ? "Fetch your confirmed hero summary from the server"
-            : panel is CombatPanel or SkillsPanel or GuildPanel or SettingsPanel ? "Verify this account with the server"
+            : panel is CombatPanel ? "Ask the server to confirm this account and zone status"
+            : panel is SkillsPanel or GuildPanel or SettingsPanel ? "Verify this account with the server"
             : "Fetch the confirmed stores and research from the server";
         App.SetScene(SceneFor(id));
         SetDetail(null);
@@ -480,7 +482,7 @@ public partial class AppShell : Control
     public Task<ApiResult> RefreshCharacter() =>
         CheckAccount(Character, on => CharacterRefreshing = on, r => LastCharacterRead = r);
 
-    /// <summary>Checks sign-in from Combat through GET /me with the login token.</summary>
+    /// <summary>Refreshes Combat's zone status through GET /me with the login token (zone selection never calls this).</summary>
     public Task<ApiResult> RefreshCombat() =>
         CheckAccount(Combat, on => CombatRefreshing = on, r => LastCombatRead = r);
 
