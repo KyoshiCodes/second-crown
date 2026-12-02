@@ -6,9 +6,8 @@ namespace SecondCrownShell;
 
 /// <summary>
 /// Research panel: the six techs from research.json as a grid of tech cards. Each card shows a living
-/// <see cref="TechIcon"/>, the tech name and bonus, a requirement line, a cost/time line, a status (Locked, Ready,
-/// Waiting, In progress, Claimable, Complete) and, when it applies, a Start or Claim button. Selecting a card fills
-/// the right detail panel and the bottom bar's green action.
+/// <see cref="TechIcon"/>, name, bonus, requirements, cost, time, status and a Start or Claim button when applicable.
+/// Selecting a card fills the right detail panel and the bottom bar's green action.
 ///
 /// Start = POST /api/research/start { tech }; Claim = POST /api/research/claim { tech }, both with the login token
 /// as the Bearer identity (through <see cref="AppShell"/>). The server checks the prerequisites, the one-at-a-time
@@ -21,7 +20,7 @@ public partial class ResearchPanel : ShellPanel
 {
     public const int Columns = 3;
 
-    private enum State { Complete, InProgress, Claimable, Ready, Waiting, Locked }
+    private enum State { Unconfirmed, Complete, InProgress, Claimable, Ready, Waiting, Locked, NoStores, ShortOnStores }
 
     private sealed class CardUi
     {
@@ -83,24 +82,26 @@ public partial class ResearchPanel : ShellPanel
         names.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         names.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         names.MouseFilter = MouseFilterEnum.Ignore;
-        var name = ShellTheme.Text(tech.Name, "Subheading", wrap: true);
+        var name = ShellTheme.Text(tech.Name, "TechTitle", wrap: true);
         name.Name = "TechName_" + tech.Id;
         names.AddChild(name);
-        names.AddChild(ShellTheme.Text(tech.Summary, "Good", wrap: true));
+        names.AddChild(ShellTheme.Text(tech.Summary, "Dim", wrap: true));
         head.AddChild(names);
         col.AddChild(head);
 
         ui.Needs = ShellTheme.Text(NeedsText(tech), "Dim", wrap: true);
         ui.Needs.Name = "TechNeeds_" + tech.Id;
         col.AddChild(ui.Needs);
-        ui.Cost = ShellTheme.Text(CostText(tech), "Dim", wrap: true);
+        ui.Cost = ShellTheme.Text("", wrap: true);
         ui.Cost.Name = "TechCost_" + tech.Id;
         col.AddChild(ui.Cost);
+        col.AddChild(ShellTheme.Text($"Time · {ShellTheme.Duration(tech.DurationMs)}", "Dim", wrap: true));
+        col.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
 
         var foot = ShellTheme.RowBox(8);
         foot.CustomMinimumSize = new Vector2(0f, 32f);
         foot.MouseFilter = MouseFilterEnum.Ignore;
-        ui.Status = ShellTheme.Text("—", "Dim");
+        ui.Status = ShellTheme.Text("Checking research", "Dim", wrap: true);
         ui.Status.Name = "TechStatus_" + tech.Id;
         ui.Status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         ui.Status.VerticalAlignment = VerticalAlignment.Center;
@@ -133,15 +134,19 @@ public partial class ResearchPanel : ShellPanel
     private State StateOf(Tech t)
     {
         var v = Shell.View;
+        if (!v.HasView) return State.Unconfirmed;
         if (v.Completed.Contains(t.Id)) return State.Complete;
         if (v.ActiveId == t.Id) return v.RemainingMs > 0 ? State.InProgress : State.Claimable;
         if (t.Needs.Any(n => !v.Completed.Contains(n))) return State.Locked;
-        return v.ActiveId != null ? State.Waiting : State.Ready;
+        if (v.ActiveId != null) return State.Waiting;
+        if (v.Stores == null) return State.NoStores;
+        return t.Cost.Any(c => v.Have(c.store) < c.amount) ? State.ShortOnStores : State.Ready;
     }
 
     private void Act(string techId)
     {
-        Select(techId);
+        if (Shell.Busy) return;
+        if (_selected != techId) Select(techId);
         var t = ResearchTree.Find(techId);
         switch (StateOf(t))
         {
@@ -153,46 +158,56 @@ public partial class ResearchPanel : ShellPanel
     private static string NeedsText(Tech t) =>
         t.Needs.Length == 0 ? "No requirements" : "Needs " + string.Join(", ", t.Needs.Select(n => ResearchTree.Find(n)?.Name ?? n));
 
-    private static string CostText(Tech t) =>
-        string.Join(" · ", t.Cost.Select(c => $"{c.amount:N0} {c.store}")) + " · " + ShellTheme.Duration(t.DurationMs);
+    private static bool IsPaid(State state) => state is State.Complete or State.InProgress or State.Claimable;
+
+    private static string StartHint(State state) => state switch
+    {
+        State.NoStores => "This account has no stores on the server yet.",
+        State.ShortOnStores => "Your confirmed stores are short. Refresh after updating them.",
+        _ => "Send a start request to the server.",
+    };
 
     public override void OnViewChanged()
     {
         // Hidden: OnShown redraws; drawing now would take over the shared detail panel and bottom action.
         if (Shell == null || _cards.Count == 0 || !Visible) return;
         var v = Shell.View;
-        bool known = v.HasView;
         foreach (var ui in _cards)
         {
             var s = StateOf(ui.Tech);
             ui.Box.ThemeTypeVariation = ui.Tech.Id == _selected ? "CardSelected" : "Card";
-            ui.Status.Text = !known ? "—" : s switch
+            ui.Status.Text = s switch
             {
                 State.Complete => "Complete",
                 State.InProgress => "In progress · " + ShellTheme.Duration(v.RemainingMs),
                 State.Claimable => "Claimable",
                 State.Ready => "Ready",
                 State.Waiting => "Waiting",
-                _ => "Locked",
+                State.Locked => "Locked",
+                State.NoStores => "No server stores",
+                State.ShortOnStores => "Stores short",
+                _ => Shell.Busy ? "Checking research" : "Awaiting server data",
             };
-            ui.Status.ThemeTypeVariation = !known ? "Dim" : s switch
+            ui.Status.ThemeTypeVariation = s switch
             {
                 State.Complete or State.Claimable or State.Ready => "Good",
                 State.InProgress => "Warn",
+                State.NoStores or State.ShortOnStores => "Bad",
                 _ => "Dim",
             };
-            ui.Needs.ThemeTypeVariation = known && s == State.Locked ? "Bad" : "Dim";
-            bool short_ = v.Stores != null && ui.Tech.Cost.Any(c => v.Have(c.store) < c.amount);
-            ui.Cost.ThemeTypeVariation = known && s == State.Ready && short_ ? "Bad" : "Dim";
-            (ui.Action.Text, ui.Action.Visible) = !known ? ("", false) : s switch
+            ui.Needs.ThemeTypeVariation = s == State.Locked ? "Bad" : "Dim";
+            string amounts = string.Join(" · ", ui.Tech.Cost.Select(c => $"{c.amount:N0} {c.store}"));
+            ui.Cost.Text = $"{(IsPaid(s) ? "Paid" : "Cost")} · {amounts}";
+            ui.Cost.ThemeTypeVariation = s == State.ShortOnStores ? "Bad" : "";
+            (ui.Action.Text, ui.Action.Visible) = s switch
             {
-                State.Ready => ("Start", true),
+                State.Ready or State.NoStores or State.ShortOnStores => ("Start", true),
                 State.Claimable => ("Claim", true),
                 _ => ("", false),
             };
-            ui.Action.ThemeTypeVariation = ui.Action.Visible ? "Primary" : "";
-            ui.Action.TooltipText = s == State.Claimable ? "POST /api/research/claim" : "POST /api/research/start";
-            ui.Action.Disabled = Shell.Busy || !known;
+            ui.Action.ThemeTypeVariation = "Primary";
+            ui.Action.TooltipText = s == State.Claimable ? "Send a claim request to the server." : StartHint(s);
+            ui.Action.Disabled = Shell.Busy || s is not (State.Ready or State.Claimable);
         }
         UpdateDetail();
     }
@@ -202,7 +217,6 @@ public partial class ResearchPanel : ShellPanel
         var t = ResearchTree.Find(_selected);
         var v = Shell.View;
         var s = StateOf(t);
-        bool known = v.HasView;
 
         var col = ShellTheme.Column(8);
         col.Name = "ResearchDetail";
@@ -218,7 +232,7 @@ public partial class ResearchPanel : ShellPanel
             col.AddChild(ShellTheme.Text($"{(done ? "Done" : "Not yet")} · {ResearchTree.Find(need)?.Name ?? need}", done ? "Good" : "Bad"));
         }
 
-        col.AddChild(ShellTheme.Text(s is State.Complete or State.Claimable or State.InProgress ? "COST PAID" : "COST", "Caption"));
+        col.AddChild(ShellTheme.Text(IsPaid(s) ? "COST PAID" : "COST", "Caption"));
         foreach (var (store, amount) in t.Cost)
         {
             var line = ShellTheme.RowBox(8);
@@ -226,7 +240,7 @@ public partial class ResearchPanel : ShellPanel
             var label = ShellTheme.Text($"{amount} {store}");
             label.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             line.AddChild(label);
-            if (v.Stores != null && s is State.Ready or State.Locked or State.Waiting)
+            if (v.Stores != null && !IsPaid(s))
                 line.AddChild(ShellTheme.Text($"have {v.Have(store):N0}", v.Have(store) >= amount ? "Good" : "Bad"));
             col.AddChild(line);
         }
@@ -235,25 +249,26 @@ public partial class ResearchPanel : ShellPanel
         col.AddChild(ShellTheme.Text(ShellTheme.Duration(t.DurationMs) + " on the server clock"));
 
         col.AddChild(ShellTheme.Text("STATUS", "Caption"));
-        string status = !known ? "Not confirmed yet. Press Refresh." : s switch
+        string status = s switch
         {
             State.Complete => "Complete. The bonus is yours.",
             State.InProgress => $"In progress · {ShellTheme.Duration(v.RemainingMs)} left\nFinishes at {ShellTheme.Clock(v.ActiveFinishesMs)}",
             State.Claimable => "Claimable. The bonus applies after the server confirms.",
-            State.Ready => v.Stores == null ? "The server has no stores for this account yet."
-                : t.Cost.Any(c => v.Have(c.store) < c.amount) ? "Ready, but your server stores are short." : "Ready to start.",
-            State.Waiting => $"Waiting: {ResearchTree.Find(v.ActiveId)?.Name ?? v.ActiveId} is in progress. One at a time.",
-            _ => "Locked: finish the required techs first.",
+            State.Ready => "Ready to start.",
+            State.NoStores or State.ShortOnStores => StartHint(s),
+            State.Waiting => $"Finish and claim {ResearchTree.Find(v.ActiveId)?.Name ?? v.ActiveId} first.",
+            State.Locked => "Finish the required techs first.",
+            _ => "Waiting for confirmed research. Use Refresh to check again.",
         };
         col.AddChild(ShellTheme.Text(status, s == State.InProgress ? "Warn" : null, wrap: true));
         Shell.SetDetail(col);
 
         string id = t.Id;
-        if (known && s == State.Ready)
-            Shell.SetPrimary($"Start {t.Name}", () => _ = Shell.StartResearch(id), !Shell.Busy, "POST /api/research/start");
-        else if (known && s == State.Claimable)
-            Shell.SetPrimary($"Claim {t.Name}", () => _ = Shell.ClaimResearch(id), !Shell.Busy, "POST /api/research/claim");
-        else if (known && s == State.InProgress)
+        if (s is State.Ready or State.NoStores or State.ShortOnStores)
+            Shell.SetPrimary($"Start {t.Name}", () => Act(id), !Shell.Busy && s == State.Ready, StartHint(s));
+        else if (s == State.Claimable)
+            Shell.SetPrimary($"Claim {t.Name}", () => Act(id), !Shell.Busy, "Send a claim request to the server.");
+        else if (s == State.InProgress)
             Shell.SetPrimary($"Claim in {ShellTheme.Duration(v.RemainingMs)}", null, false);
         else
             Shell.SetPrimary(null, null);

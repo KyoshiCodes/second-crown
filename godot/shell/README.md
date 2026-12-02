@@ -85,14 +85,14 @@ well with a 4.5:1 target in both styles.
 | Tech | Icon | Motion |
 |---|---|---|
 | Field Drills | War banner | The cloth ripples on its pole |
-| Herb Lore | Round flask | The green brew sloshes and bubbles rise |
-| Tempered Steel | Steel gear | The gear turns and now and then throws a spark |
+| Herb Lore | Round flask | The green brew shifts slightly and two faint bubbles rise |
+| Tempered Steel | Steel gear | The gear turns slowly with an occasional faint spark |
 | Scribes' Ledger | Quill and scroll | The quill writes a line of ink, rests, and starts again |
-| Watch Rota | Hourglass | Sand runs down, then the glass turns over |
-| Royal Library | Star over a tome | The star slowly turns and pulses with a soft halo |
+| Watch Rota | Hourglass | Sand runs down, then the glass turns over gently |
+| Royal Library | Star over a tome | A soft halo pulses around the steady star |
 
-A tech id that is not mapped in `TechIcon.MotifFor` shows an open book. Like the skill icons, tech icons add two
-faint flakes in Snowy night, update at most 30 times per second and pause while Research is hidden. The main mark
+A tech ID that is not mapped in `TechIcon.MotifFor` shows an open book. Tech icons add one faint flake at the edge
+of each well in Snowy night, redraw at most 30 times per second and pause while Research is hidden. The main mark
 stays fully drawn through every loop, and the self-check holds it to 4.5:1 against the well in both styles.
 
 ## Sign-in
@@ -123,14 +123,13 @@ Confirming clears the saved account and token and leaves the server address and 
   store copy. Calling `/api/guild/fetch` instead would mark defender notices as read. If the server has no stores for
   the account yet, Home says so.
 - **Research** shows the six techs from `godot/core/Game.Core/research.json` (embedded at build time) as a
-  three-column grid of tech cards. Each card has a living icon, the tech name and bonus, a requirement line, a
-  cost · time line and a status: **Locked**, **Ready**, **Waiting** (another tech is running), **In progress · time**,
-  **Claimable** or **Complete**. **Start** (`POST /api/research/start`) and **Claim** (`POST /api/research/claim`)
-  sit on the card and send the login Bearer token. While a request is pending, every card keeps its last confirmed
-  status and its button is disabled; a card changes only after the shell accepts the server's persisted reply.
-  Click a card or reach it with **Tab** for full requirements, costs and status on the right, and the same action in
-  the green footer button. The server checks prerequisites, cost and timing. The countdown uses the confirmed server
-  timestamp plus elapsed time on the device. The server still decides when a claim succeeds.
+  three-column grid. Each card has a living icon, name, bonus and separate requirement, cost and duration lines.
+  Click or **Tab** to a card for details on the right and the same action in the footer. **Start** is disabled
+  when the latest confirmed balances are missing or short. Use **Refresh** after the account's stores change.
+  **Start** and **Claim** send the login Bearer token to `POST /api/research/start` and `POST /api/research/claim`.
+  The actions are disabled while waiting. The cost becomes **Paid** after a confirmed debit. The countdown uses
+  server time plus elapsed time on the device and can enable **Claim**. **Complete** requires the server to confirm
+  the claim. A refusal or outage keeps the last confirmed progress and explains the error in the footer.
 - **Bank** reads the practice vault (Gold, Iron, Banners, Relics) and up to 60 listing cards. Both **Refresh ledger**
   buttons send read-only `GET /auction` with the login Bearer token. A complete HTTP 200 reply for that account,
   stamped with the server's HTTP `Date`, confirms the view. Pending and failed reads keep the last confirmed
@@ -182,8 +181,8 @@ dotnet build godot/shell/SecondCrownShell.csproj
 The windowed check captures every background in both styles after the scene fade settles. It checks panel contrast
 of at least 7:1, enabled button labels of at least 4.5:1, and the motion redraw cap. It also checks wrong-token and
 connection errors, guest and saved-token sign-in, Home refresh, Field Drills' confirmed cost, an early refusal
-and a successful claim after the 30-second server timer. Start and Claim are pressed on the Field Drills card, and
-the check confirms each card keeps its status until the reply is applied. It samples every tech card and icon mark
+and a successful claim after the 30-second server timer. The check presses Start and Claim on the Field Drills card
+and checks pending state, missing or short stores, and a Claim retry after a connection failure. It samples every tech card and icon mark
 and the icon redraw cap in both styles. For Combat it captures both zones in both styles,
 checks that zone changes start zero requests, and verifies the sign-in check, outage retention and validation
 of the account ID and server `Date`.

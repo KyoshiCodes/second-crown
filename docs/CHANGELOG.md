@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Research readability and confirmation polish
+
+- Gave Research cards gold titles, separate cost and time lines, and aligned status rows. Confirmed starts label the cost **Paid**. Cards and the footer explain when the latest server stores leave **Start** disabled.
+- Slowed the six icon loops and softened banner ripple, bubbles, sparks, star glow and window-style snow in the icon wells. The star's silhouette stays steady as its halo pulses.
+- Extended the windowed check to cover missing stores, a confirmed shortfall, the pending cost label, and a Claim retry after a connection failure.
+
 ## 2026-12-01 — Godot shell Research tech cards and living icons
 
 - **Tech cards** (`godot/shell/scripts/ResearchPanel.cs`). The plain row list is now a three-column `TechGrid` of `TechCard_<id>` cards: living icon, name, bonus, a requirement line (**No requirements** or **Needs …**, red while locked), a cost · time line (red when the server stores are short), and a status line with a **Start** or **Claim** button. Statuses: **Locked**, **Ready**, **Waiting** (another tech is running), **In progress · 30s**, **Claimable**, **Complete**. The selected card gets a 2 px gold rim (`CardSelected`, same outer size as `Card`). Selecting a card still drives the detail panel and the green footer action.

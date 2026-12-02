@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-02 — Easier-to-read Research cards
+
+- Compare each tech's requirements, cost and duration on separate lines. The icons move more gently in **Day** and **Snowy night**.
+- If a card says **No server stores** or **Stores short**, **Start** stays disabled. Use **Refresh** after the stores change on the server.
+- **Start** shows **Paid** after the server confirms the debit. When the timer ends, **Claimable** means you can ask for the bonus. The card shows **Complete** once the server confirms the claim, and a failed request leaves the card available to retry.
+
 ## 2026-12-01 — Research tech cards in the Godot client
 
 - **Research** now shows each tech as a card with its own small animated icon: a banner for Field Drills, a bubbling flask for Herb Lore, a turning gear for Tempered Steel, a writing quill for Scribes' Ledger, an hourglass for Watch Rota and a shining star for Royal Library.

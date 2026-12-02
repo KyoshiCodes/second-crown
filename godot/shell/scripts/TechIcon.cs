@@ -13,7 +13,7 @@ namespace SecondCrownShell;
 ///   Scribes' Ledger · a quill writes a line of ink across a scroll
 ///   Watch Rota · an hourglass runs its sand, then turns over
 ///   Royal Library · a star pulses above a closed tome
-/// Any other tech id falls back to an open book. In Snowy night two faint flakes drift near the edges of the well.
+/// Any other tech id falls back to an open book. In Snowy night a faint flake drifts along the edge of the well.
 /// Motion advances at most 30 times per second (<see cref="SceneBackdrop.MotionStep"/>) and stops while the icon is
 /// hidden. Purely visual: no state, no requests.
 /// </summary>
@@ -98,7 +98,7 @@ public partial class TechIcon : Control
         if (!IsVisibleInTree()) return;
         float dt = SceneBackdrop.MotionStep(ref _motionElapsed, delta);
         if (dt == 0f) return;
-        _time += dt;
+        _time += dt * 0.65f;
         QueueRedraw();
     }
 
@@ -142,13 +142,13 @@ public partial class TechIcon : Control
         for (int i = 0; i <= n; i++)
         {
             float k = i / (float)n;
-            float wave = Mathf.Sin(_time * 2.4f - k * 4.2f) * 0.045f * k;
+            float wave = Mathf.Sin(_time * 2.4f - k * 4.2f) * 0.030f * k;
             pts[i] = U(0.28f + k * 0.56f, 0.20f + wave);
             pts[n * 2 + 1 - i] = U(0.28f + k * 0.56f, 0.56f + wave - k * 0.06f);
         }
         DrawColoredPolygon(pts, Crimson);
         // A gold chevron sewn on the cloth, riding the same wave.
-        float w = Mathf.Sin(_time * 2.4f - 0.5f * 4.2f) * 0.045f * 0.5f;
+        float w = Mathf.Sin(_time * 2.4f - 0.5f * 4.2f) * 0.030f * 0.5f;
         DrawPolyline(new[] { U(0.42f, 0.32f + w), U(0.54f, 0.42f + w), U(0.66f, 0.32f + w) }, ShellTheme.BrightGold, Mathf.Max(1.5f, 0.04f * S), true);
     }
 
@@ -159,7 +159,7 @@ public partial class TechIcon : Control
         float r = 0.24f * S;
         DrawCircle(bulb, r, new Color(Glass, 0.18f), antialiased: true);
         // The brew is the part of the bulb below a chord; tilting both chord ends by the same angle sloshes the surface.
-        float slosh = Mathf.Sin(_time * 1.6f) * 0.10f;
+        float slosh = Mathf.Sin(_time * 1.6f) * 0.06f;
         var liquid = new Vector2[17];
         for (int i = 0; i < liquid.Length; i++)
         {
@@ -171,14 +171,14 @@ public partial class TechIcon : Control
         DrawLine(U(0.43f, 0.44f), U(0.43f, 0.18f), Glass, Mathf.Max(1.5f, 0.035f * S), true);
         DrawLine(U(0.57f, 0.44f), U(0.57f, 0.18f), Glass, Mathf.Max(1.5f, 0.035f * S), true);
         DrawRect(new Rect2(U(0.40f, 0.12f), new Vector2(0.20f, 0.07f) * S), Wood);
-        // Three bubbles rise from the brew and fade at the neck.
-        for (int i = 0; i < 3; i++)
+        // Two small bubbles rise from the brew and fade at the neck.
+        for (int i = 0; i < 2; i++)
         {
             float t = Frac(_time / 2.2f + i * 0.34f);
             float y = Mathf.Lerp(0.78f, 0.30f, t);
             float x = 0.5f + Mathf.Sin(t * Mathf.Tau + i * 2f) * (y > 0.45f ? 0.08f : 0.025f);
             float a = Mathf.Sin(t * Mathf.Pi);
-            DrawCircle(U(x, y), Mathf.Max(1f, (0.025f + 0.012f * i) * S), new Color(Colors.White, 0.55f * a), antialiased: true);
+            DrawCircle(U(x, y), Mathf.Max(1f, (0.021f + 0.008f * i) * S), new Color(Colors.White, 0.34f * a), antialiased: true);
         }
     }
 
@@ -208,7 +208,7 @@ public partial class TechIcon : Control
         {
             float k = t / 0.25f;
             var p = U(0.62f + k * 0.18f, 0.16f - Mathf.Sin(k * Mathf.Pi) * 0.06f + k * 0.04f);
-            DrawCircle(p, Mathf.Max(1f, 0.022f * s), new Color(Spark, 0.75f * (1f - k)), antialiased: true);
+            DrawCircle(p, Mathf.Max(1f, 0.019f * s), new Color(Spark, 0.38f * (1f - k)), antialiased: true);
         }
     }
 
@@ -250,8 +250,8 @@ public partial class TechIcon : Control
     {
         // Sand runs for most of the loop, then the glass turns over (the sand flips with it, so it stays full).
         float t = Frac(_time / 6.0f);
-        float run = Mathf.Clamp(t / 0.82f, 0f, 1f);
-        float turn = t < 0.82f ? 0f : Mathf.SmoothStep(0f, 1f, (t - 0.82f) / 0.18f);
+        float run = Mathf.Clamp(t / 0.75f, 0f, 1f);
+        float turn = Mathf.SmoothStep(0f, 1f, (t - 0.75f) / 0.25f);
         float s = S;
         DrawSetTransform(U(0.5f, 0.5f), turn * Mathf.Pi, Vector2.One);
         float top = 1f - run;
@@ -283,16 +283,15 @@ public partial class TechIcon : Control
         DrawRect(new Rect2(U(0.22f, 0.62f), new Vector2(0.60f, 0.06f) * S), Parchment);
         DrawRect(new Rect2(U(0.18f, 0.78f), new Vector2(0.64f, 0.03f) * S), ShellTheme.DeepGold);
         DrawRect(new Rect2(U(0.18f, 0.60f), new Vector2(0.06f, 0.24f) * S), Tome.Darkened(0.25f));
-        // A five-point star above it breathes and slowly turns; a ring of light swells on each pulse.
+        // The star keeps its orientation while a faint halo swells.
         float pulse = 0.5f + 0.5f * Mathf.Sin(_time * 1.8f);
         var c = U(0.5f, 0.33f);
-        float outer = (0.17f + 0.03f * pulse) * S, inner = outer * 0.45f;
-        DrawCircle(c, outer * 1.35f, new Color(Spark, 0.10f + 0.12f * pulse), antialiased: true);
+        float outer = 0.18f * S, inner = outer * 0.45f;
+        DrawCircle(c, outer * (1.2f + 0.14f * pulse), new Color(Spark, 0.06f + 0.06f * pulse), antialiased: true);
         var pts = new Vector2[10];
-        float spin = _time * 0.25f;
         for (int i = 0; i < 10; i++)
         {
-            float a = -Mathf.Pi / 2f + spin + i * Mathf.Pi / 5f;
+            float a = -Mathf.Pi / 2f + i * Mathf.Pi / 5f;
             pts[i] = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (i % 2 == 0 ? outer : inner);
         }
         DrawColoredPolygon(pts, Spark);
@@ -317,12 +316,9 @@ public partial class TechIcon : Control
 
     private void DrawWellSnow()
     {
-        for (int i = 0; i < 2; i++)
-        {
-            float x = 0.09f + i * 0.82f + Mathf.Sin(_time * 0.7f + i * 1.7f) * 0.009f;
-            float t = Frac(_time * 0.065f + i * 0.41f);
-            float y = 0.12f + t * 0.75f;
-            DrawCircle(U(x, y), Mathf.Max(0.8f, 0.015f * S), new Color(0.92f, 0.95f, 1f, 0.30f * Mathf.Sin(t * Mathf.Pi)));
-        }
+        float x = 0.91f + Mathf.Sin(_time * 0.7f) * 0.009f;
+        float t = Frac(_time * 0.065f);
+        float y = 0.12f + t * 0.75f;
+        DrawCircle(U(x, y), Mathf.Max(0.8f, 0.015f * S), new Color(0.92f, 0.95f, 1f, 0.20f * Mathf.Sin(t * Mathf.Pi)));
     }
 }

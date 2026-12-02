@@ -1,3 +1,10 @@
+## 2026-12-02 — Shell Research card polish
+
+- `ResearchPanel.StateOf` derives Start availability from `ServerView`. It distinguishes unconfirmed data, a confirmed absence of stores, and a confirmed shortfall. The card and footer share `Act` and the existing Bearer-token `AppShell.Run` path.
+- The cost line switches to **Paid** only when confirmed active or completed research exists. Local elapsed time can enable **Claim**. Only a persisted matching claim receipt and a matching completion in the snapshot mark the tech complete.
+- `TechIcon` advances its existing draw loops at 65% of the previous speed. Silhouettes retain their main colors, the Royal Library star holds its angle, and one faint Snowy night flake stays at the outer edge. The 30 Hz cap and hidden-panel pause still apply.
+- `ShellCheck` covers confirmed missing and short stores, pending Start and Claim, a failed Claim with a successful retry, and a reply confirming the wrong tech. It samples the cards and icon marks in both styles.
+
 ## 2026-12-01 — Shell Research tech cards
 
 - **Panel.** `ResearchPanel` builds one `CardUi` per `ResearchTree.Techs` entry in a 3-column `GridContainer` inside the existing scroll. Node names are stable for the check: `TechCard_<id>`, `TechIcon_<id>`, `TechName_<id>`, `TechNeeds_<id>`, `TechCost_<id>`, `TechStatus_<id>`, `TechAction_<id>`. The private state enum is now `Complete, InProgress, Claimable, Ready, Waiting, Locked` (formerly `Running`, `Ready` (claim) and `Available`), and is still derived only from the confirmed `ServerView`.

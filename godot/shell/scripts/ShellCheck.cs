@@ -114,9 +114,16 @@ public partial class ShellCheck : Node
 
         string id = _app.Session.AccountId;
         string token = _app.Api.Token;
+        Click(shell, "Navresearch");
+        await WaitForIdle(shell);
+        Expect(shell.View.HasView && shell.View.Stores == null &&
+            TechStatus(shell, "field_drills") == "No server stores" &&
+            TechAction(shell, "field_drills") is { Visible: true, Disabled: true, Text: "Start" } &&
+            shell.FindChild("PrimaryAction", recursive: true, owned: false) is Button { Visible: true, Disabled: true },
+            "both Start buttons explain a confirmed missing store copy and stay disabled");
         var seed = await _app.Api.Call("/api/guild/stores", new JsonObject
         {
-            ["stores"] = new JsonObject { ["Food"] = 400, ["Wood"] = 300, ["Stone"] = 300, ["Gold"] = 300 },
+            ["stores"] = new JsonObject { ["Food"] = 400, ["Wood"] = 300, ["Stone"] = 70, ["Gold"] = 300 },
         });
         // Without a guild, the rules reply can be Refused even though the store copy was saved.
         Expect(seed.Body?["stores"] is JsonObject, $"test stores reported to the local server ({seed.Outcome}: {seed.Message})");
@@ -150,15 +157,18 @@ public partial class ShellCheck : Node
         await Shot("research_night");
         Click(shell, "TechAction_field_drills");
         Expect(shell.Busy && shell.View.ActiveId == null && TechStatus(shell, "field_drills") == "Ready" &&
-            TechAction(shell, "field_drills") is { Disabled: true }, "the card's Start waits for the server before changing");
+            TechAction(shell, "field_drills") is { Disabled: true } &&
+            TechCost(shell, "field_drills").StartsWith("Cost · ", StringComparison.Ordinal) &&
+            shell.View.Have("Food") == 400, "the card's Start keeps its status and unpaid cost until the server confirms");
         await WaitForIdle(shell);
         Expect(shell.View.ActiveId == "field_drills" && shell.View.ActiveFinishesMs - shell.View.ActiveStartedMs == ResearchTree.Find("field_drills").DurationMs,
             "Start confirms Field Drills and its server deadline");
         Expect(shell.View.Have("Food") == 340 && shell.View.Have("Wood") == 260, "confirmed start deducts 60 Food and 40 Wood");
         if (shell.View.ActiveId != "field_drills") return;
         Expect(TechStatus(shell, "field_drills").StartsWith("In progress", StringComparison.Ordinal) &&
-            TechAction(shell, "field_drills") is { Visible: false } && TechStatus(shell, "herb_lore") == "Waiting",
-            "the confirmed start shows In progress on its card and Waiting on the others");
+            TechAction(shell, "field_drills") is { Visible: false } && TechStatus(shell, "herb_lore") == "Waiting" &&
+            TechCost(shell, "field_drills").StartsWith("Paid · ", StringComparison.Ordinal),
+            "the confirmed start shows In progress and Paid on its card and Waiting on the others");
 
         long confirmed = shell.View.ConfirmedAtMs;
         var early = await shell.ClaimResearch("field_drills");
@@ -185,14 +195,23 @@ public partial class ShellCheck : Node
         await Frames();
         Expect(!shell.View.Completed.Contains("field_drills") && TechStatus(shell, "field_drills") == "Claimable" &&
             TechAction(shell, "field_drills") is { Visible: true, Text: "Claim" }, "elapsed timer alone does not unlock research");
+        _app.Api.SetBase("http://127.0.0.1:9");
         Click(shell, "TechAction_field_drills");
-        Expect(shell.Busy && !shell.View.Completed.Contains("field_drills") && TechStatus(shell, "field_drills") == "Claimable",
+        await WaitForIdle(shell);
+        _app.Api.SetBase(_url);
+        Expect(TechStatus(shell, "field_drills") == "Claimable" && !shell.View.Completed.Contains("field_drills") &&
+            TechAction(shell, "field_drills") is { Visible: true, Disabled: false } && shell.View.ConfirmedAtMs == confirmed,
+            "an unavailable Claim keeps the card and stores confirmed and allows a retry");
+        Click(shell, "TechAction_field_drills");
+        Expect(shell.Busy && !shell.View.Completed.Contains("field_drills") && TechStatus(shell, "field_drills") == "Claimable" &&
+            TechAction(shell, "field_drills") is { Disabled: true },
             "the card's Claim waits for the server before changing");
         await WaitForIdle(shell);
         Expect(shell.View.Completed.Contains("field_drills") && shell.View.ActiveId == null && shell.View.Have("Food") == 340,
             "Claim confirms the unlock without another charge");
-        Expect(TechStatus(shell, "field_drills") == "Complete" && TechStatus(shell, "tempered_steel") == "Ready" &&
-            TechStatus(shell, "herb_lore") == "Ready", "the confirmed claim completes the card and readies the next tech");
+        Expect(TechStatus(shell, "field_drills") == "Complete" && TechStatus(shell, "tempered_steel") == "Stores short" &&
+            TechAction(shell, "tempered_steel") is { Visible: true, Disabled: true, Text: "Start" } &&
+            TechStatus(shell, "herb_lore") == "Ready", "the confirmed claim completes the card and exposes a store shortfall on the unlocked tech");
         await Shot("research_claimed_day");
 
         await Bank(shell);
@@ -647,6 +666,9 @@ public partial class ShellCheck : Node
     private static string TechStatus(AppShell shell, string id) =>
         (shell.FindChild("TechStatus_" + id, recursive: true, owned: false) as Label)?.Text ?? "";
 
+    private static string TechCost(AppShell shell, string id) =>
+        (shell.FindChild("TechCost_" + id, recursive: true, owned: false) as Label)?.Text ?? "";
+
     private static Button TechAction(AppShell shell, string id) =>
         shell.FindChild("TechAction_" + id, recursive: true, owned: false) as Button;
 
@@ -980,6 +1002,7 @@ public partial class ShellCheck : Node
         long confirmed = view.ConfirmedAtMs;
         body["status"] = "Ok";
         Expect(!view.Apply(ok, claim, id), "success without a matching claim receipt is ignored");
+        Expect(!view.Apply(ok, "/api/research/start", "herb_lore"), "success for a different started tech is ignored");
         body["persisted"] = false;
         Expect(!view.Apply(ok, fetch, null), "success without persistence is ignored");
         body["persisted"] = true;
