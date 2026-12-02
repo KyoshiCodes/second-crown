@@ -4,8 +4,9 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-02 — Clearer Home resource cards (Godot client)
 
-- Each **Home** card now says what the resource is for, for example **Food · Feeds your people and soldiers**. The amount sits on the right under **IN STORE**.
-- The animated icons are a little bigger. When a refresh brings a confirmed change, that icon's frame glows briefly: green when you gained, amber when you spent. Nothing glows while you wait or if the refresh fails.
+- The **Home** resource cards show what each resource is for and put the confirmed balance in a dark **In store** inset.
+- The larger icons move more gently. A confirmed gain briefly lights the rim green, and spending lights it amber. Leaving Home clears the highlight while keeping the confirmed change on the card.
+- Use **Refresh stores** in Home or the footer. While the server responds or if the check fails, Home keeps the last confirmed balances, changes and time visible.
 
 ## 2026-12-02 — Clearer style controls in Settings (Godot client)
 

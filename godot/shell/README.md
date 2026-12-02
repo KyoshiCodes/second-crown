@@ -192,16 +192,16 @@ well with a 4.5:1 target in both styles.
 ## Living resource icons
 
 `ResourceIcon.cs` draws one icon per Home resource card and Inventory item card in the same opaque gold-rimmed well as the skill and tech icons.
-Home uses a 64 px well (`HomePanel.IconEdge`); Inventory keeps 56 px. On Home, when a confirmed read changes a store,
-that icon's rim glows green for a gain or amber for spending and fades over 1.6 seconds (`ResourceIcon.Pulse`).
-Pending, refused and failed reads never light it.
+Home uses a 64 px well (`HomePanel.IconEdge`). Inventory uses 56 px. When a confirmed change arrives on Home,
+that icon's rim fades over 1.15 seconds (`ResourceIcon.Pulse`), green for a gain or amber for spending. Leaving
+Home clears the highlight, as does a later confirmed snapshot with no change for that store.
 
 | Store | Icon | Motion |
 |---|---|---|
 | Food | Grain sack with wheat | The wheat sways gently and a faint grain drifts down |
 | Wood | Timber log | A soft glint crosses the end grain and the sprout sways |
 | Stone | Ashlar block | A soft highlight and faint dust pass over the block |
-| Gold | Coin over a stack | The coin turns gently with its crown visible |
+| Gold | Coin over a stack | The coin turns slowly and stays close to face-on so its crown stays visible |
 | Banners (Inventory) | Crimson swallowtail pennant with a gold chevron | A gentle ripple and softly fading fold cross the cloth |
 | Relics (Inventory) | Violet reliquary gem on a gold stand | A dim halo pulses and a faint gold mote traces a slow orbit |
 
@@ -250,10 +250,10 @@ Confirming clears the saved account and token and leaves the server address and 
 ## Test panels
 
 - **Home** shows four resource cards (Food, Wood, Stone, Gold) and the time the server confirmed their balances.
-  Each card shows the store name, a line saying what it is for, the amount under an **IN STORE** caption and the signed difference between the two latest confirmed updates. Gains appear in
+  Each card shows the store name, a line saying what it is for, the amount in an **In store** inset and the signed difference between the two latest confirmed updates. Gains appear in
   green and spending in amber. Confirmed Research debits also appear on the cards. **Refresh stores** below the
   cards or in the footer sends the login Bearer token on read-only `POST /api/research/fetch`. The cards keep
-  their amounts and changes while the request runs or if it fails. The footer shows the request status and
+  their amounts, changes and last confirmation time while the request runs or if it fails. Home shows a pending message beside the button, the footer shows the request outcome, and
   Home explains when the account has no server stores yet. `/api/guild/fetch` can mark defender notices as read.
 - **Research** shows the six techs from `godot/core/Game.Core/research.json` (embedded at build time) as a
   three-column grid. Each card has a living icon, name, bonus and separate requirement, cost and duration lines.
@@ -349,8 +349,9 @@ dotnet build godot/shell/SecondCrownShell.csproj
 
 The windowed check captures every background in both styles after the scene fade settles. It checks panel contrast
 of at least 7:1, enabled button labels of at least 4.5:1, and the motion redraw cap. It also checks wrong-token and
-connection errors and guest and saved-token sign-in. For Home it checks the role lines, captions and icon size, a pending and confirmed Stone change (with the amber icon glow only after confirmation),
-equal-timestamp replies, a footer refresh outage, and card and icon contrast and redraws in both styles.
+connection errors and guest and saved-token sign-in. For Home it checks pending reads, confirmed Stone gains and
+spending, rim clearing when Home is hidden, equal-timestamp replies, and a footer refresh outage. It measures the
+card, balance inset and icon contrast and the icon redraw cap in both styles.
 For Inventory it checks that the shared Gold balance waits through both requests, then updates even if the guest
 vault is refused. It checks a footer-refresh outage, vault fixtures and all six cards and icons in both styles.
 The optional Discord-linked account also checks that a failed refresh retains confirmed vault cards.

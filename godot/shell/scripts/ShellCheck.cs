@@ -130,7 +130,7 @@ public partial class ShellCheck : Node
             "both Start buttons explain a confirmed missing store copy and stay disabled");
         var seed = await _app.Api.Call("/api/guild/stores", new JsonObject
         {
-            ["stores"] = new JsonObject { ["Food"] = 400, ["Wood"] = 300, ["Stone"] = 70, ["Gold"] = 300 },
+            ["stores"] = new JsonObject { ["Food"] = 400, ["Wood"] = 300, ["Stone"] = 65, ["Gold"] = 300 },
         });
         // Without a guild, the rules reply can be Refused even though the store copy was saved.
         Expect(seed.Body?["stores"] is JsonObject, $"test stores reported to the local server ({seed.Outcome}: {seed.Message})");
@@ -147,12 +147,27 @@ public partial class ShellCheck : Node
             shell.FindChild("HomeFood", recursive: true, owned: false) is Label { Text: "400" }, "Home shows the server's stores");
         Expect(_app.Backdrop.Scene == BackdropScene.Hold, "Home shows the hold courtyard");
         // The menu's own startup read and the read above are two confirmed copies of the same stores.
-        Expect(AllResourceCards(shell) && HomeAmount(shell, "Stone") == "70" &&
+        Expect(AllResourceCards(shell) && HomeAmount(shell, "Stone") == "65" &&
             ServerView.StoreNames.All(s => HomeStatus(shell, s) == "No change since last update"),
             "Home shows four resource cards with living icons, confirmed amounts and status lines");
         Expect(ServerView.StoreNames.All(s => !HomeIcon(shell, s).Pulsing),
             "an unchanged confirmed copy lights no Home icon");
         if (r?.IsOk == true && r.Body?["stores"] is JsonObject) CheckHomeTrend(r);
+        var raisedStone = await _app.Api.Call("/api/guild/stores", new JsonObject
+        {
+            ["stores"] = new JsonObject { ["Food"] = 400, ["Wood"] = 300, ["Stone"] = 70, ["Gold"] = 300 },
+        });
+        Expect(ShellApi.Long(raisedStone.Body?["stores"] as JsonObject, "Stone") == 70, "raised test Stone is saved on the server");
+        Click(shell, "Refresh");
+        Expect(shell.Busy && HomeAmount(shell, "Stone") == "65" && !HomeIcon(shell, "Stone").Pulsing,
+            "the footer refresh preserves Stone until the server confirms the gain");
+        await WaitForIdle(shell);
+        Expect(HomeAmount(shell, "Stone") == "70" && HomeStatus(shell, "Stone") == "+5 since last update" &&
+            HomeIcon(shell, "Stone") is { Pulsing: true, PulseGain: true }, "the confirmed Stone gain lights its rim green");
+        Click(shell, "Navsettings");
+        Click(shell, "Navhome");
+        Expect(!HomeIcon(shell, "Stone").Pulsing && HomeStatus(shell, "Stone") == "+5 since last update",
+            "leaving Home dismisses the rim highlight and keeps the confirmed change");
         // Lower Stone on the server (70 → 60 still leaves Tempered Steel short later), then refresh from the card.
         var lowered = await _app.Api.Call("/api/guild/stores", new JsonObject
         {
@@ -162,7 +177,8 @@ public partial class ShellCheck : Node
         long homeAt = shell.View.ConfirmedAtMs;
         Click(shell, "HomeRefresh");
         Expect(shell.Busy && shell.View.ConfirmedAtMs == homeAt && HomeAmount(shell, "Stone") == "70" &&
-            HomeStatus(shell, "Stone") == "No change since last update" &&
+            HomeStatus(shell, "Stone") == "+5 since last update" &&
+            shell.FindChild("StoresNote", recursive: true, owned: false) is Label { Text: "Waiting for the server…" } &&
             shell.FindChild("HomeRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
             shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh stores" } &&
             !HomeIcon(shell, "Stone").Pulsing,
@@ -1419,7 +1435,7 @@ public partial class ShellCheck : Node
     private static bool AllResourceCards(AppShell shell) => ServerView.StoreNames.All(s =>
         shell.FindChild("ResourceName_" + s, recursive: true, owned: false) is Label { Text: var n } && n == s &&
         shell.FindChild("ResourceRole_" + s, recursive: true, owned: false) is Label { Text: var role } && role == HomePanel.Roles[s] &&
-        shell.FindChild("ResourceCaption_" + s, recursive: true, owned: false) is Label { Text: "IN STORE", Visible: true } &&
+        shell.FindChild("ResourceCaption_" + s, recursive: true, owned: false) is Label { Text: "In store", Visible: true } &&
         HomeIcon(shell, s) is { Size.X: >= HomePanel.IconEdge - 0.5f } &&
         shell.FindChild("ResourceIcon_" + s, recursive: true, owned: false) is ResourceIcon icon && icon.IsVisibleInTree() &&
         icon.Store == s);
@@ -1430,6 +1446,7 @@ public partial class ShellCheck : Node
         foreach (var store in ServerView.StoreNames)
         {
             ExpectReadable(shell, "ResourceCard_" + store, $"{store} card ({style})");
+            ExpectReadable(shell, "ResourceBalance_" + store, $"{store} balance inset ({style})", inset: 4f);
             if (shell.FindChild("ResourceIcon_" + store, recursive: true, owned: false) is ResourceIcon icon)
                 ExpectReadableMark(icon, icon.KeyColor, icon.WellColor, $"{store} icon ({style})");
             else Expect(false, $"{store} icon ({style}): nothing rendered to measure");

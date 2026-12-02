@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Home balance and confirmation polish
+
+- The confirmed resource amounts sit in dark **In store** insets. The pending message sits beside **Refresh stores** while the confirmed time, balances and changes stay in place.
+- The wheat and sprout sway less, the stone glint is dimmer, and the coin turns more slowly and stays closer to face-on. The brief green or amber highlight stays on the rim. It clears when Home is hidden or when a later confirmed snapshot shows no change.
+- The windowed check exercises a confirmed gain and decrease, verifies that leaving Home clears the rim highlight, and measures the balance insets and icon marks in Day and Snowy night.
+- Godot 4.7.2 passed all 622 windowed checks against local Node. The balance insets measured 9.4:1 in Day and 10.4:1 in Snowy night. All 13 Node regression tests passed, and the local server logged zero unexpected errors.
+
 ## 2026-12-02 — Godot shell Home resource cards: clearer labels and confirmed-change glow
 
 - **Clearer cards** (`godot/shell/scripts/HomePanel.cs`). Each Food, Wood, Stone and Gold card now shows the store name, a plain-words line saying what the store is for (`ResourceRole_<store>`, e.g. **Feeds your people and soldiers**), the change line, and on the right the confirmed amount under a small gold **IN STORE** caption (`ResourceCaption_<store>`). The icon well grows from 56 to 64 px on Home (`HomePanel.IconEdge`); Inventory keeps 56 px.

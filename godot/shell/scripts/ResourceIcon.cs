@@ -23,7 +23,7 @@ public partial class ResourceIcon : Control
 {
     public const float Side = 56f;
     /// <summary>How long a confirmed-change glow lasts.</summary>
-    public const float PulseSeconds = 1.6f;
+    public const float PulseSeconds = 1.15f;
 
     /// <summary>The well's edge in pixels. Home uses a larger well than Inventory.</summary>
     public float Edge { get; init; } = Side;
@@ -44,12 +44,19 @@ public partial class ResourceIcon : Control
     public bool PulseGain => _pulseGain;
 
     /// <summary>
-    /// Light the rim for a confirmed change: green for a gain, amber for spending. Zero does nothing. Callers must
-    /// only pass changes between two server-confirmed snapshots.
+    /// Light the visible rim for a confirmed change: green for a gain, amber for spending. An unchanged snapshot
+    /// clears any previous pulse. Callers must only pass changes between server-confirmed snapshots.
     /// </summary>
     public void Pulse(long change)
     {
-        if (change == 0) return;
+        if (!IsVisibleInTree()) return;
+        if (change == 0)
+        {
+            if (!Pulsing) return;
+            _pulse = 0f;
+            QueueRedraw();
+            return;
+        }
         _pulse = PulseSeconds;
         _pulseGain = change > 0;
         QueueRedraw();
@@ -110,6 +117,11 @@ public partial class ResourceIcon : Control
     public override void _Notification(int what)
     {
         if (what == NotificationThemeChanged) { _well = null; QueueRedraw(); }
+        if (what == NotificationVisibilityChanged && !IsVisibleInTree() && Pulsing)
+        {
+            _pulse = 0f;
+            QueueRedraw();
+        }
     }
 
     public override void _Process(double delta)
@@ -153,16 +165,12 @@ public partial class ResourceIcon : Control
 
     private void DrawPulse()
     {
-        // The rim brightens at once, then fades; a soft second ring breathes just inside it.
+        // Keep the flash on the rim so it cannot tint or cross the icon.
         float k = _pulse / PulseSeconds;
         var tint = _pulseGain ? ShellTheme.Good : ShellTheme.Warn;
         _glow ??= ShellTheme.Box(Colors.Transparent, tint, 2, 8, 0, 0);
-        _glow.BorderColor = new Color(tint, 0.85f * k);
-        _glow.BgColor = new Color(tint, 0.07f * k);
+        _glow.BorderColor = new Color(tint, 0.68f * k);
         DrawStyleBox(_glow, new Rect2(O, new Vector2(S, S)));
-        float inset = (1f - k) * 0.06f * S + 3f;
-        DrawRect(new Rect2(O + new Vector2(inset, inset), new Vector2(S - 2 * inset, S - 2 * inset)),
-            new Color(tint, 0.25f * k * k), false, 1f);
     }
 
     private void DrawSack()
@@ -170,7 +178,7 @@ public partial class ResourceIcon : Control
         // Wheat ears first, so the sack's mouth covers their stalks. Each stalk sways from the sack's neck.
         for (int i = 0; i < 3; i++)
         {
-            float lean = (i - 1) * 0.30f + Mathf.Sin(_time * 1.5f + i * 1.3f) * 0.045f;
+            float lean = (i - 1) * 0.30f + Mathf.Sin(_time * 1.15f + i * 1.3f) * 0.030f;
             var root = U(0.50f + (i - 1) * 0.05f, 0.40f);
             var dir = new Vector2(Mathf.Sin(lean), -Mathf.Cos(lean));
             var head = root + dir * 0.30f * S;
@@ -208,7 +216,7 @@ public partial class ResourceIcon : Control
         if (t < 0.35f)
         {
             float k = t / 0.35f;
-            DrawCircle(U(0.80f, 0.20f + k * 0.62f), Mathf.Max(1f, 0.018f * S), new Color(Wheat, 0.30f * Mathf.Sin(k * Mathf.Pi)), antialiased: true);
+            DrawCircle(U(0.80f, 0.20f + k * 0.62f), Mathf.Max(1f, 0.018f * S), new Color(Wheat, 0.18f * Mathf.Sin(k * Mathf.Pi)), antialiased: true);
         }
     }
 
@@ -235,7 +243,7 @@ public partial class ResourceIcon : Control
         float glow = 0.5f + 0.5f * Mathf.Sin(_time * 1.1f);
         DrawArc(c, r * 0.86f, -2.4f + glow * 0.4f, -1.4f + glow * 0.4f, 10, new Color(Colors.White, 0.13f), Mathf.Max(1f, 0.03f * S), true);
         // A small sprout on the bark sways.
-        float sway = Mathf.Sin(_time * 1.7f) * 0.10f;
+        float sway = Mathf.Sin(_time * 1.25f) * 0.07f;
         var root = U(0.40f, 0.34f);
         var tip = root + new Vector2(Mathf.Sin(sway), -Mathf.Cos(sway)) * 0.14f * S;
         DrawLine(root, tip, Leaf.Darkened(0.2f), Mathf.Max(1.2f, 0.025f * S), true);
@@ -266,7 +274,7 @@ public partial class ResourceIcon : Control
             var p = U(0.22f + k * 0.38f, 0.36f);
             float a = Mathf.Sin(k * Mathf.Pi);
             DrawCircle(p, 0.04f * S, new Color(Colors.White, 0.10f * a), antialiased: true);
-            DrawLine(p - new Vector2(0.04f * S, 0), p + new Vector2(0.04f * S, 0), new Color(Colors.White, 0.30f * a), 1.2f, true);
+            DrawLine(p - new Vector2(0.04f * S, 0), p + new Vector2(0.04f * S, 0), new Color(Colors.White, 0.16f * a), 1.2f, true);
         }
         // A faint puff of dust at the foot of the block.
         float d = Frac(_time / 5.4f + 0.5f);
@@ -291,10 +299,10 @@ public partial class ResourceIcon : Control
             DrawCircle(Vector2.Zero, 0.20f * S, Coin, antialiased: true);
         }
         // The coin turns partway so the face and crown stay visible.
-        float turn = 0.5f + 0.5f * Mathf.Cos(_time * 1.15f);
-        float bob = Mathf.Sin(_time * 0.8f) * 0.012f;
+        float turn = 0.5f + 0.5f * Mathf.Cos(_time * 0.9f);
+        float bob = Mathf.Sin(_time * 0.8f) * 0.008f;
         var c = U(0.66f, 0.34f + bob);
-        float w = Mathf.Lerp(0.64f, 1f, turn);
+        float w = Mathf.Lerp(0.76f, 1f, turn);
         DrawSetTransform(c, 0f, new Vector2(w, 1f));
         DrawCircle(Vector2.Zero, 0.17f * S, CoinEdge, antialiased: true);
         DrawCircle(Vector2.Zero, 0.135f * S, Coin, antialiased: true);

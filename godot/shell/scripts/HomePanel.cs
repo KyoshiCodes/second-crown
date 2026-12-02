@@ -6,8 +6,8 @@ namespace SecondCrownShell;
 /// <summary>
 /// Home: the last stores the server confirmed for this account as four Melvor-style resource cards (Food, Wood,
 /// Stone, Gold). Each card shows a large living <see cref="ResourceIcon"/>, the store's name and what it is for, the
-/// confirmed amount under an "In store" caption and a short status line. When a fresh confirmed copy changes a store,
-/// that card's icon rim glows (green gain, amber spend); pending, refused or failed reads never light it. Plus
+/// confirmed amount in an inset balance well and a short status line. A fresh confirmed change shown on Home briefly
+/// lights the icon rim (green gain, amber spend). Plus
 /// research at a glance and the account. "Refresh stores" (here and in the bottom bar) runs POST /api/research/fetch
 /// with the login token as the Bearer identity: a read-only call whose reply carries the server's store copy. The
 /// cards are drawn only from the confirmed <see cref="ServerView"/>, so a pending, refused or failed read leaves them
@@ -36,7 +36,6 @@ public partial class HomePanel : ShellPanel
     private Button _refresh;
 
     public override string Title => "Home";
-    public override string Subtitle => "Your hold as the server last confirmed it.";
 
     protected override void Build()
     {
@@ -131,12 +130,19 @@ public partial class HomePanel : ShellPanel
         _status[store] = status;
         col.AddChild(status);
 
-        // Right: the confirmed amount under a small caption.
+        // Right: the confirmed amount in a dark inset.
+        var balance = new PanelContainer
+        {
+            Name = "ResourceBalance_" + store,
+            ThemeTypeVariation = "Chip",
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        row.AddChild(balance);
         var amount = ShellTheme.Column(0);
-        amount.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         amount.MouseFilter = MouseFilterEnum.Ignore;
-        row.AddChild(amount);
-        var caption = ShellTheme.Text("IN STORE", "Caption");
+        balance.AddChild(amount);
+        var caption = ShellTheme.Text("In store", "Dim");
         caption.Name = "ResourceCaption_" + store;
         caption.HorizontalAlignment = HorizontalAlignment.Right;
         amount.AddChild(caption);
@@ -165,9 +171,10 @@ public partial class HomePanel : ShellPanel
         _refresh.Disabled = Shell.Busy;
         foreach (var name in ServerView.StoreNames)
         {
-            if (fresh && _trend.Change(name) is long moved) _icons[name].Pulse(moved);
+            long? change = _trend.Change(name);
+            if (fresh) _icons[name].Pulse(change ?? 0);
             _values[name].Text = v.Stores == null ? "—" : v.Have(name).ToString("N0");
-            (_status[name].Text, _status[name].ThemeTypeVariation) = _trend.Change(name) switch
+            (_status[name].Text, _status[name].ThemeTypeVariation) = change switch
             {
                 > 0 and var gain => ($"+{gain:N0} since last update", "Good"),
                 < 0 and var spent => ($"−{-spent:N0} since last update", "Warn"),
@@ -176,9 +183,9 @@ public partial class HomePanel : ShellPanel
                     : v.HasView ? "No server stores yet" : "Not confirmed yet", "Dim"),
             };
         }
-        _confirmed.Text = !v.HasView ? (Shell.Busy ? "Asking the server…" : "Not confirmed yet. Press Refresh.")
+        _confirmed.Text = !v.HasView ? "Not confirmed yet"
             : $"Server confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}";
-        _storesNote.Text = !v.HasView ? "" : v.Stores == null
+        _storesNote.Text = Shell.Busy ? "Waiting for the server…" : !v.HasView ? "Refresh stores to check with the server." : v.Stores == null
             ? "The server has no stores for this account yet. They appear once the Godot test bench or the web game reports them."
             : "Research costs are paid from these balances.";
 

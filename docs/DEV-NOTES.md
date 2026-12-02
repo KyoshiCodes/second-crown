@@ -1,9 +1,9 @@
 ## 2026-12-02 — Shell Home card labels and confirmed-change glow
 
-- **Panel.** `HomePanel.ResourceCard` lays out icon | name, `ResourceRole_<store>` (from `HomePanel.Roles`) and `Home<store>Status` | `ResourceCaption_<store>` (**IN STORE**, `Caption` style) over `Home<store>`. Existing node names are kept, so earlier checks still match. Home passes `Edge = HomePanel.IconEdge` (64) to `ResourceIcon`; `Edge` defaults to `ResourceIcon.Side` (56) for Inventory.
-- **Glow.** `StoreTrend.Observe` returns true when the `ServerView.Stores` reference changes, which only `ServerView.Apply` does on a confirmed reply. `HomePanel.OnViewChanged` calls `ResourceIcon.Pulse(change)` only then and only for a nonzero change. `Pulse` sets a 1.6 s timer that `_Process` decays from the `MotionStep` delta, so it adds no redraws and pauses while hidden. `Pulsing` and `PulseGain` exist for the check. Inventory ignores the new return value.
+- **Panel.** `HomePanel.ResourceCard` uses a `Chip` inset for the **In store** caption and confirmed amount. The balance and role nodes retain their names. Home uses a 64 px well and Inventory uses 56 px. Pending feedback appears in `StoresNote` and preserves `StoresConfirmed`.
+- **Rim.** `StoreTrend.Observe` returns true on a new confirmed `ServerView.Stores` reference, including replies that share a timestamp. Home uses that signal to update each rim. A nonzero change pulses the visible icon rim for 1.15 s, and zero clears any earlier pulse. `NotificationVisibilityChanged` clears a pulse when Home is hidden. The fade uses the existing `MotionStep` budget.
 - **Read.** Unchanged: `POST /api/research/fetch` with the Bearer token. `GET /me` has no stores, and `/api/guild/fetch` marks notices read (see *Why Home uses research/fetch*).
-- **Check.** `HomeIcon(shell, store)` helper; `AllResourceCards` now asserts the role, caption and icon size. New expectations cover no glow on an unchanged copy, during a pending refresh or after an outage, and an amber Stone-only glow after the confirmed change.
+- **Check.** The windowed flow uses the local server to confirm a Stone gain and decrease, checks that leaving Home clears the highlight, and verifies pending and outage retention. The contrast check samples the margins of each balance inset and the rendered icon marks in both styles.
 
 ## 2026-12-02 — Shell Settings theme controls and confirmed status line
 
