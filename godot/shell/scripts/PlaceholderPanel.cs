@@ -42,6 +42,6 @@ public partial class PlaceholderPanel : ShellPanel
             row.AddChild(line);
             body.AddChild(row);
         }
-        body.AddChild(ShellTheme.Text(Note, "Dim"));
+        if (!string.IsNullOrEmpty(Note)) body.AddChild(ShellTheme.Text(Note, "Dim"));
     }
 }

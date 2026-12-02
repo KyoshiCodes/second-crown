@@ -3,10 +3,8 @@ using System;
 namespace SecondCrownShell;
 
 /// <summary>
-/// The last confirmed Combat read for the signed-in account. The server has no combat routes yet, so the Combat
-/// panel's Refresh uses the read-only <c>GET /me</c> with the login Bearer token as its confirmation: a complete
-/// HTTP 200 reply naming the token's own account id, stamped with the server's HTTP <c>Date</c>. While the server
-/// holds no combat state, a confirmed read always means "no fight in progress". Nothing here is computed locally.
+/// The last confirmed sign-in check made from Combat. The read-only <c>GET /me</c> gives the identity and HTTP
+/// <c>Date</c> for the token's account. The zone preview and the planned combat features are separate from this read.
 /// </summary>
 public sealed class CombatView
 {

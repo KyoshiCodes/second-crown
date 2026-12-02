@@ -52,6 +52,7 @@ public partial class SceneBackdrop : Control
     private readonly List<Star> _stars = new();
     private readonly List<Rect2> _windows = new();
     private static readonly Vector2 VaultCenter = new(0.55f, 0.60f);
+    private static readonly Vector2 CombatCamp = new(0.69f, 0.79f);
     private static readonly Vector2[] Leaf = { new(-1f, 0f), new(0f, -0.45f), new(1f, 0f), new(0f, 0.45f) };
     private const int BannerSegments = 8;
     private readonly Vector2[] _bannerLeft = new Vector2[BannerSegments + 1];
@@ -219,12 +220,14 @@ public partial class SceneBackdrop : Control
                 break;
             case BackdropScene.Combat:
             case BackdropScene.Skills:
-                bool forest = Scene == BackdropScene.Skills || Zone == BackdropZone.Forest;
-                if (night) { _starField = new Rect2(0f, 0f, 1f, 0.35f); Stars(rng, 20); }
-                Motes(rng, MoteKind.Mist, Scene == BackdropScene.Skills ? 2 : 3);
-                if (forest) Motes(rng, night ? MoteKind.Firefly : MoteKind.Leaf, night ? 7 : 10);
-                else if (!night) Motes(rng, MoteKind.Dust, 8);
-                if (Scene == BackdropScene.Combat) AddLight(0.20f, 0.755f, 0.032f, new Color(1f, 0.58f, 0.25f), rng, flicker: 0.08f); // camp fire
+                bool combat = Scene == BackdropScene.Combat;
+                bool forest = !combat || Zone == BackdropZone.Forest;
+                if (night) { _starField = new Rect2(0f, 0f, 1f, 0.35f); Stars(rng, combat ? 14 : 20); }
+                Motes(rng, MoteKind.Mist, forest ? 2 : 1);
+                if (forest) Motes(rng, night ? MoteKind.Firefly : MoteKind.Leaf, combat ? 5 : night ? 7 : 10);
+                else if (!night) Motes(rng, MoteKind.Dust, 4);
+                if (combat)
+                    AddLight(CombatCamp.X, CombatCamp.Y - 0.025f, 0.028f, new Color(1f, 0.58f, 0.25f), rng, flicker: 0.025f, alpha: 0.18f);
                 break;
             case BackdropScene.Settings:
                 _windows.Add(new Rect2(0.62f, 0.14f, 0.15f, 0.30f));
@@ -341,6 +344,11 @@ public partial class SceneBackdrop : Control
                     m.R = rng.RandfRange(6f, 10f);
                     m.C = night ? new Color(0.70f, 0.74f, 0.82f, 0.10f) : new Color(0.55f, 0.48f, 0.42f, 0.12f);
                     break;
+            }
+            if (Scene == BackdropScene.Combat)
+            {
+                m.C.A *= 0.65f;
+                m.V *= 0.70f;
             }
             _motes.Add(m);
         }
@@ -501,11 +509,11 @@ public partial class SceneBackdrop : Control
                 else
                 {
                     Peaks(c, 0.30f, 0.30f, 5, 1.3f, p.Far, night ? new Color(0.64f, 0.71f, 0.82f) : new Color(0.74f, 0.58f, 0.50f));
-                    Peaks(c, 0.50f, 0.26f, 4, 6.1f, p.Mid, night ? new Color(0.52f, 0.58f, 0.69f) : new Color(0.55f, 0.40f, 0.36f));
-                    Ridge(c, 0.76f, 0.05f, 9.7f, p.Near);
+                    Peaks(c, 0.67f, 0.20f, 4, 6.1f, p.Mid, night ? new Color(0.52f, 0.58f, 0.69f) : new Color(0.55f, 0.40f, 0.36f));
+                    Ridge(c, 0.85f, 0.035f, 9.7f, p.Near);
                     Rect(c, 0f, 0.88f, 1f, 0.12f, night ? p.Ground.Darkened(0.68f) : p.Near.Darkened(0.4f));
                 }
-                if (Scene == BackdropScene.Combat) Camp(c, 0.20f, 0.78f, p.Near.Darkened(0.3f), p.Trim);
+                if (Scene == BackdropScene.Combat) Camp(c, CombatCamp.X, CombatCamp.Y, p.Near.Darkened(0.3f), p.Trim);
                 break;
             case BackdropScene.Settings:
                 Rect(c, 0f, 0f, 1f, 1f, p.Wall.Darkened(0.1f));
@@ -917,7 +925,7 @@ public partial class SceneBackdrop : Control
                 case MoteKind.Firefly:
                 {
                     var wander = at + new Vector2(Mathf.Sin(_time * 0.7f + m.Phase) * 14f, Mathf.Cos(_time * 0.9f + m.Phase * 1.7f) * 8f);
-                    float a = 0.28f + 0.19f * Mathf.Sin(_time * 1.1f + m.Phase);
+                    float a = (0.28f + 0.19f * Mathf.Sin(_time * 1.1f + m.Phase)) * m.C.A;
                     Glow(c, wander, m.R * 4f, new Color(m.C, a * 0.35f));
                     c.DrawCircle(wander, m.R, new Color(m.C, a));
                     break;

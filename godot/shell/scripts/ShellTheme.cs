@@ -128,6 +128,14 @@ public static class ShellTheme
         th.SetColor("font_pressed_color", "Sidebar", BrightGold);
         th.SetColor("font_hover_pressed_color", "Sidebar", BrightGold);
 
+        th.SetTypeVariation("ZoneButton", "Button");
+        var selectedZone = Box(t.Button.Lerp(DeepGold, 0.14f), BrightGold, 2, 5, 12, 6);
+        Buttons(th, "ZoneButton", t.Text, t.Dim,
+            th.GetStylebox("normal", "Button"), th.GetStylebox("hover", "Button"),
+            selectedZone, th.GetStylebox("disabled", "Button"));
+        th.SetColor("font_pressed_color", "ZoneButton", BrightGold);
+        th.SetColor("font_hover_pressed_color", "ZoneButton", BrightGold);
+
         // ---- text fields
         th.SetStylebox("normal", "LineEdit", Box(t.Field, new Color(t.Rim, 0.35f), 1, 4, 10, 7));
         th.SetStylebox("focus", "LineEdit", Box(new Color(0, 0, 0, 0), BrightGold, 2, 4, 10, 7));

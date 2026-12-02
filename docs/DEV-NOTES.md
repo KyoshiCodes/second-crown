@@ -1,10 +1,9 @@
 ## 2026-12-01 — Shell Combat panel
 
-- **Which read.** The server has no combat or zone routes. Refresh status uses `GET /me` with the login Bearer token. It is read-only, needs no Discord link and marks no notices read. The account route mapping in `ShellApi` applies: 401 → SignIn, 404/5xx/no reply → Unavailable. `ShellApi` now sets `ServerDateMs` on account 200 replies. `LoginScreen` and `ShellApp.Resume` ignore it.
-- **Gate.** `CombatView.Apply` needs `IsOk`, HTTP 200, a body, a positive server `Date` and `id == Session.AccountId`. It stores only `ConfirmedAtMs`. While the server holds no combat state, a confirmed read means "no fight in progress". When combat routes exist, extend `CombatView` with the server's fight fields and keep the same gate shape.
-- **Shell wiring.** `RefreshCombat` mirrors `RefreshLedger`, with `CombatRefreshing`, `LastCombatRead` and the shared `Busy` lock. The footer dispatches it when `Current is CombatPanel`. `ServerView` and `LedgerView` are never touched.
-- **Zone.** `CombatPanel.SetZone` calls `ShellApp.SetScene(Combat, zone)` and relabels. The zone is held by `SceneBackdrop.Zone` for the session only. It is not in `ShellSession`. Both toggle buttons are set explicitly, because `SetPressedNoSignal` bypasses the `ButtonGroup`.
-- **Check.** The new `ShellCheck.Combat` step runs after Bank and before Backgrounds. Backgrounds also asserts the zone label and that `Combat.ConfirmedAtMs` does not move, and samples the `CombatStatus` card.
+- **Account read.** **Check sign-in** calls `RefreshCombat`, which sends the login Bearer token to read-only `GET /me`. `CombatView.Apply` requires HTTP 200, a valid server `Date` and `id == Session.AccountId`. It stores the sign-in check time. Combat's planned features are static pending a combat endpoint.
+- **Shell wiring.** `CombatRefreshing` and `LastCombatRead` drive the pending and failure messages, with the shared `Busy` lock. The footer dispatches the same check while Combat is open. Refusals and outages retain the previous timestamp, and a 401 signs out.
+- **Zone.** `CombatPanel.SetZone` calls `ShellApp.SetScene(Combat, zone)` and updates the label and both toggles. `SceneBackdrop.Zone` holds the choice for the session. The gold `ZoneButton` pressed style reads in both palettes. Combat uses fewer ambient particles and a quieter campfire, with the shared motion cap.
+- **Check.** `ShellCheck.Combat` and `Backgrounds` compare `ShellApi.RequestsStarted` before and after navigation and zone switches. The windowed samples cover the preview card, background and enabled button states in both styles, including an outage and a switch during an account check.
 
 ## 2026-12-01 — Shell Bank / Ledger panel
 

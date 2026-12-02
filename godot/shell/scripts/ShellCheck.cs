@@ -12,7 +12,7 @@ namespace SecondCrownShell;
 /// PC is untouched. Walks the real screens against the real server:
 ///   login (day + night) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
 ///   saved-token sign-in · Home refresh · Research start · early claim refused · confirmed claim · Bank ledger read
-///   (guest refusal and fixture replies through the confirmation gate) · Combat status read (GET /me) and zone
+///   (guest refusal and fixture replies through the confirmation gate) · Combat sign-in check (GET /me) and zone
 ///   switch · log out.
 /// A local Discord test token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN also checks confirmed reads and outage retention.
 /// It also checks contrast on every living background in both styles and measures decorative redraws.
@@ -229,8 +229,7 @@ public partial class ShellCheck : Node
     }
 
     /// <summary>
-    /// Combat against the real server: Refresh status confirms through the read-only GET /me, the zone switch sends
-    /// nothing, and neither touches the confirmed stores, research or ledger.
+    /// Combat's zone preview runs locally. Check sign-in verifies the account against the real server.
     /// </summary>
     private async Task Combat(AppShell shell)
     {
@@ -238,41 +237,59 @@ public partial class ShellCheck : Node
         long food = shell.View.Have("Food");
         var done = shell.View.Completed.ToHashSet();
         int ledger = shell.Ledger.Revision;
+        int requests = _app.Api.RequestsStarted;
         Click(shell, "Navcombat");
         await Frames();
         Expect(_app.Backdrop.Scene == BackdropScene.Combat && !shell.Combat.HasView && !shell.Busy &&
-            shell.FindChild("CombatFight", recursive: true, owned: false) is Label { Text: "Status not confirmed yet." },
-            "Combat opens unconfirmed and sends nothing until Refresh");
+            _app.Api.RequestsStarted == requests &&
+            shell.FindChild("CombatConfirmed", recursive: true, owned: false) is Label { Text: "Last sign-in check · —" },
+            "Combat opens the local preview without a request");
 
         Click(shell, "ZoneMountain");
         await Frames();
-        Expect(!shell.Busy && !shell.Combat.HasView && _app.Backdrop.Zone == BackdropZone.Mountain &&
+        Expect(_app.Api.RequestsStarted == requests && !shell.Combat.HasView && _app.Backdrop.Zone == BackdropZone.Mountain &&
             shell.FindChild("CombatZone", recursive: true, owned: false) is Label { Text: "Mountain pass" },
             "zone switch updates the zone name and background without a request");
         Click(shell, "ZoneForest");
         await Frames();
-        Expect(!shell.Busy && _app.Backdrop.Zone == BackdropZone.Forest &&
+        Expect(_app.Api.RequestsStarted == requests && _app.Backdrop.Zone == BackdropZone.Forest &&
             shell.FindChild("CombatZone", recursive: true, owned: false) is Label { Text: "Forest" }, "zone switch back to Forest");
 
         Click(shell, "CombatRefresh");
         Expect(shell.CombatRefreshing && !shell.Combat.HasView &&
             shell.FindChild("CombatRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
-            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true },
-            "both Combat refresh controls wait for the server before showing a status");
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Check sign-in" } &&
+            shell.FindChild("CombatConfirmed", recursive: true, owned: false) is Label { Text: "Last sign-in check · —" },
+            "both sign-in controls wait for the account reply");
         await WaitForIdle(shell);
-        Expect(shell.LastCombatRead is { IsOk: true, ServerDateMs: > 0 } && shell.Combat.HasView &&
-            shell.FindChild("CombatFight", recursive: true, owned: false) is Label { Text: "No fight in progress." },
-            "confirmed GET /me shows 'No fight in progress'");
+        Expect(shell.LastCombatRead is { IsOk: true, ServerDateMs: > 0 } confirmedReply && shell.Combat.HasView &&
+            ShellApi.Str(confirmedReply.Body, "id") == _app.Session.AccountId &&
+            shell.FindChild("CombatConfirmed", recursive: true, owned: false) is Label firstCheck &&
+            firstCheck.Text.StartsWith("Sign-in confirmed at ", StringComparison.Ordinal),
+            "confirmed GET /me displays the signed-in account's check time");
         long confirmed = shell.Combat.ConfirmedAtMs;
         _app.Api.SetBase("http://127.0.0.1:9");
         var down = await shell.RefreshCombat();
         _app.Api.SetBase(_url);
         Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Combat.ConfirmedAtMs == confirmed &&
             shell.FindChild("CombatReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
-            status.Text.Contains("last confirmed status"), "outage keeps the confirmed Combat status and says why");
+            status.Text.Contains("last confirmed sign-in time"), "outage keeps the confirmed sign-in time and says why");
         Click(shell, "Refresh");
+        Expect(shell.CombatRefreshing && shell.Combat.ConfirmedAtMs == confirmed,
+            "rechecking sign-in keeps the previous confirmation until the reply");
+        int checking = _app.Api.RequestsStarted;
+        Click(shell, "ZoneMountain");
+        Expect(_app.Api.RequestsStarted == checking && _app.Backdrop.Zone == BackdropZone.Mountain,
+            "Mountain pass remains selectable during a sign-in check and does not add a request");
         await WaitForIdle(shell);
-        Expect(shell.LastCombatRead?.IsOk == true && shell.Combat.ConfirmedAtMs >= confirmed, "bottom-bar Refresh re-confirms Combat");
+        Expect(shell.LastCombatRead?.IsOk == true && shell.Combat.ConfirmedAtMs >= confirmed &&
+            _app.Backdrop.Zone == BackdropZone.Mountain, "the footer confirms sign-in and keeps the selected preview");
+        Click(shell, "Navhome");
+        Click(shell, "Navcombat");
+        Expect(_app.Api.RequestsStarted == checking &&
+            shell.FindChild("ZoneMountain", recursive: true, owned: false) is Button { ButtonPressed: true },
+            "reopening Combat keeps the selected preview without a request");
+        Click(shell, "ZoneForest");
         Expect(shell.View.ConfirmedAtMs == research && shell.View.Have("Food") == food && shell.View.Completed.SetEquals(done) &&
             shell.Ledger.Revision == ledger, "Combat reads and zone switches leave stores, research and the ledger alone");
 
@@ -393,6 +410,7 @@ public partial class ShellCheck : Node
         long confirmed = shell.View.ConfirmedAtMs;
         long food = shell.View.Have("Food");
         long combat = shell.Combat.ConfirmedAtMs;
+        int requests = _app.Api.RequestsStarted;
         foreach (var mode in new[] { ShellMode.Day, ShellMode.Night })
         {
             _app.ApplyMode(mode);
@@ -416,6 +434,12 @@ public partial class ShellCheck : Node
                 }
             }
             Click(shell, "Navcombat");
+            Click(shell, "ZoneForest");
+            await Shot($"combat_forest_{style}");
+            ExpectReadable(shell, "Content", $"combat forest ({style})");
+            ExpectReadable(shell, "CombatStatus", $"combat forest preview card ({style})");
+            ExpectReadableButtons(shell, $"Combat ({style})");
+            await ExpectMotionCadence($"Combat forest ({style})", outdoorSnow: mode == ShellMode.Night);
             Click(shell, "ZoneMountain");
             await Frames();
             Expect(_app.Backdrop.Scene == BackdropScene.Combat && _app.Backdrop.Zone == BackdropZone.Mountain &&
@@ -435,7 +459,8 @@ public partial class ShellCheck : Node
             if (mode == ShellMode.Night)
                 await ExpectMotionCadence("Research (Snowy night)", outdoorSnow: false);
         }
-        Expect(shell.View.ConfirmedAtMs == confirmed && shell.View.Have("Food") == food && shell.Combat.ConfirmedAtMs == combat && !shell.Busy,
+        Expect(_app.Api.RequestsStarted == requests && shell.View.ConfirmedAtMs == confirmed &&
+            shell.View.Have("Food") == food && shell.Combat.ConfirmedAtMs == combat && !shell.Busy,
             "switching backgrounds sends nothing and keeps the confirmed view");
         Click(shell, "Navhome");
     }
@@ -481,7 +506,7 @@ public partial class ShellCheck : Node
     private void ExpectReadableButtons(Control screen, string style)
     {
         float lowest = float.PositiveInfinity;
-        foreach (string type in new[] { "Button", "Primary", "Danger", "Sidebar" })
+        foreach (string type in new[] { "Button", "Primary", "Danger", "Sidebar", "ZoneButton" })
             foreach (var (state, font) in new[] { ("normal", "font_color"), ("hover", "font_hover_color"), ("pressed", "font_pressed_color") })
             {
                 var fill = (StyleBoxFlat)screen.GetThemeStylebox(state, type);
@@ -507,7 +532,15 @@ public partial class ShellCheck : Node
         snow.Draw += CountSnow;
         ulong from = Time.GetTicksMsec();
         ulong frames = Engine.GetProcessFrames();
-        try { await ToSignal(GetTree().CreateTimer(1.0), SceneTreeTimer.SignalName.Timeout); }
+        double engineSeconds = 0;
+        try
+        {
+            while (engineSeconds < 1.0)
+            {
+                await Frames(1);
+                engineSeconds += GetProcessDeltaTime();
+            }
+        }
         finally
         {
             still.Draw -= CountStill;
@@ -515,12 +548,12 @@ public partial class ShellCheck : Node
             snow.Draw -= CountSnow;
         }
         double seconds = (Time.GetTicksMsec() - from) / 1000.0;
-        double budget = Math.Ceiling(seconds * 30) + 1;
+        double budget = Math.Ceiling(engineSeconds * 30) + 1;
         bool snowState = outdoorSnow ? snow.IsProcessing() && snowDraws > 0 && snowDraws <= budget
             : !snow.IsProcessing() && snowDraws == 0;
         double fps = (Engine.GetProcessFrames() - frames) / seconds;
         Expect(stillDraws == 0 && motionDraws > 0 && motionDraws <= budget && snowState,
-            $"{scene}: {stillDraws} still, {motionDraws} motion, {snowDraws} outdoor snow redraws over {seconds:0.00}s ({fps:0} FPS)");
+            $"{scene}: {stillDraws} still, {motionDraws} motion, {snowDraws} outdoor snow redraws over {engineSeconds:0.00}s of engine time ({fps:0} FPS)");
     }
 
     private static float Luminance(Color c)

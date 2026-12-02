@@ -24,7 +24,7 @@ internal enum RouteKind { Account, Wire, Ledger }
 /// <summary>
 /// The shell's only network code. It speaks the routes the Node server (server/index.mjs) already has:
 ///   POST /guest?name=…      → { id, token, name }      a new guest account and its token
-///   GET  /me  (Bearer)      → { id, name, kind, … }     checks a pasted token; also the Combat status read
+///   GET  /me  (Bearer)      → { id, name, kind, … }     verifies the account for a login token
 ///   POST /api/research/fetch|start|claim  (Bearer)  { "wire": 1, "tech": "…" }  → ResearchWire
 ///   GET  /auction (Bearer)  → { mode: "practice", userId, account, listings }   the practice ledger, read-only
 /// Every API call carries the login token as <c>Authorization: Bearer</c>; the token decides identity, so no body
@@ -40,6 +40,7 @@ public sealed class ShellApi : IDisposable
 
     public string BaseUrl { get; private set; }
     public string Token { get; set; } = "";
+    internal int RequestsStarted { get; private set; }
 
     public ShellApi(string baseUrl)
     {
@@ -98,6 +99,7 @@ public sealed class ShellApi : IDisposable
             using var msg = new HttpRequestMessage(method, server + path);
             if (body != null) msg.Content = new StringContent(body, Encoding.UTF8, "application/json");
             if (!string.IsNullOrEmpty(token)) msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            RequestsStarted++;
             using var res = await _http.SendAsync(msg).ConfigureAwait(false);
             status = (int)res.StatusCode;
             if (res.Headers.Date is DateTimeOffset when) date = when.ToUnixTimeMilliseconds();

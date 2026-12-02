@@ -4,9 +4,9 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-01 — Combat page in the Godot client
 
-- **Combat** now shows the zone you are looking at (**Forest** or **Mountain pass**) in large letters. Use the two buttons next to it to switch the moving background. The choice is only a look for now. It is not saved and does not talk to the server.
-- Press **Refresh status** in Combat or **Refresh** in the footer to ask the server. Once it answers for your account, the page reads **No fight in progress.** with the time it was confirmed. If the server cannot be reached, the last confirmed status stays and the page says why.
-- There are no fights yet. Hero, Expeditions and Raids are still listed as planned.
+- Use **Forest** or **Mountain pass** to preview that zone. The gold highlight marks your choice, and the background uses softer mist and campfire light in Day and Snowy night. Your choice lasts for the current session.
+- **Check sign-in** in Combat or the footer shows the time your account was last confirmed. If the server cannot be reached, the previous time stays visible with the reason.
+- Hero, Expeditions and Raids are listed as planned features.
 
 ## 2026-12-01 — Bank in the Godot client
 

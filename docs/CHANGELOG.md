@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-01 — Combat preview polish
+
+- Gave Forest and Mountain pass a stronger selected state in Day and Snowy night. Reduced drifting particles and softened the campfire glow. The nearer ridge and camp sit lower so more of the scenery is visible below the cards.
+- Labelled the existing Bearer-token `GET /me` read **Check sign-in** in the Combat panel and footer. The check updates the account confirmation time. Planned combat features remain static.
+- Extended the windowed check to sample both zones in both styles and verify that opening, switching and revisiting previews start no requests, even during a sign-in check.
+
 ## 2026-12-01 — Godot shell Combat panel and zone switcher
 
 - **Combat status card** (`godot/shell/scripts/CombatPanel.cs`). It sits above the planned Hero, Expeditions and Raids rows and shows the current zone name, the **Forest** / **Mountain pass** switcher, a fight status line, the last confirmed server time and a **Refresh status** button.

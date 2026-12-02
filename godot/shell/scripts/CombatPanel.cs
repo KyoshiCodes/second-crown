@@ -3,77 +3,69 @@ using Godot;
 namespace SecondCrownShell;
 
 /// <summary>
-/// Combat: the current zone, a short fight status and the zone switcher for the living background, above the planned
-/// features. The zone is only a look for now: there are no combat zones on the server yet, so switching is not saved
-/// and sends nothing. "Refresh status" (here and in the bottom bar) runs the read-only GET /me with the login token
-/// (<see cref="AppShell.RefreshCombat"/>); the status line changes only after a confirmed reply
-/// (<see cref="CombatView.Apply"/>).
+/// Combat previews a background and shows planned features. Check sign-in uses the login token to ask the server
+/// about the account. Selecting a backdrop changes only the local preview.
 /// </summary>
 public partial class CombatPanel : PlaceholderPanel
 {
     private Button _forest, _mountain, _refresh;
-    private Label _zone, _fight, _confirmed, _readStatus;
+    private Label _zone, _confirmed, _readStatus;
 
-    public CombatPanel() : base("Combat", "Hero fights, expeditions and raids will live here.",
+    public CombatPanel() : base("Combat", "Preview a zone while combat is in development.",
         new[] { ("Hero", "Attack, Strength, Defence, Hitpoints"), ("Expeditions", "Timed trips on the server clock"), ("Raids", "Asynchronous raids on other holds") }) { }
 
-    protected override string Note => "Planned only: these are not on the server yet.";
+    protected override string Note => "";
 
     public static string ZoneName(BackdropZone zone) => zone == BackdropZone.Mountain ? "Mountain pass" : "Forest";
 
     protected override void Build()
     {
-        var (card, body) = Card("");
+        var (card, body) = Card("Zone preview");
         card.Name = "CombatStatus";
         card.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         AddChild(card);
 
         var head = ShellTheme.RowBox(10);
-        var zoneCol = ShellTheme.Column(0);
-        zoneCol.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        zoneCol.AddChild(ShellTheme.Text("Current zone", "Dim"));
         _zone = ShellTheme.Text("", "Value");
         _zone.Name = "CombatZone";
-        zoneCol.AddChild(_zone);
-        head.AddChild(zoneCol);
+        _zone.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _zone.VerticalAlignment = VerticalAlignment.Center;
+        head.AddChild(_zone);
         var row = ShellTheme.RowBox(8);
         row.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         var group = new ButtonGroup();
-        _forest = ShellTheme.Btn("Forest", () => SetZone(BackdropZone.Forest), tooltip: "Show the forest zone (look only, not saved)");
-        _mountain = ShellTheme.Btn("Mountain pass", () => SetZone(BackdropZone.Mountain), tooltip: "Show the mountain zone (look only, not saved)");
+        _forest = ShellTheme.Btn("Forest", () => SetZone(BackdropZone.Forest), "ZoneButton", "Preview the forest backdrop");
+        _mountain = ShellTheme.Btn("Mountain pass", () => SetZone(BackdropZone.Mountain), "ZoneButton", "Preview the mountain pass backdrop");
         _forest.Name = "ZoneForest";
         _mountain.Name = "ZoneMountain";
         foreach (var b in new[] { _forest, _mountain })
         {
             b.ToggleMode = true;
             b.ButtonGroup = group;
-            b.CustomMinimumSize = new Vector2(130f, 34f);
+            b.CustomMinimumSize = new Vector2(130f, 38f);
             row.AddChild(b);
         }
         head.AddChild(row);
         body.AddChild(head);
 
         body.AddChild(new HSeparator());
-        _fight = ShellTheme.Text("", "Subheading", wrap: true);
-        _fight.Name = "CombatFight";
-        body.AddChild(_fight);
-        _confirmed = ShellTheme.Text("", "Dim");
+        var foot = ShellTheme.RowBox(10);
+        _confirmed = ShellTheme.Text("", "Dim", wrap: true);
         _confirmed.Name = "CombatConfirmed";
-        body.AddChild(_confirmed);
+        _confirmed.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _confirmed.VerticalAlignment = VerticalAlignment.Center;
+        foot.AddChild(_confirmed);
+        _refresh = ShellTheme.Btn("Check sign-in", () => _ = Shell.RefreshCombat(),
+            tooltip: "Verify this account with the server");
+        _refresh.Name = "CombatRefresh";
+        _refresh.CustomMinimumSize = new Vector2(138f, 36f);
+        _refresh.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        foot.AddChild(_refresh);
+        body.AddChild(foot);
+
         _readStatus = ShellTheme.Text("", "Bad", wrap: true);
         _readStatus.Name = "CombatReadStatus";
         body.AddChild(_readStatus);
-        var foot = ShellTheme.RowBox(10);
-        _refresh = ShellTheme.Btn("Refresh status", () => _ = Shell.RefreshCombat(), "Primary",
-            "Ask the server to confirm your combat status");
-        _refresh.Name = "CombatRefresh";
-        _refresh.CustomMinimumSize = new Vector2(150f, 36f);
-        foot.AddChild(_refresh);
-        var hint = ShellTheme.Text("The zone switch only changes the background. It is not saved and sends nothing.", "Dim", wrap: true);
-        hint.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        hint.VerticalAlignment = VerticalAlignment.Center;
-        foot.AddChild(hint);
-        body.AddChild(foot);
 
         base.Build();
     }
@@ -89,8 +81,8 @@ public partial class CombatPanel : PlaceholderPanel
     {
         var zone = Shell.App.Backdrop.Zone;
         _zone.Text = ZoneName(zone);
-        (zone == BackdropZone.Mountain ? _mountain : _forest).SetPressedNoSignal(true);
-        (zone == BackdropZone.Mountain ? _forest : _mountain).SetPressedNoSignal(false);
+        _forest.SetPressedNoSignal(zone == BackdropZone.Forest);
+        _mountain.SetPressedNoSignal(zone == BackdropZone.Mountain);
     }
 
     public override void OnShown()
@@ -104,13 +96,13 @@ public partial class CombatPanel : PlaceholderPanel
     {
         var v = Shell.Combat;
         _refresh.Disabled = Shell.Busy;
-        _fight.Text = v.HasView ? "No fight in progress." : Shell.CombatRefreshing ? "Asking the server…" : "Status not confirmed yet.";
         _confirmed.Text = v.HasView
-            ? $"Server confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}. Combat is not on the server yet."
-            : "Press Refresh status to confirm with the server.";
+            ? $"Sign-in confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}"
+            : "Last sign-in check · —";
         var last = Shell.LastCombatRead;
-        _readStatus.Text = !Shell.CombatRefreshing && last is { IsOk: false }
-            ? last.Message + (v.HasView ? " Showing the last confirmed status." : "")
+        _readStatus.ThemeTypeVariation = Shell.CombatRefreshing ? "Dim" : "Bad";
+        _readStatus.Text = Shell.CombatRefreshing ? "Checking sign-in…"
+            : last is { IsOk: false } ? last.Message + (v.HasView ? " Showing the last confirmed sign-in time." : "")
             : "";
         _readStatus.Visible = _readStatus.Text.Length > 0;
     }
