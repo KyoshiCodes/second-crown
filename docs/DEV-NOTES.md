@@ -1,9 +1,9 @@
 ## 2026-12-02 — Shell Skills XP bars
 
-- **Panel.** `SkillsPanel.SkillCard` adds `SkillProgress<Kind>` (Label), and a row with `SkillXp<Kind>` (`ProgressBar`, `MinValue` 0, `MaxValue` 1, `ShowPercentage` off, `XpBar` variation) and `SkillXpText<Kind>`. `OnViewChanged` is the only place that writes them.
-- **View.** `SkillsView.ProgressLine` and `SkillsView.XpCaption` read only `HasView`. `SkillsView.XpFraction(Kind)` is the one placeholder (returns 0). When a skills route exists, store the confirmed XP in `SkillsView.Apply` and return it there; the panel already redraws the bars on `OnViewChanged`.
-- **Theme.** `ShellTheme.Build` defines `XpBar` (`background`: field colour with a 40% rim; `fill`: `DeepGold` with a `BrightGold` rim).
-- **Check.** `ShellCheck.Skills` has a `Progress(line, xp)` helper that checks every card's line, caption and bar value (0). Identity still comes from the login Bearer token through `CheckAccount`.
+- **Panel.** `SkillsPanel.SkillCard` uses `SkillProgress<Kind>`, the 12 px `SkillXp<Kind>` bar (`MinValue` 0, `MaxValue` 1, percentage hidden) and `SkillXpText<Kind>`. The Account check card reports the sign-in time and refresh errors.
+- **View.** `SkillsView.ProgressLine` and `XpCaption` label XP as unavailable. `XpFraction(Kind)` returns zero only to draw the empty preview. `CheckAccount` uses the login Bearer token on `GET /me` and only confirms the sign-in timestamp. A future skills response can supply confirmed XP separately.
+- **Theme.** `XpBar` uses the field colour with a solid contrasting rim and a flat muted gold fill palette. The progress line uses standard label text and the caption uses `HudValue`.
+- **Check.** `ShellCheck.Skills` verifies the XP preview stays stable before, during and after a confirmed sign-in and through an outage. `ExpectReadableSkillProgress` samples the rendered track rim and interior, then checks the fill palette and both label colours in each style.
 
 ## 2026-12-02 — Shell Combat zone cards
 

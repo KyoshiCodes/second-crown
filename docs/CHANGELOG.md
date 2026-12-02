@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Skills XP readability
+
+- Raised XP track height to 12 px, clarified the outline in both styles and used brighter, larger XP labels with a flat gold fill palette.
+- Kept **Progress unavailable** and **— XP** visible before and after sign-in checks. Only the Account check timestamp changes when the server confirms the token.
+- Added checks for rendered track contrast and for preview and timestamp retention through pending or failed reads.
+
 ## 2026-12-02 — Godot shell Skills XP bars and progress lines
 
 - **XP bars** (`godot/shell/scripts/SkillsPanel.cs`). Each skill card gets a horizontal `ProgressBar` (`SkillXp<Kind>`, theme variation `XpBar`: dark well, thin rim, gold fill) with an XP caption (`SkillXpText<Kind>`). The fill comes from `SkillsView.XpFraction`, a placeholder that returns 0 until the server has skill data.

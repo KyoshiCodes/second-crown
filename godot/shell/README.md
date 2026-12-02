@@ -204,13 +204,11 @@ Confirming clears the saved account and token and leaves the server address and 
   read-only `GET /me`. It applies a dated HTTP 200 reply for the same account ID with a nonblank name and type.
   Motto and crest must be strings when present. Pending or failed reads leave the profile and portrait banner as
   last confirmed. A 401 returns to sign-in. Level, Might, Guard and Renown are marked as a stats preview.
-- **Skills** shows a three-column preview of Farming, Woodcutting, Mining, Combat and Research. Each card has
-  a living icon, a skill name, a short description, a progress line and a thin gold XP bar with an XP caption.
-  **Check sign-in** in the panel or footer refreshes the confirmation time through read-only `GET /me` with the
-  login Bearer token. A complete HTTP 200 reply for that account with the server's HTTP `Date` updates the time
-  and turns the cards from **Preview · not confirmed** / **— XP** to **Not started** / **0 XP**. Pending reads and
-  outages preserve the last confirmed lines, and a 401 returns to sign-in. Skills keeps its own check time. The
-  bars stay empty (`SkillsView.XpFraction` returns 0) until a skills endpoint exists.
+- **Skills** under **Training** previews Farming, Woodcutting, Mining, Combat and Research. Each card shows a living
+  icon, **Progress unavailable**, an outlined empty bar and **— XP**. **Check sign-in** on the Account check card or
+  in the footer verifies the login Bearer token through read-only `GET /me`. A dated HTTP 200 reply for the same
+  account updates the Skills check time. Pending or failed reads preserve the last confirmation, and a 401 returns
+  to sign-in. The XP preview stays empty until the server supplies skill progress.
 - **Guild** shows **Roster unavailable in the shell** and the planned Ranks, Treasury and Halls. **Check sign-in**
   in the panel or footer refreshes the login account through read-only `GET /me` with the Bearer token. HTTP 200
   with the same account ID, a nonblank name and the server's HTTP `Date` confirms the name and time. Pending reads
@@ -256,7 +254,8 @@ including during a pending status check, and keeps the confirmed data. It verifi
 and server `Date` validation, and both zones' card and icon contrast and redraws in both styles.
 For Character it checks the unconfirmed first view, a profile edit on the disposable Node account, and the refresh
 and outage behavior. It verifies reply validation and portrait contrast and redraws in both styles.
-For Skills it verifies that the progress lines and empty XP bars stay at Preview until the confirmed sign-in, then read Not started and 0 XP, outage retention, card and icon contrast and the redraw cap. For Guild
+For Skills it checks sign-in confirmation, outage retention and the unchanged XP preview. It measures the bar
+outline and label contrast alongside card and icon readability in both styles. For Guild
 it checks account confirmation, roster availability, outage retention, card contrast and the redraw cap in both
 styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
 keyboard cancellation and saved-session clearing. It captures the cards and dialog in both styles and checks

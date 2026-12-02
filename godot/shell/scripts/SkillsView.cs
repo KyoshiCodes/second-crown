@@ -3,8 +3,8 @@ using System.Collections.Generic;
 namespace SecondCrownShell;
 
 /// <summary>
-/// The static skill catalog, the placeholder XP and progress lines, and the last confirmed sign-in check made from Skills. The timestamp belongs to the
-/// same-account <c>GET /me</c> reply and is independent of Combat's sign-in check.
+/// The skill catalog and XP preview, plus the last confirmed sign-in check made from Skills.
+/// The timestamp belongs to the same-account <c>GET /me</c> reply.
 /// </summary>
 public sealed class SkillsView : IAccountCheck
 {
@@ -22,16 +22,12 @@ public sealed class SkillsView : IAccountCheck
     };
 
     /// <summary>
-    /// Placeholder XP fill (0..1) for a skill's bar. The server has no skill data yet, so every skill is untrained;
-    /// replace this with the confirmed value once a skills read exists.
+    /// Visual fill (0..1) for the empty XP preview.
     /// </summary>
     public static float XpFraction(Kind kind) => 0f;
 
-    /// <summary>A skill card's progress line: "Preview" until a confirmed read, then "Not started" (never for a pending or failed read).</summary>
-    public string ProgressLine => HasView ? "Not started" : "Preview · not confirmed";
-
-    /// <summary>The caption beside a skill's XP bar.</summary>
-    public string XpCaption => HasView ? "0 XP" : "— XP";
+    public const string ProgressLine = "Progress unavailable";
+    public const string XpCaption = "— XP";
 
     /// <summary>Server time (HTTP Date) of the last confirmed check (0 = never).</summary>
     public long ConfirmedAtMs { get; private set; }

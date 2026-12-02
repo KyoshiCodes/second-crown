@@ -5,9 +5,8 @@ namespace SecondCrownShell;
 
 /// <summary>
 /// Skills previews training with a grid of cards: a living icon, the name, a blurb, a progress line and a simple XP bar.
-/// The progress line and XP caption change only from <see cref="SkillsView"/>, which a confirmed same-account
-/// <c>GET /me</c> fills ("Check sign-in" here and in the bottom bar); a pending or failed read keeps the last confirmed state.
-/// The bars are placeholders (empty) until the server has skill data.
+/// The bars are an empty preview until the server supplies skill data. "Check sign-in" keeps its own confirmation
+/// in <see cref="SkillsView"/>, based on a same-account <c>GET /me</c> reply.
 /// </summary>
 public partial class SkillsPanel : ShellPanel
 {
@@ -24,7 +23,7 @@ public partial class SkillsPanel : ShellPanel
     private Label _confirmed, _readStatus;
 
     public override string Title => "Skills";
-    public override string Subtitle => "Preview the skills planned for training.";
+    public override string Subtitle => "Preview the training skills. Skill XP is unavailable in the shell.";
 
     protected override void Build()
     {
@@ -34,7 +33,7 @@ public partial class SkillsPanel : ShellPanel
         AddChild(grid);
         foreach (var skill in SkillsView.All) grid.AddChild(SkillCard(skill));
 
-        var (card, body) = Card(null);
+        var (card, body) = Card("Account check");
         card.Name = "SkillsStatus";
         card.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         AddChild(card);
@@ -64,7 +63,7 @@ public partial class SkillsPanel : ShellPanel
         card.AddChild(row);
         var icon = new SkillIcon(skill.Kind) { Name = "SkillIcon" + skill.Kind, Mode = () => Shell.App.Mode };
         row.AddChild(icon);
-        var text = ShellTheme.Column(2);
+        var text = ShellTheme.Column(4);
         text.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         text.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         var name = ShellTheme.Text(skill.Name, "Heading");
@@ -72,7 +71,7 @@ public partial class SkillsPanel : ShellPanel
         text.AddChild(name);
         var blurb = ShellTheme.Text(skill.Blurb, "Dim", wrap: true);
         text.AddChild(blurb);
-        var progress = ShellTheme.Text("", "Dim", wrap: true);
+        var progress = ShellTheme.Text("", wrap: true);
         progress.Name = "SkillProgress" + skill.Kind;
         text.AddChild(progress);
 
@@ -82,17 +81,16 @@ public partial class SkillsPanel : ShellPanel
             Name = "SkillXp" + skill.Kind,
             ThemeTypeVariation = "XpBar",
             MinValue = 0, MaxValue = 1, Step = 0,
-            Value = SkillsView.XpFraction(skill.Kind),
             ShowPercentage = false,
-            CustomMinimumSize = new Vector2(0f, 10f),
+            CustomMinimumSize = new Vector2(0f, 12f),
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
-            TooltipText = $"{skill.Name} XP (preview: no training yet)",
+            TooltipText = $"{skill.Name} XP is unavailable in this preview.",
         };
         xpRow.AddChild(bar);
-        var xp = ShellTheme.Text("", "Dim");
+        var xp = ShellTheme.Text("", "HudValue");
         xp.Name = "SkillXpText" + skill.Kind;
-        xp.CustomMinimumSize = new Vector2(44f, 0f);
+        xp.CustomMinimumSize = new Vector2(48f, 0f);
         xp.HorizontalAlignment = HorizontalAlignment.Right;
         xpRow.AddChild(xp);
         text.AddChild(xpRow);
@@ -114,12 +112,11 @@ public partial class SkillsPanel : ShellPanel
         _refresh.Disabled = Shell.Busy;
         _confirmed.Text = v.HasView
             ? $"Sign-in confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}"
-            : "Last sign-in check · —";
+            : "Sign-in not checked yet";
         foreach (var (kind, ui) in _cards)
         {
-            ui.Progress.Text = v.ProgressLine;
-            ui.Progress.ThemeTypeVariation = v.HasView ? "Good" : "Dim";
-            ui.Xp.Text = v.XpCaption;
+            ui.Progress.Text = SkillsView.ProgressLine;
+            ui.Xp.Text = SkillsView.XpCaption;
             ui.Bar.Value = SkillsView.XpFraction(kind);
         }
         var last = Shell.LastSkillsRead;

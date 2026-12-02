@@ -4,9 +4,8 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-02 — XP bars on the Skills page in the Godot client
 
-- Open **Skills**. Every skill card now has a status line and a thin XP bar with an XP number beside it.
-- Until you press **Check sign-in**, the cards say **Preview · not confirmed** and **— XP**. After the server confirms your account they say **Not started** and **0 XP**.
-- The bars are empty for now. Skill training is not on the server yet, so nobody has XP.
+- Open **Skills** under **Training**. Each card shows **Progress unavailable**, an outlined XP bar and **— XP** in both **Day** and **Snowy night**. The empty bars are a preview of training progress.
+- Use **Check sign-in** on the page or in the footer to verify your account. A successful check updates the time in **Account check**. While a check runs or if it fails, the previous time stays visible.
 
 ## 2026-12-02 — Combat zone cards in the Godot client
 
