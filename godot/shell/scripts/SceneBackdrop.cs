@@ -43,7 +43,7 @@ public partial class SceneBackdrop : Control
 
     private struct Mote { public MoteKind Kind; public Vector2 P, V; public float R, Phase, Spin; public Color C; public Rect2 Window; }
     private struct Light { public Vector2 P; public float R; public Color C; public float Phase, Flicker, Alpha; }
-    private struct Banner { public Vector2 Top; public float W, H; public Color Cloth, Trim; public float Phase; }
+    private struct Banner { public Vector2 Top; public float W, H, Sway; public Color Cloth, Trim; public float Phase; }
     private struct Star { public Vector2 P; public float R, Phase; }
 
     private readonly List<Mote> _motes = new();
@@ -211,12 +211,13 @@ public partial class SceneBackdrop : Control
                 break;
             case BackdropScene.Guild:
                 _windows.Add(new Rect2(0.43f, 0.08f, 0.14f, 0.30f));
+                // Long banners sway gently and the hearth glows steadily, so the hall stays calm behind the roster.
                 foreach (float x in new[] { 0.15f, 0.36f, 0.64f, 0.85f })
-                    AddBanner(x, 0.06f, 0.045f, 0.34f, x < 0.5f ? new Color(0.42f, 0.09f, 0.10f) : new Color(0.13f, 0.20f, 0.36f), rng);
-                AddLight(0.50f, 0.80f, 0.14f, new Color(1f, 0.55f, 0.22f), rng, flicker: 0.07f); // hearth
-                AddLight(0.255f, 0.50f, 0.03f, lamp, rng);
-                AddLight(0.745f, 0.50f, 0.03f, lamp, rng);
-                Motes(rng, MoteKind.Ember, 11);
+                    AddBanner(x, 0.06f, 0.045f, 0.34f, x < 0.5f ? new Color(0.42f, 0.09f, 0.10f) : new Color(0.13f, 0.20f, 0.36f), rng, sway: 2.2f);
+                AddLight(0.50f, 0.80f, 0.14f, new Color(1f, 0.55f, 0.22f), rng, flicker: 0.03f, alpha: night ? 0.22f : 0.24f); // hearth
+                AddLight(0.255f, 0.50f, 0.03f, lamp, rng, flicker: 0.03f, alpha: 0.24f);
+                AddLight(0.745f, 0.50f, 0.03f, lamp, rng, flicker: 0.03f, alpha: 0.24f);
+                Motes(rng, MoteKind.Ember, 8);
                 break;
             case BackdropScene.Combat:
             case BackdropScene.Skills:
@@ -283,8 +284,8 @@ public partial class SceneBackdrop : Control
             });
     }
 
-    private void AddBanner(float x, float y, float w, float h, Color cloth, RandomNumberGenerator rng) =>
-        _banners.Add(new Banner { Top = new Vector2(x, y), W = w, H = h, Cloth = cloth, Trim = ShellTheme.DeepGold, Phase = rng.Randf() * Mathf.Tau });
+    private void AddBanner(float x, float y, float w, float h, Color cloth, RandomNumberGenerator rng, float sway = 3.5f) =>
+        _banners.Add(new Banner { Top = new Vector2(x, y), W = w, H = h, Sway = sway, Cloth = cloth, Trim = ShellTheme.DeepGold, Phase = rng.Randf() * Mathf.Tau });
 
     private void Stars(RandomNumberGenerator rng, int n)
     {
@@ -349,6 +350,11 @@ public partial class SceneBackdrop : Control
             {
                 m.C.A *= 0.65f;
                 m.V *= 0.70f;
+            }
+            else if (Scene == BackdropScene.Guild)
+            {
+                m.C.A *= 0.75f;
+                m.V *= 0.75f;
             }
             _motes.Add(m);
         }
@@ -851,6 +857,9 @@ public partial class SceneBackdrop : Control
         Rect(c, x - 0.13f, floor - 0.26f, 0.26f, 0.26f, p.Mid.Lightened(0.05f));
         Rect(c, x - 0.15f, floor - 0.28f, 0.30f, 0.03f, p.Trim);
         Rect(c, x - 0.085f, floor - 0.17f, 0.17f, 0.17f, new Color(0.03f, 0.02f, 0.02f));
+        // a still ember bed, so the hearth reads in both styles without a brighter flicker
+        Rect(c, x - 0.07f, floor - 0.045f, 0.14f, 0.03f, new Color(0.42f, 0.16f, 0.06f));
+        Rect(c, x - 0.05f, floor - 0.04f, 0.10f, 0.015f, new Color(0.62f, 0.28f, 0.08f));
         // log pile
         c.DrawLine(P(x - 0.05f, floor - 0.02f), P(x + 0.05f, floor - 0.035f), new Color(0.25f, 0.15f, 0.08f), 8f);
         c.DrawLine(P(x - 0.05f, floor - 0.035f), P(x + 0.05f, floor - 0.02f), new Color(0.30f, 0.18f, 0.10f), 8f);
@@ -942,7 +951,7 @@ public partial class SceneBackdrop : Control
                 case MoteKind.Ember:
                 {
                     float life = Mathf.Clamp((m.P.Y - 0.42f) / 0.44f, 0f, 1f);
-                    float a = life * (0.40f + 0.14f * Mathf.Sin(_time * 2.5f + m.Phase));
+                    float a = life * (0.40f + 0.14f * Mathf.Sin(_time * 2.5f + m.Phase)) * m.C.A;
                     c.DrawCircle(at, m.R, new Color(m.C, a));
                     break;
                 }
@@ -997,7 +1006,7 @@ public partial class SceneBackdrop : Control
         for (int i = 0; i <= seg; i++)
         {
             float t = i / (float)seg;
-            float sway = Mathf.Sin(_time + b.Phase + t * 2.4f) * 3.5f * t;
+            float sway = Mathf.Sin(_time + b.Phase + t * 2.4f) * b.Sway * t;
             left[i] = top + new Vector2(-w / 2 + sway, t * h);
             right[i] = top + new Vector2(w / 2 + sway, t * h);
             _bannerCloth[i] = left[i];

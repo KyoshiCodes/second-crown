@@ -14,7 +14,7 @@ namespace SecondCrownShell;
 ///   └ bottom bar: status line ·························· primary action · Refresh   ┘
 ///
 /// The shell owns the one <see cref="ServerView"/> (last confirmed stores and research) and the one
-/// <see cref="LedgerView"/> (last confirmed practice ledger, for Bank), the Combat and Skills checks, and runs every server call, one at a time. A reply that carries a confirmed view replaces it; a failure keeps it and shows why in the status
+/// <see cref="LedgerView"/> (last confirmed practice ledger, for Bank), the Combat, Skills and Guild checks, and runs every server call, one at a time. A reply that carries a confirmed view replaces it; a failure keeps it and shows why in the status
 /// line. A 401 sends the player back to the login screen with the reason.
 /// </summary>
 public partial class AppShell : Control
@@ -33,6 +33,10 @@ public partial class AppShell : Control
     public SkillsView Skills { get; } = new();
     public ApiResult LastSkillsRead { get; private set; }
     public bool SkillsRefreshing { get; private set; }
+    /// <summary>The last confirmed account check from the Guild panel (GET /me; no roster yet).</summary>
+    public GuildView Guild { get; } = new();
+    public ApiResult LastGuildRead { get; private set; }
+    public bool GuildRefreshing { get; private set; }
     public bool Busy { get; private set; }
     public ShellPanel Current { get; private set; }
 
@@ -74,8 +78,7 @@ public partial class AppShell : Control
 
         AddPanel("home", new HomePanel());
         AddPanel("skills", new SkillsPanel());
-        AddPanel("guild", new PlaceholderPanel("Guild", "The server guild (treasury, halls, roster) will move here.",
-            new[] { ("Treasury", "Donations paid from your server stores"), ("Halls", "War Hall, Sanctum, Hospice, Bastion"), ("Roster", "Members, ranks and last seen") }));
+        AddPanel("guild", new GuildPanel());
         AddPanel("research", new ResearchPanel());
         AddPanel("bank", new BankPanel());
         AddPanel("combat", new CombatPanel());
@@ -209,6 +212,7 @@ public partial class AppShell : Control
             if (Current is BankPanel) _ = RefreshLedger();
             else if (Current is CombatPanel) _ = RefreshCombat();
             else if (Current is SkillsPanel) _ = RefreshSkills();
+            else if (Current is GuildPanel) _ = RefreshGuild();
             else _ = Refresh();
         });
         _refresh.Name = "Refresh";
@@ -241,6 +245,7 @@ public partial class AppShell : Control
         _refresh.Text = panel switch { BankPanel => "Refresh ledger", CombatPanel or SkillsPanel => "Check sign-in", _ => "Refresh" };
         _refresh.TooltipText = panel is BankPanel ? "Fetch the confirmed practice ledger from the server"
             : panel is CombatPanel or SkillsPanel ? "Verify this account with the server"
+            : panel is GuildPanel ? "Confirm this account with the server"
             : "Fetch the confirmed stores and research from the server";
         App.SetScene(SceneFor(id));
         SetDetail(null);
@@ -340,66 +345,47 @@ public partial class AppShell : Control
         return r;
     }
 
-    /// <summary>Checks sign-in through GET /me with the login token and retains the last confirmed time on failure.</summary>
-    public async Task<ApiResult> RefreshCombat()
-    {
-        if (Busy) return null;
-        CombatRefreshing = true;
-        SetBusy(true);
-        SetStatus("Checking sign-in with the server…");
-        var r = await App.Api.Me(App.Api.Token);
-        if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
-        CombatRefreshing = false;
-        SetBusy(false);
-        if (r.Outcome == ApiOutcome.SignIn)
-        {
-            App.SignOut(r.Message);
-            return r;
-        }
-        if (r.IsOk && !Combat.Apply(r, App.Session.AccountId))
-            r = new ApiResult(ApiOutcome.Unavailable, r.Http, null, "The server reply did not confirm this account.");
-        LastCombatRead = r;
-        string retained = Combat.HasView ? "\nShowing the last confirmed sign-in time." : "";
-        switch (r.Outcome)
-        {
-            case ApiOutcome.Ok:
-                SetStatus($"Sign-in confirmed at {ShellTheme.Clock(Combat.ConfirmedAtMs)}", Tone.Good);
-                break;
-            case ApiOutcome.Refused:
-                SetStatus("Refused: " + r.Message + retained, Tone.Bad);
-                break;
-            default:
-                SetStatus("Server unavailable: " + r.Message + retained, Tone.Bad);
-                break;
-        }
-        foreach (var p in _panels.Values) p.OnViewChanged();
-        return r;
-    }
+    /// <summary>Checks sign-in from Combat through GET /me with the login token.</summary>
+    public Task<ApiResult> RefreshCombat() =>
+        CheckAccount(Combat, on => CombatRefreshing = on, r => LastCombatRead = r,
+            "Checking sign-in with the server…", "Sign-in confirmed at", "sign-in time");
 
     /// <summary>Checks sign-in from Skills with GET /me. The skill catalog is independent of this read.</summary>
-    public async Task<ApiResult> RefreshSkills()
+    public Task<ApiResult> RefreshSkills() =>
+        CheckAccount(Skills, on => SkillsRefreshing = on, r => LastSkillsRead = r,
+            "Checking sign-in with the server…", "Sign-in confirmed at", "sign-in time");
+
+    /// <summary>Confirms the Guild view with GET /me. Every guild route can change state, so none is used here.</summary>
+    public Task<ApiResult> RefreshGuild() =>
+        CheckAccount(Guild, on => GuildRefreshing = on, r => LastGuildRead = r,
+            "Asking the server to confirm your guild view…", "Guild view confirmed at", "guild check");
+
+    /// <summary>One read-only GET /me with the login token. The panel's view changes only on a complete reply for this
+    /// account; refusals and outages keep the last confirmed time and say why. A 401 returns to sign-in.</summary>
+    private async Task<ApiResult> CheckAccount(IAccountCheck view, Action<bool> refreshing, Action<ApiResult> remember,
+        string pending, string confirmedText, string retainedWhat)
     {
         if (Busy) return null;
-        SkillsRefreshing = true;
+        refreshing(true);
         SetBusy(true);
-        SetStatus("Checking sign-in with the server…");
+        SetStatus(pending);
         var r = await App.Api.Me(App.Api.Token);
         if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
-        SkillsRefreshing = false;
+        refreshing(false);
         SetBusy(false);
         if (r.Outcome == ApiOutcome.SignIn)
         {
             App.SignOut(r.Message);
             return r;
         }
-        if (r.IsOk && !Skills.Apply(r, App.Session.AccountId))
+        if (r.IsOk && !view.Apply(r, App.Session.AccountId))
             r = new ApiResult(ApiOutcome.Unavailable, r.Http, null, "The server reply did not confirm this account.");
-        LastSkillsRead = r;
-        string retained = Skills.HasView ? "\nShowing the last confirmed sign-in time." : "";
+        remember(r);
+        string retained = view.HasView ? $"\nShowing the last confirmed {retainedWhat}." : "";
         switch (r.Outcome)
         {
             case ApiOutcome.Ok:
-                SetStatus($"Sign-in confirmed at {ShellTheme.Clock(Skills.ConfirmedAtMs)}", Tone.Good);
+                SetStatus($"{confirmedText} {ShellTheme.Clock(view.ConfirmedAtMs)}", Tone.Good);
                 break;
             case ApiOutcome.Refused:
                 SetStatus("Refused: " + r.Message + retained, Tone.Bad);

@@ -6,7 +6,7 @@ namespace SecondCrownShell;
 /// The last confirmed sign-in check made from Combat. The read-only <c>GET /me</c> gives the identity and HTTP
 /// <c>Date</c> for the token's account. The zone preview and the planned combat features are separate from this read.
 /// </summary>
-public sealed class CombatView
+public sealed class CombatView : IAccountCheck
 {
     /// <summary>Server time (HTTP Date) of the last confirmed read (0 = never).</summary>
     public long ConfirmedAtMs { get; private set; }
@@ -31,4 +31,12 @@ public sealed class CombatView
             ShellApi.Str(result.Body, "id") != accountId) return 0;
         return server;
     }
+}
+
+/// <summary>A panel's confirmed account check: a validated <c>GET /me</c> reply for the login token's account.</summary>
+public interface IAccountCheck
+{
+    long ConfirmedAtMs { get; }
+    bool HasView { get; }
+    bool Apply(ApiResult result, string accountId);
 }

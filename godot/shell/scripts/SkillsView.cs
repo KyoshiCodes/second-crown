@@ -6,7 +6,7 @@ namespace SecondCrownShell;
 /// The static skill catalog and the last confirmed sign-in check made from Skills. The timestamp belongs to the
 /// same-account <c>GET /me</c> reply and is independent of Combat's sign-in check.
 /// </summary>
-public sealed class SkillsView
+public sealed class SkillsView : IAccountCheck
 {
     public enum Kind { Farming, Woodcutting, Mining, Combat, Research }
 

@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-01 — Godot shell Guild panel
+
+- **Guild panel** (`godot/shell/scripts/GuildPanel.cs`, `GuildView.cs`) replaces the Guild placeholder. A status card with **Refresh**, a **Members** card and a **Planned** card (Ranks, Treasury, Halls).
+- **Confirmed read.** `AppShell.RefreshGuild()` sends read-only `GET /me` with the login Bearer token. No `/api/guild/*` route is read-only: `/api/guild/fetch` settles arrived raids and marks defender notices read. `GuildView.Apply` uses the shared `CombatView.ConfirmedTime` gate (HTTP 200, the token's own account `id`, a server `Date`) and keeps the account name. Until then the line reads **Last guild check · —**; after it, **Signed in as … · confirmed at …**. Outages and refusals keep the last check and explain why; a 401 returns to sign-in.
+- **Members.** The `GET /me` reply carries no roster, so the list shows an empty state rather than guessing members. The count reads **0 shown** once confirmed.
+- **Shared check path.** Combat, Skills and Guild now go through one `AppShell.CheckAccount(IAccountCheck, …)`. Messages and behaviour for Combat and Skills are unchanged.
+- **Guild hall background.** Banners sway less (2.2 px instead of 3.5 px at the hem), the hearth flicker drops from 7% to 3% with a softer glow, wall sconces steady, embers go from 11 to 8 at 75% alpha and speed, and a still ember bed sits in the hearth so it reads in Day and Snowy night without brighter motion.
+- **Check.** Adds Guild opening with no request, both refresh controls waiting, a confirmed read, outage retention, footer re-confirm, untouched stores, research, Combat and Skills checks and ledger, fixture replies through the gate, Guild status and members card contrast (7.6:1 Day, 8.3:1 Snowy night), button contrast and the 30 Hz motion cap. `SHELL CHECK ok 186/186`.
+- No changes to `packages/*`, `server/`, `godot/buildings/` or `godot/core/`.
+
 ## 2026-12-01 — Skills card and icon polish
 
 - Made the skill titles easier to scan and kept each icon's main silhouette visible throughout its loop. Slowed the pickaxe and falling leaf, softened the sparks and sword glint, and moved two faint snowflakes to the edges of the icon well.

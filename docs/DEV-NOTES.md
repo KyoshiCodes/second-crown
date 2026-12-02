@@ -1,3 +1,11 @@
+## 2026-12-01 — Shell Guild panel
+
+- **Why `GET /me`.** Every `/api/guild/*` route is a POST that can change state: `fetch` advances raids addressed to the caller, may save `raids.json`, and `notices.take` marks defender notices read. Using it as a Refresh would consume the player's raid inbox without showing it. Guild therefore confirms through read-only `GET /me` with the login Bearer token, the same route as Combat and Skills. A future read-only roster route (or an inbox in the shell) is the prerequisite for real members.
+- **View.** `GuildView : IAccountCheck` stores `ConfirmedAtMs` and `AccountName` only after `CombatView.ConfirmedTime` accepts the reply (HTTP 200, same account `id`, valid server `Date`). `GuildPanel` renders **0 shown** and the empty state once confirmed; it never invents members.
+- **Shell wiring.** `IAccountCheck` (in `CombatView.cs`) is implemented by `CombatView`, `SkillsView` and `GuildView`. `AppShell.CheckAccount(view, refreshing, remember, pending, confirmedText, retainedWhat)` replaces the duplicated `RefreshCombat`/`RefreshSkills` bodies and adds `RefreshGuild`. Each panel keeps its own `*Refreshing`/`Last*Read` and timestamp. The footer dispatches `RefreshGuild` while Guild is open, under the shared `Busy` lock.
+- **Backdrop.** `Banner.Sway` (default 3.5 px) lets Guild use 2.2 px. Guild lights use `flicker: 0.03`, hearth alpha 0.24 Day / 0.22 night, and embers are scaled like Combat's motes (alpha and speed × 0.75; the ember draw now multiplies by `m.C.A`). `Hearth()` draws a still ember bed in the `Still` layer.
+- **Check.** `ShellCheck.Guild` mirrors the Skills test plus `AccountName` and the empty roster. `Backgrounds` samples `GuildStatus` and `GuildMembers` contrast, enabled buttons and the Guild motion cadence in both styles, and confirms background switches leave `Guild.ConfirmedAtMs` alone.
+
 ## 2026-12-01 — Shell Skills panel
 
 - **Read.** `SkillsView.All` is the static training preview. **Check sign-in** calls `RefreshSkills` and sends the login Bearer token to read-only `GET /me`. Skills and Combat share `CombatView.ConfirmedTime` for HTTP 200, same-account identity and a valid server `Date`. Each keeps its own confirmed timestamp.

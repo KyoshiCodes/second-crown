@@ -13,7 +13,7 @@ namespace SecondCrownShell;
 ///   login (day + night) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
 ///   saved-token sign-in · Home refresh · Research start · early claim refused · confirmed claim · Bank ledger read
 ///   (guest refusal and fixture replies through the confirmation gate) · Combat sign-in check (GET /me) and zone
-///   switch · Skills sign-in check (GET /me) with living icons · log out.
+///   switch · Skills sign-in check (GET /me) with living icons · Guild check (GET /me) and empty roster · log out.
 /// A local Discord test token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN also checks confirmed reads and outage retention.
 /// It also checks contrast on every living background in both styles and measures decorative redraws.
 /// It reports test stores (POST /api/guild/stores) to the loopback server so a start can be paid.
@@ -179,6 +179,7 @@ public partial class ShellCheck : Node
         await Bank(shell);
         await Combat(shell);
         await Skills(shell);
+        await Guild(shell);
         await Backgrounds(shell);
 
         _app.Api.Token = "not-a-real-token";
@@ -365,6 +366,67 @@ public partial class ShellCheck : Node
         Click(shell, "Navhome");
     }
 
+    /// <summary>
+    /// Guild confirms through read-only GET /me (every guild route can change state) and shows an empty roster
+    /// rather than guessing members. Nothing on the page changes until the server confirms.
+    /// </summary>
+    private async Task Guild(AppShell shell)
+    {
+        long research = shell.View.ConfirmedAtMs;
+        long combat = shell.Combat.ConfirmedAtMs;
+        long skills = shell.Skills.ConfirmedAtMs;
+        int ledger = shell.Ledger.Revision;
+        int requests = _app.Api.RequestsStarted;
+        Click(shell, "Navguild");
+        await Frames();
+        var line = (Label)shell.FindChild("GuildConfirmed", recursive: true, owned: false);
+        var count = (Label)shell.FindChild("GuildMemberCount", recursive: true, owned: false);
+        bool Empty() => shell.FindChild("GuildEmpty", recursive: true, owned: false) is Control { Visible: true } e && e.IsVisibleInTree();
+        Expect(_app.Backdrop.Scene == BackdropScene.Guild && !shell.Guild.HasView && !shell.Busy &&
+            _app.Api.RequestsStarted == requests && line.Text == "Last guild check · —" && count.Text == "—" && Empty(),
+            "Guild opens its status line and empty roster without a request");
+
+        Click(shell, "GuildRefresh");
+        Expect(shell.GuildRefreshing && !shell.Guild.HasView && _app.Api.RequestsStarted == requests + 1 &&
+            line.Text == "Last guild check · —" && count.Text == "—" &&
+            shell.FindChild("GuildRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh" },
+            "both Guild refresh controls wait for the server reply");
+        await WaitForIdle(shell);
+        Expect(shell.LastGuildRead is { IsOk: true, ServerDateMs: > 0 } reply && shell.Guild.HasView &&
+            ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Guild.AccountName == _app.Session.Name &&
+            line.Text.StartsWith("Signed in as ", StringComparison.Ordinal) && line.Text.Contains(" · confirmed at ") &&
+            count.Text == "0 shown" && Empty(), "the same-account reply updates the Guild status and keeps the honest empty roster");
+
+        long confirmed = shell.Guild.ConfirmedAtMs;
+        _app.Api.SetBase("http://127.0.0.1:9");
+        var down = await shell.RefreshGuild();
+        _app.Api.SetBase(_url);
+        Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Guild.ConfirmedAtMs == confirmed && Empty() &&
+            shell.FindChild("GuildReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
+            status.Text.Contains("last confirmed guild check"), "outage preserves the Guild check and explains why");
+        Click(shell, "Refresh");
+        Expect(shell.GuildRefreshing && shell.Guild.ConfirmedAtMs == confirmed, "footer refresh keeps the last Guild check until the reply");
+        await WaitForIdle(shell);
+        Expect(shell.LastGuildRead?.IsOk == true && shell.Guild.ConfirmedAtMs >= confirmed, "the footer confirms the Guild view");
+        Expect(shell.View.ConfirmedAtMs == research && shell.Combat.ConfirmedAtMs == combat &&
+            shell.Skills.ConfirmedAtMs == skills && shell.Ledger.Revision == ledger,
+            "Guild reads leave stores, research, Combat and Skills checks and the ledger alone");
+
+        var gate = new GuildView();
+        string me = _app.Session.AccountId;
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        ApiResult Reply(string id, long at, ApiOutcome outcome = ApiOutcome.Ok, int http = 200) =>
+            new(outcome, http, new JsonObject { ["id"] = id, ["name"] = "Shell Check" }, "") { ServerDateMs = at };
+        Expect(!gate.Apply(Reply("someone-else", now), me) && !gate.Apply(Reply(me, 0), me) &&
+            !gate.Apply(Reply(me, now, ApiOutcome.Refused, 403), me) && !gate.HasView && gate.AccountName == "",
+            "Guild ignores other accounts, undated and refused replies");
+        Expect(gate.Apply(Reply(me, now), me) && gate.ConfirmedAtMs == now && gate.AccountName == "Shell Check" &&
+            !gate.Apply(Reply("someone-else", now + 1000), me) && gate.ConfirmedAtMs == now,
+            "a complete account reply confirms Guild and a later mismatched reply preserves it");
+        Click(shell, "Navhome");
+    }
+
     /// <summary>Sample the main rendered mark against the well, excluding highlights and the border.</summary>
     private void ExpectReadableIcons(AppShell shell, string style)
     {
@@ -535,6 +597,7 @@ public partial class ShellCheck : Node
         long food = shell.View.Have("Food");
         long combat = shell.Combat.ConfirmedAtMs;
         long skills = shell.Skills.ConfirmedAtMs;
+        long guild = shell.Guild.ConfirmedAtMs;
         int requests = _app.Api.RequestsStarted;
         foreach (var mode in new[] { ShellMode.Day, ShellMode.Night })
         {
@@ -549,6 +612,13 @@ public partial class ShellCheck : Node
                 ExpectReadable(shell, "Content", $"{id} ({style})");
                 if (scene == BackdropScene.Bank)
                     await ExpectMotionCadence($"Bank ({style})", outdoorSnow: false);
+                if (scene == BackdropScene.Guild)
+                {
+                    ExpectReadable(shell, "GuildStatus", $"Guild status card ({style})");
+                    ExpectReadable(shell, "GuildMembers", $"Guild members card ({style})");
+                    ExpectReadableButtons(shell, $"Guild ({style})");
+                    await ExpectMotionCadence($"Guild ({style})", outdoorSnow: false);
+                }
                 if (scene == BackdropScene.Skills)
                 {
                     foreach (var skill in SkillsView.All)
@@ -593,7 +663,8 @@ public partial class ShellCheck : Node
                 await ExpectMotionCadence("Research (Snowy night)", outdoorSnow: false);
         }
         Expect(_app.Api.RequestsStarted == requests && shell.View.ConfirmedAtMs == confirmed &&
-            shell.View.Have("Food") == food && shell.Combat.ConfirmedAtMs == combat && shell.Skills.ConfirmedAtMs == skills && !shell.Busy,
+            shell.View.Have("Food") == food && shell.Combat.ConfirmedAtMs == combat && shell.Skills.ConfirmedAtMs == skills &&
+            shell.Guild.ConfirmedAtMs == guild && !shell.Busy,
             "switching backgrounds sends nothing and keeps the confirmed view");
         Click(shell, "Navhome");
     }

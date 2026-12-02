@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-01 — Guild page in the Godot client
+
+- **Guild** under **Realm** now has a status line, a **Members** list and the planned Ranks, Treasury and Halls.
+- Press **Refresh** in Guild or in the footer. Once the server confirms your account, the line reads **Signed in as …** with the time. If the server cannot be reached, the previous time stays visible with the reason.
+- The member list is empty for now. It will fill in once the server can share the roster without side effects.
+- The great hall behind the page is calmer: the banners sway gently, the hearth glows steadily and fewer embers rise.
+
 ## 2026-12-01 — Skills page in the Godot client
 
 - **Skills** under **Training** previews Farming, Woodcutting, Mining, Combat and Research. The icons keep their shape as they sway, turn pages or catch the light. In **Snowy night**, faint flakes drift at the edges.

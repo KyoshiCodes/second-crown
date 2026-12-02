@@ -6,7 +6,7 @@ that talk to the existing Node server. It is a separate Godot project. It does n
 
 **Day** uses dusk-brown panels over dusk scenes. **Snowy night** uses slate panels over night scenes, with snow outside and in the windows. Both styles
 use gold keyboard focus and selection accents, with a green primary action. The top bar shows the account and
-confirmed balances. Open **Home**, **Research** or **Bank** under **Hold**, or **Skills** under **Training**, on the left. Research details sit to the right,
+confirmed balances. Open **Home**, **Research** or **Bank** under **Hold**, **Skills** under **Training**, or **Guild** under **Realm**, on the left. Research details sit to the right,
 with actions and server messages along the bottom.
 
 ## Open and run
@@ -34,7 +34,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
 Panels (plain C# nodes inside the shell): `HomePanel`, `ResearchPanel`, `BankPanel` (with `LedgerView`), `SettingsPanel`, `CombatPanel` (zone switcher and
-confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, with `SkillsView`), and `PlaceholderPanel` for Guild. Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
+confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, with `SkillsView`), `GuildPanel` (status line and member list, with `GuildView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
 ## Living backgrounds
@@ -47,7 +47,7 @@ Snowy night palette. Each sidebar section has its own scene.
 | Sign-in | Valley at dusk or night, distant keep, lantern posts | Falling leaves (day) or snow (night), twinkling stars, lantern flicker |
 | Home | Hold courtyard: keep, curtain wall, gate, well | Swaying banners, flickering torches, fireflies or dust, chimney smoke |
 | Research | Library and observatory: shelves, telescope, arched window on the sky | Floating pages, twinkling stars, candle glow, snow in the window at night |
-| Guild | Great hall: pillars, long banners, hearth | Rising embers, hearth flicker, swaying banners |
+| Guild | Great hall: pillars, long banners, hearth with a still ember bed | A few soft embers, a steady hearth glow, gently swaying banners |
 | Combat | Forest or mountain pass. Pick with the zone switcher for the current session | Soft mist, sparse leaves or fireflies, subdued campfire |
 | Skills | The forest | Lighter mist, leaves or fireflies |
 | Settings | Quiet study: window, desk, candle | Dust in the light, slow candle flicker |
@@ -124,6 +124,13 @@ The token is the identity. Every API call sends it as a Bearer header, and no bo
   confirmation time through read-only `GET /me` with the login Bearer token. A complete HTTP 200 reply for that
   account with the server's HTTP `Date` updates the time. Pending reads and outages preserve the last confirmed
   time, and a 401 returns to sign-in. Skills keeps its own check time. The cards are static pending a skills endpoint.
+- **Guild** shows a status line, a **Members** card and the planned Ranks, Treasury and Halls. **Refresh** in the panel
+  or footer sends read-only `GET /me` with the login Bearer token. Every `/api/guild/*` route can change state
+  (`/api/guild/fetch` settles arrived raids and marks defender notices read), so Guild does not call them. A complete
+  HTTP 200 reply for that account with the server's HTTP `Date` updates the line to **Signed in as … · confirmed at …**.
+  Pending reads and outages preserve the last confirmed check, and a 401 returns to sign-in. The `GET /me` reply has
+  no roster, so Members shows an empty state instead of guessing. Combat, Skills and Guild share one check path
+  (`AppShell.CheckAccount`) and each keeps its own time.
 - One request runs at a time. The shell accepts valid, persisted snapshots. A Start reply must confirm the selected
   tech and its post-cost balances. A Claim reply must confirm the selected unlock. Refusals, outages and incomplete
   replies keep the last confirmed view and show why in the footer. A 401 returns you to sign-in.
@@ -151,7 +158,7 @@ connection errors, guest and saved-token sign-in, Home refresh, Field Drills' co
 and a successful claim after the 30-second server timer. For Combat it captures both zones in both styles,
 checks that zone changes start zero requests, and verifies the sign-in check, outage retention and validation
 of the account ID and server `Date`.
-For Skills it verifies the confirmed sign-in time, outage retention, card and icon contrast, and the redraw cap in both styles. For Bank it checks the guest's 403 refusal and rejects
+For Skills it verifies the confirmed sign-in time, outage retention, card and icon contrast, and the redraw cap in both styles. For Guild it verifies the confirmed check, the empty roster, outage retention, the reply gate, status and members card contrast, and the redraw cap in both styles. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It requires a loopback address and uses
 `user://shell_check_session.json`.
 
@@ -170,7 +177,7 @@ first PowerShell window to stop Node.
 
 ## Not done yet
 
-- Guild is a placeholder. Combat previews zones and lists planned features.
+- Guild has no roster yet: Members stays empty until the server has a read-only roster route. Combat previews zones and lists planned features.
 - Skills is a training preview. Levels and XP await a server skills route.
 - Bank is read-only: no enrol, list, buy or cancel yet. A guest account has no ledger.
 - There is no Discord sign-in. Use a token from the web game or a guest.
