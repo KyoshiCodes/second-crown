@@ -90,6 +90,8 @@ public static class ShellTheme
         Panel(th, "SettingsContent", Box(new Color(t.Panel, 0.79f), new Color(t.Rim, 0.48f), 1, 6, 18, 16));
         Panel(th, "Detail", Box(new Color(t.PanelAlt, 0.95f), new Color(t.Rim, 0.55f), 1, 6, 16, 14));
         Panel(th, "Card", Box(new Color(t.PanelAlt, 1f), new Color(t.Rim, 0.45f), 1, 6, 14, 12));
+        // Same outer size as Card: the thicker gold rim comes out of the padding, so selecting does not shift the grid.
+        Panel(th, "CardSelected", Box(new Color(t.PanelAlt, 1f), BrightGold, 2, 6, 13, 11));
         Panel(th, "Row", Box(new Color(t.Field, 0.75f), new Color(t.Rim, 0.18f), 1, 4, 10, 7));
         Panel(th, "RowSelected", Box(t.Field, BrightGold, 1, 4, 10, 7, left: 4));
         Panel(th, "Chip", Box(t.Field, new Color(t.Rim, 0.45f), 1, 6, 12, 5));

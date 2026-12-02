@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-01 — Godot shell Research tech cards and living icons
+
+- **Tech cards** (`godot/shell/scripts/ResearchPanel.cs`). The plain row list is now a three-column `TechGrid` of `TechCard_<id>` cards: living icon, name, bonus, a requirement line (**No requirements** or **Needs …**, red while locked), a cost · time line (red when the server stores are short), and a status line with a **Start** or **Claim** button. Statuses: **Locked**, **Ready**, **Waiting** (another tech is running), **In progress · 30s**, **Claimable**, **Complete**. The selected card gets a 2 px gold rim (`CardSelected`, same outer size as `Card`). Selecting a card still drives the detail panel and the green footer action.
+- **Confirmed-only changes.** Card buttons call the existing `AppShell.StartResearch` / `ClaimResearch`, which send the login Bearer token. While the request runs, every card keeps its last confirmed status and its button is disabled. The card changes only when `ServerView.Apply` accepts a persisted reply for that tech. Refusals, outages and incomplete replies keep it as it was.
+- **Living tech icons** (new `godot/shell/scripts/TechIcon.cs`). One code-drawn icon per tech in the Skills icon well: Field Drills (a rippling war banner), Herb Lore (a bubbling flask), Tempered Steel (a turning gear with a spark), Scribes' Ledger (a quill writing across a scroll), Watch Rota (an hourglass that runs and turns over), Royal Library (a pulsing star over a tome). Unknown ids fall back to an open book. Two faint flakes drift in the well in Snowy night. Motion uses the shared 30 Hz cap and stops while hidden.
+- **Check.** Research now starts and claims through the card buttons, and checks each card's status before, during and after both requests (a refused early claim leaves **In progress**). It samples all six cards (7.6:1 Day, 8.3:1 Snowy night), every icon's main mark against its well (8.0:1 or better), Research buttons and the icon redraw cap in both styles. `ExpectReadableMark` and `ExpectIconCadence(Control[], …)` are now shared by Skills and Research. `SHELL CHECK ok 248/248`.
+- No changes to `packages/*`, `server/`, `godot/buildings/` or `godot/core/`.
+
 ## 2026-12-01 — Godot shell Settings refresh and log-out polish
 
 - Settings shows the signed-in server address and distinguishes the initial sign-in time from a later account check. Refresh requires a dated, same-account HTTP 200 reply with a name and account type. Incomplete replies leave the previous summary visible.

@@ -11,7 +11,8 @@ namespace SecondCrownShell;
 /// http://localhost:8787, a local <c>node server/index.mjs</c>). Uses its own session file, so a real sign-in on this
 /// PC is untouched. Walks the real screens against the real server:
 ///   login (day + night) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
-///   saved-token sign-in · Home refresh · Research start · early claim refused · confirmed claim · Bank ledger read
+///   saved-token sign-in · Home refresh · Research tech cards with living icons: card Start · early claim refused ·
+///   card Claim (each waits for the server before its card changes) · Bank ledger read
 ///   (guest refusal and fixture replies through the confirmation gate) · Combat sign-in check (GET /me) and zone
 ///   switch · Skills sign-in check with living icons · Guild sign-in check and roster availability · Settings account
 ///   summary, sign-in check and confirmed log out.
@@ -142,19 +143,29 @@ public partial class ShellCheck : Node
         await Frames();
         Expect(_app.Backdrop.Scene == BackdropScene.Research, "Research shows the library scene");
         Expect(ResearchTree.Techs.Count == 6, "research.json lists six techs");
+        Expect(AllTechCards(shell) && TechStatus(shell, "field_drills") == "Ready" && TechStatus(shell, "herb_lore") == "Ready" &&
+            TechStatus(shell, "tempered_steel") == "Locked" && TechStatus(shell, "royal_library") == "Locked" &&
+            TechAction(shell, "field_drills") is { Visible: true, Text: "Start" } && TechAction(shell, "tempered_steel") is { Visible: false },
+            "Research shows six tech cards with living icons and confirmed statuses");
         await Shot("research_night");
-        Click(shell, "PrimaryAction");
+        Click(shell, "TechAction_field_drills");
+        Expect(shell.Busy && shell.View.ActiveId == null && TechStatus(shell, "field_drills") == "Ready" &&
+            TechAction(shell, "field_drills") is { Disabled: true }, "the card's Start waits for the server before changing");
         await WaitForIdle(shell);
         Expect(shell.View.ActiveId == "field_drills" && shell.View.ActiveFinishesMs - shell.View.ActiveStartedMs == ResearchTree.Find("field_drills").DurationMs,
             "Start confirms Field Drills and its server deadline");
         Expect(shell.View.Have("Food") == 340 && shell.View.Have("Wood") == 260, "confirmed start deducts 60 Food and 40 Wood");
         if (shell.View.ActiveId != "field_drills") return;
+        Expect(TechStatus(shell, "field_drills").StartsWith("In progress", StringComparison.Ordinal) &&
+            TechAction(shell, "field_drills") is { Visible: false } && TechStatus(shell, "herb_lore") == "Waiting",
+            "the confirmed start shows In progress on its card and Waiting on the others");
 
         long confirmed = shell.View.ConfirmedAtMs;
         var early = await shell.ClaimResearch("field_drills");
         Expect(early?.Outcome == ApiOutcome.Refused && shell.View.ConfirmedAtMs == confirmed &&
             shell.View.ActiveId == "field_drills" && !shell.View.Completed.Contains("field_drills") && shell.View.Have("Food") == 340,
             $"early claim refused and view retained ({early?.Message})");
+        Expect(TechStatus(shell, "field_drills").StartsWith("In progress", StringComparison.Ordinal), "a refused claim leaves the card In progress");
         CheckUnconfirmedReplies(shell.View, early);
         ((ResearchPanel)shell.Panel("research")).Select("field_drills");
         await Shot("research_active_night");
@@ -170,11 +181,18 @@ public partial class ShellCheck : Node
         _app.Api.SetBase(_url);
         ((ResearchPanel)shell.Panel("research")).Select("field_drills");
         await ToSignal(GetTree().CreateTimer((shell.View.RemainingMs + 1100) / 1000.0), SceneTreeTimer.SignalName.Timeout);
-        Expect(!shell.View.Completed.Contains("field_drills"), "elapsed timer alone does not unlock research");
-        Click(shell, "PrimaryAction");
+        ((ResearchPanel)shell.Panel("research")).Select("field_drills");
+        await Frames();
+        Expect(!shell.View.Completed.Contains("field_drills") && TechStatus(shell, "field_drills") == "Claimable" &&
+            TechAction(shell, "field_drills") is { Visible: true, Text: "Claim" }, "elapsed timer alone does not unlock research");
+        Click(shell, "TechAction_field_drills");
+        Expect(shell.Busy && !shell.View.Completed.Contains("field_drills") && TechStatus(shell, "field_drills") == "Claimable",
+            "the card's Claim waits for the server before changing");
         await WaitForIdle(shell);
         Expect(shell.View.Completed.Contains("field_drills") && shell.View.ActiveId == null && shell.View.Have("Food") == 340,
             "Claim confirms the unlock without another charge");
+        Expect(TechStatus(shell, "field_drills") == "Complete" && TechStatus(shell, "tempered_steel") == "Ready" &&
+            TechStatus(shell, "herb_lore") == "Ready", "the confirmed claim completes the card and readies the next tech");
         await Shot("research_claimed_day");
 
         await Bank(shell);
@@ -553,43 +571,53 @@ public partial class ShellCheck : Node
         shell.FindChild("GuildEmptyText", recursive: true, owned: false) is Label { Text: "Roster unavailable in the shell" } label &&
         label.IsVisibleInTree();
 
-    /// <summary>Sample the main rendered mark against the well, excluding highlights and the border.</summary>
+    /// <summary>Sample the main rendered mark of every skill icon against its well.</summary>
     private void ExpectReadableIcons(AppShell shell, string style)
     {
-        var view = GetViewport().GetVisibleRect().Size;
         foreach (var skill in SkillsView.All)
         {
-            if (_lastShot == null || shell.FindChild("SkillIcon" + skill.Kind, recursive: true, owned: false) is not SkillIcon icon)
-            {
-                Expect(false, $"{skill.Name} icon ({style}): nothing rendered to measure");
-                continue;
-            }
-            var scale = new Vector2(_lastShot.GetWidth() / view.X, _lastShot.GetHeight() / view.Y);
-            var r = icon.GetGlobalRect().Grow(-6f);
-            var key = icon.KeyColor;
-            float well = Luminance(icon.WellColor), darkestMark = float.PositiveInfinity;
-            int markPixels = 0;
-            for (float x = r.Position.X; x <= r.End.X; x++)
-                for (float y = r.Position.Y; y <= r.End.Y; y++)
-                {
-                    int px = (int)(x * scale.X), py = (int)(y * scale.Y);
-                    if (px < 0 || py < 0 || px >= _lastShot.GetWidth() || py >= _lastShot.GetHeight()) continue;
-                    var pixel = _lastShot.GetPixel(px, py);
-                    if (Mathf.Abs(pixel.R - key.R) > 0.045f || Mathf.Abs(pixel.G - key.G) > 0.045f ||
-                        Mathf.Abs(pixel.B - key.B) > 0.045f) continue;
-                    markPixels++;
-                    darkestMark = Mathf.Min(darkestMark, Luminance(pixel));
-                }
-            float rendered = markPixels > 0 ? (darkestMark + 0.05f) / (well + 0.05f) : 0f;
-            Expect(markPixels >= 12 && rendered >= 4.5f, $"{skill.Name} icon ({style}): rendered mark {rendered:0.0}:1 ({markPixels} pixels)");
+            if (shell.FindChild("SkillIcon" + skill.Kind, recursive: true, owned: false) is SkillIcon icon)
+                ExpectReadableMark(icon, icon.KeyColor, icon.WellColor, $"{skill.Name} icon ({style})");
+            else Expect(false, $"{skill.Name} icon ({style}): nothing rendered to measure");
         }
     }
 
-    /// <summary>Living icons animate, but no faster than the backdrop's 30 redraws per second.</summary>
-    private async Task ExpectIconCadence(AppShell shell, string style)
+    /// <summary>Sample one icon's main rendered mark against its well, excluding highlights and the border.</summary>
+    private void ExpectReadableMark(Control icon, Color key, Color wellColor, string what)
     {
-        var icons = SkillsView.All.Select(k => shell.FindChild("SkillIcon" + k.Kind, recursive: true, owned: false) as SkillIcon)
-            .Where(i => i != null).ToArray();
+        if (_lastShot == null)
+        {
+            Expect(false, $"{what}: nothing rendered to measure");
+            return;
+        }
+        var view = GetViewport().GetVisibleRect().Size;
+        var scale = new Vector2(_lastShot.GetWidth() / view.X, _lastShot.GetHeight() / view.Y);
+        var r = icon.GetGlobalRect().Grow(-6f);
+        float well = Luminance(wellColor), darkestMark = float.PositiveInfinity;
+        int markPixels = 0;
+        for (float x = r.Position.X; x <= r.End.X; x++)
+            for (float y = r.Position.Y; y <= r.End.Y; y++)
+            {
+                int px = (int)(x * scale.X), py = (int)(y * scale.Y);
+                if (px < 0 || py < 0 || px >= _lastShot.GetWidth() || py >= _lastShot.GetHeight()) continue;
+                var pixel = _lastShot.GetPixel(px, py);
+                if (Mathf.Abs(pixel.R - key.R) > 0.045f || Mathf.Abs(pixel.G - key.G) > 0.045f ||
+                    Mathf.Abs(pixel.B - key.B) > 0.045f) continue;
+                markPixels++;
+                darkestMark = Mathf.Min(darkestMark, Luminance(pixel));
+            }
+        float rendered = markPixels > 0 ? (darkestMark + 0.05f) / (well + 0.05f) : 0f;
+        Expect(markPixels >= 12 && rendered >= 4.5f, $"{what}: rendered mark {rendered:0.0}:1 ({markPixels} pixels)");
+    }
+
+    private Task ExpectIconCadence(AppShell shell, string style) =>
+        ExpectIconCadence(SkillsView.All.Select(k => shell.FindChild("SkillIcon" + k.Kind, recursive: true, owned: false) as Control).ToArray(),
+            SkillsView.All.Count, $"Skills icons ({style})");
+
+    /// <summary>Living icons animate, but no faster than the backdrop's 30 redraws per second.</summary>
+    private async Task ExpectIconCadence(Control[] found, int expected, string what)
+    {
+        var icons = found.Where(i => i != null).ToArray();
         var draws = new int[icons.Length];
         var handlers = new Action[icons.Length];
         for (int i = 0; i < icons.Length; i++)
@@ -612,9 +640,20 @@ public partial class ShellCheck : Node
             for (int i = 0; i < icons.Length; i++) icons[i].Draw -= handlers[i];
         }
         double budget = Math.Ceiling(engineSeconds * 30) + 1;
-        Expect(icons.Length == SkillsView.All.Count && draws.All(d => d > 0 && d <= budget),
-            $"Skills icons ({style}): {string.Join("/", draws)} redraws over {engineSeconds:0.00}s (at most {budget})");
+        Expect(icons.Length == expected && draws.All(d => d > 0 && d <= budget),
+            $"{what}: {string.Join("/", draws)} redraws over {engineSeconds:0.00}s (at most {budget})");
     }
+
+    private static string TechStatus(AppShell shell, string id) =>
+        (shell.FindChild("TechStatus_" + id, recursive: true, owned: false) as Label)?.Text ?? "";
+
+    private static Button TechAction(AppShell shell, string id) =>
+        shell.FindChild("TechAction_" + id, recursive: true, owned: false) as Button;
+
+    private static bool AllTechCards(AppShell shell) => ResearchTree.Techs.All(t =>
+        shell.FindChild("TechName_" + t.Id, recursive: true, owned: false) is Label label && label.Text == t.Name &&
+        shell.FindChild("TechIcon_" + t.Id, recursive: true, owned: false) is TechIcon icon && icon.IsVisibleInTree() &&
+        icon.Kind == TechIcon.MotifFor(t.Id) && icon.Kind != TechIcon.Motif.Book);
 
     private void CheckLedgerReplies(string me)
     {
@@ -798,6 +837,16 @@ public partial class ShellCheck : Node
             await Shot($"research_scene_{style}");
             ExpectReadable(shell, "Content", $"Research ({style})");
             ExpectReadable(shell, "Detail", $"Research details ({style})");
+            foreach (var tech in ResearchTree.Techs)
+            {
+                ExpectReadable(shell, "TechCard_" + tech.Id, $"{tech.Name} card ({style})");
+                if (shell.FindChild("TechIcon_" + tech.Id, recursive: true, owned: false) is TechIcon icon)
+                    ExpectReadableMark(icon, icon.KeyColor, icon.WellColor, $"{tech.Name} icon ({style})");
+                else Expect(false, $"{tech.Name} icon ({style}): nothing rendered to measure");
+            }
+            ExpectReadableButtons(shell, $"Research ({style})");
+            await ExpectIconCadence(ResearchTree.Techs.Select(t => shell.FindChild("TechIcon_" + t.Id, recursive: true, owned: false) as Control).ToArray(),
+                ResearchTree.Techs.Count, $"Research icons ({style})");
             if (mode == ShellMode.Night)
                 await ExpectMotionCadence("Research (Snowy night)", outdoorSnow: false);
         }

@@ -33,7 +33,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/login.tscn` | `LoginScreen.cs` | Centred sign-in modal: server address, game token, or guest. |
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
-Panels (plain C# nodes inside the shell): `HomePanel`, `ResearchPanel`, `BankPanel` (with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone switcher and
+Panels (plain C# nodes inside the shell): `HomePanel`, `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone switcher and
 confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, with `SkillsView`), `GuildPanel` (status line and member list, with `GuildView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
@@ -78,6 +78,23 @@ In Snowy night two faint flakes fall near the edges of each well. Icons update a
 pause while the Skills page is hidden. The self-check compares rendered pixels in each main mark against its
 well with a 4.5:1 target in both styles.
 
+## Living tech icons
+
+`TechIcon.cs` draws one icon per Research card in the same opaque gold-rimmed well as the skill icons.
+
+| Tech | Icon | Motion |
+|---|---|---|
+| Field Drills | War banner | The cloth ripples on its pole |
+| Herb Lore | Round flask | The green brew sloshes and bubbles rise |
+| Tempered Steel | Steel gear | The gear turns and now and then throws a spark |
+| Scribes' Ledger | Quill and scroll | The quill writes a line of ink, rests, and starts again |
+| Watch Rota | Hourglass | Sand runs down, then the glass turns over |
+| Royal Library | Star over a tome | The star slowly turns and pulses with a soft halo |
+
+A tech id that is not mapped in `TechIcon.MotifFor` shows an open book. Like the skill icons, tech icons add two
+faint flakes in Snowy night, update at most 30 times per second and pause while Research is hidden. The main mark
+stays fully drawn through every loop, and the self-check holds it to 4.5:1 against the well in both styles.
+
 ## Sign-in
 
 The server has no `/api/auth` route. The shell uses the two sign-in routes the server already has:
@@ -105,10 +122,15 @@ Confirming clears the saved account and token and leaves the server address and 
   them. **Refresh** calls `POST /api/research/fetch`. That call is read-only, and its reply carries the server's
   store copy. Calling `/api/guild/fetch` instead would mark defender notices as read. If the server has no stores for
   the account yet, Home says so.
-- **Research** lists the six techs from `godot/core/Game.Core/research.json`, embedded at build time. Click a row
-  or reach it with **Tab** to see requirements, costs and status. **Start** calls `POST /api/research/start`, and
-  **Claim** calls `POST /api/research/claim`. The server checks prerequisites, cost and timing. The countdown uses
-  the confirmed server timestamp plus elapsed time on the device. The server still decides when a claim succeeds.
+- **Research** shows the six techs from `godot/core/Game.Core/research.json` (embedded at build time) as a
+  three-column grid of tech cards. Each card has a living icon, the tech name and bonus, a requirement line, a
+  cost · time line and a status: **Locked**, **Ready**, **Waiting** (another tech is running), **In progress · time**,
+  **Claimable** or **Complete**. **Start** (`POST /api/research/start`) and **Claim** (`POST /api/research/claim`)
+  sit on the card and send the login Bearer token. While a request is pending, every card keeps its last confirmed
+  status and its button is disabled; a card changes only after the shell accepts the server's persisted reply.
+  Click a card or reach it with **Tab** for full requirements, costs and status on the right, and the same action in
+  the green footer button. The server checks prerequisites, cost and timing. The countdown uses the confirmed server
+  timestamp plus elapsed time on the device. The server still decides when a claim succeeds.
 - **Bank** reads the practice vault (Gold, Iron, Banners, Relics) and up to 60 listing cards. Both **Refresh ledger**
   buttons send read-only `GET /auction` with the login Bearer token. A complete HTTP 200 reply for that account,
   stamped with the server's HTTP `Date`, confirms the view. Pending and failed reads keep the last confirmed
@@ -160,7 +182,9 @@ dotnet build godot/shell/SecondCrownShell.csproj
 The windowed check captures every background in both styles after the scene fade settles. It checks panel contrast
 of at least 7:1, enabled button labels of at least 4.5:1, and the motion redraw cap. It also checks wrong-token and
 connection errors, guest and saved-token sign-in, Home refresh, Field Drills' confirmed cost, an early refusal
-and a successful claim after the 30-second server timer. For Combat it captures both zones in both styles,
+and a successful claim after the 30-second server timer. Start and Claim are pressed on the Field Drills card, and
+the check confirms each card keeps its status until the reply is applied. It samples every tech card and icon mark
+and the icon redraw cap in both styles. For Combat it captures both zones in both styles,
 checks that zone changes start zero requests, and verifies the sign-in check, outage retention and validation
 of the account ID and server `Date`.
 For Skills it verifies confirmed sign-in, outage retention, card and icon contrast and the redraw cap. For Guild

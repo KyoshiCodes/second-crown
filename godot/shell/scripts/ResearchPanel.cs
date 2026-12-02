@@ -5,26 +5,33 @@ using Godot;
 namespace SecondCrownShell;
 
 /// <summary>
-/// Research test panel: the six techs from research.json as clickable rows (state · name · bonus · cost · time ·
-/// action). Selecting a row fills the right detail panel and the bottom bar's green action.
+/// Research panel: the six techs from research.json as a grid of tech cards. Each card shows a living
+/// <see cref="TechIcon"/>, the tech name and bonus, a requirement line, a cost/time line, a status (Locked, Ready,
+/// Waiting, In progress, Claimable, Complete) and, when it applies, a Start or Claim button. Selecting a card fills
+/// the right detail panel and the bottom bar's green action.
 ///
-/// Start = POST /api/research/start { tech }; Claim = POST /api/research/claim { tech }. The server checks the
-/// prerequisites, the one-at-a-time rule and the cost against its store copy, and stamps the times; the panel shows
-/// its confirmed reply. The countdown uses the server timestamp plus local monotonic elapsed time.
+/// Start = POST /api/research/start { tech }; Claim = POST /api/research/claim { tech }, both with the login token
+/// as the Bearer identity (through <see cref="AppShell"/>). The server checks the prerequisites, the one-at-a-time
+/// rule and the cost against its store copy, and stamps the times. The cards are drawn only from the confirmed
+/// <see cref="ServerView"/>: while a request is in flight they keep their last confirmed status with the buttons
+/// disabled, and they change only when the shell applies a confirmed reply. The countdown uses the server timestamp
+/// plus local monotonic elapsed time.
 /// </summary>
 public partial class ResearchPanel : ShellPanel
 {
-    private enum State { Complete, Running, Ready, Available, Waiting, Locked }
+    public const int Columns = 3;
 
-    private sealed class RowUi
+    private enum State { Complete, InProgress, Claimable, Ready, Waiting, Locked }
+
+    private sealed class CardUi
     {
         public Tech Tech;
         public PanelContainer Box;
-        public Label State, Cost;
+        public Label Status, Needs, Cost;
         public Button Action;
     }
 
-    private readonly List<RowUi> _rows = new();
+    private readonly List<CardUi> _cards = new();
     private string _selected = ResearchTree.Techs[0].Id;
     private double _tick;
 
@@ -35,62 +42,80 @@ public partial class ResearchPanel : ShellPanel
     {
         var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         AddChild(scroll);
-        var list = ShellTheme.Column(6);
-        list.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        scroll.AddChild(list);
+        var grid = new GridContainer { Name = "TechGrid", Columns = Columns, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        grid.AddThemeConstantOverride("h_separation", 12);
+        grid.AddThemeConstantOverride("v_separation", 12);
+        scroll.AddChild(grid);
+        foreach (var tech in ResearchTree.Techs) grid.AddChild(TechCard(tech));
+    }
 
-        foreach (var tech in ResearchTree.Techs)
+    private Control TechCard(Tech tech)
+    {
+        var ui = new CardUi { Tech = tech };
+        ui.Box = new PanelContainer
         {
-            var ui = new RowUi { Tech = tech };
-            ui.Box = new PanelContainer
+            Name = "TechCard_" + tech.Id,
+            ThemeTypeVariation = "Card",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Stop,
+            FocusMode = FocusModeEnum.All,
+            TooltipText = $"Show requirements and costs for {tech.Name}",
+        };
+        ui.Box.GuiInput += e =>
+        {
+            if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } || e.IsActionPressed("ui_accept"))
             {
-                Name = "Tech_" + tech.Id,
-                ThemeTypeVariation = "Row",
-                MouseFilter = MouseFilterEnum.Stop,
-                FocusMode = FocusModeEnum.All,
-                TooltipText = $"Show requirements and costs for {tech.Name}",
-            };
-            ui.Box.GuiInput += e =>
-            {
-                if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } || e.IsActionPressed("ui_accept"))
-                {
-                    ui.Box.GrabFocus();
-                    Select(tech.Id);
-                    ui.Box.AcceptEvent();
-                }
-            };
-            ui.Box.FocusEntered += () => Select(tech.Id);
-            var line = ShellTheme.RowBox(12);
-            line.MouseFilter = MouseFilterEnum.Ignore;
-            ui.State = ShellTheme.Text("", "Dim");
-            ui.State.CustomMinimumSize = new Vector2(78f, 0f);
-            ui.State.VerticalAlignment = VerticalAlignment.Center;
-            line.AddChild(ui.State);
-            var names = ShellTheme.Column(0);
-            names.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            names.MouseFilter = MouseFilterEnum.Ignore;
-            names.AddChild(ShellTheme.Text(tech.Name, "Subheading"));
-            names.AddChild(ShellTheme.Text(tech.Summary, "Dim", wrap: true));
-            line.AddChild(names);
-            ui.Cost = ShellTheme.Text("", null);
-            ui.Cost.CustomMinimumSize = new Vector2(118f, 0f);
-            ui.Cost.VerticalAlignment = VerticalAlignment.Center;
-            line.AddChild(ui.Cost);
-            var time = ShellTheme.Text(ShellTheme.Duration(tech.DurationMs), "Dim");
-            time.CustomMinimumSize = new Vector2(44f, 0f);
-            time.VerticalAlignment = VerticalAlignment.Center;
-            line.AddChild(time);
-            ui.Action = ShellTheme.Btn("", () => Act(tech.Id));
-            ui.Action.CustomMinimumSize = new Vector2(70f, 34f);
-            ui.Action.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            var actionSlot = new CenterContainer { CustomMinimumSize = new Vector2(70f, 0f), MouseFilter = MouseFilterEnum.Ignore };
-            actionSlot.AddChild(ui.Action);
-            line.AddChild(actionSlot);
-            foreach (var l in new Control[] { ui.State, ui.Cost, time }) l.MouseFilter = MouseFilterEnum.Ignore;
-            ui.Box.AddChild(line);
-            list.AddChild(ui.Box);
-            _rows.Add(ui);
-        }
+                ui.Box.GrabFocus();
+                Select(tech.Id);
+                ui.Box.AcceptEvent();
+            }
+        };
+        ui.Box.FocusEntered += () => Select(tech.Id);
+
+        var col = ShellTheme.Column(6);
+        col.MouseFilter = MouseFilterEnum.Ignore;
+        ui.Box.AddChild(col);
+
+        var head = ShellTheme.RowBox(10);
+        head.MouseFilter = MouseFilterEnum.Ignore;
+        head.AddChild(new TechIcon(tech.Id) { Name = "TechIcon_" + tech.Id, Mode = () => Shell.App.Mode });
+        var names = ShellTheme.Column(0);
+        names.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        names.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        names.MouseFilter = MouseFilterEnum.Ignore;
+        var name = ShellTheme.Text(tech.Name, "Subheading", wrap: true);
+        name.Name = "TechName_" + tech.Id;
+        names.AddChild(name);
+        names.AddChild(ShellTheme.Text(tech.Summary, "Good", wrap: true));
+        head.AddChild(names);
+        col.AddChild(head);
+
+        ui.Needs = ShellTheme.Text(NeedsText(tech), "Dim", wrap: true);
+        ui.Needs.Name = "TechNeeds_" + tech.Id;
+        col.AddChild(ui.Needs);
+        ui.Cost = ShellTheme.Text(CostText(tech), "Dim", wrap: true);
+        ui.Cost.Name = "TechCost_" + tech.Id;
+        col.AddChild(ui.Cost);
+
+        var foot = ShellTheme.RowBox(8);
+        foot.CustomMinimumSize = new Vector2(0f, 32f);
+        foot.MouseFilter = MouseFilterEnum.Ignore;
+        ui.Status = ShellTheme.Text("—", "Dim");
+        ui.Status.Name = "TechStatus_" + tech.Id;
+        ui.Status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        ui.Status.VerticalAlignment = VerticalAlignment.Center;
+        foot.AddChild(ui.Status);
+        ui.Action = ShellTheme.Btn("", () => Act(tech.Id));
+        ui.Action.Name = "TechAction_" + tech.Id;
+        ui.Action.CustomMinimumSize = new Vector2(76f, 32f);
+        ui.Action.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        ui.Action.Visible = false;
+        foot.AddChild(ui.Action);
+        col.AddChild(foot);
+
+        foreach (var l in new Control[] { name, ui.Needs, ui.Cost, ui.Status }) l.MouseFilter = MouseFilterEnum.Ignore;
+        _cards.Add(ui);
+        return ui.Box;
     }
 
     public override void OnShown()
@@ -109,9 +134,9 @@ public partial class ResearchPanel : ShellPanel
     {
         var v = Shell.View;
         if (v.Completed.Contains(t.Id)) return State.Complete;
-        if (v.ActiveId == t.Id) return v.RemainingMs > 0 ? State.Running : State.Ready;
+        if (v.ActiveId == t.Id) return v.RemainingMs > 0 ? State.InProgress : State.Claimable;
         if (t.Needs.Any(n => !v.Completed.Contains(n))) return State.Locked;
-        return v.ActiveId != null ? State.Waiting : State.Available;
+        return v.ActiveId != null ? State.Waiting : State.Ready;
     }
 
     private void Act(string techId)
@@ -120,48 +145,53 @@ public partial class ResearchPanel : ShellPanel
         var t = ResearchTree.Find(techId);
         switch (StateOf(t))
         {
-            case State.Available: _ = Shell.StartResearch(techId); break;
-            case State.Ready: _ = Shell.ClaimResearch(techId); break;
+            case State.Ready: _ = Shell.StartResearch(techId); break;
+            case State.Claimable: _ = Shell.ClaimResearch(techId); break;
         }
     }
 
-    private string CostText(Tech t) => string.Join("\n", t.Cost.Select(c => $"{c.amount:N0} {c.store}"));
+    private static string NeedsText(Tech t) =>
+        t.Needs.Length == 0 ? "No requirements" : "Needs " + string.Join(", ", t.Needs.Select(n => ResearchTree.Find(n)?.Name ?? n));
+
+    private static string CostText(Tech t) =>
+        string.Join(" · ", t.Cost.Select(c => $"{c.amount:N0} {c.store}")) + " · " + ShellTheme.Duration(t.DurationMs);
 
     public override void OnViewChanged()
     {
         // Hidden: OnShown redraws; drawing now would take over the shared detail panel and bottom action.
-        if (Shell == null || _rows.Count == 0 || !Visible) return;
-        bool known = Shell.View.HasView;
-        foreach (var ui in _rows)
+        if (Shell == null || _cards.Count == 0 || !Visible) return;
+        var v = Shell.View;
+        bool known = v.HasView;
+        foreach (var ui in _cards)
         {
             var s = StateOf(ui.Tech);
-            ui.Box.ThemeTypeVariation = ui.Tech.Id == _selected ? "RowSelected" : "Row";
-            ui.State.Text = !known ? "—" : s switch
+            ui.Box.ThemeTypeVariation = ui.Tech.Id == _selected ? "CardSelected" : "Card";
+            ui.Status.Text = !known ? "—" : s switch
             {
                 State.Complete => "Complete",
-                State.Running => ShellTheme.Duration(Shell.View.RemainingMs) + " left",
+                State.InProgress => "In progress · " + ShellTheme.Duration(v.RemainingMs),
+                State.Claimable => "Claimable",
                 State.Ready => "Ready",
-                State.Available => "Available",
                 State.Waiting => "Waiting",
                 _ => "Locked",
             };
-            ui.State.ThemeTypeVariation = !known ? "Dim" : s switch
+            ui.Status.ThemeTypeVariation = !known ? "Dim" : s switch
             {
-                State.Complete or State.Ready => "Good",
-                State.Running => "Warn",
-                State.Available => "",
+                State.Complete or State.Claimable or State.Ready => "Good",
+                State.InProgress => "Warn",
                 _ => "Dim",
             };
-            bool short_ = Shell.View.Stores != null && ui.Tech.Cost.Any(c => Shell.View.Have(c.store) < c.amount);
-            ui.Cost.Text = CostText(ui.Tech);
-            ui.Cost.ThemeTypeVariation = s is State.Available && short_ ? "Bad" : s is State.Complete ? "Dim" : "";
-            (ui.Action.Text, ui.Action.Visible) = s switch
+            ui.Needs.ThemeTypeVariation = known && s == State.Locked ? "Bad" : "Dim";
+            bool short_ = v.Stores != null && ui.Tech.Cost.Any(c => v.Have(c.store) < c.amount);
+            ui.Cost.ThemeTypeVariation = known && s == State.Ready && short_ ? "Bad" : "Dim";
+            (ui.Action.Text, ui.Action.Visible) = !known ? ("", false) : s switch
             {
-                State.Available => ("Start", true),
-                State.Ready => ("Claim", true),
+                State.Ready => ("Start", true),
+                State.Claimable => ("Claim", true),
                 _ => ("", false),
             };
-            ui.Action.ThemeTypeVariation = s is State.Available or State.Ready ? "Primary" : "";
+            ui.Action.ThemeTypeVariation = ui.Action.Visible ? "Primary" : "";
+            ui.Action.TooltipText = s == State.Claimable ? "POST /api/research/claim" : "POST /api/research/start";
             ui.Action.Disabled = Shell.Busy || !known;
         }
         UpdateDetail();
@@ -188,7 +218,7 @@ public partial class ResearchPanel : ShellPanel
             col.AddChild(ShellTheme.Text($"{(done ? "Done" : "Not yet")} · {ResearchTree.Find(need)?.Name ?? need}", done ? "Good" : "Bad"));
         }
 
-        col.AddChild(ShellTheme.Text(s is State.Complete or State.Ready or State.Running ? "COST PAID" : "COST", "Caption"));
+        col.AddChild(ShellTheme.Text(s is State.Complete or State.Claimable or State.InProgress ? "COST PAID" : "COST", "Caption"));
         foreach (var (store, amount) in t.Cost)
         {
             var line = ShellTheme.RowBox(8);
@@ -196,7 +226,7 @@ public partial class ResearchPanel : ShellPanel
             var label = ShellTheme.Text($"{amount} {store}");
             label.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             line.AddChild(label);
-            if (v.Stores != null && s is State.Available or State.Locked or State.Waiting)
+            if (v.Stores != null && s is State.Ready or State.Locked or State.Waiting)
                 line.AddChild(ShellTheme.Text($"have {v.Have(store):N0}", v.Have(store) >= amount ? "Good" : "Bad"));
             col.AddChild(line);
         }
@@ -208,22 +238,22 @@ public partial class ResearchPanel : ShellPanel
         string status = !known ? "Not confirmed yet. Press Refresh." : s switch
         {
             State.Complete => "Complete. The bonus is yours.",
-            State.Running => $"Researching · {ShellTheme.Duration(v.RemainingMs)} left\nFinishes at {ShellTheme.Clock(v.ActiveFinishesMs)}",
-            State.Ready => "Ready to claim. The bonus applies after the server confirms.",
-            State.Available => v.Stores == null ? "The server has no stores for this account yet."
-                : t.Cost.Any(c => v.Have(c.store) < c.amount) ? "Available, but your server stores are short." : "Available to start.",
-            State.Waiting => $"Waiting: {ResearchTree.Find(v.ActiveId)?.Name ?? v.ActiveId} is researching. One at a time.",
+            State.InProgress => $"In progress · {ShellTheme.Duration(v.RemainingMs)} left\nFinishes at {ShellTheme.Clock(v.ActiveFinishesMs)}",
+            State.Claimable => "Claimable. The bonus applies after the server confirms.",
+            State.Ready => v.Stores == null ? "The server has no stores for this account yet."
+                : t.Cost.Any(c => v.Have(c.store) < c.amount) ? "Ready, but your server stores are short." : "Ready to start.",
+            State.Waiting => $"Waiting: {ResearchTree.Find(v.ActiveId)?.Name ?? v.ActiveId} is in progress. One at a time.",
             _ => "Locked: finish the required techs first.",
         };
-        col.AddChild(ShellTheme.Text(status, s == State.Running ? "Warn" : null, wrap: true));
+        col.AddChild(ShellTheme.Text(status, s == State.InProgress ? "Warn" : null, wrap: true));
         Shell.SetDetail(col);
 
         string id = t.Id;
-        if (known && s == State.Available)
+        if (known && s == State.Ready)
             Shell.SetPrimary($"Start {t.Name}", () => _ = Shell.StartResearch(id), !Shell.Busy, "POST /api/research/start");
-        else if (known && s == State.Ready)
+        else if (known && s == State.Claimable)
             Shell.SetPrimary($"Claim {t.Name}", () => _ = Shell.ClaimResearch(id), !Shell.Busy, "POST /api/research/claim");
-        else if (known && s == State.Running)
+        else if (known && s == State.InProgress)
             Shell.SetPrimary($"Claim in {ShellTheme.Duration(v.RemainingMs)}", null, false);
         else
             Shell.SetPrimary(null, null);

@@ -1,3 +1,11 @@
+## 2026-12-01 — Shell Research tech cards
+
+- **Panel.** `ResearchPanel` builds one `CardUi` per `ResearchTree.Techs` entry in a 3-column `GridContainer` inside the existing scroll. Node names are stable for the check: `TechCard_<id>`, `TechIcon_<id>`, `TechName_<id>`, `TechNeeds_<id>`, `TechCost_<id>`, `TechStatus_<id>`, `TechAction_<id>`. The private state enum is now `Complete, InProgress, Claimable, Ready, Waiting, Locked` (formerly `Running`, `Ready` (claim) and `Available`), and is still derived only from the confirmed `ServerView`.
+- **Confirmation.** Card buttons and the footer use the same `AppShell.Run` path, so there is still one request in flight, one Bearer-token identity and one `ServerView.Apply` gate. `SetBusy(true)` redraws the cards with buttons disabled and statuses unchanged. Statuses move only after `Run` applies a confirmed reply and calls `OnViewChanged` on every panel.
+- **Theme.** `CardSelected` has a 2 px `BrightGold` rim with one pixel less padding than `Card`, so selection does not resize the grid.
+- **Icons.** `TechIcon` mirrors `SkillIcon`: unit-space drawing, opaque well filled with the theme's field colour, staggered loops, `SceneBackdrop.MotionStep` 30 Hz cap, skip while hidden, two well flakes at night. `TechIcon.MotifFor(id)` maps tech ids to motifs; a new tech in `research.json` gets the book until it is mapped. Every key mark stays drawn at full alpha through the loop (the hourglass keeps its sand while it turns), so the pixel sampler always finds it. Polygons avoid duplicate points; Godot's triangulator rejects them.
+- **Check.** The Research steps click `TechAction_field_drills` for both Start and Claim and assert the pending card state before awaiting the reply. `Backgrounds` samples each tech card, each icon via `ExpectReadableMark(icon, KeyColor, WellColor, …)` and the icon cadence in both styles.
+
 ## 2026-12-01 — Shell Settings panel
 
 - **View.** `SettingsView : IAccountCheck` commits the name, kind, server time and time source together. A refresh must pass `CombatView.ConfirmedTime` (HTTP 200, matching account ID and server `Date`) and include a nonblank name and kind. The panel reads the server address from `ShellSession.BaseUrl`.

@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-01 — Research tech cards in the Godot client
+
+- **Research** now shows each tech as a card with its own small animated icon: a banner for Field Drills, a bubbling flask for Herb Lore, a turning gear for Tempered Steel, a writing quill for Scribes' Ledger, an hourglass for Watch Rota and a shining star for Royal Library.
+- Each card lists what it needs, what it costs and how long it takes, and shows whether it is **Locked**, **Ready**, **Waiting**, **In progress**, **Claimable** or **Complete**.
+- Press **Start** or **Claim** right on the card. The card only changes once the server agrees. If the server refuses or cannot be reached, the card stays as it was and the footer says why.
+- Click a card to see full details on the right. The icons stay clear in both **Day** and **Snowy night**.
+
 ## 2026-12-01 — Settings account summary in the Godot client
 
 - **Settings** shows your name, account type and ID, and the server you signed in to. The time says whether it came from sign-in or a later account check.
