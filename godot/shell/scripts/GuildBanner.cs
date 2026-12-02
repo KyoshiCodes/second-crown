@@ -13,7 +13,7 @@ namespace SecondCrownShell;
 /// </summary>
 public partial class GuildBanner : Control
 {
-    public const float Side = 36f;
+    public const float Side = 44f;
 
     /// <summary>The pennant's cloth colour.</summary>
     public Color Cloth { get; }
@@ -24,7 +24,7 @@ public partial class GuildBanner : Control
     private double _motionElapsed;
     private StyleBoxFlat _well;
 
-    public GuildBanner() : this(new Color(0.72f, 0.24f, 0.22f), "") { }
+    public GuildBanner() : this(new Color(0.81f, 0.37f, 0.33f), "") { }
 
     /// <param name="seed">Staggers the ripple (the same way every run) so neighbouring banners do not wave in step.
     /// The roster passes the signed-in account id from the login token plus the card id.</param>
@@ -38,7 +38,6 @@ public partial class GuildBanner : Control
 
     // ---- fixed marks: bright enough against both wells (checked by the shell check)
     private static readonly Color Cream = new(0.95f, 0.90f, 0.76f);
-    private static readonly Color Fold = new(0f, 0f, 0f, 0.22f);
 
     /// <summary>The pip's main mark, the colour the readability check holds against the well.</summary>
     public Color KeyColor => Cream;
@@ -79,7 +78,7 @@ public partial class GuildBanner : Control
     private const float PoleX = 0.26f, Top = 0.20f, Bottom = 0.56f, Tip = 0.86f;
 
     /// <summary>The ripple's vertical offset at k (0 = pole, 1 = tip): pinned at the pole, growing toward the tail.</summary>
-    private float Wave(float k) => 0.045f * k * Mathf.Sin(_time * 2.1f - k * 4.2f);
+    private float Wave(float k) => 0.024f * k * Mathf.Sin(_time * 1.35f - k * 4.2f);
 
     public override void _Draw()
     {
@@ -112,11 +111,13 @@ public partial class GuildBanner : Control
         for (int i = 0; i <= steps; i++) cloth[steps + 2 + i] = bottom[steps - i];
         DrawColoredPolygon(cloth, Cloth);
 
-        // A soft fold where the ripple dips, travelling with the wave.
-        float fk = Frac(_time * 0.33f) * 0.7f + 0.15f;
+        // Fade the fold at both ends of its travel and keep it inside the swallowtail notch.
+        float phase = Frac(_time / 5.6f);
+        float fk = 0.14f + phase * 0.60f;
         float fx = PoleX + (Tip - PoleX) * fk;
         float fw = Wave(fk);
-        DrawLine(U(fx, Top + 0.04f + fw), U(fx, Bottom - 0.04f + fw), Fold, Mathf.Max(1f, 0.05f * S), true);
+        DrawLine(U(fx, Top + 0.04f + fw), U(fx, Bottom - 0.04f + fw),
+            new Color(0f, 0f, 0f, 0.12f * Mathf.Sin(phase * Mathf.Pi)), Mathf.Max(1f, 0.04f * S), true);
 
         // The chevron rides the cloth near its middle.
         float ck = 0.42f;
@@ -135,9 +136,9 @@ public partial class GuildBanner : Control
 
         if (Mode() == ShellMode.Night)
         {
-            float f = Frac(_time * 0.05f);
-            DrawCircle(U(0.90f + Mathf.Sin(_time * 0.6f) * 0.008f, 0.12f + f * 0.70f), Mathf.Max(0.8f, 0.025f * S),
-                new Color(0.92f, 0.95f, 1f, 0.16f * Mathf.Sin(f * Mathf.Pi)), antialiased: true);
+            float f = Frac(_time * 0.04f);
+            DrawCircle(U(0.92f + Mathf.Sin(_time * 0.5f) * 0.006f, 0.13f + f * 0.68f), Mathf.Max(0.8f, 0.018f * S),
+                new Color(0.92f, 0.95f, 1f, 0.13f * Mathf.Sin(f * Mathf.Pi)), antialiased: true);
         }
     }
 }

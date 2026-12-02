@@ -109,16 +109,16 @@ in both styles.
 
 ## Living guild banners
 
-`GuildBanner.cs` draws one banner on each Guild roster card, in a 36 px opaque gold-rimmed well like the ink pips.
+`GuildBanner.cs` draws one banner on each Guild roster card, in a 44 px opaque gold-rimmed well.
 
 | Part | Motion |
 |---|---|
-| Pennant | A swallowtail cloth ripples from the pole, pinned at the hoist and freer toward the tail |
-| Fold | A soft shadow line travels along the cloth |
+| Pennant | A shallow ripple moves across the swallowtail cloth |
+| Fold | A slow shadow fades at each end of its travel |
 | Chevron | A cream chevron rides the wave near the middle |
 | Pole | The cream pole, finial and foot stay still |
 
-The cloth is crimson for **Roster unavailable**, blue for **Invite later** and green for **Ranks soon**. The pole,
+The cloth is crimson for **Members**, blue for **Invitations** and green for **Member ranks**. The pole,
 finial and chevron stay the same cream in every style. Each banner's ripple is staggered by the signed-in account ID
 (from the login token) plus the card ID, the same way every run. Snowy night adds one faint flake near the well's
 edge. Banners redraw at most 30 times per second, pause while Guild is hidden and send no requests. The self-check
@@ -244,8 +244,8 @@ Confirming clears the saved account and token and leaves the server address and 
   in the footer verifies the login Bearer token through read-only `GET /me`. A dated HTTP 200 reply for the same
   account updates the Skills check time. Pending or failed reads preserve the last confirmation, and a 401 returns
   to sign-in. The XP preview stays empty until the server supplies skill progress.
-- **Guild** shows three placeholder roster cards (**Roster unavailable**, **Invite later**, **Ranks soon**) with
-  living banners, and the planned Ranks, Treasury and Halls. **Check sign-in**
+- **Guild** has a **Roster preview** with **Members**, **Invitations** and **Member ranks** cards and living banners.
+  The cards are fixed previews. Treasury and Halls remain in the planned section. **Check sign-in**
   in the panel or footer refreshes the login account through read-only `GET /me` with the Bearer token. HTTP 200
   with the same account ID, a nonblank name and the server's HTTP `Date` confirms the name and time. Pending reads
   and outages preserve the previous confirmation, and a 401 returns to sign-in. Roster access awaits a read-only
@@ -292,8 +292,8 @@ For Character it checks the unconfirmed first view, a profile edit on the dispos
 and outage behavior. It verifies reply validation and portrait contrast and redraws in both styles.
 For Skills it checks sign-in confirmation, outage retention and the unchanged XP preview. It measures the bar
 outline and label contrast alongside card and icon readability in both styles. For Guild
-it checks account confirmation, that the three roster cards stay unchanged in every state, outage retention, card
-and banner contrast and the banner and backdrop redraw caps in both styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
+it checks account confirmation, roster-card retention through refresh and outage, and the card, cloth and trim
+contrast and redraw caps in both styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
 keyboard cancellation and saved-session clearing. It captures the cards and dialog in both styles and checks
 the redraw cap. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It builds three sample ledger cards (open,

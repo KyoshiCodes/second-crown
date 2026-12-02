@@ -804,21 +804,24 @@ public partial class ShellCheck : Node
         Click(shell, "Navguild");
         await Frames();
         var line = (Label)shell.FindChild("GuildConfirmed", recursive: true, owned: false);
+        var roster = (GridContainer)shell.FindChild("GuildRoster", recursive: true, owned: false);
+        var cards = roster.GetChildren().ToArray();
+        bool RosterUnchanged() => GuildRosterUnavailable(shell) && roster.GetChildren().SequenceEqual(cards);
         Expect(_app.Backdrop.Scene == BackdropScene.Guild && !shell.Guild.HasView && !shell.Busy &&
-            _app.Api.RequestsStarted == requests && line.Text == "Last sign-in check · —" && GuildRosterUnavailable(shell),
-            "Guild opens with roster unavailable and sends no request");
+            _app.Api.RequestsStarted == requests && line.Text == "Sign-in not checked yet" && RosterUnchanged(),
+            "Guild opens the roster preview and sends no request");
 
         Click(shell, "GuildRefresh");
         Expect(shell.GuildRefreshing && !shell.Guild.HasView && _app.Api.RequestsStarted == requests + 1 &&
-            line.Text == "Last sign-in check · —" && GuildRosterUnavailable(shell) &&
+            line.Text == "Sign-in not checked yet" && RosterUnchanged() &&
             shell.FindChild("GuildRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
             shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Check sign-in" },
             "both Guild refresh controls wait for the server reply");
         await WaitForIdle(shell);
         Expect(shell.LastGuildRead is { IsOk: true, ServerDateMs: > 0 } reply && shell.Guild.HasView &&
             ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Guild.AccountName == _app.Session.Name &&
-            line.Text.StartsWith("Signed in as ", StringComparison.Ordinal) && line.Text.Contains(" · confirmed at ") &&
-            GuildRosterUnavailable(shell), "the same-account reply confirms Guild sign-in and leaves roster availability unchanged");
+            line.Text == $"Signed in as {shell.Guild.AccountName} · checked at {ShellTheme.Clock(reply.ServerDateMs)}" &&
+            RosterUnchanged(), "the same-account reply updates the sign-in card and preserves the roster cards");
 
         long confirmed = shell.Guild.ConfirmedAtMs;
         string confirmedLine = line.Text;
@@ -826,15 +829,23 @@ public partial class ShellCheck : Node
         var down = await shell.RefreshGuild();
         _app.Api.SetBase(_url);
         Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Guild.ConfirmedAtMs == confirmed &&
-            line.Text == confirmedLine && GuildRosterUnavailable(shell) &&
+            line.Text == confirmedLine && RosterUnchanged() &&
             shell.FindChild("GuildReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
             status.Text.Contains("last confirmed sign-in time"), "outage preserves Guild's sign-in time and explains why");
         Click(shell, "Refresh");
         Expect(shell.GuildRefreshing && shell.Guild.ConfirmedAtMs == confirmed && line.Text == confirmedLine &&
-            GuildRosterUnavailable(shell), "footer keeps the confirmed account and roster availability while waiting");
+            RosterUnchanged(), "footer keeps the confirmed account and roster cards while waiting");
         await WaitForIdle(shell);
-        Expect(shell.LastGuildRead?.IsOk == true && shell.Guild.ConfirmedAtMs >= confirmed && GuildRosterUnavailable(shell),
+        Expect(shell.LastGuildRead?.IsOk == true && shell.Guild.ConfirmedAtMs >= confirmed && RosterUnchanged(),
             "the footer confirms Guild sign-in");
+        string latestLine = line.Text;
+        int afterRefresh = _app.Api.RequestsStarted;
+        Click(shell, "Navhome");
+        shell.SetStatus("Synced stores");
+        Click(shell, "Navguild");
+        Expect(line.Text == latestLine && RosterUnchanged() && _app.Api.RequestsStarted == afterRefresh &&
+            shell.FindChild("Status", recursive: true, owned: false) is Label { Text: "" },
+            "reopening Guild clears an unrelated footer message and keeps its confirmation");
         Expect(shell.View.ConfirmedAtMs == research && shell.Combat.ConfirmedAtMs == combat &&
             shell.Skills.ConfirmedAtMs == skills && shell.Ledger.Revision == ledger,
             "Guild reads leave stores, research, Combat and Skills checks and the ledger alone");
@@ -978,7 +989,7 @@ public partial class ShellCheck : Node
     }
 
     /// <summary>Sample one icon's main rendered mark against its well, excluding highlights and the border.</summary>
-    private void ExpectReadableMark(Control icon, Color key, Color wellColor, string what)
+    private void ExpectReadableMark(Control icon, Color key, Color wellColor, string what, float minimumContrast = 4.5f)
     {
         if (_lastShot == null)
         {
@@ -1002,7 +1013,7 @@ public partial class ShellCheck : Node
                 darkestMark = Mathf.Min(darkestMark, Luminance(pixel));
             }
         float rendered = markPixels > 0 ? (darkestMark + 0.05f) / (well + 0.05f) : 0f;
-        Expect(markPixels >= 12 && rendered >= 4.5f, $"{what}: rendered mark {rendered:0.0}:1 ({markPixels} pixels)");
+        Expect(markPixels >= 12 && rendered >= minimumContrast, $"{what}: rendered mark {rendered:0.0}:1 ({markPixels} pixels)");
     }
 
     private Task ExpectIconCadence(AppShell shell, string style) =>
@@ -1285,7 +1296,7 @@ public partial class ShellCheck : Node
                 else if (scene == BackdropScene.Guild)
                 {
                     ExpectReadable(shell, "GuildStatus", $"Guild status card ({style})");
-                    ExpectReadable(shell, "GuildMembers", $"Guild members card ({style})");
+                    ExpectReadable(shell, "GuildMembers", $"Guild roster preview ({style})");
                     ExpectReadable(shell, "GuildPlanned", $"Guild planned card ({style})");
                     ExpectReadableButtons(shell, $"Guild ({style})");
                     Expect(GuildRosterUnavailable(shell), $"Guild roster placeholders ({style})");
@@ -1293,7 +1304,12 @@ public partial class ShellCheck : Node
                     {
                         ExpectReadable(shell, "Roster_" + r.Id, $"{r.Title} roster card ({style})");
                         if (shell.FindChild("GuildBanner_" + r.Id, recursive: true, owned: false) is GuildBanner banner)
-                            ExpectReadableMark(banner, banner.KeyColor, banner.WellColor, $"{r.Title} banner ({style})");
+                        {
+                            ExpectReadableMark(banner, banner.KeyColor, banner.WellColor, $"{r.Title} banner trim ({style})");
+                            ExpectReadableMark(banner, banner.Cloth, banner.WellColor, $"{r.Title} banner cloth ({style})", minimumContrast: 3f);
+                            float ratio = (Luminance(banner.KeyColor) + 0.05f) / (Luminance(banner.Cloth) + 0.05f);
+                            Expect(ratio >= 3f, $"{r.Title} banner chevron ({style}): {ratio:0.0}:1");
+                        }
                         else Expect(false, $"{r.Title} banner ({style}): nothing rendered to measure");
                     }
                     await ExpectIconCadence(GuildPanel.Roster.Select(r => shell.FindChild("GuildBanner_" + r.Id, recursive: true, owned: false) as Control).ToArray(),

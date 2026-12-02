@@ -4,10 +4,9 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-02 — Guild roster cards with living banners in the Godot client
 
-- Open **Guild** under **Realm**. **Members** now shows three cards: **Roster unavailable**, **Invite later** and **Ranks soon**. Each says in one line what is coming.
-- Every card has a small banner on a cream pole. The crimson, blue and green pennants ripple gently in **Day** and **Snowy night**, and a faint flake drifts by at night.
-- The cards are placeholders: the guild roster is not in the shell yet, and they send nothing to the server.
-- **Check sign-in** works as before. The status card only changes after the server confirms your account.
+- Open **Guild** under **Realm**. **Roster preview** shows Members, Invitations and Member ranks while roster data is unavailable in the shell.
+- The three banners are larger and brighter. Their folds move more gently in **Day** and **Snowy night**.
+- Use **Check sign-in** on the page or in the footer. A confirmed reply updates the name and time in **Account check**. Pending and failed checks keep the previous confirmation, and the roster preview stays in place.
 
 ## 2026-12-02 — Ledger cards with ink pips on the Bank page in the Godot client
 

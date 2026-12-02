@@ -1,9 +1,9 @@
 ## 2026-12-02 — Shell Guild roster cards and living banners
 
-- **Panel.** `GuildPanel.Roster` is a static list of `RosterSlot(Id, Title, Line, Cloth)`; `RosterCard` builds each opaque `Card` with a `GuildBanner`, a `Subheading` title and a `Dim` line. Cards are built once in `Build` and `OnViewChanged` never touches them, so no server reply (or failure) can change them. The old `GuildEmpty`/`GuildEmptyText` row is gone; the "Roster unavailable" wording moved to the first card.
-- **Identity.** Each banner's seed is `Session.AccountId + ":" + slot.Id`. The account ID comes from the login token's sign-in, never from a display name, so the stagger is stable per account and per run.
-- **Banner.** `GuildBanner(cloth, seed)` follows `InkPip`: 30 Hz `SceneBackdrop.MotionStep` cap, theme-following opaque well, `KeyColor` cream (0.95, 0.90, 0.76) for the pole, finial and chevron. The pennant's top and bottom edges share one travelling sine pinned at the hoist, with a swallowtail notch at 80 %. A real roster later only needs to pass a different cloth or seed.
-- **Check.** `GuildRosterUnavailable` is the roster invariant used throughout `ShellCheck.Guild` and the signed-in Bank run. `Backgrounds` adds per-card `ExpectReadable`, `ExpectReadableMark` per banner and `ExpectIconCadence` for the three banners in both styles; its existing request-count assertion covers the banners.
+- **Panel.** `GuildPanel.Roster` builds the Members, Invitations and Member ranks cards once in `Build`. The shared card theme uses gold titles and standard label text. Guild clears the shared footer's prior message when opened while idle, and its Account check card retains the last confirmed details from `GuildView`.
+- **Identity.** Both sign-in controls use `CheckAccount` and the login Bearer token on `GET /me`. The last confirmation needs a same-account HTTP 200 with a server `Date` and a nonblank name. The banner seed uses the sign-in session's account ID plus the card ID.
+- **Banner.** The opaque 44 px well has brighter cloth and an unchanged cream mark. `GuildBanner` uses a shallower ripple, a slower fold that fades clear of the notch, and a faint edge flake in Snowy night. The 30 Hz cap and hidden-panel pause apply.
+- **Check.** `ShellCheck.Guild` compares the roster node references as well as their text before, during and after refresh and across an outage. The background sweep samples rendered cream and cloth, checks the chevron palette against the cloth and verifies the redraw cap in both styles.
 
 ## 2026-12-02 — Shell Bank ledger cards and ink pips
 

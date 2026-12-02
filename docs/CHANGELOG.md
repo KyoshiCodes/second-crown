@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Guild roster readability
+
+- Clarified the **Roster preview** and **Account check** sections. Members, Invitations and Member ranks have larger titles and clearer descriptions. The rank preview now lives in one place.
+- Enlarged and brightened the three pennants, softened the ripple and fold, and reduced the Snowy night flake.
+- Extended the windowed check to measure the cloth and chevron contrast and verify the same roster cards remain through pending, confirmed and failed sign-in checks.
+
 ## 2026-12-02 — Godot shell Guild roster cards and living banners
 
 - **Roster cards** (`godot/shell/scripts/GuildPanel.cs`). The Members card's single empty row becomes a three-column `GridContainer` (`GuildRoster`, `GuildPanel.Columns = 3`) of opaque `Card` boxes (`Roster_<id>`): **Roster unavailable**, **Invite later** and **Ranks soon**. Each has a title (`RosterTitle_<id>`), a short dim line (`RosterLine_<id>`) and a living banner (`GuildBanner_<id>`). The slots come from the static `GuildPanel.Roster` list. `GuildPanel.RosterCard(slot, account, mode)` is public.

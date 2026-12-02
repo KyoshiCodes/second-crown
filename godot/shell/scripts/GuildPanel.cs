@@ -17,20 +17,20 @@ public partial class GuildPanel : ShellPanel
     /// <summary>Placeholder roster cards. Fixed text: none of it comes from or goes to the server.</summary>
     public static readonly RosterSlot[] Roster =
     {
-        new("roster", "Roster unavailable", "The server does not share a guild roster with the shell yet.", new Color(0.72f, 0.24f, 0.22f)),
-        new("invite", "Invite later", "Invitations open once the roster arrives.", new Color(0.28f, 0.40f, 0.76f)),
-        new("ranks", "Ranks soon", "Leader, officers and members, with last seen.", new Color(0.24f, 0.52f, 0.34f)),
+        new("roster", "Members", "Member names and activity are unavailable.", new Color(0.81f, 0.37f, 0.33f)),
+        new("invite", "Invitations", "Invitations are unavailable in the shell.", new Color(0.38f, 0.50f, 0.80f)),
+        new("ranks", "Member ranks", "Planned roles include Leader, Officer and Member.", new Color(0.32f, 0.56f, 0.40f)),
     };
 
     private Button _refresh;
     private Label _confirmed, _readStatus;
 
     public override string Title => "Guild";
-    public override string Subtitle => "Guild hall preview.";
+    public override string Subtitle => "Preview the roster and planned guild features.";
 
     protected override void Build()
     {
-        var (status, statusBody) = Card(null);
+        var (status, statusBody) = Card("Account check");
         status.Name = "GuildStatus";
         status.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         AddChild(status);
@@ -51,7 +51,7 @@ public partial class GuildPanel : ShellPanel
         _readStatus.Name = "GuildReadStatus";
         statusBody.AddChild(_readStatus);
 
-        var (members, membersBody) = Card("Members");
+        var (members, membersBody) = Card("Roster preview");
         members.Name = "GuildMembers";
         members.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         AddChild(members);
@@ -69,7 +69,6 @@ public partial class GuildPanel : ShellPanel
         AddChild(planned);
         foreach (var (name, note) in new[]
         {
-            ("Ranks", "Leader, officers and members, with last seen"),
             ("Treasury", "Donations paid from your server stores"),
             ("Halls", "War Hall, Sanctum, Hospice, Bastion"),
         })
@@ -88,8 +87,7 @@ public partial class GuildPanel : ShellPanel
         }
     }
 
-    /// <summary>One placeholder roster card: a living banner, a title and a short line. Fixed text only; the shell
-    /// check also builds one to measure the banner.</summary>
+    /// <summary>One placeholder roster card with a living banner, title and description.</summary>
     public static Control RosterCard(RosterSlot r, string account, Func<ShellMode> mode)
     {
         var card = new PanelContainer { Name = "Roster_" + r.Id, ThemeTypeVariation = "Card", SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -100,10 +98,11 @@ public partial class GuildPanel : ShellPanel
         var col = ShellTheme.Column(4);
         col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         col.MouseFilter = MouseFilterEnum.Ignore;
+        col.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         line.AddChild(col);
-        var title = ShellTheme.Text(r.Title, "Subheading", wrap: true);
+        var title = ShellTheme.Text(r.Title, "TechTitle", wrap: true);
         title.Name = "RosterTitle_" + r.Id;
-        var text = ShellTheme.Text(r.Line, "Dim", wrap: true);
+        var text = ShellTheme.Text(r.Line, wrap: true);
         text.Name = "RosterLine_" + r.Id;
         foreach (var l in new[] { title, text })
         {
@@ -111,13 +110,13 @@ public partial class GuildPanel : ShellPanel
             l.MouseFilter = MouseFilterEnum.Ignore;
             col.AddChild(l);
         }
-        card.TooltipText = "Placeholder: the guild roster is not available in the shell yet";
         return card;
     }
 
     public override void OnShown()
     {
         base.OnShown();
+        if (!Shell.Busy) Shell.SetStatus("");
         OnViewChanged();
     }
 
@@ -126,8 +125,8 @@ public partial class GuildPanel : ShellPanel
         var v = Shell.Guild;
         _refresh.Disabled = Shell.Busy;
         _confirmed.Text = v.HasView
-            ? $"Signed in as {v.AccountName} · confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}"
-            : "Last sign-in check · —";
+            ? $"Signed in as {v.AccountName} · checked at {ShellTheme.Clock(v.ConfirmedAtMs)}"
+            : "Sign-in not checked yet";
         var last = Shell.LastGuildRead;
         _readStatus.ThemeTypeVariation = Shell.GuildRefreshing ? "Dim" : "Bad";
         _readStatus.Text = Shell.GuildRefreshing ? "Checking sign-in…"
