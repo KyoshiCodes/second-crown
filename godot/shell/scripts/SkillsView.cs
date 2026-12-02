@@ -3,10 +3,8 @@ using System.Collections.Generic;
 namespace SecondCrownShell;
 
 /// <summary>
-/// The skills the Skills panel lists, and the last confirmed skills check. The server keeps no skill progress yet,
-/// so the check is the read-only <c>GET /me</c> with the login token: a complete reply for this account, stamped
-/// with the server's HTTP <c>Date</c>, confirms that the account has no skill started. Until then the cards wait.
-/// Kept apart from <see cref="CombatView"/> so a Skills check never moves Combat's sign-in time.
+/// The static skill catalog and the last confirmed sign-in check made from Skills. The timestamp belongs to the
+/// same-account <c>GET /me</c> reply and is independent of Combat's sign-in check.
 /// </summary>
 public sealed class SkillsView
 {
@@ -26,10 +24,6 @@ public sealed class SkillsView
     /// <summary>Server time (HTTP Date) of the last confirmed check (0 = never).</summary>
     public long ConfirmedAtMs { get; private set; }
     public bool HasView => ConfirmedAtMs > 0;
-
-    /// <summary>Every card's status line: only a confirmed check says anything about progress, and the server has
-    /// no skill progress to report yet.</summary>
-    public string Status => HasView ? "Not started" : "Awaiting server check";
 
     /// <summary>Validates the whole reply before replacing the view; anything else keeps the last confirmed check.</summary>
     public bool Apply(ApiResult result, string accountId)

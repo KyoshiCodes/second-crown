@@ -13,7 +13,7 @@ namespace SecondCrownShell;
 ///   login (day + night) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
 ///   saved-token sign-in · Home refresh · Research start · early claim refused · confirmed claim · Bank ledger read
 ///   (guest refusal and fixture replies through the confirmation gate) · Combat sign-in check (GET /me) and zone
-///   switch · Skills check (GET /me) with living icons · log out.
+///   switch · Skills sign-in check (GET /me) with living icons · log out.
 /// A local Discord test token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN also checks confirmed reads and outage retention.
 /// It also checks contrast on every living background in both styles and measures decorative redraws.
 /// It reports test stores (POST /api/guild/stores) to the loopback server so a start can be paid.
@@ -306,8 +306,7 @@ public partial class ShellCheck : Node
     }
 
     /// <summary>
-    /// Skills shows its cards at once but says nothing about progress until the server confirms the account. Its
-    /// check is separate from Combat's, and neither touches stores, research or the ledger.
+    /// Skills previews a static catalog and confirms only the account check through GET /me.
     /// </summary>
     private async Task Skills(AppShell shell)
     {
@@ -317,38 +316,38 @@ public partial class ShellCheck : Node
         int requests = _app.Api.RequestsStarted;
         Click(shell, "Navskills");
         await Frames();
-        bool AllStatus(string text) => SkillsView.All.All(k =>
-            shell.FindChild("SkillStatus" + k.Kind, recursive: true, owned: false) is Label l && l.Text == text);
+        bool AllCards() => SkillsView.All.All(skill =>
+            shell.FindChild("SkillName" + skill.Kind, recursive: true, owned: false) is Label label && label.Text == skill.Name &&
+            shell.FindChild("SkillIcon" + skill.Kind, recursive: true, owned: false) is SkillIcon icon && icon.IsVisibleInTree());
+        var lastCheck = (Label)shell.FindChild("SkillsConfirmed", recursive: true, owned: false);
         Expect(_app.Backdrop.Scene == BackdropScene.Skills && !shell.Skills.HasView && !shell.Busy &&
-            _app.Api.RequestsStarted == requests && SkillsView.All.Count >= 5 &&
-            SkillsView.All.All(k => shell.FindChild("SkillIcon" + k.Kind, recursive: true, owned: false) is SkillIcon { Visible: true }) &&
-            AllStatus("Awaiting server check") &&
-            shell.FindChild("SkillsConfirmed", recursive: true, owned: false) is Label { Text: "Last skills check · —" },
-            "Skills opens five cards with living icons and sends nothing until Refresh");
+            _app.Api.RequestsStarted == requests && SkillsView.All.Count == 5 && AllCards() &&
+            lastCheck.Text == "Last sign-in check · —", "Skills opens five preview cards without a request");
 
         Click(shell, "SkillsRefresh");
-        Expect(shell.SkillsRefreshing && !shell.Skills.HasView && AllStatus("Awaiting server check") &&
+        Expect(shell.SkillsRefreshing && !shell.Skills.HasView && AllCards() && _app.Api.RequestsStarted == requests + 1 &&
+            lastCheck.Text == "Last sign-in check · —" &&
             shell.FindChild("SkillsRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
-            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh skills" },
-            "both Skills refresh controls wait for the server before any card changes");
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Check sign-in" },
+            "both Skills sign-in controls wait for the account reply");
         await WaitForIdle(shell);
         Expect(shell.LastSkillsRead is { IsOk: true, ServerDateMs: > 0 } reply && shell.Skills.HasView &&
-            ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && AllStatus("Not started") &&
-            shell.FindChild("SkillsConfirmed", recursive: true, owned: false) is Label confirmedLine &&
-            confirmedLine.Text.StartsWith("Skills confirmed at ", StringComparison.Ordinal),
-            "a confirmed read for the token's account updates every skill card");
+            ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && AllCards() &&
+            lastCheck.Text.StartsWith("Sign-in confirmed at ", StringComparison.Ordinal),
+            "the same-account reply updates the Skills sign-in time");
 
         long confirmed = shell.Skills.ConfirmedAtMs;
         _app.Api.SetBase("http://127.0.0.1:9");
         var down = await shell.RefreshSkills();
         _app.Api.SetBase(_url);
-        Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Skills.ConfirmedAtMs == confirmed && AllStatus("Not started") &&
+        Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Skills.ConfirmedAtMs == confirmed && AllCards() &&
             shell.FindChild("SkillsReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
-            status.Text.Contains("last confirmed skills"), "outage keeps the confirmed skill cards and says why");
+            status.Text.Contains("last confirmed sign-in time"), "outage preserves the Skills sign-in time and explains why");
         Click(shell, "Refresh");
         Expect(shell.SkillsRefreshing && shell.Skills.ConfirmedAtMs == confirmed, "footer refresh keeps the last check until the reply");
         await WaitForIdle(shell);
-        Expect(shell.LastSkillsRead?.IsOk == true && shell.Skills.ConfirmedAtMs >= confirmed, "footer refresh confirms the skills");
+        Expect(shell.LastSkillsRead?.IsOk == true && shell.Skills.ConfirmedAtMs >= confirmed && AllCards(),
+            "the footer confirms sign-in and the skill catalog stays the same");
         Expect(shell.View.ConfirmedAtMs == research && shell.Combat.ConfirmedAtMs == combat && shell.Ledger.Revision == ledger,
             "Skills reads leave stores, research, Combat's sign-in check and the ledger alone");
 
@@ -358,14 +357,15 @@ public partial class ShellCheck : Node
         ApiResult Reply(string id, long at, ApiOutcome outcome = ApiOutcome.Ok, int http = 200) =>
             new(outcome, http, new JsonObject { ["id"] = id, ["name"] = "Shell Check" }, "") { ServerDateMs = at };
         Expect(!gate.Apply(Reply("someone-else", now), me) && !gate.Apply(Reply(me, 0), me) &&
-            !gate.Apply(Reply(me, now, ApiOutcome.Refused, 403), me) && !gate.HasView && gate.Status == "Awaiting server check",
+            !gate.Apply(Reply(me, now, ApiOutcome.Refused, 403), me) && !gate.HasView,
             "Skills ignores other accounts, undated and refused replies");
-        Expect(gate.Apply(Reply(me, now), me) && gate.ConfirmedAtMs == now && gate.Status == "Not started",
-            "a complete Skills read for this account confirms");
+        Expect(gate.Apply(Reply(me, now), me) && gate.ConfirmedAtMs == now &&
+            !gate.Apply(Reply("someone-else", now + 1000), me) && gate.ConfirmedAtMs == now,
+            "a complete account reply confirms and a later mismatched reply preserves the time");
         Click(shell, "Navhome");
     }
 
-    /// <summary>Every skill icon's brightest rendered mark, and its key colour, against its own well.</summary>
+    /// <summary>Sample the main rendered mark against the well, excluding highlights and the border.</summary>
     private void ExpectReadableIcons(AppShell shell, string style)
     {
         var view = GetViewport().GetVisibleRect().Size;
@@ -377,18 +377,23 @@ public partial class ShellCheck : Node
                 continue;
             }
             var scale = new Vector2(_lastShot.GetWidth() / view.X, _lastShot.GetHeight() / view.Y);
-            var r = icon.GetGlobalRect().Grow(-3f);
-            float well = Luminance(icon.WellColor), brightest = 0f;
-            for (float x = r.Position.X; x <= r.End.X; x += 2)
-                for (float y = r.Position.Y; y <= r.End.Y; y += 2)
+            var r = icon.GetGlobalRect().Grow(-6f);
+            var key = icon.KeyColor;
+            float well = Luminance(icon.WellColor), darkestMark = float.PositiveInfinity;
+            int markPixels = 0;
+            for (float x = r.Position.X; x <= r.End.X; x++)
+                for (float y = r.Position.Y; y <= r.End.Y; y++)
                 {
                     int px = (int)(x * scale.X), py = (int)(y * scale.Y);
-                    if (px >= 0 && py >= 0 && px < _lastShot.GetWidth() && py < _lastShot.GetHeight())
-                        brightest = Mathf.Max(brightest, Luminance(_lastShot.GetPixel(px, py)));
+                    if (px < 0 || py < 0 || px >= _lastShot.GetWidth() || py >= _lastShot.GetHeight()) continue;
+                    var pixel = _lastShot.GetPixel(px, py);
+                    if (Mathf.Abs(pixel.R - key.R) > 0.045f || Mathf.Abs(pixel.G - key.G) > 0.045f ||
+                        Mathf.Abs(pixel.B - key.B) > 0.045f) continue;
+                    markPixels++;
+                    darkestMark = Mathf.Min(darkestMark, Luminance(pixel));
                 }
-            float rendered = (brightest + 0.05f) / (well + 0.05f);
-            float key = (Luminance(icon.KeyColor) + 0.05f) / (well + 0.05f);
-            Expect(rendered >= 4.5f && key >= 4.5f, $"{skill.Name} icon ({style}): mark {rendered:0.0}:1, key colour {key:0.0}:1");
+            float rendered = markPixels > 0 ? (darkestMark + 0.05f) / (well + 0.05f) : 0f;
+            Expect(markPixels >= 12 && rendered >= 4.5f, $"{skill.Name} icon ({style}): rendered mark {rendered:0.0}:1 ({markPixels} pixels)");
         }
     }
 
@@ -546,6 +551,9 @@ public partial class ShellCheck : Node
                     await ExpectMotionCadence($"Bank ({style})", outdoorSnow: false);
                 if (scene == BackdropScene.Skills)
                 {
+                    foreach (var skill in SkillsView.All)
+                        ExpectReadable(shell, "Skill" + skill.Kind, $"{skill.Name} card ({style})");
+                    ExpectReadable(shell, "SkillsStatus", $"Skills sign-in card ({style})");
                     ExpectReadableIcons(shell, style);
                     await ExpectIconCadence(shell, style);
                 }

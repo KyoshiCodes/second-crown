@@ -63,19 +63,19 @@ Snowy night palette. Each sidebar section has its own scene.
 
 ## Living skill icons
 
-`SkillIcon.cs` draws each skill's icon in code, inside a dark well (the theme's field colour) with a gold rim:
+`SkillIcon.cs` draws each icon in an opaque well with a gold rim and a silhouette that stays visible through the loop.
 
 | Skill | Motion |
 |---|---|
-| Farming | A sprout grows from the soil, unfolds two leaves, then starts again |
-| Woodcutting | The tree breathes and drops an autumn leaf that drifts down |
-| Mining | A pickaxe winds up and strikes a rock, throwing sparks |
-| Combat | A sword sways on guard with a glint running up the blade |
-| Research | An open book turns a page |
+| Farming | A sprout sways and spreads its leaves |
+| Woodcutting | A leaf slowly drifts from the tree |
+| Mining | A pickaxe eases toward the rock with a faint pair of sparks |
+| Combat | A sword tilts slightly and catches a soft glint |
+| Research | An open book slowly turns a page |
 
-In Snowy night a few flakes fall inside each well. Icons update at most 30 times per second and stop while the
-Skills page is hidden. The self-check holds each icon's brightest drawn pixel and main colour to at least 4.5:1
-against its well in both styles.
+In Snowy night two faint flakes fall near the edges of each well. Icons update at most 30 times per second and
+pause while the Skills page is hidden. The self-check compares rendered pixels in each main mark against its
+well with a 4.5:1 target in both styles.
 
 ## Sign-in
 
@@ -119,12 +119,11 @@ The token is the identity. Every API call sends it as a Bearer header, and no bo
   read-only `GET /me` with the login Bearer token. A complete HTTP 200 reply for that account with the server's
   HTTP `Date` updates the sign-in check time. Pending checks and outages preserve the last confirmed time.
   A 401 returns to sign-in. Hero, Expeditions and Raids are static until combat routes exist.
-- **Skills** shows a three-column grid of cards: Farming, Woodcutting, Mining, Combat and Research. Each card has
-  a living icon, the skill name, a short description and a status line. The server keeps no skill progress yet, so
-  **Refresh skills** in the panel or footer sends read-only `GET /me` with the login Bearer token. A complete HTTP
-  200 reply for that account with the server's HTTP `Date` turns every card from **Awaiting server check** to
-  **Not started**. Pending reads and outages keep the last confirmed cards with the reason, and a 401 returns to
-  sign-in. The Skills check has its own time, separate from Combat's.
+- **Skills** shows a three-column preview of Farming, Woodcutting, Mining, Combat and Research. Each card has
+  a living icon, a skill name and a short description. **Check sign-in** in the panel or footer refreshes the
+  confirmation time through read-only `GET /me` with the login Bearer token. A complete HTTP 200 reply for that
+  account with the server's HTTP `Date` updates the time. Pending reads and outages preserve the last confirmed
+  time, and a 401 returns to sign-in. Skills keeps its own check time. The cards are static pending a skills endpoint.
 - One request runs at a time. The shell accepts valid, persisted snapshots. A Start reply must confirm the selected
   tech and its post-cost balances. A Claim reply must confirm the selected unlock. Refusals, outages and incomplete
   replies keep the last confirmed view and show why in the footer. A 401 returns you to sign-in.
@@ -152,7 +151,7 @@ connection errors, guest and saved-token sign-in, Home refresh, Field Drills' co
 and a successful claim after the 30-second server timer. For Combat it captures both zones in both styles,
 checks that zone changes start zero requests, and verifies the sign-in check, outage retention and validation
 of the account ID and server `Date`.
-For Skills it checks that the cards wait for a confirmed `GET /me`, keep the last check on an outage, and that every living icon is readable and redraws at most 30 times per second in both styles. For Bank it checks the guest's 403 refusal and rejects
+For Skills it verifies the confirmed sign-in time, outage retention, card and icon contrast, and the redraw cap in both styles. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It requires a loopback address and uses
 `user://shell_check_session.json`.
 
@@ -172,7 +171,7 @@ first PowerShell window to stop Node.
 ## Not done yet
 
 - Guild is a placeholder. Combat previews zones and lists planned features.
-- Skills shows cards only: there is no training, XP or level yet, and no server skills route, so the check confirms the account.
+- Skills is a training preview. Levels and XP await a server skills route.
 - Bank is read-only: no enrol, list, buy or cancel yet. A guest account has no ledger.
 - There is no Discord sign-in. Use a token from the web game or a guest.
 - There are no image assets. The crown and the backgrounds are drawn in code.

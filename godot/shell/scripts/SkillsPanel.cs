@@ -1,24 +1,19 @@
-using System.Collections.Generic;
 using Godot;
 
 namespace SecondCrownShell;
 
 /// <summary>
-/// Skills: a Melvor-style grid of skill cards, each with a living <see cref="SkillIcon"/>, its name and a short
-/// status line. The status lines come only from <see cref="AppShell.Skills"/>, the last confirmed skills check:
-/// they wait until the server answers, and a pending or failed check keeps the last confirmed lines.
-/// <b>Refresh skills</b> (here or in the footer) runs <see cref="AppShell.RefreshSkills"/>.
+/// Skills previews training with a grid of living icons. Check sign-in reads the account independently of the cards.
 /// </summary>
 public partial class SkillsPanel : ShellPanel
 {
     public const int Columns = 3;
 
-    private readonly Dictionary<SkillsView.Kind, Label> _status = new();
     private Button _refresh;
     private Label _confirmed, _readStatus;
 
     public override string Title => "Skills";
-    public override string Subtitle => "Train gathering, craft and study skills. Progress will be kept by the server.";
+    public override string Subtitle => "Preview the skills planned for training.";
 
     protected override void Build()
     {
@@ -38,8 +33,8 @@ public partial class SkillsPanel : ShellPanel
         _confirmed.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _confirmed.VerticalAlignment = VerticalAlignment.Center;
         foot.AddChild(_confirmed);
-        _refresh = ShellTheme.Btn("Refresh skills", () => _ = Shell.RefreshSkills(),
-            tooltip: "Ask the server to confirm your skills");
+        _refresh = ShellTheme.Btn("Check sign-in", () => _ = Shell.RefreshSkills(),
+            tooltip: "Verify this account with the server");
         _refresh.Name = "SkillsRefresh";
         _refresh.CustomMinimumSize = new Vector2(138f, 36f);
         _refresh.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -61,13 +56,11 @@ public partial class SkillsPanel : ShellPanel
         var text = ShellTheme.Column(2);
         text.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         text.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        text.AddChild(ShellTheme.Text(skill.Name, "Subheading"));
+        var name = ShellTheme.Text(skill.Name, "Heading");
+        name.Name = "SkillName" + skill.Kind;
+        text.AddChild(name);
         var blurb = ShellTheme.Text(skill.Blurb, "Dim", wrap: true);
         text.AddChild(blurb);
-        var status = ShellTheme.Text("", "Caption");
-        status.Name = "SkillStatus" + skill.Kind;
-        _status[skill.Kind] = status;
-        text.AddChild(status);
         row.AddChild(text);
         return card;
     }
@@ -81,15 +74,14 @@ public partial class SkillsPanel : ShellPanel
     public override void OnViewChanged()
     {
         var v = Shell.Skills;
-        foreach (var label in _status.Values) label.Text = v.Status;
         _refresh.Disabled = Shell.Busy;
         _confirmed.Text = v.HasView
-            ? $"Skills confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}"
-            : "Last skills check · —";
+            ? $"Sign-in confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}"
+            : "Last sign-in check · —";
         var last = Shell.LastSkillsRead;
         _readStatus.ThemeTypeVariation = Shell.SkillsRefreshing ? "Dim" : "Bad";
-        _readStatus.Text = Shell.SkillsRefreshing ? "Asking the server…"
-            : last is { IsOk: false } ? last.Message + (v.HasView ? " Showing the last confirmed skills." : "")
+        _readStatus.Text = Shell.SkillsRefreshing ? "Checking sign-in…"
+            : last is { IsOk: false } ? last.Message + (v.HasView ? " Showing the last confirmed sign-in time." : "")
             : "";
         _readStatus.Visible = _readStatus.Text.Length > 0;
     }

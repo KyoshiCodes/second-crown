@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-01 — Skills card and icon polish
+
+- Made the skill titles easier to scan and kept each icon's main silhouette visible throughout its loop. Slowed the pickaxe and falling leaf, softened the sparks and sword glint, and moved two faint snowflakes to the edges of the icon well.
+- Both Skills refresh controls now read **Check sign-in**. A valid account reply updates the confirmation time while the training cards remain a static preview.
+- Extended the windowed check to measure each card and the rendered main marks in both styles and to verify that refused or incomplete account replies leave the last confirmation intact.
+
 ## 2026-12-01 — Godot shell Skills panel
 
 - **Skills panel** (`godot/shell/scripts/SkillsPanel.cs`) replaces the Skills placeholder. A three-column grid of cards for Farming, Woodcutting, Mining, Combat and Research, each with a living icon, name, short description and status line, above a status card with **Refresh skills**. The sidebar entry no longer says soon.

@@ -29,7 +29,7 @@ public partial class AppShell : Control
     public CombatView Combat { get; } = new();
     public ApiResult LastCombatRead { get; private set; }
     public bool CombatRefreshing { get; private set; }
-    /// <summary>The last confirmed skills check from the Skills panel (GET /me until the server keeps skills).</summary>
+    /// <summary>The last confirmed sign-in check from the Skills panel (GET /me).</summary>
     public SkillsView Skills { get; } = new();
     public ApiResult LastSkillsRead { get; private set; }
     public bool SkillsRefreshing { get; private set; }
@@ -238,10 +238,9 @@ public partial class AppShell : Control
         // SetPressedNoSignal bypasses the ButtonGroup, so set every entry explicitly.
         foreach (var (key, button) in _nav) button.SetPressedNoSignal(key == id);
         Current = panel;
-        _refresh.Text = panel switch { BankPanel => "Refresh ledger", CombatPanel => "Check sign-in", SkillsPanel => "Refresh skills", _ => "Refresh" };
+        _refresh.Text = panel switch { BankPanel => "Refresh ledger", CombatPanel or SkillsPanel => "Check sign-in", _ => "Refresh" };
         _refresh.TooltipText = panel is BankPanel ? "Fetch the confirmed practice ledger from the server"
-            : panel is CombatPanel ? "Verify this account with the server"
-            : panel is SkillsPanel ? "Ask the server to confirm your skills"
+            : panel is CombatPanel or SkillsPanel ? "Verify this account with the server"
             : "Fetch the confirmed stores and research from the server";
         App.SetScene(SceneFor(id));
         SetDetail(null);
@@ -377,14 +376,13 @@ public partial class AppShell : Control
         return r;
     }
 
-    /// <summary>Confirms the Skills panel through GET /me with the login token: the server keeps no skill progress
-    /// yet, so a complete reply for this account confirms that none has started. Failures keep the last check.</summary>
+    /// <summary>Checks sign-in from Skills with GET /me. The skill catalog is independent of this read.</summary>
     public async Task<ApiResult> RefreshSkills()
     {
         if (Busy) return null;
         SkillsRefreshing = true;
         SetBusy(true);
-        SetStatus("Asking the server for your skills…");
+        SetStatus("Checking sign-in with the server…");
         var r = await App.Api.Me(App.Api.Token);
         if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
         SkillsRefreshing = false;
@@ -397,11 +395,11 @@ public partial class AppShell : Control
         if (r.IsOk && !Skills.Apply(r, App.Session.AccountId))
             r = new ApiResult(ApiOutcome.Unavailable, r.Http, null, "The server reply did not confirm this account.");
         LastSkillsRead = r;
-        string retained = Skills.HasView ? "\nShowing the last confirmed skills." : "";
+        string retained = Skills.HasView ? "\nShowing the last confirmed sign-in time." : "";
         switch (r.Outcome)
         {
             case ApiOutcome.Ok:
-                SetStatus($"Skills confirmed at {ShellTheme.Clock(Skills.ConfirmedAtMs)}", Tone.Good);
+                SetStatus($"Sign-in confirmed at {ShellTheme.Clock(Skills.ConfirmedAtMs)}", Tone.Good);
                 break;
             case ApiOutcome.Refused:
                 SetStatus("Refused: " + r.Message + retained, Tone.Bad);
