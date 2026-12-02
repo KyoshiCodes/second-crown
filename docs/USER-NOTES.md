@@ -4,11 +4,10 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-02 — Inventory in the Godot client
 
-- Open **Inventory** under **Hold** to see everything you hold as cards: Food, Wood, Stone and Gold from your stores, and Banners and Relics from the practice vault.
-- Each card has a small animated icon. The Banners pennant ripples on its pole and the Relics gem glows softly. All the icons stay easy to see in **Day** and **Snowy night**.
-- The line under each amount says what changed since the previous confirmed update, in green for gains and amber for spending.
-- Press **Refresh inventory** on the page or in the footer. The cards keep their old numbers until the server confirms the new ones. If the server refuses or cannot be reached, the footer says why.
-- The practice vault is only for accounts signed in with Discord. As a guest, Banners and Relics say **Vault not open to this account**.
+- Open **Inventory** under **Hold**. The **Store** badges mark Food, Wood, Stone and Gold, and the **Vault** badges mark Banners and Relics. The pennant and gem animate more gently in **Day** and **Snowy night**.
+- The line under each amount shows what changed since the previous confirmed update. Gains are green and decreases are amber.
+- Press **Refresh inventory** on the page or in the footer. After both requests finish, the confirmed amounts update together with Home and Bank. If a request fails, that card keeps its prior amount and the footer says why.
+- Guest vault cards say **Requires Discord**. Sign in with a game token from a Discord-linked account to check a practice vault.
 
 ## 2026-12-02 — Home resource cards in the Godot client
 

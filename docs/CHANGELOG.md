@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Inventory readability and refresh polish
+
+- Made **Store** and **Vault** badges clearer and put both confirmation times above the cards. Guest vault cards explain the Discord requirement even before a refresh.
+- Publish confirmed Store and Vault results together at the end of a refresh. A partial failure keeps the previous value for that source and explains both outcomes in the footer.
+- Brightened the Banners pennant and softened its ripple and moving fold. Dimmed the Relics halo and replaced the orbiting mote's brightness jump with a gentle fade.
+
 ## 2026-12-02 — Godot shell Inventory panel and living item icons
 
 - **Inventory panel** (new `godot/shell/scripts/InventoryPanel.cs`). New **Inventory** sidebar entry under **Hold**. It holds a three-column `InventoryGrid` of `InventoryCard_<item>` cards for Food, Wood, Stone, Gold, Banners and Relics. Each card has a living icon, the item name, a **Store** or **Vault** tag, the confirmed amount (`InventoryAmount_<item>`) and a status line (`InventoryStatus_<item>`): **Not confirmed yet**, **No server stores yet**, **First confirmed update**, **No change since last update**, **+n / −n since last update**, **No practice vault yet**, **Vault not open to this account** or **Vault not confirmed yet**. The header shows when the stores and vault were last confirmed.

@@ -88,8 +88,8 @@ well with a 4.5:1 target in both styles.
 | Wood | Timber log | A soft glint crosses the end grain and the sprout sways |
 | Stone | Ashlar block | A soft highlight and faint dust pass over the block |
 | Gold | Coin over a stack | The coin turns gently with its crown visible |
-| Banners (Inventory) | Crimson swallowtail pennant with a gold chevron | The cloth ripples on its pole and a soft fold shadow travels along it |
-| Relics (Inventory) | Violet reliquary gem on a gold stand | A soft halo breathes and a gold mote circles slowly |
+| Banners (Inventory) | Crimson swallowtail pennant with a gold chevron | A gentle ripple and softly fading fold cross the cloth |
+| Relics (Inventory) | Violet reliquary gem on a gold stand | A dim halo pulses and a faint gold mote traces a slow orbit |
 
 Resource icons add one faint flake at the edge of each well in Snowy night, redraw at most 30 times per second and
 pause while their page is hidden. The main mark stays fully drawn through every loop, and the self-check holds it to 4.5:1
@@ -156,14 +156,14 @@ Confirming clears the saved account and token and leaves the server address and 
   saw that listing state in a confirmed read, since ledger entries carry no event timestamp.
 - Sign in with a game token from a Discord-linked account to access the practice ledger. A guest's refresh gets
   a 403 with the reason below the vault balances. An enrolled account gets balances. A 401 returns to sign-in.
-- **Inventory** shows six item cards in a three-column grid: Food, Wood, Stone and Gold (tagged **Store**) from the
-  confirmed store copy, and Banners and Relics (tagged **Vault**) from the confirmed practice vault. Each card has a
-  living icon, the amount and the signed change between the two latest confirmed snapshots. **Refresh inventory**
+- **Inventory** under **Hold** shows six item cards in a three-column grid. Food, Wood, Stone and Gold use
+  **Store** badges. Banners and Relics use **Vault** badges. Each card shows a living icon, the confirmed amount
+  and the signed change between the two latest confirmed snapshots. **Refresh inventory**
   in the panel or footer sends the login Bearer token on read-only `POST /api/research/fetch`, then read-only
-  `GET /auction`, as one busy step. Each card changes only after its own source passes the same confirmation as Home
-  or Bank. A guest's vault read is refused, so Banners and Relics say **Vault not open to this account** while the
-  store cards still update. The footer reports both halves. Pending reads and outages keep every card, and a 401
-  returns to sign-in.
+  `GET /auction`. The cards keep their previous values until both requests finish. The shell applies each confirmed
+  reply to its shared view, so Inventory, Home and Bank see the same balances. A failed reply leaves that source's
+  previous snapshot visible. The footer reports separate Store and Vault outcomes. Guest vault cards say
+  **Requires Discord**. A 401 returns to sign-in before either result is published.
 - **Combat** previews **Forest** and **Mountain pass**. The gold selection shows the current preview. Switching
   starts zero requests and the choice lasts for the session. **Check sign-in** in the panel or footer sends
   read-only `GET /me` with the login Bearer token. A complete HTTP 200 reply for that account with the server's
@@ -209,8 +209,9 @@ The windowed check captures every background in both styles after the scene fade
 of at least 7:1, enabled button labels of at least 4.5:1, and the motion redraw cap. It also checks wrong-token and
 connection errors and guest and saved-token sign-in. For Home it checks a pending and confirmed Stone change,
 equal-timestamp replies, a footer refresh outage, and card and icon contrast and redraws in both styles.
-For Inventory it checks a pending and confirmed Gold change, the guest's refused vault, that the other panels'
-confirmed times stay put, a footer refresh outage, vault fixtures, and all six cards and icon marks in both styles.
+For Inventory it checks that the shared Gold balance waits through both requests, then updates even if the guest
+vault is refused. It checks a footer-refresh outage, vault fixtures and all six cards and icons in both styles.
+The optional Discord-linked account also checks that a failed refresh retains confirmed vault cards.
 For Research it presses Start and Claim on Field Drills, checks missing or short stores, confirms the cost,
 checks an early refusal and retries a failed claim after the 30-second server timer. It samples every tech card
 and icon mark and the icon redraw cap in both styles. For Combat it captures both zones in both styles,

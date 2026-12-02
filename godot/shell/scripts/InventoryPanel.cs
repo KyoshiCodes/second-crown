@@ -13,7 +13,7 @@ public sealed record InventoryRead(ApiResult Stores, ApiResult Vault);
 /// and a short status line. Food, Wood, Stone and Gold come from the confirmed store copy (<see cref="ServerView"/>);
 /// Banners and Relics come from the confirmed practice vault (<see cref="LedgerView.Vault"/>). "Refresh inventory"
 /// (here and in the bottom bar) runs <see cref="AppShell.RefreshInventory"/>: both reads use the login token as the
-/// Bearer identity, and each card changes only after its own source is confirmed. Nothing is computed locally.
+/// Bearer identity, and each card draws from its own confirmed source.
 /// </summary>
 public partial class InventoryPanel : ShellPanel
 {
@@ -33,7 +33,7 @@ public partial class InventoryPanel : ShellPanel
     private Button _refresh;
 
     public override string Title => "Inventory";
-    public override string Subtitle => "Everything the server has confirmed you hold.";
+    public override string Subtitle => "Hold stores and practice vault balances.";
 
     protected override void Build()
     {
@@ -43,15 +43,9 @@ public partial class InventoryPanel : ShellPanel
         page.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         scroll.AddChild(page);
 
-        var head = ShellTheme.RowBox(10);
-        var heading = ShellTheme.Text("Storage", "Subheading");
-        heading.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        head.AddChild(heading);
-        _confirmed = ShellTheme.Text("Not confirmed yet", "Dim");
+        _confirmed = ShellTheme.Text("", "Dim", wrap: true);
         _confirmed.Name = "InventoryConfirmed";
-        _confirmed.VerticalAlignment = VerticalAlignment.Center;
-        head.AddChild(_confirmed);
-        page.AddChild(head);
+        page.AddChild(_confirmed);
 
         var grid = new GridContainer { Name = "InventoryGrid", Columns = Columns, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         grid.AddThemeConstantOverride("h_separation", 12);
@@ -64,10 +58,10 @@ public partial class InventoryPanel : ShellPanel
             "Ask the server for the confirmed stores and practice vault");
         _refresh.Name = "InventoryRefresh";
         _refresh.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-        _refresh.CustomMinimumSize = new Vector2(160f, 36f);
+        _refresh.CustomMinimumSize = new Vector2(178f, 36f);
         foot.AddChild(_refresh);
-        var note = ShellTheme.Text("Food, Wood, Stone and Gold are your hold's stores. Banners and Relics sit in the practice vault, " +
-            "which the server keeps only for Discord accounts.", "Dim", wrap: true);
+        var note = ShellTheme.Text("Vault balances come from the practice exchange. Sign in with a Discord-linked game token to access it.",
+            "Dim", wrap: true);
         note.Name = "InventoryNote";
         note.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         note.VerticalAlignment = VerticalAlignment.Center;
@@ -103,9 +97,10 @@ public partial class InventoryPanel : ShellPanel
         name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         name.VerticalAlignment = VerticalAlignment.Center;
         top.AddChild(name);
+        var badge = new PanelContainer { ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Ignore };
         var source = ShellTheme.Text(fromVault ? "Vault" : "Store", "Dim");
-        source.VerticalAlignment = VerticalAlignment.Center;
-        top.AddChild(source);
+        badge.AddChild(source);
+        top.AddChild(badge);
         col.AddChild(top);
 
         var amount = ShellTheme.Text("—", "ResourceAmount");
@@ -132,16 +127,18 @@ public partial class InventoryPanel : ShellPanel
     {
         var v = Shell.View;
         var ledger = Shell.Ledger;
+        bool guest = Shell.App.Session.Kind == "guest";
         _stores.Observe(v);
         _vault.Observe(ledger);
         _refresh.Disabled = Shell.Busy;
+        _refresh.Text = Shell.InventoryRefreshing ? "Refreshing inventory…" : "Refresh inventory";
 
         foreach (var (item, fromVault) in Items)
         {
             long? amount = fromVault ? VaultAmount(ledger, item) : v.Stores == null ? null : v.Have(item);
             _amounts[item].Text = amount?.ToString("N0") ?? "—";
             long? change = fromVault ? _vault.Change(item) : _stores.Change(item);
-            string idle = fromVault ? VaultIdle(ledger, Shell.LastLedgerRead)
+            string idle = fromVault ? VaultIdle(ledger, guest)
                 : v.Stores != null ? "First confirmed update" : v.HasView ? "No server stores yet" : "Not confirmed yet";
             (_status[item].Text, _status[item].ThemeTypeVariation) = change switch
             {
@@ -152,9 +149,10 @@ public partial class InventoryPanel : ShellPanel
             };
         }
 
-        string stores = v.HasView ? $"Stores {ShellTheme.Clock(v.ConfirmedAtMs)}" : "Stores not confirmed";
-        string vault = ledger.HasView ? $"Vault {ShellTheme.Clock(ledger.ConfirmedAtMs)}" : "Vault not confirmed";
-        _confirmed.Text = Shell.InventoryRefreshing && !v.HasView && !ledger.HasView ? "Asking the server…" : $"{stores} · {vault}";
+        string stores = v.HasView ? $"Stores confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}" : "Stores awaiting confirmation";
+        string vault = ledger.HasView ? $"Vault confirmed at {ShellTheme.Clock(ledger.ConfirmedAtMs)}"
+            : guest ? "Vault requires Discord" : "Vault awaiting confirmation";
+        _confirmed.Text = $"{stores}  ·  {vault}";
     }
 
     /// <summary>The vault item's confirmed amount, or null while the vault is unconfirmed or not enrolled.</summary>
@@ -162,10 +160,9 @@ public partial class InventoryPanel : ShellPanel
         ledger.Vault != null && ledger.Vault.TryGetValue(item.ToLowerInvariant(), out var text) &&
         long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
 
-    private static string VaultIdle(LedgerView ledger, ApiResult last) =>
+    private static string VaultIdle(LedgerView ledger, bool guest) =>
         ledger.HasView ? ledger.Vault == null ? "No practice vault yet" : "First confirmed update"
-        : last?.Outcome == ApiOutcome.Refused ? "Vault not open to this account"
-        : last != null ? "Vault not confirmed yet" : "Not confirmed yet";
+        : guest ? "Requires Discord" : "Not confirmed yet";
 }
 
 /// <summary>Compares the two latest confirmed vault snapshots (Inventory's Banners and Relics change labels).</summary>

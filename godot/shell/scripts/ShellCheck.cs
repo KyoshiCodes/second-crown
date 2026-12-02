@@ -315,7 +315,7 @@ public partial class ShellCheck : Node
         Click(shell, "Navinventory");
         await Frames();
         Expect(_app.Backdrop.Scene == BackdropScene.Hold && AllInventoryCards(shell) && InventoryAmount(shell, "Stone") == "60" &&
-            InventoryAmount(shell, "Banners") == "—" && InventoryStatus(shell, "Relics") == "Not confirmed yet" &&
+            InventoryAmount(shell, "Banners") == "—" && InventoryStatus(shell, "Relics") == "Requires Discord" &&
             shell.LastInventoryRead == null && !shell.Busy &&
             shell.FindChild("Refresh", recursive: true, owned: false) is Button { Text: "Refresh inventory" },
             "Inventory shows six item cards with living icons, the confirmed stores, and sends nothing on open");
@@ -334,7 +334,15 @@ public partial class ShellCheck : Node
             shell.FindChild("InventoryRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
             shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh inventory" },
             "both Inventory refresh controls wait while the confirmed Gold card stays visible");
+        bool held = true;
+        while (shell.InventoryRefreshing)
+        {
+            held &= shell.View.Have("Gold") == 300 && HomeAmount(shell, "Gold") == "300" &&
+                InventoryAmount(shell, "Gold") == "300";
+            await Frames(1);
+        }
         await WaitForIdle(shell);
+        Expect(held, "Inventory holds the shared store view through both requests");
         var read = shell.LastInventoryRead;
         Expect(_app.Api.RequestsStarted == requests + 2 && read?.Stores.IsOk == true && shell.View.ConfirmedAtMs > storesAt &&
             InventoryAmount(shell, "Gold") == "320" && InventoryStatus(shell, "Gold") == "+20 since last update" &&
@@ -342,9 +350,11 @@ public partial class ShellCheck : Node
             InventoryStatus(shell, "Stone") == "No change since last update" && HomeAmount(shell, "Gold") == "320",
             "a confirmed Inventory Refresh updates the Gold card and Home together");
         Expect(read?.Vault?.Outcome == ApiOutcome.Refused && shell.LastLedgerRead == read.Vault && !shell.Ledger.HasView &&
-            InventoryAmount(shell, "Banners") == "—" && InventoryStatus(shell, "Banners") == "Vault not open to this account" &&
-            InventoryStatus(shell, "Relics") == "Vault not open to this account",
-            $"a refused vault read leaves Banners and Relics unconfirmed and says so ({read?.Vault?.Message})");
+            InventoryAmount(shell, "Banners") == "—" && InventoryStatus(shell, "Banners") == "Requires Discord" &&
+            InventoryStatus(shell, "Relics") == "Requires Discord" &&
+            shell.FindChild("Status", recursive: true, owned: false) is Label { Text: var outcome } &&
+            outcome.Contains("Stores confirmed\nPractice vault requires a Discord-linked account.", StringComparison.Ordinal),
+            "a refused guest vault read reports why beside the successful stores result");
         Expect(shell.Combat.ConfirmedAtMs == combat && shell.Skills.ConfirmedAtMs == skills && shell.Guild.ConfirmedAtMs == guild &&
             shell.Settings.ConfirmedAtMs == settings, "an Inventory read leaves Combat, Skills, Guild and Settings alone");
         CheckVaultTrend();
@@ -375,6 +385,7 @@ public partial class ShellCheck : Node
         Expect(shell.LastInventoryRead is { Stores.Outcome: ApiOutcome.Unavailable, Vault.Outcome: ApiOutcome.Unavailable } &&
             shell.View.ConfirmedAtMs == storesAt && InventoryAmount(shell, "Gold") == "320" &&
             InventoryStatus(shell, "Gold") == "+20 since last update" &&
+            InventoryStatus(shell, "Relics") == "Requires Discord" &&
             shell.FindChild("Status", recursive: true, owned: false) is Label { Text: var line } &&
             line.StartsWith("Stores unavailable", StringComparison.Ordinal) &&
             shell.FindChild("InventoryRefresh", recursive: true, owned: false) is Button { Disabled: false },
@@ -992,6 +1003,18 @@ public partial class ShellCheck : Node
             InventoryAmount(shell, "Banners") == InventoryPanel.VaultAmount(shell.Ledger, "Banners")?.ToString("N0") &&
             InventoryAmount(shell, "Relics") == InventoryPanel.VaultAmount(shell.Ledger, "Relics")?.ToString("N0"),
             "a Discord account's Inventory shows the confirmed vault Banners and Relics");
+        var vault = shell.Ledger.Vault;
+        var amount = InventoryAmount(shell, "Banners");
+        var bannerStatus = InventoryStatus(shell, "Banners");
+        _app.Api.SetBase("http://127.0.0.1:9");
+        Click(shell, "Refresh");
+        await WaitForIdle(shell);
+        _app.Api.SetBase(_url);
+        Expect(shell.LastInventoryRead is { Stores.Outcome: ApiOutcome.Unavailable, Vault.Outcome: ApiOutcome.Unavailable } &&
+            ReferenceEquals(shell.Ledger.Vault, vault) && InventoryAmount(shell, "Banners") == amount &&
+            InventoryStatus(shell, "Banners") == bannerStatus,
+            "an unavailable Inventory refresh preserves the confirmed vault amount and change");
+        Click(shell, "Navbank");
         _app.Api.Token = "not-a-real-token";
         var expired = await shell.RefreshLedger();
         Expect(expired?.Outcome == ApiOutcome.SignIn && _app.Screen is LoginScreen && !_app.Session.HasToken, "a Bank 401 clears the session");

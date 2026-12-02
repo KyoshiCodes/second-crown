@@ -415,8 +415,8 @@ public partial class AppShell : Control
     /// <summary>
     /// Inventory: two read-only calls under one busy section, both with the login token as the Bearer identity.
     /// POST /api/research/fetch replaces the store copy (Food, Wood, Stone, Gold) and GET /auction replaces the
-    /// practice vault (Banners, Relics) — each only when its own reply is confirmed for this account, exactly as Home
-    /// and Bank apply them. A refused or failed half keeps that half's last confirmed view. A 401 returns to sign-in.
+    /// practice vault (Banners, Relics). Apply each validated reply after both requests finish, so shared panels
+    /// and the HUD publish together. A refused or failed half keeps its last confirmed view.
     /// </summary>
     public async Task<InventoryRead> RefreshInventory()
     {
@@ -434,10 +434,6 @@ public partial class AppShell : Control
             App.SignOut(stores.Message);
             return new InventoryRead(stores, null);
         }
-        if (stores.IsOk && !View.Apply(stores, fetch, null))
-            stores = new ApiResult(ApiOutcome.Unavailable, stores.Http, null, "The server reply did not confirm the store copy.");
-        if (stores.IsOk) UpdateStores();
-
         var vault = await App.Api.Ledger();
         if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return null;
         InventoryRefreshing = false;
@@ -447,6 +443,9 @@ public partial class AppShell : Control
             App.SignOut(vault.Message);
             return new InventoryRead(stores, vault);
         }
+        if (stores.IsOk && !View.Apply(stores, fetch, null))
+            stores = new ApiResult(ApiOutcome.Unavailable, stores.Http, null, "The server reply did not confirm the store copy.");
+        if (stores.IsOk) UpdateStores();
         if (vault.IsOk && !Ledger.Apply(vault, App.Session.AccountId))
             vault = new ApiResult(ApiOutcome.Unavailable, vault.Http, null, "The server reply did not confirm a vault for this account.");
         LastLedgerRead = vault;
@@ -460,7 +459,10 @@ public partial class AppShell : Control
             _ => $"{what} unavailable: {r.Message}",
         };
         var tone = stores.IsOk && vault.IsOk ? Tone.Good : stores.IsOk || vault.IsOk ? Tone.Neutral : Tone.Bad;
-        SetStatus($"{Half("Stores", stores)} · {Half("Vault", vault)}", tone);
+        string vaultStatus = vault is { Outcome: ApiOutcome.Refused, Http: 403 } && App.Session.Kind == "guest"
+            ? "Practice vault requires a Discord-linked account."
+            : Half("Vault", vault);
+        SetStatus($"{Half("Stores", stores)}\n{vaultStatus}", tone);
         foreach (var p in _panels.Values) p.OnViewChanged();
         return read;
     }
