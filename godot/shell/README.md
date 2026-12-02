@@ -6,7 +6,7 @@ that talk to the existing Node server. It is a separate Godot project. It does n
 
 **Day** uses dusk-brown panels over dusk scenes. **Snowy night** uses slate panels over night scenes, with snow outside and in the windows. Both styles
 use gold keyboard focus and selection accents, with a green primary action. The top bar shows the account and
-confirmed balances. Open **Home**, **Research** or **Bank** under **Hold**, **Skills** under **Training**, or **Guild** under **Realm**, on the left. Research details sit to the right,
+confirmed balances. Open **Home**, **Research** or **Bank** under **Hold**, **Skills** under **Training**, or **Guild** under **Realm**, and **Settings** under **Other**, on the left. Research details sit to the right,
 with actions and server messages along the bottom.
 
 ## Open and run
@@ -33,7 +33,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/login.tscn` | `LoginScreen.cs` | Centred sign-in modal: server address, game token, or guest. |
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
-Panels (plain C# nodes inside the shell): `HomePanel`, `ResearchPanel`, `BankPanel` (with `LedgerView`), `SettingsPanel`, `CombatPanel` (zone switcher and
+Panels (plain C# nodes inside the shell): `HomePanel`, `ResearchPanel`, `BankPanel` (with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone switcher and
 confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, with `SkillsView`), `GuildPanel` (status line and member list, with `GuildView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
@@ -50,7 +50,7 @@ Snowy night palette. Each sidebar section has its own scene.
 | Guild | Great hall with pillars, long banners and a still ember bed | Short, softly fading ember trails, a steady hearth glow and subtle banner sway |
 | Combat | Forest or mountain pass. Pick with the zone switcher for the current session | Soft mist, sparse leaves or fireflies, subdued campfire |
 | Skills | The forest | Lighter mist, leaves or fireflies |
-| Settings | Quiet study: window, desk, candle | Dust in the light, slow candle flicker |
+| Settings | Quiet study: draped window, wall shelf, desk, candle | Six faint, slow motes and a steady candle; window snow at night |
 | Bank | Vault and counting house with a lower-set door, strongroom shelves, counting table and barred window | Steady vault glow, soft lanterns, sparse dust and slow coin glints, with window snow at night |
 
 - **Layers.** The still layer redraws on scene, style or window size changes. The backdrop and outdoor snow update
@@ -129,6 +129,11 @@ The token is the identity. Every API call sends it as a Bearer header, and no bo
   with the same account ID, a nonblank name and the server's HTTP `Date` confirms the name and time. Pending reads
   and outages preserve the previous confirmation, and a 401 returns to sign-in. Roster access awaits a read-only
   endpoint because `/api/guild/fetch` can settle raids and mark defender notices read.
+- **Settings** shows the account name (or **Guest**), kind and ID, server address and **Last confirmed sign-in**.
+  The summary starts from the sign-in reply and changes only after **Check sign-in** (panel or footer) gets a
+  complete HTTP 200 `GET /me` for the same account, with a name and the server's HTTP `Date`. Pending reads and
+  outages keep the previous summary, and a 401 returns to sign-in. **Log out** asks for confirmation; **Stay signed
+  in** keeps everything. The Day / Snowy night style buttons sit below.
 - One request runs at a time. The shell accepts valid, persisted snapshots. A Start reply must confirm the selected
   tech and its post-cost balances. A Claim reply must confirm the selected unlock. Refusals, outages and incomplete
   replies keep the last confirmed view and show why in the footer. A 401 returns you to sign-in.
@@ -158,7 +163,8 @@ checks that zone changes start zero requests, and verifies the sign-in check, ou
 of the account ID and server `Date`.
 For Skills it verifies confirmed sign-in, outage retention, card and icon contrast and the redraw cap. For Guild
 it checks account confirmation, roster availability, outage retention, card contrast and the redraw cap in both
-styles. For Bank it checks the guest's 403 refusal and rejects
+styles. For Settings it checks the sign-in seed, confirmed refresh, outage retention, Log out cancel and confirm,
+card contrast and the redraw cap in both styles. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It requires a loopback address and uses
 `user://shell_check_session.json`.
 

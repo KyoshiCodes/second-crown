@@ -13,7 +13,8 @@ namespace SecondCrownShell;
 ///   login (day + night) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
 ///   saved-token sign-in · Home refresh · Research start · early claim refused · confirmed claim · Bank ledger read
 ///   (guest refusal and fixture replies through the confirmation gate) · Combat sign-in check (GET /me) and zone
-///   switch · Skills sign-in check with living icons · Guild sign-in check and roster availability · log out.
+///   switch · Skills sign-in check with living icons · Guild sign-in check and roster availability · Settings account
+///   summary, sign-in check and confirmed log out.
 /// A local Discord test token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN also checks confirmed reads and outage retention.
 /// It also checks contrast on every living background in both styles and measures decorative redraws.
 /// It reports test stores (POST /api/guild/stores) to the loopback server so a start can be paid.
@@ -180,6 +181,7 @@ public partial class ShellCheck : Node
         await Combat(shell);
         await Skills(shell);
         await Guild(shell);
+        await Settings(shell);
         await Backgrounds(shell);
 
         _app.Api.Token = "not-a-real-token";
@@ -189,10 +191,20 @@ public partial class ShellCheck : Node
         if (_app.Screen is not LoginScreen signedOut) return;
         r = await signedOut.SubmitToken(token);
         Expect(r?.IsOk == true && _app.Screen is AppShell && _app.Session.AccountId == id, "pasted token signs back in to the same account");
+        if (_app.Screen is not AppShell again) return;
+        Expect(again.Settings.HasView && again.Settings.FromSignIn && again.Settings.ConfirmedAtMs == r.ServerDateMs,
+            "the token sign-in reply seeds Settings' last confirmed sign-in");
 
-        _app.SignOut();
+        Click(again, "Navsettings");
         await Frames();
-        Expect(_app.Screen is LoginScreen && !_app.Session.HasToken, "log out returns to sign-in and forgets the token");
+        Click(again, "SettingsLogout");
+        await Frames();
+        var confirmLogout = (ConfirmationDialog)again.FindChild("SettingsLogoutConfirm", recursive: true, owned: false);
+        Expect(confirmLogout.Visible && _app.Screen == again && _app.Session.HasToken, "Settings log out waits for confirmation");
+        confirmLogout.GetOkButton().EmitSignal(Button.SignalName.Pressed);
+        await Frames();
+        Expect(_app.Screen is LoginScreen && !_app.Session.HasToken && _app.SignInReply == null,
+            "confirmed log out returns to sign-in and forgets the token");
 
         string bankToken = OS.GetEnvironment("SECOND_CROWN_SHELL_TEST_BANK_TOKEN");
         if (!string.IsNullOrWhiteSpace(bankToken)) await SignedInBank(bankToken);
@@ -429,6 +441,86 @@ public partial class ShellCheck : Node
         Click(shell, "Navhome");
     }
 
+    /// <summary>
+    /// Settings shows the account summary seeded from the sign-in reply, replaces it only after a confirmed GET /me,
+    /// keeps it through an outage, and asks before Log out clears anything.
+    /// </summary>
+    private async Task Settings(AppShell shell)
+    {
+        long research = shell.View.ConfirmedAtMs;
+        long combat = shell.Combat.ConfirmedAtMs;
+        long skills = shell.Skills.ConfirmedAtMs;
+        long guild = shell.Guild.ConfirmedAtMs;
+        int ledger = shell.Ledger.Revision;
+        int requests = _app.Api.RequestsStarted;
+        Click(shell, "Navsettings");
+        await Frames();
+        var name = (Label)shell.FindChild("SettingsName", recursive: true, owned: false);
+        var server = (Label)shell.FindChild("SettingsServer", recursive: true, owned: false);
+        var line = (Label)shell.FindChild("SettingsConfirmed", recursive: true, owned: false);
+        Expect(_app.Backdrop.Scene == BackdropScene.Settings && !shell.Busy && _app.Api.RequestsStarted == requests &&
+            shell.Settings.HasView && shell.Settings.FromSignIn && shell.Settings.AccountName == _app.Session.Name &&
+            name.Text == _app.Session.Name && server.Text == _url && line.Text.EndsWith(" · at sign-in", StringComparison.Ordinal),
+            "Settings opens with the sign-in's confirmed account summary and sends no request");
+
+        long signedIn = shell.Settings.ConfirmedAtMs;
+        string signedInLine = line.Text;
+        Click(shell, "SettingsRefresh");
+        Expect(shell.SettingsRefreshing && shell.Settings.ConfirmedAtMs == signedIn && shell.Settings.FromSignIn &&
+            line.Text == signedInLine && _app.Api.RequestsStarted == requests + 1 &&
+            shell.FindChild("SettingsRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Check sign-in" },
+            "Settings keeps the summary unchanged while the server reply is pending");
+        await WaitForIdle(shell);
+        Expect(shell.LastSettingsRead is { IsOk: true, ServerDateMs: > 0 } reply &&
+            ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Settings.ConfirmedAtMs >= signedIn &&
+            !shell.Settings.FromSignIn && line.Text.EndsWith(" · Check sign-in", StringComparison.Ordinal),
+            "a confirmed GET /me updates Settings' last confirmed sign-in");
+
+        long confirmed = shell.Settings.ConfirmedAtMs;
+        string confirmedLine = line.Text;
+        _app.Api.SetBase("http://127.0.0.1:9");
+        var down = await shell.RefreshSettings();
+        _app.Api.SetBase(_url);
+        Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Settings.ConfirmedAtMs == confirmed && line.Text == confirmedLine &&
+            shell.FindChild("SettingsReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
+            status.Text.Contains("last confirmed sign-in time"), "outage keeps Settings' confirmed summary and explains why");
+        Click(shell, "Refresh");
+        Expect(shell.SettingsRefreshing && shell.Settings.ConfirmedAtMs == confirmed, "footer Check sign-in waits for the server in Settings");
+        await WaitForIdle(shell);
+        Expect(shell.LastSettingsRead?.IsOk == true && shell.Settings.ConfirmedAtMs >= confirmed, "the footer confirms Settings' sign-in");
+        Expect(shell.View.ConfirmedAtMs == research && shell.Combat.ConfirmedAtMs == combat && shell.Skills.ConfirmedAtMs == skills &&
+            shell.Guild.ConfirmedAtMs == guild && shell.Ledger.Revision == ledger,
+            "Settings reads leave stores, research, Combat, Skills and Guild checks and the ledger alone");
+
+        int beforeLogout = _app.Api.RequestsStarted;
+        Click(shell, "SettingsLogout");
+        await Frames();
+        var dialog = (ConfirmationDialog)shell.FindChild("SettingsLogoutConfirm", recursive: true, owned: false);
+        Expect(dialog.Visible && dialog.DialogText.Contains(shell.Settings.AccountName) && _app.Screen == shell &&
+            _app.Session.HasToken && _app.Api.Token.Length > 0 && _app.Api.RequestsStarted == beforeLogout,
+            "Log out asks for confirmation before clearing anything");
+        await Shot("settings_logout_confirm");
+        dialog.GetCancelButton().EmitSignal(Button.SignalName.Pressed);
+        await Frames();
+        Expect(!dialog.Visible && _app.Screen == shell && _app.Session.HasToken && shell.Settings.ConfirmedAtMs >= confirmed,
+            "Stay signed in keeps the session and the summary");
+
+        var gate = new SettingsView();
+        string me = _app.Session.AccountId;
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        ApiResult Reply(string id, long at, ApiOutcome outcome = ApiOutcome.Ok, int http = 200, string who = "Shell Check") =>
+            new(outcome, http, new JsonObject { ["id"] = id, ["name"] = who, ["kind"] = "guest" }, "") { ServerDateMs = at };
+        Expect(!gate.ApplySignIn(null, me) && !gate.Apply(Reply("someone-else", now), me) && !gate.Apply(Reply(me, 0), me) &&
+            !gate.Apply(Reply(me, now, ApiOutcome.Refused, 403), me) && !gate.HasView && gate.AccountName == "",
+            "Settings ignores missing, other-account, undated and refused replies");
+        Expect(gate.ApplySignIn(Reply(me, now), me) && gate.FromSignIn && gate.Kind == "guest" &&
+            !gate.Apply(Reply(me, now + 1000, who: " "), me) && gate.FromSignIn && gate.ConfirmedAtMs == now &&
+            gate.Apply(Reply(me, now + 2000), me) && !gate.FromSignIn && gate.ConfirmedAtMs == now + 2000,
+            "Settings takes the sign-in reply, then only complete account replies");
+        Click(shell, "Navhome");
+    }
+
     private static bool GuildRosterUnavailable(AppShell shell) =>
         shell.FindChild("GuildEmptyText", recursive: true, owned: false) is Label { Text: "Roster unavailable in the shell" } label &&
         label.IsVisibleInTree();
@@ -611,6 +703,7 @@ public partial class ShellCheck : Node
         long combat = shell.Combat.ConfirmedAtMs;
         long skills = shell.Skills.ConfirmedAtMs;
         long guild = shell.Guild.ConfirmedAtMs;
+        long settings = shell.Settings.ConfirmedAtMs;
         int requests = _app.Api.RequestsStarted;
         foreach (var mode in new[] { ShellMode.Day, ShellMode.Night })
         {
@@ -643,6 +736,10 @@ public partial class ShellCheck : Node
                 }
                 if (scene == BackdropScene.Settings)
                 {
+                    ExpectReadable(shell, "SettingsAccount", $"Settings account card ({style})");
+                    ExpectReadable(shell, "SettingsStyle", $"Settings style card ({style})");
+                    ExpectReadableButtons(shell, $"Settings ({style})");
+                    await ExpectMotionCadence($"Settings ({style})", outdoorSnow: false);
                     Expect(StyleSelected(shell, mode), $"Settings highlights only the {style} style");
                     var other = mode == ShellMode.Day ? ShellMode.Night : ShellMode.Day;
                     _app.ApplyMode(other);
@@ -678,7 +775,7 @@ public partial class ShellCheck : Node
         }
         Expect(_app.Api.RequestsStarted == requests && shell.View.ConfirmedAtMs == confirmed &&
             shell.View.Have("Food") == food && shell.Combat.ConfirmedAtMs == combat && shell.Skills.ConfirmedAtMs == skills &&
-            shell.Guild.ConfirmedAtMs == guild && !shell.Busy,
+            shell.Guild.ConfirmedAtMs == guild && shell.Settings.ConfirmedAtMs == settings && !shell.Busy,
             "switching backgrounds sends nothing and keeps the confirmed view");
         Click(shell, "Navhome");
     }

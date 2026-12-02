@@ -99,6 +99,19 @@ public static class ShellTheme
         modal.ShadowColor = new Color(0f, 0f, 0f, 0.55f);
         modal.ShadowSize = 18;
         Panel(th, "Modal", modal);
+        // Confirmation dialogs (embedded windows) wear the same frame: gold rim around the title bar and the body.
+        var frame = Box(new Color(t.Panel, 1f), BrightGold, 2, 8, 0, 0);
+        frame.ExpandMarginLeft = frame.ExpandMarginRight = frame.ExpandMarginBottom = 8;
+        frame.ExpandMarginTop = 36;
+        frame.ShadowColor = new Color(0f, 0f, 0f, 0.55f);
+        frame.ShadowSize = 18;
+        th.SetStylebox("embedded_border", "Window", frame);
+        th.SetStylebox("embedded_unfocused_border", "Window", frame);
+        th.SetColor("title_color", "Window", BrightGold);
+        th.SetFont("title_font", "Window", Serif);
+        th.SetFontSize("title_font_size", "Window", 16);
+        th.SetConstant("title_height", "Window", 36);
+        th.SetStylebox("panel", "AcceptDialog", Box(new Color(t.Panel, 1f), Colors.Transparent, 0, 0, 16, 12));
 
         // ---- buttons
         Buttons(th, "Button", t.Text, t.Dim,

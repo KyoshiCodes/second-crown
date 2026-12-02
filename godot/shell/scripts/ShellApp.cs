@@ -99,7 +99,7 @@ public partial class ShellApp : Control
         string token = Session.Token;
         var r = await Api.Me(token);
         if (!GodotObject.IsInstanceValid(login) || !login.IsInsideTree() || Screen != login) return;
-        if (r.IsOk) { SignedIn(token, r.Body, Session.Kind); return; }
+        if (r.IsOk) { SignedIn(token, r.Body, Session.Kind, r); return; }
         login.SetBusy(false, "");
         if (r.Outcome == ApiOutcome.SignIn)
         {
@@ -120,9 +120,14 @@ public partial class ShellApp : Control
         return login;
     }
 
+    /// <summary>The server reply that opened the current menu (GET /me or POST /guest). Kept in memory only, so
+    /// Settings can show when this sign-in was confirmed; it never leaves this PC.</summary>
+    public ApiResult SignInReply { get; private set; }
+
     /// <summary>Called by the login screen once the server accepted a token (from /me or /guest).</summary>
-    public void SignedIn(string token, JsonObject account, string fallbackKind)
+    public void SignedIn(string token, JsonObject account, string fallbackKind, ApiResult reply = null)
     {
+        SignInReply = reply;
         Session.BaseUrl = Api.BaseUrl;
         Session.Token = token;
         Session.AccountId = ShellApi.Str(account, "id") ?? "";
@@ -140,6 +145,7 @@ public partial class ShellApp : Control
         Session.ForgetAccount();
         Session.Save();
         Api.Token = "";
+        SignInReply = null;
         ShowLogin(reason == null ? null : ApiOutcome.SignIn, reason);
     }
 

@@ -14,7 +14,7 @@ namespace SecondCrownShell;
 ///   └ bottom bar: status line ·························· primary action · Refresh   ┘
 ///
 /// The shell owns the one <see cref="ServerView"/> (last confirmed stores and research) and the one
-/// <see cref="LedgerView"/> (last confirmed practice ledger, for Bank), the Combat, Skills and Guild checks, and runs every server call, one at a time. A reply that carries a confirmed view replaces it; a failure keeps it and shows why in the status
+/// <see cref="LedgerView"/> (last confirmed practice ledger, for Bank), the Combat, Skills, Guild and Settings checks, and runs every server call, one at a time. A reply that carries a confirmed view replaces it; a failure keeps it and shows why in the status
 /// line. A 401 sends the player back to the login screen with the reason.
 /// </summary>
 public partial class AppShell : Control
@@ -37,6 +37,10 @@ public partial class AppShell : Control
     public GuildView Guild { get; } = new();
     public ApiResult LastGuildRead { get; private set; }
     public bool GuildRefreshing { get; private set; }
+    /// <summary>The Settings account summary: seeded from the sign-in reply, refreshed only by a confirmed GET /me.</summary>
+    public SettingsView Settings { get; } = new();
+    public ApiResult LastSettingsRead { get; private set; }
+    public bool SettingsRefreshing { get; private set; }
     public bool Busy { get; private set; }
     public ShellPanel Current { get; private set; }
 
@@ -83,6 +87,7 @@ public partial class AppShell : Control
         AddPanel("bank", new BankPanel());
         AddPanel("combat", new CombatPanel());
         AddPanel("settings", new SettingsPanel());
+        Settings.ApplySignIn(App.SignInReply, App.Session.AccountId);
 
         OnModeChanged();
         Open("home");
@@ -213,6 +218,7 @@ public partial class AppShell : Control
             else if (Current is CombatPanel) _ = RefreshCombat();
             else if (Current is SkillsPanel) _ = RefreshSkills();
             else if (Current is GuildPanel) _ = RefreshGuild();
+            else if (Current is SettingsPanel) _ = RefreshSettings();
             else _ = Refresh();
         });
         _refresh.Name = "Refresh";
@@ -245,11 +251,11 @@ public partial class AppShell : Control
         _refresh.Text = panel switch
         {
             BankPanel => "Refresh ledger",
-            CombatPanel or SkillsPanel or GuildPanel => "Check sign-in",
+            CombatPanel or SkillsPanel or GuildPanel or SettingsPanel => "Check sign-in",
             _ => "Refresh",
         };
         _refresh.TooltipText = panel is BankPanel ? "Fetch the confirmed practice ledger from the server"
-            : panel is CombatPanel or SkillsPanel or GuildPanel ? "Verify this account with the server"
+            : panel is CombatPanel or SkillsPanel or GuildPanel or SettingsPanel ? "Verify this account with the server"
             : "Fetch the confirmed stores and research from the server";
         App.SetScene(SceneFor(id));
         SetDetail(null);
@@ -360,6 +366,10 @@ public partial class AppShell : Control
     /// <summary>Checks sign-in from Guild through GET /me with the login token.</summary>
     public Task<ApiResult> RefreshGuild() =>
         CheckAccount(Guild, on => GuildRefreshing = on, r => LastGuildRead = r);
+
+    /// <summary>Refreshes the Settings account summary through GET /me with the login token.</summary>
+    public Task<ApiResult> RefreshSettings() =>
+        CheckAccount(Settings, on => SettingsRefreshing = on, r => LastSettingsRead = r);
 
     /// <summary>One read-only GET /me with the login token. The panel's view changes only on a complete reply for this
     /// account; refusals and outages keep the last confirmed time and say why. A 401 returns to sign-in.</summary>

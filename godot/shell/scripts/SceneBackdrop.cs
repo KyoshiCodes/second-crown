@@ -19,7 +19,7 @@ public enum BackdropZone { Forest, Mountain }
 ///   Guild    · great hall: pillars, long banners, hearth · rising embers, hearth flicker
 ///   Combat   · forest or mountain pass (<see cref="Zone"/>) · drifting mist, falling leaves or needles
 ///   Skills   · the forest zone, lighter mist
-///   Settings · quiet study: one window, a desk candle · slow dust in the light
+///   Settings · quiet study: draped window, wall shelf, desk and candle · a few faint motes, a steady candle
 ///   Bank     · vault / counting house: round vault door, strongroom shelves, counting table · soft gold glow,
 ///              lantern and candle flicker, drifting dust, coin glints
 ///
@@ -234,8 +234,9 @@ public partial class SceneBackdrop : Control
                 break;
             case BackdropScene.Settings:
                 _windows.Add(new Rect2(0.62f, 0.14f, 0.15f, 0.30f));
-                AddLight(0.33f, 0.665f, 0.04f, lamp, rng, flicker: 0.08f);
-                Motes(rng, MoteKind.Dust, 12);
+                // Calm on purpose: a steady candle and a few faint, slow motes keep the cards readable.
+                AddLight(0.33f, 0.665f, 0.034f, lamp, rng, flicker: 0.025f, alpha: 0.22f);
+                Motes(rng, MoteKind.Dust, 6);
                 break;
             case BackdropScene.Bank:
                 _windows.Add(new Rect2(0.855f, 0.10f, 0.08f, 0.20f));
@@ -248,7 +249,7 @@ public partial class SceneBackdrop : Control
         }
         if (night)
             foreach (var w in _windows)
-                for (int i = 0; i < 9; i++)
+                for (int i = 0, n = Scene == BackdropScene.Settings ? 6 : 9; i < n; i++)
                     _motes.Add(new Mote
                     {
                         Kind = MoteKind.WindowSnow,
@@ -352,6 +353,11 @@ public partial class SceneBackdrop : Control
             {
                 m.C.A *= 0.65f;
                 m.V *= 0.70f;
+            }
+            if (Scene == BackdropScene.Settings)
+            {
+                m.C.A *= 0.55f;
+                m.V *= 0.60f;
             }
             _motes.Add(m);
         }
@@ -527,7 +533,9 @@ public partial class SceneBackdrop : Control
                 // light shaft from the window
                 var sw = _windows[0];
                 c.DrawColoredPolygon(new[] { P(sw.Position.X, sw.End.Y), P(sw.End.X, sw.End.Y), P(sw.End.X - 0.02f, 1f), P(sw.Position.X - 0.18f, 1f) },
-                    new Color(night ? new Color(0.6f, 0.7f, 0.9f) : p.Accent, 0.05f));
+                    new Color(night ? new Color(0.6f, 0.7f, 0.9f) : p.Accent, night ? 0.035f : 0.045f));
+                Drapes(c, sw, p, night);
+                WallShelf(c, 0.40f, 0.30f, p);
                 Desk(c, 0.33f, 0.70f, p);
                 Candle(c, 0.33f, 0.665f, p.Trim);
                 break;
@@ -878,6 +886,37 @@ public partial class SceneBackdrop : Control
         Rect(c, x + 0.13f, y + 0.025f, 0.02f, 0.30f, col);
         Rect(c, x + 0.04f, y - 0.03f, 0.07f, 0.03f, p.Trim.Darkened(0.2f)); // book stack
         Rect(c, x + 0.05f, y - 0.05f, 0.05f, 0.02f, new Color(0.42f, 0.14f, 0.12f).Darkened(0.3f));
+    }
+
+    /// <summary>Two still drapes either side of the study window, tied back at two thirds of its height.</summary>
+    private void Drapes(CanvasItem c, Rect2 w, Palette p, bool night)
+    {
+        Color cloth = (night ? new Color(0.20f, 0.17f, 0.24f) : new Color(0.34f, 0.13f, 0.12f)).Darkened(0.25f);
+        float top = w.Position.Y - 0.02f, tie = w.Position.Y + w.Size.Y * 0.66f, bottom = w.End.Y + 0.05f;
+        c.DrawLine(P(w.Position.X - 0.045f, top), P(w.End.X + 0.045f, top), p.Trim.Darkened(0.2f), 3f);
+        foreach (float side in new[] { -1f, 1f })
+        {
+            float edge = side < 0 ? w.Position.X : w.End.X;
+            float outer = edge + side * 0.04f, inner = edge - side * 0.012f;
+            c.DrawColoredPolygon(new[] { P(outer, top), P(inner, top), P(edge + side * 0.004f, tie), P(inner + side * 0.008f, bottom), P(outer, bottom) }, cloth);
+            c.DrawLine(P((outer + inner) / 2f, top), P((outer + edge) / 2f, bottom), new Color(0f, 0f, 0f, 0.22f), 1.5f);
+            c.DrawCircle(P(edge + side * 0.01f, tie), 3f, p.Trim.Darkened(0.1f), antialiased: true);
+        }
+    }
+
+    /// <summary>A short shelf of books on the study wall.</summary>
+    private void WallShelf(CanvasItem c, float x, float y, Palette p)
+    {
+        Color wood = p.Near.Lightened(0.06f);
+        Rect(c, x - 0.10f, y, 0.20f, 0.012f, wood);
+        Color[] spines = { new(0.38f, 0.15f, 0.12f), new(0.20f, 0.26f, 0.20f), new(0.42f, 0.32f, 0.16f), new(0.22f, 0.22f, 0.34f) };
+        float bx = x - 0.092f;
+        for (int i = 0; i < 9; i++)
+        {
+            float w = 0.010f + (i * 7 % 3) * 0.003f, h = 0.045f + (i * 5 % 4) * 0.006f;
+            Rect(c, bx, y - h, w, h, spines[i % spines.Length].Darkened(Mode == ShellMode.Night ? 0.55f : 0.35f));
+            bx += w + 0.003f;
+        }
     }
 
     private void Moon(CanvasItem c, Vector2 at, float r)

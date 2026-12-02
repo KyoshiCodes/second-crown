@@ -1,3 +1,12 @@
+## 2026-12-01 — Shell Settings panel
+
+- **View.** `SettingsView : IAccountCheck` commits `ConfirmedAtMs`, `AccountName`, `Kind` and `FromSignIn` together, behind `CombatView.ConfirmedTime` plus a nonblank `name`. `Apply` is the Settings refresh; `ApplySignIn` is the same gate for the reply that opened the menu.
+- **Sign-in seed.** `ShellApp.SignedIn(..., ApiResult reply)` keeps the `GET /me` / `POST /guest` reply as `SignInReply` (in memory only; cleared by `SignOut`). `AppShell._Ready` passes it through `Settings.ApplySignIn`, so the first summary is still a validated server reply. The login screen and `Resume` pass their replies; nothing new is written to `user://shell_session.json`.
+- **Shell wiring.** `RefreshSettings` uses `CheckAccount` with its own `SettingsRefreshing` / `LastSettingsRead`. The footer shows **Check sign-in** while Settings is open.
+- **Log out.** A `ConfirmationDialog` child of the panel (`SettingsLogoutConfirm`, OK button uses `Danger`). Only `Confirmed` calls `App.SignOut()`. `ShellTheme` adds `Window.embedded_border`, title colour/font and `AcceptDialog.panel` so dialogs use the modal frame. The top-bar Log out still signs out directly.
+- **Backdrop.** Settings dust is scaled like Combat (alpha ×0.55, speed ×0.6) and capped at 6; candle flicker 0.025, alpha 0.22; 6 window flakes at night. `Drapes` and `WallShelf` are still-layer only, so redraw cost is unchanged.
+- **Check.** `ShellCheck.Settings` covers the seed, pending/confirmed/outage/footer reads, isolation from other views, fixture replies and Log out cancel. The end of the run now logs out through the Settings dialog. `Backgrounds` samples the Account and Style cards, buttons and motion cadence in both styles.
+
 ## 2026-12-01 — Shell Guild panel
 
 - **Why `GET /me`.** Every `/api/guild/*` route is a POST that can change state: `fetch` advances raids addressed to the caller, may save `raids.json`, and `notices.take` marks defender notices read. Using it as a Refresh would consume the player's raid inbox without showing it. Guild therefore confirms through read-only `GET /me` with the login Bearer token, the same route as Combat and Skills. A future read-only roster route (or an inbox in the shell) is the prerequisite for real members.

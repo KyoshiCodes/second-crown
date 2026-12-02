@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-01 — Settings account summary in the Godot client
+
+- **Settings** now shows who you are signed in as (or **Guest**), your account type, the server address and when your sign-in was last confirmed.
+- Press **Check sign-in** in Settings or in the footer to confirm it again with the server. If the server cannot be reached, the previous details stay visible with the reason.
+- **Log out** in Settings now asks first. Choose **Stay signed in** to keep playing. Keep a copy of your game token if you want to sign back in to the same account.
+- The study behind Settings is calmer: fewer drifting motes, a steadier candle, curtains and a book shelf.
+
 ## 2026-12-01 — Guild page in the Godot client
 
 - **Guild** under **Realm** shows planned Ranks, Treasury and Halls. **Members** shows **Roster unavailable in the shell** until the roster can be fetched safely.

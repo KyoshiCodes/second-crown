@@ -199,7 +199,7 @@ public partial class LoginScreen : Control
         if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
         SetBusy(false, "");
         LastOutcome = r.Outcome;
-        if (r.IsOk) App.SignedIn(token, r.Body, null);
+        if (r.IsOk) App.SignedIn(token, r.Body, null, r);
         else ShowError(r.Outcome, r.Message);
         return r;
     }
@@ -216,7 +216,7 @@ public partial class LoginScreen : Control
         if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
         SetBusy(false, "");
         LastOutcome = r.Outcome;
-        if (r.IsOk) App.SignedIn(ShellApi.Str(r.Body, "token"), r.Body, "guest");
+        if (r.IsOk) App.SignedIn(ShellApi.Str(r.Body, "token"), r.Body, "guest", r);
         else ShowError(r.Outcome, r.Message);
         return r;
     }

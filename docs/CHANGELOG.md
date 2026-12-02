@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-01 — Godot shell Settings account summary
+
+- **Settings panel** (`godot/shell/scripts/SettingsPanel.cs`, new `SettingsView.cs`). An **Account** card shows the name (or **Guest** when blank), the account kind and ID, the server address and **Last confirmed sign-in** (`hh:mm:ss · at sign-in` or `· Check sign-in`). The **Style** card moves below it.
+- **Confirmed summary.** `SettingsView : IAccountCheck` takes only a reply that passes `CombatView.ConfirmedTime` (HTTP 200, the token's own account `id`, a server `Date`) with a nonblank `name`. It is seeded from the sign-in reply itself (`GET /me` or `POST /guest`), which `ShellApp.SignedIn` now keeps in memory as `SignInReply` (never saved). **Check sign-in** in the panel or footer calls `AppShell.RefreshSettings()` through the shared `CheckAccount` path. Pending reads and outages keep the last confirmed summary and say why; a 401 returns to sign-in.
+- **Log out asks first.** Settings' **Log out** opens a themed confirmation (**Log out** / **Stay signed in**). Nothing is cleared until **Log out** is pressed. The top-bar **Log out** is unchanged.
+- **Dialog theme.** `ShellTheme` now styles embedded windows and `AcceptDialog` with the gold-rimmed modal frame in both styles.
+- **Quieter study.** The Settings background has 6 dust motes instead of 12, at 55% alpha and 60% speed, a steadier candle (2.5% flicker instead of 8%, softer glow), a fainter light shaft at night, 6 window flakes instead of 9, and still drapes and a wall shelf for presence without extra motion.
+- **Check.** Adds Settings opening with no request, a pending refresh that keeps the summary, a confirmed refresh, outage retention, footer re-confirm, untouched stores, research, Combat, Skills and Guild checks and ledger, fixture replies through the gate, Log out cancel and confirm, sign-in seeding after a pasted token, Settings card contrast (7.6:1 Day, 8.3:1 Snowy night), button contrast and the 30 Hz motion cap. `SHELL CHECK ok 210/210`.
+- No changes to `packages/*`, `server/`, `godot/buildings/` or `godot/core/`.
+
 ## 2026-12-01 — Guild roster and hall polish
 
 - Guild's refresh buttons now read **Check sign-in**. The Members card shows roster availability instead of a zero count after an account check.
