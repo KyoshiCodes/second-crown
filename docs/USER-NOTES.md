@@ -5,9 +5,9 @@ Newest first. Plain language for playtesters.
 ## 2026-12-01 — Bank in the Godot client
 
 - A new **Bank** entry sits under **Hold**. It shows your practice vault (Gold, Iron, Banners, Relics) and the latest practice-exchange entries, newest first. Each card shows a time and what happened, such as "You listed 1 Banner for 40 gold."
-- Press **Refresh ledger** to ask the server again. The cards change only once the server confirms. If the server can't be reached, the last confirmed cards stay on screen.
-- The practice exchange belongs to Discord accounts. If you play as a guest, Bank tells you the server turned the request down.
-- Bank has its own moving scene: a vault with a glowing door, flickering lanterns, drifting dust and coins that catch the light. On a snowy night, snow falls past the barred window.
+- Press **Refresh ledger** in Bank or in the footer. The last confirmed balances and listings stay visible while the refresh runs or if it fails. Check the message under the balances for details.
+- Sign in with a game token from a Discord-linked account to see the practice ledger. The Bank panel explains the requirement when a guest tries to refresh.
+- The vault door has a steady glow, and the slower coin glints and lanterns sit behind the cards. **Style** switches between Day and Snowy night.
 
 ## 2026-12-01 — Living backgrounds in the Godot client
 

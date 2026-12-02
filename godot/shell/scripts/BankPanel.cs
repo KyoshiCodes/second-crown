@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Godot;
 
 namespace SecondCrownShell;
@@ -15,13 +17,13 @@ public partial class BankPanel : ShellPanel
     public const int MaxCards = 60;
 
     private readonly Dictionary<string, Label> _vault = new();
-    private Label _confirmed, _vaultNote, _empty, _count;
+    private Label _confirmed, _readStatus, _vaultNote, _empty, _count;
     private VBoxContainer _entries;
     private Button _refresh;
     private int _shownRevision = -1;
 
     public override string Title => "Bank";
-    public override string Subtitle => "The counting house: your practice ledger as the server last confirmed it.";
+    public override string Subtitle => "Practice exchange balances and recent listings.";
 
     private static Color VaultColor(string name) => name switch
     {
@@ -40,8 +42,9 @@ public partial class BankPanel : ShellPanel
         scroll.AddChild(col);
 
         var (vaultCard, vault) = Card("Practice vault");
+        vaultCard.Name = "BankVault";
         col.AddChild(vaultCard);
-        _confirmed = ShellTheme.Text("Not confirmed yet", "Dim");
+        _confirmed = ShellTheme.Text("", "Dim");
         _confirmed.Name = "BankConfirmed";
         vault.AddChild(_confirmed);
         var balances = ShellTheme.RowBox(10);
@@ -51,7 +54,7 @@ public partial class BankPanel : ShellPanel
             var row = new PanelContainer { ThemeTypeVariation = "Row", SizeFlagsHorizontal = SizeFlags.ExpandFill };
             var line = ShellTheme.RowBox(8);
             line.AddChild(ShellTheme.Swatch(VaultColor(name), 12f));
-            var label = ShellTheme.Text(LedgerView.ItemName(name), "Dim");
+            var label = ShellTheme.Text(LedgerView.ItemName(name));
             label.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             line.AddChild(label);
             var value = ShellTheme.Text("—", "HudValue");
@@ -63,14 +66,18 @@ public partial class BankPanel : ShellPanel
         }
         _vaultNote = ShellTheme.Text("", "Dim", wrap: true);
         vault.AddChild(_vaultNote);
+        _readStatus = ShellTheme.Text("", "Dim", wrap: true);
+        _readStatus.Name = "BankStatus";
+        vault.AddChild(_readStatus);
         _refresh = ShellTheme.Btn("Refresh ledger", () => _ = Shell.RefreshLedger(), "Primary",
-            "Ask the server for the ledger again. Nothing changes until the server confirms it.");
+            "Fetch the confirmed practice ledger from the server");
         _refresh.Name = "BankRefresh";
         _refresh.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         _refresh.CustomMinimumSize = new Vector2(150f, 36f);
         vault.AddChild(_refresh);
 
-        var (ledgerCard, ledger) = Card("Ledger · newest first");
+        var (ledgerCard, ledger) = Card("Recent listings");
+        ledgerCard.Name = "BankLedger";
         ledgerCard.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         col.AddChild(ledgerCard);
         _count = ShellTheme.Text("", "Dim");
@@ -85,7 +92,7 @@ public partial class BankPanel : ShellPanel
 
     public override void OnShown()
     {
-        Shell.SetPrimary("Refresh ledger", () => _ = Shell.RefreshLedger(), !Shell.Busy, "Fetch the confirmed ledger from the server");
+        base.OnShown();
         OnViewChanged();
     }
 
@@ -93,32 +100,30 @@ public partial class BankPanel : ShellPanel
     {
         var v = Shell.Ledger;
         _refresh.Disabled = Shell.Busy;
-        if (Shell.Current == this)
-            Shell.SetPrimary("Refresh ledger", () => _ = Shell.RefreshLedger(), !Shell.Busy, "Fetch the confirmed ledger from the server");
-
         foreach (var name in LedgerView.VaultNames)
-            _vault[name].Text = v.Vault != null && v.Vault.TryGetValue(name, out var amount) ? amount : "—";
-        _confirmed.Text = !v.HasView ? (Shell.Busy ? "Asking the server…" : "Not confirmed yet. Press Refresh ledger.")
-            : $"Server confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}";
+            _vault[name].Text = v.Vault != null ? long.Parse(v.Vault[name], CultureInfo.InvariantCulture).ToString("N0") : "—";
+        _confirmed.Text = v.HasView ? $"Last confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}" : "Awaiting the first confirmed read";
         _vaultNote.Text = !v.HasView ? "" : v.Vault == null
-            ? "This account has not enrolled in the practice exchange. Enroll from the web game's auction panel."
-            : "Practice balances only. They are separate from your hold's stores.";
+            ? "Enroll from the web game's auction panel to open a practice vault."
+            : "These balances belong to the practice exchange.";
 
         _vaultNote.Visible = _vaultNote.Text.Length > 0;
 
         var last = Shell.LastLedgerRead;
+        _readStatus.Text = Shell.LedgerRefreshing ? "Refreshing ledger…"
+            : last is { Outcome: ApiOutcome.Refused, Http: 403 } && Shell.App.Session.Kind == "guest"
+                ? last.Message + " Sign in with a game token from a Discord-linked account."
+            : last is { IsOk: false } ? last.Message + (v.HasView ? " Showing the last confirmed ledger." : "")
+            : "";
+        _readStatus.ThemeTypeVariation = Shell.LedgerRefreshing ? "Dim" : "Bad";
+        _readStatus.Visible = _readStatus.Text.Length > 0;
         _empty.Visible = v.Entries.Count == 0;
-        _empty.ThemeTypeVariation = !v.HasView && last != null && !last.IsOk ? "Warn" : "Dim";
         _empty.Text = v.HasView
-            ? "The ledger has no entries yet. Listings from the web game's practice exchange appear here once the server confirms them."
-            : Shell.Busy ? "Asking the server for the ledger…"
-            : last?.Outcome == ApiOutcome.Refused
-                ? $"The server refused the ledger read: {last.Message}\nThe practice ledger is kept for Discord accounts. Guest accounts have none."
-            : last != null && !last.IsOk ? $"No confirmed ledger yet. {last.Message}"
-            : "No confirmed ledger yet. Press Refresh ledger to ask the server.";
+            ? "The server returned an empty list of recent listings."
+            : "Confirmed listings appear here after a refresh.";
         _count.Text = !v.HasView || v.Entries.Count == 0 ? ""
             : v.Entries.Count > MaxCards ? $"Showing the newest {MaxCards} of {v.Entries.Count} confirmed entries."
-            : $"{v.Entries.Count} confirmed {(v.Entries.Count == 1 ? "entry" : "entries")}.";
+            : $"{v.Entries.Count} confirmed {(v.Entries.Count == 1 ? "entry" : "entries")} · First seen times";
 
         _count.Visible = _count.Text.Length > 0;
 
@@ -136,14 +141,21 @@ public partial class BankPanel : ShellPanel
         var when = ShellTheme.Column(0);
         when.CustomMinimumSize = new Vector2(78f, 0f);
         when.AddChild(ShellTheme.Text(ShellTheme.Clock(e.SeenAtMs), "HudValue"));
-        var status = ShellTheme.Text(e.Status switch { "open" => "OPEN", "sold" => "SOLD", _ => "WITHDRAWN" }, "Caption");
+        var (statusText, statusTone) = e.Status switch
+        {
+            "open" => ("Open", "FieldLabel"),
+            "sold" => ("Sold", "Good"),
+            _ => ("Withdrawn", "Dim"),
+        };
+        var status = ShellTheme.Text(statusText, statusTone);
         when.AddChild(status);
         line.AddChild(when);
         var text = ShellTheme.Text(e.Text, e.Mine ? "Subheading" : null, wrap: true);
         text.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         text.VerticalAlignment = VerticalAlignment.Center;
         line.AddChild(text);
-        card.TooltipText = $"Confirmed by the server at {ShellTheme.Clock(e.SeenAtMs)}" + (e.Mine ? " · involves you" : "");
+        var seen = DateTimeOffset.FromUnixTimeMilliseconds(e.SeenAtMs).ToLocalTime();
+        card.TooltipText = $"First seen in a confirmed read at {seen:g}" + (e.Mine ? " · involves you" : "");
         return card;
     }
 }

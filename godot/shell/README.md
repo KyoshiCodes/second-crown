@@ -51,7 +51,7 @@ Snowy night palette. Each sidebar section has its own scene.
 | Combat | Forest or mountain pass. Pick with **Forest** / **Mountain pass** on the Combat page (preview only, not saved) | Drifting mist, leaves or fireflies, camp fire |
 | Skills | The forest | Lighter mist, leaves or fireflies |
 | Settings | Quiet study: window, desk, candle | Dust in the light, slow candle flicker |
-| Bank | Vault and counting house: round vault door, strongroom shelves with chests and coin stacks, counting table with scales, barred window | Soft gold glow from the vault door, lantern and candle flicker, drifting dust, coin glints, snow in the window at night |
+| Bank | Vault and counting house with a lower-set door, strongroom shelves, counting table and barred window | Steady vault glow, soft lanterns, sparse dust and slow coin glints, with window snow at night |
 
 - **Layers.** The still layer redraws on scene, style or window size changes. The backdrop and outdoor snow update
   at most 30 times per second. Glows and soft mist use one textured quad each, and the vignette stays fixed.
@@ -91,14 +91,13 @@ The token is the identity. Every API call sends it as a Bearer header, and no bo
   or reach it with **Tab** to see requirements, costs and status. **Start** calls `POST /api/research/start`, and
   **Claim** calls `POST /api/research/claim`. The server checks prerequisites, cost and timing. The countdown uses
   the confirmed server timestamp plus elapsed time on the device. The server still decides when a claim succeeds.
-- **Bank** reads the server's practice ledger with `GET /auction` and the login token. That GET never writes. The
-  top card shows the practice vault (Gold, Iron, Banners, Relics) or says the account has not enrolled. Below it,
-  each ledger entry is a small card with a time, a status (Open, Sold, Withdrawn) and a line of text, newest first.
-  Up to 60 cards are shown. **Refresh ledger** (in the panel and the bottom bar) asks again. The cards change only when the reply is
-  for the token's own account (`userId`), every balance and listing is complete, and the reply carries the server's
-  HTTP `Date`. The ledger stores no times, so a card's time is the server time of the first confirmed read that
-  showed that entry in its current state. The server keeps the practice ledger for Discord accounts, so a guest
-  gets a 403 and the empty state shows the server's reason. Opening Bank sends nothing until you press Refresh.
+- **Bank** reads the practice vault (Gold, Iron, Banners, Relics) and up to 60 listing cards. Both **Refresh ledger**
+  buttons send read-only `GET /auction` with the login Bearer token. A complete HTTP 200 reply for that account,
+  stamped with the server's HTTP `Date`, confirms the view. Pending and failed reads keep the last confirmed
+  balances and cards visible. An identical list keeps its existing cards. Each time shows when the shell first
+  saw that listing state in a confirmed read, since ledger entries carry no event timestamp.
+- Sign in with a game token from a Discord-linked account to access the practice ledger. A guest's refresh gets
+  a 403 with the reason below the vault balances. An enrolled account gets balances. A 401 returns to sign-in.
 - One request runs at a time. The shell accepts valid, persisted snapshots. A Start reply must confirm the selected
   tech and its post-cost balances. A Claim reply must confirm the selected unlock. Refusals, outages and incomplete
   replies keep the last confirmed view and show why in the footer. A 401 returns you to sign-in.
@@ -123,10 +122,19 @@ dotnet build godot/shell/SecondCrownShell.csproj
 The windowed check captures every background in both styles after the scene fade settles. It checks panel contrast
 of at least 7:1, enabled button labels of at least 4.5:1, and the motion redraw cap. It also checks wrong-token and
 connection errors, guest and saved-token sign-in, Home refresh, Field Drills' confirmed cost, an early refusal
-and a successful claim after the 30-second server timer. For Bank it checks the guest's 403 refusal and empty
-state, fixture replies through the same confirmation gate (wrong account, no `Date`, incomplete listing), the
-newest-first order and an outage that keeps the last confirmed ledger. It requires a loopback address and uses
+and a successful claim after the 30-second server timer. For Bank it checks the guest's 403 refusal and rejects
+fixture replies with a wrong account, missing `Date` or invalid listing. It requires a loopback address and uses
 `user://shell_check_session.json`.
+
+To also exercise a populated Bank, use an enrolled Discord-linked test account with at least one listing on this
+local Node instance. The test can use an account seeded like the fixtures in `server/ledger-http.test.mjs`.
+Enter its game token in the Godot PowerShell window before running the same self-check command.
+
+```powershell
+$env:SECOND_CROWN_SHELL_TEST_BANK_TOKEN = Read-Host "Enter the local Bank test token"
+```
+
+This adds real confirmed, repeated, unavailable and 401 ledger reads and saves populated Bank screenshots in both styles.
 
 Look for `SHELL CHECK ok`. Screenshots are saved to `godot/shell/exports/shell_*.png`. Press **Ctrl+C** in the
 first PowerShell window to stop Node.

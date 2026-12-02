@@ -42,8 +42,7 @@ public partial class SceneBackdrop : Control
     private enum MoteKind { Leaf, Firefly, Page, Ember, Mist, Dust, Smoke, WindowSnow, Sparkle }
 
     private struct Mote { public MoteKind Kind; public Vector2 P, V; public float R, Phase, Spin; public Color C; public Rect2 Window; }
-    /// <summary>A flickering light. Soft lights are a wide, faint glow with no flame dot (the vault door's gold).</summary>
-    private struct Light { public Vector2 P; public float R; public Color C; public float Phase, Flicker, Alpha; public bool Soft; }
+    private struct Light { public Vector2 P; public float R; public Color C; public float Phase, Flicker, Alpha; }
     private struct Banner { public Vector2 Top; public float W, H; public Color Cloth, Trim; public float Phase; }
     private struct Star { public Vector2 P; public float R, Phase; }
 
@@ -52,6 +51,7 @@ public partial class SceneBackdrop : Control
     private readonly List<Banner> _banners = new();
     private readonly List<Star> _stars = new();
     private readonly List<Rect2> _windows = new();
+    private static readonly Vector2 VaultCenter = new(0.55f, 0.60f);
     private static readonly Vector2[] Leaf = { new(-1f, 0f), new(0f, -0.45f), new(1f, 0f), new(0f, 0.45f) };
     private const int BannerSegments = 8;
     private readonly Vector2[] _bannerLeft = new Vector2[BannerSegments + 1];
@@ -233,13 +233,10 @@ public partial class SceneBackdrop : Control
                 break;
             case BackdropScene.Bank:
                 _windows.Add(new Rect2(0.855f, 0.10f, 0.08f, 0.20f));
-                // The vault's soft gold glow breathes slowly. It stays faint so the panels in front keep their contrast.
-                _lights.Add(new Light { P = new Vector2(0.50f, 0.42f), R = 0.17f, C = new Color(1f, 0.80f, 0.40f), Phase = rng.Randf() * Mathf.Tau,
-                    Flicker = 0.035f, Alpha = night ? 0.14f : 0.17f, Soft = true });
-                AddLight(0.30f, 0.335f, 0.035f, lamp, rng, flicker: 0.07f); // hanging lanterns
-                AddLight(0.70f, 0.335f, 0.035f, lamp, rng, flicker: 0.07f);
-                AddLight(0.79f, 0.640f, 0.030f, lamp, rng, flicker: 0.09f); // counting-table candle
-                Motes(rng, MoteKind.Dust, 12);
+                AddLight(0.30f, 0.335f, 0.032f, lamp, rng, flicker: 0.02f, alpha: 0.22f);
+                AddLight(0.70f, 0.335f, 0.032f, lamp, rng, flicker: 0.02f, alpha: 0.22f);
+                AddLight(0.79f, 0.640f, 0.026f, lamp, rng, flicker: 0.035f, alpha: 0.20f);
+                Motes(rng, MoteKind.Dust, 7);
                 Sparkles(rng);
                 break;
         }
@@ -259,29 +256,28 @@ public partial class SceneBackdrop : Control
         _motion.QueueRedraw();
     }
 
-    private void AddLight(float x, float y, float r, Color c, RandomNumberGenerator rng, float flicker = 0.045f) =>
-        _lights.Add(new Light { P = new Vector2(x, y), R = r, C = c, Phase = rng.Randf() * Mathf.Tau, Flicker = flicker, Alpha = 0.30f });
+    private void AddLight(float x, float y, float r, Color c, RandomNumberGenerator rng, float flicker = 0.045f, float alpha = 0.30f) =>
+        _lights.Add(new Light { P = new Vector2(x, y), R = r, C = c, Phase = rng.Randf() * Mathf.Tau, Flicker = flicker, Alpha = alpha });
 
     /// <summary>Coin piles where the Bank's glints catch the light: strongroom shelves, the counting table, the chests.</summary>
     private static readonly Vector2[] CoinSpots =
     {
-        new(0.06f, 0.395f), new(0.15f, 0.395f), new(0.09f, 0.575f), new(0.19f, 0.575f), new(0.07f, 0.755f), new(0.17f, 0.755f),
-        new(0.725f, 0.695f), new(0.755f, 0.695f), new(0.905f, 0.695f), new(0.30f, 0.80f), new(0.62f, 0.81f),
+        new(0.048f, 0.38f), new(0.131f, 0.56f), new(0.048f, 0.73f),
+        new(0.227f, 0.74f), new(0.725f, 0.68f), new(0.905f, 0.675f),
     };
 
     private void Sparkles(RandomNumberGenerator rng)
     {
         foreach (var spot in CoinSpots)
-            for (int i = 0; i < 2; i++)
-                _motes.Add(new Mote
-                {
-                    Kind = MoteKind.Sparkle,
-                    P = spot + new Vector2(rng.RandfRange(-0.018f, 0.018f), rng.RandfRange(-0.012f, 0.004f)),
-                    R = rng.RandfRange(3f, 5.5f),
-                    Phase = rng.Randf() * Mathf.Tau,
-                    Spin = rng.RandfRange(0.7f, 1.5f),
-                    C = new Color(1f, 0.93f, 0.62f),
-                });
+            _motes.Add(new Mote
+            {
+                Kind = MoteKind.Sparkle,
+                P = spot,
+                R = rng.RandfRange(4f, 6f),
+                Phase = rng.Randf() * Mathf.Tau,
+                Spin = rng.RandfRange(0.45f, 0.75f),
+                C = new Color(1f, 0.87f, 0.54f),
+            });
     }
 
     private void AddBanner(float x, float y, float w, float h, Color cloth, RandomNumberGenerator rng) =>
@@ -533,7 +529,8 @@ public partial class SceneBackdrop : Control
                 foreach (float t in new[] { 0.25f, 0.75f })
                     c.DrawLine(P(bw.Position.X + bw.Size.X * t, bw.Position.Y + bw.Size.Y * 0.18f), P(bw.Position.X + bw.Size.X * t, bw.End.Y), p.Trim.Darkened(0.3f), 2f);
                 Color gold = ShellTheme.DeepGold.Darkened(night ? 0.42f : 0.22f);
-                VaultDoor(c, 0.50f, 0.42f, 0.20f, p, gold);
+                VaultDoor(c, VaultCenter.X, VaultCenter.Y, 0.20f, p, gold);
+                Glow(c, VaultCenter * _size, _size.Y * 0.26f, new Color(1f, 0.76f, 0.40f, 0.10f));
                 Strongroom(c, 0.02f, 0.23f, p, gold);
                 Rect(c, 0f, 0.86f, 1f, 0.14f, p.Ground);
                 for (int i = 0; i < 12; i++) c.DrawLine(P(i / 12f, 0.86f), P(i / 12f - 0.03f, 1f), new Color(0f, 0f, 0f, 0.14f), 1f);
@@ -958,14 +955,8 @@ public partial class SceneBackdrop : Control
                 }
                 case MoteKind.Sparkle:
                 {
-                    // Glints stay on their coins: a brief four-point flash, then dark for a while.
-                    float t = Mathf.Max(0f, Mathf.Sin(_time * m.Spin + m.Phase));
-                    float a = t * t * t * t * t * t * 0.8f;
-                    if (a < 0.03f) break;
-                    Glow(c, at, m.R * 2.6f, new Color(m.C, a * 0.30f));
-                    float arm = m.R * (0.6f + 0.4f * a);
-                    c.DrawLine(at - new Vector2(arm, 0f), at + new Vector2(arm, 0f), new Color(m.C, a), 1.2f, true);
-                    c.DrawLine(at - new Vector2(0f, arm), at + new Vector2(0f, arm), new Color(m.C, a), 1.2f, true);
+                    float a = 0.18f + 0.12f * Mathf.Sin(_time * m.Spin + m.Phase);
+                    Glow(c, at, m.R, new Color(m.C, a));
                     break;
                 }
                 case MoteKind.WindowSnow:
@@ -984,7 +975,6 @@ public partial class SceneBackdrop : Control
             var at = P(l.P.X, l.P.Y);
             float r = l.R * _size.Y * f;
             Glow(c, at, r * 1.6f, new Color(l.C, l.Alpha));
-            if (l.Soft) continue;
             c.DrawCircle(at, Mathf.Clamp(r * 0.10f, 1.6f, 5f), new Color(l.C.Lightened(0.18f), 0.69f), antialiased: true);
         }
     }

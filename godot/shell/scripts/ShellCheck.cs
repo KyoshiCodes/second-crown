@@ -12,7 +12,8 @@ namespace SecondCrownShell;
 /// PC is untouched. Walks the real screens against the real server:
 ///   login (day + night) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
 ///   saved-token sign-in · Home refresh · Research start · early claim refused · confirmed claim · Bank ledger read
-///   (guest refusal, fixture replies through the confirmation gate, outage) · log out.
+///   (guest refusal and fixture replies through the confirmation gate) · log out.
+/// A local Discord test token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN also checks confirmed reads and outage retention.
 /// It also checks contrast on every living background in both styles and measures decorative redraws.
 /// It reports test stores (POST /api/guild/stores) to the loopback server so a start can be paid.
 /// Screenshots go to godot/shell/exports/shell_*.png. Prints "SHELL CHECK ok n/n" and quits (exit 1 on any failure).
@@ -188,13 +189,14 @@ public partial class ShellCheck : Node
         _app.SignOut();
         await Frames();
         Expect(_app.Screen is LoginScreen && !_app.Session.HasToken, "log out returns to sign-in and forgets the token");
+
+        string bankToken = OS.GetEnvironment("SECOND_CROWN_SHELL_TEST_BANK_TOKEN");
+        if (!string.IsNullOrWhiteSpace(bankToken)) await SignedInBank(bankToken);
     }
 
     /// <summary>
     /// Bank against the real server: a guest's ledger read is refused (the server keeps the practice ledger for
-    /// Discord accounts), so the panel stays empty and says why. The confirmed path is then checked with fixture
-    /// replies through the same <see cref="LedgerView.Apply"/> gate: only a complete reply for this account replaces
-    /// the cards, and a later outage keeps them.
+    /// Discord accounts), so the panel stays empty and says why. Fixture replies also check the ledger gate.
     /// </summary>
     private async Task Bank(AppShell shell)
     {
@@ -207,21 +209,26 @@ public partial class ShellCheck : Node
             !shell.Busy, "Bank opens empty and sends nothing until Refresh");
 
         Click(shell, "BankRefresh");
-        Expect(shell.Busy && shell.FindChild("BankRefresh", recursive: true, owned: false) is Button { Disabled: true },
-            "Bank refresh waits for the server (button disabled while it runs)");
+        Expect(shell.LedgerRefreshing && shell.FindChild("BankRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh ledger" },
+            "both Bank refresh controls wait for the server");
         await WaitForIdle(shell);
         var guest = shell.LastLedgerRead;
         Expect(guest?.Outcome == ApiOutcome.Refused && guest.Http == 403 && !shell.Ledger.HasView &&
             shell.Ledger.Entries.Count == 0, $"guest ledger read is refused and nothing is shown ({guest?.Message})");
-        Expect(shell.FindChild("BankEmpty", recursive: true, owned: false) is Label { Visible: true } empty &&
-            empty.Text.Contains(guest?.Message ?? "?"), "Bank's empty state names the server's refusal");
+        Expect(shell.FindChild("BankStatus", recursive: true, owned: false) is Label { Visible: true } status &&
+            status.Text.Contains(guest?.Message ?? "?") && status.Text.Contains("Discord-linked"), "Bank shows the refusal and how to sign in");
         Expect(shell.View.ConfirmedAtMs == research && shell.View.Have("Food") == food,
             "a ledger read leaves Home and Research's confirmed view alone");
         _app.ApplyMode(ShellMode.Day);
         await Shot("bank_refused_day");
         ExpectReadable(shell, "Content", "Bank empty (Day)");
+        CheckLedgerReplies(_app.Session.AccountId);
+    }
 
-        string me = _app.Session.AccountId;
+    private void CheckLedgerReplies(string me)
+    {
+        var ledger = new LedgerView();
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         JsonObject Listing(string id, string seller, string name, string item, string q, string price, string status, string buyer = null)
         {
@@ -242,46 +249,81 @@ public partial class ShellCheck : Node
             Listing("mine-new", me, "Shell Check", "banners", "1", "40", "open"),
             Listing("sold-3", "p-ash", "Ash", "relics", "1", "90", "sold", me),
             Listing("wd-2", "p-bea", "Bea", "iron", "4", "12", "cancelled"));
-        Expect(!shell.Ledger.Apply(new ApiResult(ApiOutcome.Refused, 403, first, "no") { ServerDateMs = now }, me),
+        Expect(!ledger.Apply(new ApiResult(ApiOutcome.Refused, 403, first, "no") { ServerDateMs = now }, me),
             "a refused read never fills the ledger");
         var other = (JsonObject)first.DeepClone();
         other["userId"] = "someone-else";
-        Expect(!shell.Ledger.Apply(Reply(other, now), me), "a ledger for another account is ignored");
-        Expect(!shell.Ledger.Apply(Reply(first, 0), me), "a ledger without the server's Date is ignored");
-        Expect(!shell.Ledger.HasView, "unconfirmed replies leave Bank empty");
+        Expect(!ledger.Apply(Reply(other, now), me), "a ledger for another account is ignored");
+        Expect(!ledger.Apply(Reply(first, 0), me), "a ledger without the server's Date is ignored");
+        Expect(!ledger.HasView, "unconfirmed replies leave Bank empty");
 
-        Expect(shell.Ledger.Apply(Reply(first, now - 60_000), me) && shell.Ledger.Entries.Count == 4 &&
-            shell.Ledger.Entries[0].Id == "mine-new" && shell.Ledger.Entries[1].Id == "mine-old" &&
-            shell.Ledger.Vault?["gold"] == "80", "fixture ledger: own open listings newest first, vault balances");
+        Expect(ledger.Apply(Reply(first, now - 60_000), me) && ledger.Entries.Count == 4 &&
+            ledger.Entries[0].Id == "mine-new" && ledger.Entries[1].Id == "mine-old" &&
+            ledger.Vault?["gold"] == "80", "fixture ledger: own open listings newest first, vault balances");
         var second = Fixture(Listing("mine-old", me, "Shell Check", "iron", "2", "15", "sold", "p-ash"),
             Listing("mine-new", me, "Shell Check", "banners", "1", "40", "open"),
             Listing("new-5", "p-cy", "Cy", "relics", "2", "120", "open"),
             Listing("sold-3", "p-ash", "Ash", "relics", "1", "90", "sold", me),
             Listing("wd-2", "p-bea", "Bea", "iron", "4", "12", "cancelled"));
-        Expect(shell.Ledger.Apply(Reply(second, now), me) && shell.Ledger.Entries.Count == 5 &&
-            shell.Ledger.Entries[0].SeenAtMs == now && shell.Ledger.Entries.Take(2).All(e => e.Id is "mine-old" or "new-5") &&
-            shell.Ledger.Entries.Single(e => e.Id == "mine-new").SeenAtMs == now - 60_000 &&
-            shell.Ledger.Entries.Single(e => e.Id == "mine-old").Text == "Your 2 Iron sold for 15 gold.",
+        Expect(ledger.Apply(Reply(second, now), me) && ledger.Entries.Count == 5 &&
+            ledger.Entries[0].SeenAtMs == now && ledger.Entries.Take(2).All(e => e.Id is "mine-old" or "new-5") &&
+            ledger.Entries.Single(e => e.Id == "mine-new").SeenAtMs == now - 60_000 &&
+            ledger.Entries.Single(e => e.Id == "mine-old").Text == "Your 2 Iron sold for 15 gold.",
             "a later read puts newly confirmed entries first and keeps earlier times");
-        int revision = shell.Ledger.Revision;
+        int revision = ledger.Revision;
         var broken = (JsonObject)second.DeepClone();
-        broken["listings"]![0]!["quantity"] = "lots";
-        Expect(!shell.Ledger.Apply(Reply(broken, now + 1000), me) && shell.Ledger.Revision == revision &&
-            shell.Ledger.ConfirmedAtMs == now, "an incomplete listing cannot replace any part of the ledger");
-        shell.Panel("bank").OnViewChanged();
-        await Frames();
-        Expect(shell.FindChild("BankEntries", recursive: true, owned: false) is Container { } cards && cards.GetChildCount() == 5 &&
-            shell.FindChild("BankEmpty", recursive: true, owned: false) is Label { Visible: false }, "Bank shows one card per confirmed entry");
-        _app.ApplyMode(ShellMode.Night);
-        await Shot("bank_entries_night");
-        ExpectReadable(shell, "Content", "Bank entries (Snowy night)");
+        broken["listings"]![0]!["quantity"] = "2\n";
+        broken["account"]!["gold"] = "900";
+        Expect(!ledger.Apply(Reply(broken, now + 1000), me) && ledger.Revision == revision &&
+            ledger.ConfirmedAtMs == now && ledger.Vault?["gold"] == "80", "an invalid listing cannot replace any part of the ledger");
+        Expect(ledger.Apply(Reply(second, now + 1000), me) && ledger.ConfirmedAtMs == now + 1000 && ledger.Revision == revision,
+            "an identical confirmed list updates the read time without changing the cards");
+    }
 
+    private async Task SignedInBank(string token)
+    {
+        var login = (LoginScreen)_app.Screen;
+        var signedIn = await login.SubmitToken(token);
+        Expect(signedIn?.IsOk == true && _app.Session.Kind == "discord", "local test token signs in to a Discord-linked account");
+        if (_app.Screen is not AppShell shell) return;
+        await WaitForIdle(shell);
+        long home = shell.View.ConfirmedAtMs;
+        Click(shell, "Navbank");
+        Expect(!shell.Ledger.HasView && !shell.Busy, "a new signed-in account starts with an empty Bank view");
+        Click(shell, "Refresh");
+        Expect(shell.LedgerRefreshing && !shell.Ledger.HasView, "Bank footer refresh waits for confirmation before populating");
+        await WaitForIdle(shell);
+
+        var cards = (Container)shell.FindChild("BankEntries", recursive: true, owned: false);
+        var first = cards.GetChildCount() == 0 ? null : cards.GetChild(0);
+        Expect(shell.LastLedgerRead is { IsOk: true, ServerDateMs: > 0 } reply &&
+            ShellApi.Str(reply.Body, "userId") == _app.Session.AccountId && shell.Ledger.Vault != null && first != null &&
+            cards.GetChildCount() == Math.Min(shell.Ledger.Entries.Count, BankPanel.MaxCards),
+            "real Node reply shows the token account's balances and confirmed listings");
+        if (first == null) return;
+
+        foreach (var (mode, style) in new[] { (ShellMode.Day, "day"), (ShellMode.Night, "night") })
+        {
+            _app.ApplyMode(mode);
+            await Shot($"bank_entries_{style}");
+            ExpectReadable(shell, "BankVault", $"Bank vault ({style})");
+            ExpectReadable(shell, "BankLedger", $"Bank listings ({style})");
+        }
+        Click(shell, "BankRefresh");
+        Expect(shell.LedgerRefreshing && cards.GetChild(0) == first, "pending refresh keeps the confirmed cards visible");
+        await WaitForIdle(shell);
+        Expect(shell.LastLedgerRead?.IsOk == true && cards.GetChild(0) == first, "identical real reply keeps the same card nodes");
+        int revision = shell.Ledger.Revision;
         _app.Api.SetBase("http://127.0.0.1:9");
         var down = await shell.RefreshLedger();
         _app.Api.SetBase(_url);
-        Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Ledger.Revision == revision && shell.Ledger.Entries.Count == 5,
-            "unavailable server keeps the last confirmed ledger");
-        Expect(shell.View.ConfirmedAtMs == research && shell.View.Have("Food") == food, "Home and Research are untouched by Bank");
+        Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Ledger.Revision == revision && cards.GetChild(0) == first &&
+            shell.FindChild("BankStatus", recursive: true, owned: false) is Label { Visible: true } status &&
+            status.Text.Contains("last confirmed ledger"), "outage keeps confirmed cards visible and explains their status");
+        Expect(shell.View.ConfirmedAtMs == home && home > 0, "Bank reads leave the confirmed Home and Research snapshot intact");
+        _app.Api.Token = "not-a-real-token";
+        var expired = await shell.RefreshLedger();
+        Expect(expired?.Outcome == ApiOutcome.SignIn && _app.Screen is LoginScreen && !_app.Session.HasToken, "a Bank 401 clears the session");
     }
 
     /// <summary>Every section's living background, both styles. Purely visual: the confirmed view must not move.</summary>

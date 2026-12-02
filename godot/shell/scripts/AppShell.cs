@@ -22,8 +22,9 @@ public partial class AppShell : Control
     public ShellApp App { get; set; }
     public ServerView View { get; } = new();
     public LedgerView Ledger { get; } = new();
-    /// <summary>The last ledger read's outcome and why it failed (Bank shows it in its empty state).</summary>
+    /// <summary>The last ledger read's outcome, displayed in Bank alongside the confirmed snapshot.</summary>
     public ApiResult LastLedgerRead { get; private set; }
+    public bool LedgerRefreshing { get; private set; }
     public bool Busy { get; private set; }
     public ShellPanel Current { get; private set; }
 
@@ -196,7 +197,11 @@ public partial class AppShell : Control
         _primary.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         _primary.Visible = false;
         row.AddChild(_primary);
-        _refresh = ShellTheme.Btn("Refresh", () => _ = Refresh(), tooltip: "Fetch the confirmed stores and research from the server");
+        _refresh = ShellTheme.Btn("Refresh", () =>
+        {
+            if (Current is BankPanel) _ = RefreshLedger();
+            else _ = Refresh();
+        });
         _refresh.Name = "Refresh";
         _refresh.CustomMinimumSize = new Vector2(110f, 34f);
         _refresh.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -224,6 +229,9 @@ public partial class AppShell : Control
         // SetPressedNoSignal bypasses the ButtonGroup, so set every entry explicitly.
         foreach (var (key, button) in _nav) button.SetPressedNoSignal(key == id);
         Current = panel;
+        _refresh.Text = panel is BankPanel ? "Refresh ledger" : "Refresh";
+        _refresh.TooltipText = panel is BankPanel ? "Fetch the confirmed practice ledger from the server"
+            : "Fetch the confirmed stores and research from the server";
         App.SetScene(SceneFor(id));
         SetDetail(null);
         panel.OnShown();
@@ -290,10 +298,12 @@ public partial class AppShell : Control
     public async Task<ApiResult> RefreshLedger()
     {
         if (Busy) return null;
+        LedgerRefreshing = true;
         SetBusy(true);
         SetStatus("Asking the server for your ledger…");
         var r = await App.Api.Ledger();
         if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
+        LedgerRefreshing = false;
         SetBusy(false);
         if (r.Outcome == ApiOutcome.SignIn)
         {

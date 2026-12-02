@@ -21,7 +21,7 @@ public sealed class LedgerView
     public static readonly string[] VaultNames = { "gold", "iron", "banners", "relics" };
     private static readonly string[] Items = { "iron", "banners", "relics" };
     private static readonly string[] Statuses = { "open", "sold", "cancelled" };
-    private static readonly Regex Whole = new("^(0|[1-9][0-9]{0,9})$", RegexOptions.CultureInvariant);
+    private static readonly Regex Whole = new(@"\A(?:0|[1-9][0-9]{0,9})\z", RegexOptions.CultureInvariant);
 
     /// <summary>Server time of the last confirmed read (0 = never).</summary>
     public long ConfirmedAtMs { get; private set; }
@@ -30,7 +30,7 @@ public sealed class LedgerView
     public IReadOnlyDictionary<string, string> Vault { get; private set; }
     /// <summary>Newest first.</summary>
     public IReadOnlyList<LedgerEntry> Entries { get; private set; } = Array.Empty<LedgerEntry>();
-    /// <summary>Counts confirmed reads (the HTTP Date has one-second steps, so two reads can share a time).</summary>
+    /// <summary>Changes when confirmed listing cards change, even when two reads share a server time.</summary>
     public int Revision { get; private set; }
 
     private Dictionary<string, long> _seen = new();
@@ -39,7 +39,7 @@ public sealed class LedgerView
     {
         var reply = result?.Body;
         long server = result?.ServerDateMs ?? 0;
-        if (result == null || !result.IsOk || reply == null || string.IsNullOrEmpty(accountId) ||
+        if (result == null || !result.IsOk || result.Http != 200 || reply == null || string.IsNullOrEmpty(accountId) ||
             server <= 0 || server > DateTimeOffset.MaxValue.ToUnixTimeMilliseconds() ||
             ShellApi.Str(reply, "mode") != "practice" || ShellApi.Str(reply, "userId") != accountId ||
             !reply.ContainsKey("account") || reply["listings"] is not JsonArray listings) return false;
@@ -92,9 +92,12 @@ public sealed class LedgerView
 
         ConfirmedAtMs = server;
         Vault = vault;
-        Entries = entries;
+        if (!Entries.SequenceEqual(entries))
+        {
+            Entries = entries;
+            Revision++;
+        }
         _seen = seen;
-        Revision++;
         return true;
     }
 

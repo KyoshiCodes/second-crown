@@ -145,10 +145,12 @@ public sealed class ShellApi : IDisposable
         {
             string error = Str(json, "error");
             if (status == 200 && json != null) return new ApiResult(ApiOutcome.Ok, status, json, "") { ServerDateMs = date };
-            if (status == 404 || (json == null && status < 500))
+            if (status == 404)
                 return new ApiResult(ApiOutcome.Unavailable, status, null, $"{server} has no ledger route (HTTP {status}).");
-            if (status >= 500 || json == null) return new ApiResult(ApiOutcome.Unavailable, status, json,
+            if (status >= 500) return new ApiResult(ApiOutcome.Unavailable, status, json,
                 error ?? $"The ledger could not answer (HTTP {status}).");
+            if (json == null || status < 400)
+                return new ApiResult(ApiOutcome.Unavailable, status, null, $"The ledger reply could not be read (HTTP {status}).");
             return new ApiResult(ApiOutcome.Refused, status, json, error ?? $"The ledger refused that (HTTP {status}).");
         }
 

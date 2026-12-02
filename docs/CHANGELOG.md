@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-01 — Bank refresh and vault polish
+
+- Both Bank refresh buttons read the ledger. The panel keeps its last confirmed balances and cards visible while a request runs or fails, with the reason next to the balances.
+- Successful replies require HTTP 200, a server `Date`, the signed-in account ID and a complete ledger. Identical lists keep their existing card nodes. Listing status and first-seen times have clearer labels.
+- Lowered the vault door so it sits behind the lower part of the panel, gave it a steady glow and softened the lanterns, dust and coin glints.
+- Added a real local Node check for a populated Bank, including guest refusal, confirmed token sign-in, repeated refresh, outage retention and a Bank 401.
+
 ## 2026-12-01 — Godot shell Bank / Ledger panel
 
 - **New Bank panel** (`godot/shell/scripts/BankPanel.cs`) under **Hold**. It shows the practice vault (Gold, Iron, Banners, Relics) and the server's practice ledger as small cards with time, status and text, newest first. It caps the list at 60 cards and has an empty state that names the server's reason.
