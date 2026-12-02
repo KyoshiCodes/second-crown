@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-02 — Godot shell Guild roster cards and living banners
+
+- **Roster cards** (`godot/shell/scripts/GuildPanel.cs`). The Members card's single empty row becomes a three-column `GridContainer` (`GuildRoster`, `GuildPanel.Columns = 3`) of opaque `Card` boxes (`Roster_<id>`): **Roster unavailable**, **Invite later** and **Ranks soon**. Each has a title (`RosterTitle_<id>`), a short dim line (`RosterLine_<id>`) and a living banner (`GuildBanner_<id>`). The slots come from the static `GuildPanel.Roster` list. `GuildPanel.RosterCard(slot, account, mode)` is public.
+- **Living banners** (new `godot/shell/scripts/GuildBanner.cs`). A 36 px opaque gold-rimmed well holds a cream pole and finial with a swallowtail pennant (crimson, blue or green) that ripples from the hoist, a soft travelling fold and a cream chevron riding the wave. Snowy night adds one faint flake. The ripple is staggered by the signed-in account ID (from the login token) plus the card ID, the same way every run. Redraws at most 30 times per second, pauses while hidden, sends no requests.
+- **Unchanged.** Both **Check sign-in** buttons send read-only `GET /me` with the login Bearer token. Only a dated HTTP 200 reply for the same account with a name updates the Guild status card. Pending and failed reads keep the last confirmation. The roster cards never change with a reply.
+- **Check.** `GuildRosterUnavailable` now requires all three roster cards with their titles, lines and banners in every Guild state (open, pending, confirmed, outage, footer refresh). `Backgrounds` measures each roster card and banner in both styles. `SHELL CHECK ok 421/421`. Roster cards 7.6:1 (Day) and 8.3:1 (Snowy night). Banner cream marks 15.3:1 to 15.4:1. Banners redraw 29 times per second. Switching backgrounds still sends no requests.
+- No changes to `packages/*`, `server/`, `godot/buildings/` or `godot/core/`.
+
 ## 2026-12-02 — Godot shell Bank ledger readability
 
 - Added distinct status badges and labelled each **First seen** time so it is clear when the shell saw the current listing state.

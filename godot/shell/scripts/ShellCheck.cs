@@ -17,7 +17,7 @@ namespace SecondCrownShell;
 ///   cards with living icons (one Refresh reads stores and vault; each card waits for its own confirmed source) · Research tech cards with living icons: card Start · early claim refused ·
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
 ///   (guest refusal and fixture replies through the confirmation gate; ledger cards with living ink pips) · Combat zone cards with living icons (Select sends nothing;
-///   Refresh status waits for GET /me) · Character hero summary (GET /me) with a living portrait · Skills sign-in check with living icons, progress lines and placeholder XP bars · Guild sign-in check and roster availability · Settings account
+///   Refresh status waits for GET /me) · Character hero summary (GET /me) with a living portrait · Skills sign-in check with living icons, progress lines and placeholder XP bars · Guild sign-in check and placeholder roster cards with living banners · Settings account
 ///   summary, sign-in check and confirmed log out.
 /// A local Discord test token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN also checks confirmed reads and outage retention.
 /// It also checks contrast on every living background in both styles and measures decorative redraws.
@@ -956,9 +956,15 @@ public partial class ShellCheck : Node
         Click(shell, "Navhome");
     }
 
+    /// <summary>Every placeholder roster card shows its fixed title, its line and a living banner, whatever the
+    /// server confirmed.</summary>
     private static bool GuildRosterUnavailable(AppShell shell) =>
-        shell.FindChild("GuildEmptyText", recursive: true, owned: false) is Label { Text: "Roster unavailable in the shell" } label &&
-        label.IsVisibleInTree();
+        shell.FindChild("GuildRoster", recursive: true, owned: false) is GridContainer { Columns: GuildPanel.Columns } grid &&
+        grid.GetChildCount() == GuildPanel.Roster.Length && GuildPanel.Roster.All(r =>
+            shell.FindChild("RosterTitle_" + r.Id, recursive: true, owned: false) is Label title && title.Text == r.Title &&
+            title.IsVisibleInTree() &&
+            shell.FindChild("RosterLine_" + r.Id, recursive: true, owned: false) is Label line && line.Text == r.Line &&
+            shell.FindChild("GuildBanner_" + r.Id, recursive: true, owned: false) is GuildBanner banner && banner.IsVisibleInTree());
 
     /// <summary>Sample the main rendered mark of every skill icon against its well.</summary>
     private void ExpectReadableIcons(AppShell shell, string style)
@@ -1282,6 +1288,16 @@ public partial class ShellCheck : Node
                     ExpectReadable(shell, "GuildMembers", $"Guild members card ({style})");
                     ExpectReadable(shell, "GuildPlanned", $"Guild planned card ({style})");
                     ExpectReadableButtons(shell, $"Guild ({style})");
+                    Expect(GuildRosterUnavailable(shell), $"Guild roster placeholders ({style})");
+                    foreach (var r in GuildPanel.Roster)
+                    {
+                        ExpectReadable(shell, "Roster_" + r.Id, $"{r.Title} roster card ({style})");
+                        if (shell.FindChild("GuildBanner_" + r.Id, recursive: true, owned: false) is GuildBanner banner)
+                            ExpectReadableMark(banner, banner.KeyColor, banner.WellColor, $"{r.Title} banner ({style})");
+                        else Expect(false, $"{r.Title} banner ({style}): nothing rendered to measure");
+                    }
+                    await ExpectIconCadence(GuildPanel.Roster.Select(r => shell.FindChild("GuildBanner_" + r.Id, recursive: true, owned: false) as Control).ToArray(),
+                        GuildPanel.Roster.Length, $"Guild banners ({style})");
                     await ExpectMotionCadence($"Guild ({style})", outdoorSnow: false);
                 }
                 if (scene == BackdropScene.Skills)

@@ -34,7 +34,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
 Panels (plain C# nodes inside the shell): `CharacterPanel` (hero summary with a `HeroPortrait` living portrait, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards for stores and vault items with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (ledger cards with `InkPip` living ink pips, with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone cards with `ZoneIcon` living icons and
-confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, progress lines and placeholder XP bars, with `SkillsView`), `GuildPanel` (status line and member list, with `GuildView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
+confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, progress lines and placeholder XP bars, with `SkillsView`), `GuildPanel` (status line and placeholder roster cards with `GuildBanner` living banners, with `GuildView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
 ## Living backgrounds
@@ -106,6 +106,23 @@ stays the same cream in every style. Each entry's id staggers its loop, the same
 cards do not write in step. Snowy night adds one faint flake near the well's edge. Pips redraw at most 30 times per
 second, pause while Bank is hidden and send no requests. The self-check holds the quill to 4.5:1 against the well
 in both styles.
+
+## Living guild banners
+
+`GuildBanner.cs` draws one banner on each Guild roster card, in a 36 px opaque gold-rimmed well like the ink pips.
+
+| Part | Motion |
+|---|---|
+| Pennant | A swallowtail cloth ripples from the pole, pinned at the hoist and freer toward the tail |
+| Fold | A soft shadow line travels along the cloth |
+| Chevron | A cream chevron rides the wave near the middle |
+| Pole | The cream pole, finial and foot stay still |
+
+The cloth is crimson for **Roster unavailable**, blue for **Invite later** and green for **Ranks soon**. The pole,
+finial and chevron stay the same cream in every style. Each banner's ripple is staggered by the signed-in account ID
+(from the login token) plus the card ID, the same way every run. Snowy night adds one faint flake near the well's
+edge. Banners redraw at most 30 times per second, pause while Guild is hidden and send no requests. The self-check
+holds the cream marks to 4.5:1 against the well in both styles.
 
 ## Living skill icons
 
@@ -227,7 +244,8 @@ Confirming clears the saved account and token and leaves the server address and 
   in the footer verifies the login Bearer token through read-only `GET /me`. A dated HTTP 200 reply for the same
   account updates the Skills check time. Pending or failed reads preserve the last confirmation, and a 401 returns
   to sign-in. The XP preview stays empty until the server supplies skill progress.
-- **Guild** shows **Roster unavailable in the shell** and the planned Ranks, Treasury and Halls. **Check sign-in**
+- **Guild** shows three placeholder roster cards (**Roster unavailable**, **Invite later**, **Ranks soon**) with
+  living banners, and the planned Ranks, Treasury and Halls. **Check sign-in**
   in the panel or footer refreshes the login account through read-only `GET /me` with the Bearer token. HTTP 200
   with the same account ID, a nonblank name and the server's HTTP `Date` confirms the name and time. Pending reads
   and outages preserve the previous confirmation, and a 401 returns to sign-in. Roster access awaits a read-only
@@ -274,8 +292,8 @@ For Character it checks the unconfirmed first view, a profile edit on the dispos
 and outage behavior. It verifies reply validation and portrait contrast and redraws in both styles.
 For Skills it checks sign-in confirmation, outage retention and the unchanged XP preview. It measures the bar
 outline and label contrast alongside card and icon readability in both styles. For Guild
-it checks account confirmation, roster availability, outage retention, card contrast and the redraw cap in both
-styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
+it checks account confirmation, that the three roster cards stay unchanged in every state, outage retention, card
+and banner contrast and the banner and backdrop redraw caps in both styles. For Settings it checks the initial summary, refresh, outage retention, both Log out entry points,
 keyboard cancellation and saved-session clearing. It captures the cards and dialog in both styles and checks
 the redraw cap. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It builds three sample ledger cards (open,
@@ -300,7 +318,7 @@ first PowerShell window to stop Node.
 
 ## Not done yet
 
-- Guild has no roster yet: Members stays empty until the server has a read-only roster route. Combat previews zones and lists planned features.
+- Guild has no roster yet: Members shows placeholder cards until the server has a read-only roster route. Combat previews zones and lists planned features.
 - Character stats (Level, Might, Guard, Renown) are placeholders until the server has a hero route.
 - Skills is a training preview. The XP bars are empty placeholders; levels and XP await a server skills route.
 - Bank is read-only: no enrol, list, buy or cancel yet. A guest account has no ledger.

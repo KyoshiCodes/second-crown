@@ -1,3 +1,10 @@
+## 2026-12-02 — Shell Guild roster cards and living banners
+
+- **Panel.** `GuildPanel.Roster` is a static list of `RosterSlot(Id, Title, Line, Cloth)`; `RosterCard` builds each opaque `Card` with a `GuildBanner`, a `Subheading` title and a `Dim` line. Cards are built once in `Build` and `OnViewChanged` never touches them, so no server reply (or failure) can change them. The old `GuildEmpty`/`GuildEmptyText` row is gone; the "Roster unavailable" wording moved to the first card.
+- **Identity.** Each banner's seed is `Session.AccountId + ":" + slot.Id`. The account ID comes from the login token's sign-in, never from a display name, so the stagger is stable per account and per run.
+- **Banner.** `GuildBanner(cloth, seed)` follows `InkPip`: 30 Hz `SceneBackdrop.MotionStep` cap, theme-following opaque well, `KeyColor` cream (0.95, 0.90, 0.76) for the pole, finial and chevron. The pennant's top and bottom edges share one travelling sine pinned at the hoist, with a swallowtail notch at 80 %. A real roster later only needs to pass a different cloth or seed.
+- **Check.** `GuildRosterUnavailable` is the roster invariant used throughout `ShellCheck.Guild` and the signed-in Bank run. `Backgrounds` adds per-card `ExpectReadable`, `ExpectReadableMark` per banner and `ExpectIconCadence` for the three banners in both styles; its existing request-count assertion covers the banners.
+
 ## 2026-12-02 — Shell Bank ledger cards and ink pips
 
 - **Panel.** `BankEntries` stays a two-column grid of opaque cards. When `LedgerView.Revision` changes after a confirmed `GET /auction`, Bank reuses unchanged `LedgerEntry` nodes and orders them by the confirmed view. Replaced entries get new cards. Each card shows a status badge and labels `SeenAtMs` as **First seen**, the server time of the first confirmed read of that status.
