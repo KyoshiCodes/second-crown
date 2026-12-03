@@ -86,16 +86,16 @@ mark to 4.5:1 against the well in both styles.
 
 | Card | Icon | Motion |
 |---|---|---|
-| Account | A silver helmed figure with a red plume | A slow breath lifts the shoulders; the plume sways |
-| Motto | An open parchment scroll | Three ink lines write themselves out under a dipping quill, rest, and start again |
-| Crest | A heater shield with a silver rim and an ivory star | The star turns slowly and a soft glint crosses the shield |
+| Account | A silver helmed figure with a red plume | The shoulders rise slightly and the plume sways gently |
+| Motto | An open parchment scroll | Two ink lines stay visible while a third writes and fades beside a dipping quill |
+| Crest | A heater shield with a silver rim and an ivory star | The star stays nearly upright and a faint glint crosses the top of the shield |
 
-The shield takes the confirmed crest's colour (`HeroPortrait.BannerFor`, the same colour as the portrait banner); before
-a confirmed read it is neutral grey-blue. Snowy night adds two faint flakes near the edges. When a fresh confirmed
+The shield uses a darker shade of the confirmed crest colour from `HeroPortrait.BannerFor` to keep the star readable.
+Before a confirmed read the shield is neutral grey-blue. Snowy night adds two faint flakes near the edges. When a fresh confirmed
 `GET /me` changes a card's value, that icon's rim glows green for 1.15 seconds (`CharacterIcon.Pulse`, driven by
 `ProfileTrend`). The first confirmed check, pending, refused and failed reads, and plain redraws never light it, and
 leaving Character clears it. Icons redraw at most 30 times per second and pause while Character is hidden. The
-self-check holds the silver (Account, Crest) and parchment (Motto) marks to 4.5:1 against the well in both styles.
+self-check holds the silver and parchment to 4.5:1 against the well, and the visor, ink and star to 3:1 against their surrounding colours in both styles.
 
 ## Living zone icons
 
@@ -307,14 +307,13 @@ Confirming clears the saved account and token and leaves the server address and 
   token. An HTTP 200 reply for the same account with the server's HTTP `Date` updates the sign-in time on both
   cards. Pending and failed checks preserve the last confirmation. A 401 returns to sign-in. Hero, Expeditions
   and Raids are previews until combat routes exist.
-- **Character** under **Training** opens with a hero card: the portrait, a **HERO** caption, the confirmed name, a
-  title from the account type and crest (**Guest of the Moon crest**) and a status line with the server's check time.
-  **Account**, **Motto** and **Crest** cards below each show a living icon, the confirmed value and a status line
-  (**First confirmed check**, **Unchanged at the last check** or **Changed at the last check**). A confirmed change
-  lights that card's icon rim green. **Last profile check** uses the server's reply time. **Refresh character** in the panel or footer sends the login Bearer token on
+- **Character** under **Training** opens with a portrait, the confirmed name, a title from the account type and crest,
+  and one **Last confirmed profile check** time. **Account**, **Motto** and **Crest** each show a living icon and a dark
+  inset with the value and the result of the last check. A confirmed change lights that card's icon rim green.
+  **Refresh character** in the panel or footer sends the login Bearer token on
   read-only `GET /me`. It applies a dated HTTP 200 reply for the same account ID with a nonblank name and type.
   Motto and crest must be strings when present. Pending or failed reads leave the profile and portrait banner as
-  last confirmed. A 401 returns to sign-in. Level, Might, Guard and Renown are marked as a stats preview.
+  last confirmed and show separate feedback. A 401 returns to sign-in. Level, Might, Guard and Renown are marked as a stats preview.
 - **Skills** under **Training** previews Farming, Woodcutting, Mining, Combat and Research. Each card shows a living
   icon, **Progress unavailable**, an outlined empty bar and **— XP**. **Check sign-in** on the Account check card or
   in the footer verifies the login Bearer token through read-only `GET /me`. A dated HTTP 200 reply for the same
@@ -385,10 +384,10 @@ checks an early refusal and retries a failed claim after the 30-second server ti
 and icon mark and the icon redraw cap in both styles. For Combat it checks that Preview sends zero requests,
 including during a pending status check, and keeps the confirmed data. It verifies outage retention, account ID
 and server `Date` validation, and both zones' card and icon contrast and redraws in both styles.
-For Character it checks the unconfirmed first view with three cards and living icons, a profile edit on the disposable
-Node account, and the refresh and outage behavior. It checks that no icon glows after the first check, while pending or
-during the outage, and that only the Motto and Crest icons glow after the confirmed edit. It verifies reply validation,
-the card, icon and portrait contrast and redraws in both styles, and scrolls to the stats preview before measuring it.
+For Character it checks the unconfirmed first view, reply validation, a profile edit on the disposable Node account,
+and pending and outage retention. It checks that only the confirmed Motto and Crest edits light their rims and that
+leaving the panel clears them. It verifies card, inset, icon detail and portrait contrast and redraws in both styles,
+and scrolls to the stats preview before measuring it.
 For Skills it checks sign-in confirmation, outage retention and the unchanged XP preview. It measures the bar
 outline and label contrast alongside card and icon readability in both styles. For Guild
 it checks account confirmation, roster-card retention through refresh and outage, and the card, cloth and trim

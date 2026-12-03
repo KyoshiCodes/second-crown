@@ -1,3 +1,9 @@
+## 2026-12-03 — Shell Character readability and confirmation polish
+
+- **Panel.** `CharacterConfirmed` is the single profile check time. `CharacterReadStatus` gives progress or failure feedback beside the confirmed summary. `CharacterDetails_<id>` uses the existing `Chip` style for the confirmed value and change line. `OnShown` clears old footer feedback when the shell is idle.
+- **Icons.** `CharacterIcon` keeps two opaque ink lines on the scroll and tints the shield field darker from `HeroPortrait.BannerFor`. The portrait still uses its original banner palette. `AccentColor` and `AccentBackgroundColor` expose the visor, ink and star for rendered-pixel checks.
+- **Check.** `ShellCheck.Character` confirms a disposable Node profile edit, keeps the prior view through pending and failed reads, and checks rim clearing when Character is hidden. The style sweep samples the hero card and portrait before scrolling to the stats preview.
+
 ## 2026-12-03 — Shell Character cards and living character icons
 
 - **Panel.** `CharacterPanel.Build` keeps `CharacterHero`, `CharacterPortrait`, `CharacterHeroName`, `CharacterStatusLine`, `CharacterConfirmed`, `CharacterRefresh` and `CharacterReadStatus`. It adds `CharacterCaption` (**HERO**) and `CharacterTitle` (`CharacterPanel.TitleFor(kind, crest)`). The two-column field grid is replaced by the `CharacterCards` grid of three `Card` panels from `CharacterPanel.Cards`: `CharacterCard_<id>` with `CharacterIcon_<id>`, `CharacterCardTitle_<id>`, `CharacterCardDescription_<id>`, the value label and `CharacterCardStatus_<id>`. The value labels keep their old names (`CharacterKind`, `CharacterMotto`, `CharacterCrest`), so earlier checks still find them. `CharacterStatusLine` now reads `Server confirmed · checked <clock>`.

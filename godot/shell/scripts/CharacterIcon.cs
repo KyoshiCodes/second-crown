@@ -7,8 +7,8 @@ namespace SecondCrownShell;
 /// The small living icons on Character's identity cards, drawn in code like the other icons (no image assets). Each sits
 /// in an opaque gold-rimmed well, so it reads on Day's dusk-brown cards and on Snowy night's slate cards:
 ///   · Account — a helmed figure that breathes slowly, with a plume that sways
-///   · Motto   — an open scroll whose ink lines write themselves out while a quill dips and sways
-///   · Crest   — a heater shield in the confirmed crest's colour, a silver rim, an ivory star and a passing glint
+///   · Motto   — an open scroll with two steady ink lines, a quietly written third line and a dipping quill
+///   · Crest   — a heater shield in a shaded crest colour with a silver rim, an ivory star and a faint glint
 /// Snowy night adds two faint flakes near the edges of the well. When a fresh confirmed profile check changes the card's
 /// field, the panel calls <see cref="Pulse"/> and the rim glows green, fading over <see cref="PulseSeconds"/>. Motion
 /// advances at most 30 times per second (<see cref="SceneBackdrop.MotionStep"/>) and stops while the icon is hidden.
@@ -54,6 +54,9 @@ public partial class CharacterIcon : Control
 
     /// <summary>The icon's main mark, the colour the readability check holds against the well.</summary>
     public Color KeyColor => Kind == "Motto" ? Parchment : Silver;
+    public Color AccentColor => Kind == "Crest" ? Ivory : Ink;
+    public Color AccentBackgroundColor => Kind switch { "Crest" => ShieldField, "Motto" => Parchment, _ => Silver };
+    private Color ShieldField => HeroPortrait.BannerFor(Crest()).Darkened(0.18f);
 
     /// <summary>The well's fill: the theme's field colour, so it follows the style.</summary>
     public Color WellColor => (GetThemeStylebox("normal", "LineEdit") as StyleBoxFlat)?.BgColor ?? Colors.Black;
@@ -142,9 +145,9 @@ public partial class CharacterIcon : Control
     private void DrawFigure()
     {
         // A slow breath lifts the shoulders; the helm stays still so the face reads.
-        float breath = (Mathf.Sin(_time * Mathf.Tau / 5.5f) + 1f) * 0.5f;
-        float rise = breath * 0.012f;
-        float sway = Mathf.Sin(_time * 1.1f) * 0.035f;
+        float breath = (Mathf.Sin(_time * Mathf.Tau / 7f) + 1f) * 0.5f;
+        float rise = breath * 0.008f;
+        float sway = Mathf.Sin(_time * 0.85f) * 0.024f;
 
         // Plume first, so the helm covers its root.
         var root = U(0.50f, 0.24f);
@@ -181,38 +184,34 @@ public partial class CharacterIcon : Control
             DrawCircle(U(0.15f, y), 0.04f * S, ParchmentShade.Darkened(0.15f));
             DrawCircle(U(0.85f, y), 0.04f * S, ParchmentShade.Darkened(0.15f));
         }
-        // Three ink lines write out over a few seconds, rest, then start again.
-        float cycle = Frac(_time / 6.0f);
-        float written = Mathf.Clamp(cycle / 0.75f, 0f, 1f) * 3f;
-        Vector2 pen = U(0.28f, 0.36f);
-        for (int i = 0; i < 3; i++)
-        {
-            float part = Mathf.Clamp(written - i, 0f, 1f);
-            if (part <= 0f) break;
-            float y = 0.36f + i * 0.12f;
-            float len = i == 2 ? 0.30f : 0.44f;
-            pen = U(0.28f + len * part, y);
-            DrawLine(U(0.28f, y), pen, Ink, Mathf.Max(1.2f, 0.03f * S), true);
-        }
-        // The quill follows the pen point, swaying a little.
-        float lean = -0.7f + Mathf.Sin(_time * 1.3f) * 0.08f;
-        var dir = new Vector2(Mathf.Sin(-lean), -Mathf.Cos(lean));
-        var top = pen + dir * 0.32f * S;
+        // Two steady ink lines keep the parchment legible as a shorter line writes and fades below.
+        float stroke = 0.042f * S;
+        DrawLine(U(0.28f, 0.35f), U(0.69f, 0.35f), Ink, stroke, true);
+        DrawLine(U(0.28f, 0.47f), U(0.64f, 0.47f), Ink, stroke, true);
+        float cycle = Frac(_time / 8f);
+        float written = Mathf.SmoothStep(0f, 1f, cycle / 0.58f);
+        float fade = 1f - Mathf.SmoothStep(0f, 1f, (cycle - 0.72f) / 0.28f);
+        if (written > 0f && fade > 0f)
+            DrawLine(U(0.28f, 0.59f), U(0.28f + 0.30f * written, 0.59f), new Color(Ink, 0.68f * fade), stroke, true);
+
+        // The quill dips at the edge of the scroll.
+        var pen = U(0.65f, 0.65f + Mathf.Sin(_time * 0.95f) * 0.014f);
+        var dir = new Vector2(0.60f, -0.80f);
+        var top = pen + dir * 0.25f * S;
         DrawLine(pen, top, Ivory.Darkened(0.05f), Mathf.Max(1.5f, 0.05f * S), true);
         DrawLine(pen, pen + dir * 0.06f * S, Ink, Mathf.Max(1f, 0.025f * S), true);
     }
 
     private void DrawShield()
     {
-        var cloth = HeroPortrait.BannerFor(Crest());
         // A heater shield: a silver rim around the crest-coloured field.
         DrawColoredPolygon(Shield(0.30f, 0.16f, 0.86f), Silver);
-        DrawColoredPolygon(Shield(0.235f, 0.22f, 0.78f), cloth);
+        DrawColoredPolygon(Shield(0.235f, 0.22f, 0.78f), ShieldField);
 
-        // An ivory star that turns very slowly.
+        // An ivory star that stays nearly upright.
         var c = U(0.50f, 0.46f);
         var star = new Vector2[10];
-        float spin = _time * 0.25f;
+        float spin = Mathf.Sin(_time * 0.65f) * 0.05f;
         for (int i = 0; i < star.Length; i++)
         {
             float a = spin - Mathf.Pi / 2f + i * Mathf.Pi / 5f;
@@ -226,7 +225,7 @@ public partial class CharacterIcon : Control
         if (g < 0.35f)
         {
             float k = g / 0.35f;
-            DrawCircle(U(0.32f + 0.36f * k, 0.28f + 0.18f * k), 0.07f * S, new Color(Colors.White, 0.22f * Mathf.Sin(k * Mathf.Pi)), antialiased: true);
+            DrawCircle(U(0.32f + 0.30f * k, 0.27f + 0.08f * k), 0.052f * S, new Color(Colors.White, 0.11f * Mathf.Sin(k * Mathf.Pi)), antialiased: true);
         }
     }
 
@@ -260,7 +259,7 @@ public partial class CharacterIcon : Control
             float x = (i == 0 ? 0.09f : 0.91f) + Mathf.Sin(_time * 0.45f + i * 1.9f) * 0.01f;
             float t = Frac(_time * 0.05f + i * 0.45f);
             float y = 0.08f + t * 0.84f;
-            DrawCircle(U(x, y), Mathf.Max(0.9f, 0.016f * S), new Color(0.92f, 0.95f, 1f, 0.20f * Mathf.Sin(t * Mathf.Pi)));
+            DrawCircle(U(x, y), Mathf.Max(0.9f, 0.016f * S), new Color(0.92f, 0.95f, 1f, 0.11f * Mathf.Sin(t * Mathf.Pi)));
         }
     }
 }

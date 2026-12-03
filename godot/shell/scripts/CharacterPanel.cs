@@ -6,9 +6,8 @@ namespace SecondCrownShell;
 /// <summary>
 /// Character: a hero card and three identity cards, all filled only from <see cref="CharacterView"/>, which a confirmed
 /// read-only <c>GET /me</c> with the login token fills.
-///   · The hero card has a living <see cref="HeroPortrait"/>, a HERO caption, the name, a title line made from the
-///     confirmed account type and crest ("Guest of the Moon crest"), a status line with the server's check time, and
-///     "Refresh character".
+///   · The hero card has a living <see cref="HeroPortrait"/>, the confirmed name and title, one profile check time,
+///     and "Refresh character".
 ///   · The Account, Motto and Crest cards each have a living <see cref="CharacterIcon"/>, the confirmed value and a
 ///     status line. When a fresh confirmed check changes a card's value, its icon rim glows green and the line says so.
 /// "Refresh character" here and in the bottom bar runs <see cref="AppShell.RefreshCharacter"/>; the panel keeps its last
@@ -38,7 +37,7 @@ public partial class CharacterPanel : ShellPanel
     };
 
     private HeroPortrait _portrait;
-    private Label _heroName, _titleLine, _statusLine, _readStatus, _confirmed;
+    private Label _heroName, _titleLine, _readStatus, _confirmed;
     private readonly Dictionary<string, Label> _values = new();
     private readonly Dictionary<string, Label> _cardStatus = new();
     private readonly Dictionary<string, CharacterIcon> _icons = new();
@@ -46,7 +45,6 @@ public partial class CharacterPanel : ShellPanel
     private Button _refresh;
 
     public override string Title => "Character";
-    public override string Subtitle => "Your hero card, profile and a preview of hero stats.";
 
     protected override void Build()
     {
@@ -56,7 +54,7 @@ public partial class CharacterPanel : ShellPanel
         page.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         scroll.AddChild(page);
 
-        // ---- hero card: portrait on the left, caption, name, title, status and refresh on the right
+        // ---- hero card: portrait on the left, confirmed profile and refresh on the right
         var (heroCard, hero) = Card(null);
         heroCard.Name = "CharacterHero";
         heroCard.SizeFlagsVertical = SizeFlags.ShrinkBegin;
@@ -75,29 +73,22 @@ public partial class CharacterPanel : ShellPanel
         side.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         side.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         row.AddChild(side);
-        var caption = ShellTheme.Text("HERO", "Caption");
-        caption.Name = "CharacterCaption";
-        side.AddChild(caption);
         _heroName = ShellTheme.Text("", "Heading", wrap: true);
         _heroName.Name = "CharacterHeroName";
         side.AddChild(_heroName);
         _titleLine = ShellTheme.Text("", "Subheading", wrap: true);
         _titleLine.Name = "CharacterTitle";
         side.AddChild(_titleLine);
-        _statusLine = ShellTheme.Text("", "Dim", wrap: true);
-        _statusLine.Name = "CharacterStatusLine";
-        side.AddChild(_statusLine);
-
         var checkRow = ShellTheme.RowBox(8);
-        var checkCaption = ShellTheme.Text("Last profile check", "Dim");
+        var checkCaption = ShellTheme.Text("Last confirmed profile check", "Dim");
         checkRow.AddChild(checkCaption);
-        _confirmed = ShellTheme.Text("—");
+        _confirmed = ShellTheme.Text("Not checked yet");
         _confirmed.Name = "CharacterConfirmed";
         checkRow.AddChild(_confirmed);
         side.AddChild(checkRow);
 
         var foot = ShellTheme.RowBox(10);
-        var note = ShellTheme.Text("Name, motto and crest are set in the web game.", "Dim", wrap: true);
+        var note = ShellTheme.Text("Edit your name, motto and crest in the web game.", "Dim", wrap: true);
         note.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         note.VerticalAlignment = VerticalAlignment.Center;
         foot.AddChild(note);
@@ -165,7 +156,7 @@ public partial class CharacterPanel : ShellPanel
 
         var col = ShellTheme.Column(3);
         col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        col.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        col.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         col.MouseFilter = MouseFilterEnum.Ignore;
         row.AddChild(col);
 
@@ -175,14 +166,25 @@ public partial class CharacterPanel : ShellPanel
         var desc = ShellTheme.Text(description, "Dim", wrap: true);
         desc.Name = "CharacterCardDescription_" + id;
         col.AddChild(desc);
+        var details = new PanelContainer
+        {
+            Name = "CharacterDetails_" + id,
+            ThemeTypeVariation = "Chip",
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        var fields = ShellTheme.Column(2);
+        fields.MouseFilter = MouseFilterEnum.Ignore;
+        details.AddChild(fields);
+        col.AddChild(details);
+
         var value = ShellTheme.Text("—", "Subheading", wrap: true);
         value.Name = valueName;
         _values[id] = value;
-        col.AddChild(value);
+        fields.AddChild(value);
         var status = ShellTheme.Text("Not confirmed yet", "Dim", wrap: true);
         status.Name = "CharacterCardStatus_" + id;
         _cardStatus[id] = status;
-        col.AddChild(status);
+        fields.AddChild(status);
 
         foreach (var l in new Control[] { name, desc, value, status }) l.MouseFilter = MouseFilterEnum.Ignore;
         return box;
@@ -191,6 +193,7 @@ public partial class CharacterPanel : ShellPanel
     public override void OnShown()
     {
         base.OnShown();
+        if (!Shell.Busy) Shell.SetStatus("");
         OnViewChanged();
     }
 
@@ -200,16 +203,11 @@ public partial class CharacterPanel : ShellPanel
         // Only a new confirmed revision can light an icon; pending, refused and failed reads keep the same revision.
         bool fresh = _trend.Observe(v);
         _refresh.Disabled = Shell.Busy;
-        _refresh.Text = Shell.CharacterRefreshing ? "Refreshing…" : "Refresh character";
 
         _heroName.Text = v.HasView ? v.AccountName : "Character profile";
-        _titleLine.Text = v.HasView ? TitleFor(v.Kind, v.Crest) : "Your title appears after a confirmed profile check.";
+        _titleLine.Text = v.HasView ? TitleFor(v.Kind, v.Crest) : "Refresh character to check your profile.";
         _titleLine.ThemeTypeVariation = v.HasView ? "Subheading" : "Dim";
-        _statusLine.Text = v.HasView
-            ? $"Server confirmed · checked {ShellTheme.Clock(v.ConfirmedAtMs)}"
-            : "Not confirmed yet · Refresh character to check your profile.";
-        _statusLine.ThemeTypeVariation = v.HasView ? "Good" : "Dim";
-        _confirmed.Text = v.HasView ? ShellTheme.Clock(v.ConfirmedAtMs) : "—";
+        _confirmed.Text = v.HasView ? ShellTheme.Clock(v.ConfirmedAtMs) : "Not checked yet";
 
         foreach (var (id, _, _, _) in Cards)
         {

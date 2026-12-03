@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Character profile and icon polish
+
+- Find the last confirmed profile check on the hero card. The Account, Motto and Crest cards put their values and change status in dark insets.
+- The scroll keeps two lines visible as it writes a third. The helm, shield and snow move more gently, and the shield star is clearer.
+- Use **Refresh character** on the page or in the footer. Your existing portrait, profile details and check time stay visible while the server responds or if the request fails.
+
 ## 2026-12-03 — Clearer Character cards (Godot client)
 
 - The **Character** page opens with a hero card: your portrait, your name, a title such as **Guest of the Moon crest**, and a line that says when the server last confirmed your profile.

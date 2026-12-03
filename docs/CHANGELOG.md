@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-03 — Godot shell Character readability and confirmation polish
+
+- The hero card shows one confirmed profile check time, with progress and failures on a separate line. The Account, Motto and Crest cards align their headings and put confirmed details in dark insets. Opening Character while idle clears old footer feedback.
+- The helm and shield move less, the shield star sits against a darker crest field, and the Motto scroll keeps two steady ink lines while a third writes and fades.
+- Both **Refresh character** controls keep their labels while waiting for confirmation. The windowed check measures the card insets and icon details in both styles and exercises confirmed changes, outage retention and rim clearing on exit.
+- Godot 4.7.2 passed all 666 windowed checks against local Node. Identity inset contrast measured 9.4:1 in Day and 10.4:1 in Snowy night, and the sampled visor, ink and shield star measured at least 6.9:1. All 13 Node regression tests passed, and the local server logged zero unexpected errors.
+
 ## 2026-12-03 — Godot shell Character cards and living character icons
 
 - **Hero card** (`godot/shell/scripts/CharacterPanel.cs`). The hero card keeps the living `HeroPortrait`. Beside it are a gold **HERO** caption, the confirmed name, a title line built from the confirmed account type and crest (for example **Guest of the Moon crest**), and a status line that reads **Server confirmed · checked 14:02** or **Not confirmed yet**. **Last profile check** and **Refresh character** stay on the card.
