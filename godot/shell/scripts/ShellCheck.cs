@@ -361,17 +361,21 @@ public partial class ShellCheck : Node
         long storesAt = shell.View.ConfirmedAtMs;
         long combat = shell.Combat.ConfirmedAtMs, skills = shell.Skills.ConfirmedAtMs, guild = shell.Guild.ConfirmedAtMs;
         long settings = shell.Settings.ConfirmedAtMs;
+        var confirmed = (Label)shell.FindChild("InventoryConfirmed", recursive: true, owned: false);
+        var note = (Label)shell.FindChild("InventoryNote", recursive: true, owned: false);
+        string beforeRefresh = confirmed.Text;
         int requests = _app.Api.RequestsStarted;
         Click(shell, "InventoryRefresh");
         Expect(shell.Busy && shell.InventoryRefreshing && shell.View.ConfirmedAtMs == storesAt && InventoryAmount(shell, "Gold") == "300" &&
-            shell.FindChild("InventoryRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
+            confirmed.Text == beforeRefresh && note.Text == "Checking stores and vault balances…" &&
+            shell.FindChild("InventoryRefresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh inventory" } &&
             shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh inventory" },
             "both Inventory refresh controls wait while the confirmed Gold card stays visible");
         bool held = true;
         while (shell.InventoryRefreshing)
         {
             held &= shell.View.Have("Gold") == 300 && HomeAmount(shell, "Gold") == "300" &&
-                InventoryAmount(shell, "Gold") == "300" && !InventoryIcon(shell, "Gold").Pulsing;
+                InventoryAmount(shell, "Gold") == "300" && confirmed.Text == beforeRefresh && !InventoryIcon(shell, "Gold").Pulsing;
             await Frames(1);
         }
         await WaitForIdle(shell);
@@ -388,6 +392,7 @@ public partial class ShellCheck : Node
         Expect(read?.Vault?.Outcome == ApiOutcome.Refused && shell.LastLedgerRead == read.Vault && !shell.Ledger.HasView &&
             InventoryAmount(shell, "Banners") == "—" && InventoryStatus(shell, "Banners") == "Requires Discord" &&
             InventoryStatus(shell, "Relics") == "Requires Discord" &&
+            note.Text == "The practice vault requires a Discord-linked game token." &&
             shell.FindChild("Status", recursive: true, owned: false) is Label { Text: var outcome } &&
             outcome.Contains("Stores confirmed\nPractice vault requires a Discord-linked account.", StringComparison.Ordinal),
             "a refused guest vault read reports why beside the successful stores result");
@@ -404,6 +409,7 @@ public partial class ShellCheck : Node
             foreach (var (item, _) in InventoryPanel.Items)
             {
                 ExpectReadable(shell, "InventoryCard_" + item, $"{item} item card ({name})");
+                ExpectReadable(shell, "InventoryBalance_" + item, $"{item} inventory balance inset ({name})", inset: 4f);
                 if (shell.FindChild("InventoryIcon_" + item, recursive: true, owned: false) is ResourceIcon icon)
                     ExpectReadableMark(icon, icon.KeyColor, icon.WellColor, $"{item} item icon ({name})");
                 else Expect(false, $"{item} item icon ({name}): nothing rendered to measure");
@@ -414,6 +420,7 @@ public partial class ShellCheck : Node
         }
 
         storesAt = shell.View.ConfirmedAtMs;
+        string beforeOutage = confirmed.Text;
         _app.Api.SetBase("http://127.0.0.1:9");
         Click(shell, "Refresh");
         await WaitForIdle(shell);
@@ -423,6 +430,8 @@ public partial class ShellCheck : Node
             InventoryPanel.Items.All(i => !InventoryIcon(shell, i.Item).Pulsing) &&
             InventoryStatus(shell, "Gold") == "+20 since last update" &&
             InventoryStatus(shell, "Relics") == "Requires Discord" &&
+            confirmed.Text == beforeOutage && note.ThemeTypeVariation == "Warn" &&
+            note.Text.StartsWith("Refresh incomplete.", StringComparison.Ordinal) &&
             shell.FindChild("Status", recursive: true, owned: false) is Label { Text: var line } &&
             line.StartsWith("Stores unavailable", StringComparison.Ordinal) &&
             shell.FindChild("InventoryRefresh", recursive: true, owned: false) is Button { Disabled: false },

@@ -325,7 +325,7 @@ public partial class ResourceIcon : Control
         for (int i = 0; i <= steps; i++)
         {
             float k = i / (float)steps;
-            float wave = Mathf.Sin(_time * 1.65f - k * 4.2f) * 0.022f * k;
+            float wave = Mathf.Sin(_time * 1.2f - k * 4.2f) * 0.014f * k;
             top[i] = U(0.30f + k * 0.48f, 0.22f + wave + k * 0.03f);
             bottom[i] = U(0.30f + k * 0.48f, 0.62f + wave - k * 0.03f);
         }
@@ -339,14 +339,15 @@ public partial class ResourceIcon : Control
         int m = 4;
         var mid = top[m].Lerp(bottom[m], 0.5f);
         float h = (bottom[m].Y - top[m].Y) * 0.26f;
-        DrawPolyline(new[] { mid + new Vector2(-0.09f * S, -h), mid + new Vector2(0, h * 0.4f), mid + new Vector2(0.09f * S, -h) },
-            ShellTheme.BrightGold, Mathf.Max(1.5f, 0.04f * S), true);
+        var chevron = new[] { mid + new Vector2(-0.09f * S, -h), mid + new Vector2(0, h * 0.4f), mid + new Vector2(0.09f * S, -h) };
+        DrawPolyline(chevron, Pennant.Darkened(0.72f), 0.075f * S, true);
+        DrawPolyline(chevron, ShellTheme.BrightGold, 0.04f * S, true);
         // A soft fold shadow travels along the cloth.
         float phase = Frac(_time / 4.5f);
         float fold = phase * (steps - 1);
         int point = (int)fold;
         float fraction = fold - point;
-        var shade = new Color(Pennant.Darkened(0.45f), 0.20f * Mathf.Sin(Mathf.Pi * phase));
+        var shade = new Color(Pennant.Darkened(0.45f), 0.12f * Mathf.Sin(Mathf.Pi * phase));
         DrawLine(top[point].Lerp(top[point + 1], fraction), bottom[point].Lerp(bottom[point + 1], fraction),
             shade, Mathf.Max(1f, 0.02f * S), true);
     }
@@ -355,8 +356,8 @@ public partial class ResourceIcon : Control
     {
         // A small gold stand, then a cut gem; a halo breathes behind it and one mote circles slowly.
         var c = U(0.50f, 0.44f);
-        float breathe = 0.5f + 0.5f * Mathf.Sin(_time * 0.95f);
-        DrawCircle(c, (0.25f + 0.015f * breathe) * S, new Color(Gem, 0.05f + 0.04f * breathe), antialiased: true);
+        float breathe = 0.5f + 0.5f * Mathf.Sin(_time * 0.65f);
+        DrawCircle(c, (0.25f + 0.01f * breathe) * S, new Color(Gem, 0.035f + 0.025f * breathe), antialiased: true);
         DrawColoredPolygon(new[] { U(0.34f, 0.84f), U(0.66f, 0.84f), U(0.58f, 0.74f), U(0.42f, 0.74f) }, CoinEdge);
         DrawLine(U(0.50f, 0.74f), U(0.50f, 0.66f), CoinEdge, Mathf.Max(1.5f, 0.05f * S), true);
         // The gem: a crown of facets over a pointed pavilion.
@@ -366,10 +367,10 @@ public partial class ResourceIcon : Control
         DrawColoredPolygon(new[] { U(0.43f, 0.38f), U(0.57f, 0.38f), U(0.50f, 0.58f) }, Gem);
         DrawPolyline(new[] { U(0.36f, 0.38f), U(0.43f, 0.28f), U(0.57f, 0.28f), U(0.64f, 0.38f), U(0.50f, 0.66f), U(0.36f, 0.38f) },
             GemDeep.Darkened(0.3f), 1f, true);
-        DrawArc(c + new Vector2(-0.04f * S, -0.08f * S), 0.03f * S, -2.6f, -1.2f, 6, new Color(Colors.White, 0.20f + 0.10f * breathe), 1f, true);
-        float a = _time * 0.62f;
+        DrawArc(c + new Vector2(-0.04f * S, -0.08f * S), 0.03f * S, -2.6f, -1.2f, 6, new Color(Colors.White, 0.15f + 0.06f * breathe), 1f, true);
+        float a = _time * 0.44f;
         var mote = c + new Vector2(Mathf.Cos(a) * 0.30f, Mathf.Sin(a) * 0.12f) * S;
-        DrawCircle(mote, Mathf.Max(1f, 0.018f * S), new Color(ShellTheme.BrightGold, 0.18f + 0.07f * Mathf.Sin(a)), antialiased: true);
+        DrawCircle(mote, Mathf.Max(1f, 0.018f * S), new Color(ShellTheme.BrightGold, 0.10f + 0.04f * Mathf.Sin(a)), antialiased: true);
     }
 
     private void DrawWellSnow()

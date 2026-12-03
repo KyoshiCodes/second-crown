@@ -31,12 +31,12 @@ public partial class InventoryPanel : ShellPanel
     /// <summary>The short description under each item's name.</summary>
     public static readonly IReadOnlyDictionary<string, string> Descriptions = new Dictionary<string, string>
     {
-        ["Food"] = "Grain and stores that feed your people and soldiers.",
+        ["Food"] = "Provisions for your hold and army.",
         ["Wood"] = "Timber for halls, carts and bows.",
-        ["Stone"] = "Cut blocks for walls, towers and roads.",
+        ["Stone"] = "Blocks for walls, towers and roads.",
         ["Gold"] = "Coin for research, trade and wages.",
-        ["Banners"] = "War standards kept in the practice vault.",
-        ["Relics"] = "Rare keepsakes kept in the practice vault.",
+        ["Banners"] = "War standards.",
+        ["Relics"] = "Rare heirlooms.",
     };
 
     private readonly Dictionary<string, Label> _amounts = new();
@@ -44,7 +44,7 @@ public partial class InventoryPanel : ShellPanel
     private readonly Dictionary<string, Label> _status = new();
     private readonly StoreTrend _stores = new();
     private readonly VaultTrend _vault = new();
-    private Label _confirmed;
+    private Label _confirmed, _note;
     private Button _refresh;
 
     public override string Title => "Inventory";
@@ -75,12 +75,11 @@ public partial class InventoryPanel : ShellPanel
         _refresh.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         _refresh.CustomMinimumSize = new Vector2(178f, 36f);
         foot.AddChild(_refresh);
-        var note = ShellTheme.Text("Vault balances come from the practice exchange. Sign in with a Discord-linked game token to access it.",
-            "Dim", wrap: true);
-        note.Name = "InventoryNote";
-        note.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        note.VerticalAlignment = VerticalAlignment.Center;
-        foot.AddChild(note);
+        _note = ShellTheme.Text("", "Dim", wrap: true);
+        _note.Name = "InventoryNote";
+        _note.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _note.VerticalAlignment = VerticalAlignment.Center;
+        foot.AddChild(_note);
         page.AddChild(foot);
     }
 
@@ -101,7 +100,7 @@ public partial class InventoryPanel : ShellPanel
         _icons[item] = icon;
         row.AddChild(icon);
 
-        var col = ShellTheme.Column(0);
+        var col = ShellTheme.Column(4);
         col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         col.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         col.MouseFilter = MouseFilterEnum.Ignore;
@@ -124,15 +123,26 @@ public partial class InventoryPanel : ShellPanel
         description.Name = "InventoryDescription_" + item;
         col.AddChild(description);
 
+        var balance = new PanelContainer
+        {
+            Name = "InventoryBalance_" + item,
+            ThemeTypeVariation = "Chip",
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        col.AddChild(balance);
+        var balanceBody = ShellTheme.Column(0);
+        balanceBody.MouseFilter = MouseFilterEnum.Ignore;
+        balance.AddChild(balanceBody);
+
         var amount = ShellTheme.Text("—", "ResourceAmount");
         amount.Name = "InventoryAmount_" + item;
         _amounts[item] = amount;
-        col.AddChild(amount);
+        balanceBody.AddChild(amount);
 
         var status = ShellTheme.Text("Not confirmed yet", "Dim", wrap: true);
         status.Name = "InventoryStatus_" + item;
         _status[item] = status;
-        col.AddChild(status);
+        balanceBody.AddChild(status);
 
         foreach (var l in new Control[] { name, source, description, amount, status }) l.MouseFilter = MouseFilterEnum.Ignore;
         return box;
@@ -153,7 +163,6 @@ public partial class InventoryPanel : ShellPanel
         bool freshStores = _stores.Observe(v);
         bool freshVault = _vault.Observe(ledger);
         _refresh.Disabled = Shell.Busy;
-        _refresh.Text = Shell.InventoryRefreshing ? "Refreshing inventory…" : "Refresh inventory";
 
         foreach (var (item, fromVault) in Items)
         {
@@ -176,6 +185,15 @@ public partial class InventoryPanel : ShellPanel
         string vault = ledger.HasView ? $"Vault confirmed at {ShellTheme.Clock(ledger.ConfirmedAtMs)}"
             : guest ? "Vault requires Discord" : "Vault awaiting confirmation";
         _confirmed.Text = $"{stores}  ·  {vault}";
+
+        var last = Shell.LastInventoryRead;
+        bool vaultNeedsDiscord = guest && last?.Vault is { Outcome: ApiOutcome.Refused, Http: 403 };
+        bool incomplete = last != null && (!last.Stores.IsOk || (last.Vault is { IsOk: false } && !vaultNeedsDiscord));
+        _note.ThemeTypeVariation = incomplete && !Shell.InventoryRefreshing ? "Warn" : "Dim";
+        _note.Text = Shell.InventoryRefreshing ? "Checking stores and vault balances…"
+            : incomplete ? "Refresh incomplete. Showing the last confirmed balances where available."
+            : guest ? "The practice vault requires a Discord-linked game token."
+            : "Vault balances come from the practice exchange.";
     }
 
     /// <summary>The vault item's confirmed amount, or null while the vault is unconfirmed or not enrolled.</summary>

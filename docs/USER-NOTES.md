@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Clearer Inventory balances and refresh feedback
+
+- Look below the **Store** or **Vault** badge for the balance and latest change in a dark inset. The banner ripples more gently and the relic's glow is softer.
+- Use **Refresh inventory** in the panel or footer. Inventory waits for both reads before updating. If one read fails, its last confirmed balance stays visible. The footer explains what happened to each read.
+
 ## 2026-12-02 — Clearer Inventory item cards (Godot client)
 
 - Each **Inventory** card now says in a few words what the item is for, under its name and **Store** or **Vault** badge.

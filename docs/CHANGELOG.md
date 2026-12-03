@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-03 — Godot shell Inventory readability and refresh feedback
+
+- Inventory groups each confirmed amount and its signed change in a dark inset. The banner chevron has a dark outline and a gentler ripple. The relic halo and mote are slower and dimmer.
+- Both **Refresh inventory** buttons keep their labels. Pending and incomplete feedback sits beside the panel button while the confirmation times stay visible. Validated stores and vault replies publish after both requests finish. A failed source retains its last confirmed snapshot.
+- The windowed check measures the card, inset and icon contrast in both styles and covers pending reads, a guest vault refusal, outage retention and a confirmed Discord-linked vault.
+- Godot 4.7.2 passed all 635 windowed checks against local Node. Balance inset contrast measured 9.4:1 in Day and 10.4:1 in Snowy night. Rendered icon marks measured at least 7.2:1. All 13 Node regression tests passed, and the local server logged zero unexpected errors.
+
 ## 2026-12-02 — Godot shell Inventory item descriptions and confirmed-change glow
 
 - **Clearer cards** (`godot/shell/scripts/InventoryPanel.cs`). Each of the six item cards keeps its name, **Store** or **Vault** badge, confirmed amount and change line. A new short description sits under the name (`InventoryDescription_<item>`, from `InventoryPanel.Descriptions`). The card tooltip repeats it. The icon well grows from 56 to 60 px (`InventoryPanel.IconEdge`). Home stays at 64 px.

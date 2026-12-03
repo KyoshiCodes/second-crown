@@ -1,3 +1,9 @@
+## 2026-12-03 — Shell Inventory readability and refresh feedback
+
+- **Panel.** `InventoryPanel.ItemCard` groups `InventoryAmount_<item>` and `InventoryStatus_<item>` inside the `Chip` panel `InventoryBalance_<item>`. Descriptions and source badges stay above it. `ResourceIcon` uses a dark chevron outline, a shallower banner ripple and quieter relic effects.
+- **Read.** `InventoryConfirmed` reads the two snapshots' confirmation times. `InventoryNote` shows pending or incomplete feedback from `InventoryRefreshing` and `LastInventoryRead`. The footer reports endpoint outcomes. A guest vault 403 keeps the Discord sign-in hint when stores are confirmed. `RefreshInventory` retains its two-read, token-based confirmation gate.
+- **Check.** The windowed flow holds the Gold card and timestamps through both calls and through a simulated outage. It samples the six card and inset backgrounds and rendered icon marks in both styles. The disposable Discord-linked account covers confirmed and retained vault balances.
+
 ## 2026-12-02 — Shell Inventory item descriptions and confirmed-change glow
 
 - **Panel.** `InventoryPanel.ItemCard` adds a `Dim` wrapped description label (`InventoryDescription_<item>`) from the static `InventoryPanel.Descriptions` map, between the name row and the amount. The icon uses `Edge = InventoryPanel.IconEdge` (60 px). Other node names are unchanged.

@@ -203,8 +203,8 @@ that item.
 | Wood | Timber log | A soft glint crosses the end grain and the sprout sways |
 | Stone | Ashlar block | A soft highlight and faint dust pass over the block |
 | Gold | Coin over a stack | The coin turns slowly and stays close to face-on so its crown stays visible |
-| Banners (Inventory) | Crimson swallowtail pennant with a gold chevron | A gentle ripple and softly fading fold cross the cloth |
-| Relics (Inventory) | Violet reliquary gem on a gold stand | A dim halo pulses and a faint gold mote traces a slow orbit |
+| Banners (Inventory) | Crimson swallowtail pennant with an outlined gold chevron | A shallow ripple and faint fold cross the cloth |
+| Relics (Inventory) | Violet reliquary gem on a gold stand | A soft halo fades and a dim gold mote traces a slow orbit |
 
 Resource icons add one faint flake at the edge of each well in Snowy night, redraw at most 30 times per second and
 pause while their page is hidden. The main mark stays fully drawn through every loop, and the self-check holds it to 4.5:1
@@ -275,12 +275,13 @@ Confirming clears the saved account and token and leaves the server address and 
   a 403 with the reason below the vault balances. An enrolled account gets balances. A 401 returns to sign-in.
 - **Inventory** under **Hold** shows six item cards in a three-column grid. Food, Wood, Stone and Gold use
   **Store** badges. Banners and Relics use **Vault** badges. Each card shows a living icon, a short description of
-  the item, the confirmed amount and the signed change between the two latest confirmed snapshots. A confirmed
-  change briefly lights that icon's rim. **Refresh inventory**
+  the item, and a dark inset with the confirmed amount and the signed change between the two latest confirmed
+  snapshots. A confirmed change briefly lights that icon's rim. **Refresh inventory**
   in the panel or footer sends the login Bearer token on read-only `POST /api/research/fetch`, then read-only
   `GET /auction`. The cards keep their previous values until both requests finish. The shell applies each confirmed
   reply to its shared view, so Inventory, Home and Bank see the same balances. A failed reply leaves that source's
-  previous snapshot visible. The footer reports separate Store and Vault outcomes. Guest vault cards say
+  previous snapshot and time visible. The message beside the refresh button shows progress or an incomplete read.
+  The footer reports separate Store and Vault outcomes. Guest vault cards say
   **Requires Discord**. A 401 returns to sign-in before either result is published.
 - **Combat** shows **Forest** and **Mountain pass** cards. Use **Preview** to switch the local scenery. The active
   card gets a gold frame and reads **Previewing**. The choice lasts for the session and sends zero requests.
@@ -355,8 +356,8 @@ connection errors and guest and saved-token sign-in. For Home it checks pending 
 spending, rim clearing when Home is hidden, equal-timestamp replies, and a footer refresh outage. It measures the
 card, balance inset and icon contrast and the icon redraw cap in both styles.
 For Inventory it checks that the shared Gold balance waits through both requests, then updates even if the guest
-vault is refused. It checks the item descriptions, that only the Gold icon glows after the confirmed gain and none
-while pending or during a footer-refresh outage, vault fixtures and all six cards and icons in both styles.
+vault is refused. It checks confirmation times, pending and incomplete feedback, the confirmed Gold rim highlight,
+and the six cards, balance insets and icon contrast in both styles.
 The optional Discord-linked account also checks that a failed refresh retains confirmed vault cards.
 For Research it presses Start and Claim on Field Drills, checks missing or short stores, confirms the cost,
 checks an early refusal and retries a failed claim after the 30-second server timer. It samples every tech card
