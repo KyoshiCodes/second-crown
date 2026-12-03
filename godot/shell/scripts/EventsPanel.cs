@@ -1,92 +1,155 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace SecondCrownShell;
 
 /// <summary>
-/// Events shows placeholder notice cards (each with a living <see cref="EventOmen"/>). Check sign-in confirms the account
-/// through read-only <c>GET /me</c> (see <see cref="EventsView"/>); the notices wait for an events route.
+/// Events: an Event log card (last confirmed time, who is signed in and a green "Refresh events" button), then an event
+/// board of Melvor-style event cards. Each card shows a living <see cref="EventOmen"/> (storm, festival, raid, comet,
+/// harvest or blood moon), a gold title with its event type chip, a short description, a dark "when" inset and a
+/// status line.
+///
+/// The server has no events route yet, so Refresh events (here and in the bottom bar) is the read-only <c>GET /me</c>
+/// with the login token (<see cref="AppShell.RefreshEvents"/>, <see cref="EventsView"/>). The log says it is waiting
+/// and nothing on the panel changes until the shell applies a confirmed reply for this account; a refused or failed
+/// read keeps the last confirmed check and says why. Titles, types, descriptions and times are fixed preview text:
+/// none of it comes from or goes to the server, and the status line never claims an event is scheduled.
 /// </summary>
 public partial class EventsPanel : ShellPanel
 {
     public const int Columns = 3;
 
-    /// <summary>One placeholder notice: an id, its title, a short status line and the omen drawn on the card.</summary>
-    public readonly record struct NoticeSlot(string Id, string Title, string Status, OmenKind Omen);
+    /// <summary>One preview event card: an id, title, type chip, description, time line and the omen drawn on it.</summary>
+    public readonly record struct NoticeSlot(string Id, string Title, string Type, string Blurb, string When, OmenKind Omen);
 
-    /// <summary>Placeholder notices. Fixed text: none of it comes from or goes to the server.</summary>
+    /// <summary>Preview event cards. Fixed display text, not rules: none of it comes from or goes to the server.</summary>
     public static readonly NoticeSlot[] Notices =
     {
-        new("storm", "Storm", "Severe weather alerts.", OmenKind.Storm),
-        new("festival", "Festival", "Celebrations in your hold.", OmenKind.Festival),
-        new("raid", "Raid", "Warnings of attacks on your hold.", OmenKind.Raid),
+        new("storm", "Gathering Storm", "Weather", "Dark clouds roll in over the hold. Fields and roads may suffer.",
+            "When · sudden, lasts a few hours", OmenKind.Storm),
+        new("festival", "Harvest Festival", "Festival", "Fires are lit in the square and the hold celebrates together.",
+            "When · once each season", OmenKind.Festival),
+        new("raid", "Border Raid", "Threat", "Raiders have been seen near the walls. The garrison stands ready.",
+            "When · without warning", OmenKind.Raid),
+        new("comet", "Red Comet", "Omen", "A burning star crosses the night sky. The seers argue over what it means.",
+            "When · rare, a few nights", OmenKind.Comet),
+        new("harvest", "Golden Harvest", "Season", "The fields ripen early and the granaries fill fast.",
+            "When · late summer", OmenKind.Harvest),
+        new("blood_moon", "Blood Moon", "Omen", "The moon turns crimson and the beasts beyond the walls grow bold.",
+            "When · one night", OmenKind.BloodMoon),
     };
 
+    /// <summary>The card status line before any confirmed read for this account.</summary>
+    public const string StatusUnconfirmed = "Account unconfirmed";
+    /// <summary>The card status line once the server has confirmed the account (events themselves are not on the server).</summary>
+    public const string StatusPreview = "Preview only";
+
+    private readonly Dictionary<string, Label> _status = new();
     private Button _refresh;
-    private Label _confirmed, _readStatus;
+    private Label _confirmed, _summary, _readStatus;
+    private PanelContainer _readFeedback;
 
     public override string Title => "Events";
+    public override string Subtitle => "Preview events and omens for your hold.";
 
     protected override void Build()
     {
-        var (status, statusBody) = Card("Account check");
+        var scroll = new ScrollContainer { Name = "EventsScroll", SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        AddChild(scroll);
+        var page = ShellTheme.Column(12);
+        page.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        scroll.AddChild(page);
+
+        // ---- the event log: last confirmed time, account, Refresh events and the read status
+        var (status, statusBody) = Card("Event log");
         status.Name = "EventsStatus";
         status.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-        AddChild(status);
-        var foot = ShellTheme.RowBox(10);
-        _confirmed = ShellTheme.Text("", "Dim", wrap: true);
+        page.AddChild(status);
+        var check = ShellTheme.RowBox(10);
+        var lines = ShellTheme.Column(2);
+        lines.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        lines.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        _confirmed = ShellTheme.Text("", "HudValue", wrap: true);
         _confirmed.Name = "EventsConfirmed";
-        _confirmed.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _confirmed.VerticalAlignment = VerticalAlignment.Center;
-        foot.AddChild(_confirmed);
-        _refresh = ShellTheme.Btn("Check sign-in", () => _ = Shell.RefreshEvents(),
-            tooltip: "Verify this account with the server");
+        lines.AddChild(_confirmed);
+        _summary = ShellTheme.Text("", wrap: true);
+        _summary.Name = "EventsSummary";
+        lines.AddChild(_summary);
+        check.AddChild(lines);
+        _refresh = ShellTheme.Btn("Refresh events", () => _ = Shell.RefreshEvents(), "Primary",
+            "Confirm this account with the server (read-only)");
         _refresh.Name = "EventsRefresh";
-        _refresh.CustomMinimumSize = new Vector2(138f, 36f);
+        _refresh.CustomMinimumSize = new Vector2(150f, 36f);
         _refresh.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        foot.AddChild(_refresh);
-        statusBody.AddChild(foot);
+        check.AddChild(_refresh);
+        statusBody.AddChild(check);
+        _readFeedback = new PanelContainer { Name = "EventsReadFeedback", Visible = false };
         _readStatus = ShellTheme.Text("", "Bad", wrap: true);
         _readStatus.Name = "EventsReadStatus";
-        statusBody.AddChild(_readStatus);
+        _readFeedback.AddChild(_readStatus);
+        statusBody.AddChild(_readFeedback);
 
-        var (board, boardBody) = Card("Notice board preview");
+        // ---- the board
+        var (board, boardBody) = Card("Event board");
         board.Name = "EventsBoard";
         board.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-        AddChild(board);
-        boardBody.AddChild(ShellTheme.Text("Live events are unavailable in the shell.", "Dim", wrap: true));
+        page.AddChild(board);
+        boardBody.AddChild(ShellTheme.Text("Live events are unavailable.", wrap: true));
         var grid = new GridContainer { Name = "EventsGrid", Columns = Columns, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         grid.AddThemeConstantOverride("h_separation", 10);
         grid.AddThemeConstantOverride("v_separation", 10);
         boardBody.AddChild(grid);
         // Identity comes from the login token's account (the session), never from a typed name.
         string account = Shell.App.Session.AccountId;
-        foreach (var n in Notices) grid.AddChild(NoticeCard(n, account, () => Shell.App.Mode));
+        foreach (var n in Notices)
+        {
+            var card = NoticeCard(n, account, () => Shell.App.Mode);
+            grid.AddChild(card);
+            _status[n.Id] = (Label)card.FindChild("NoticeStatus_" + n.Id, recursive: true, owned: false);
+        }
     }
 
-    /// <summary>One placeholder notice card with a living omen, title and status line.</summary>
+    /// <summary>One event card: a living omen, a gold title with its type chip, the description, a dark "when" inset
+    /// and the status line (which <see cref="OnViewChanged"/> fills from the confirmed check).</summary>
     public static Control NoticeCard(NoticeSlot n, string account, Func<ShellMode> mode)
     {
         var card = new PanelContainer { Name = "Notice_" + n.Id, ThemeTypeVariation = "Card", SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        var line = ShellTheme.RowBox(10);
-        line.MouseFilter = MouseFilterEnum.Ignore;
-        card.AddChild(line);
-        line.AddChild(new EventOmen(n.Omen, (account ?? "") + ":" + n.Id) { Name = "EventOmen_" + n.Id, Mode = mode });
-        var col = ShellTheme.Column(4);
-        col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        var col = ShellTheme.Column(7);
         col.MouseFilter = MouseFilterEnum.Ignore;
-        col.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        line.AddChild(col);
+        card.AddChild(col);
+        var head = ShellTheme.RowBox(10);
+        head.MouseFilter = MouseFilterEnum.Ignore;
+        col.AddChild(head);
+        head.AddChild(new EventOmen(n.Omen, (account ?? "") + ":" + n.Id) { Name = "EventOmen_" + n.Id, Mode = mode });
+        var names = ShellTheme.Column(2);
+        names.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        names.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        names.MouseFilter = MouseFilterEnum.Ignore;
+        head.AddChild(names);
         var title = ShellTheme.Text(n.Title, "TechTitle", wrap: true);
         title.Name = "NoticeTitle_" + n.Id;
-        var text = ShellTheme.Text(n.Status, wrap: true);
-        text.Name = "NoticeStatus_" + n.Id;
-        foreach (var l in new[] { title, text })
-        {
-            l.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            l.MouseFilter = MouseFilterEnum.Ignore;
-            col.AddChild(l);
-        }
+        names.AddChild(title);
+        var chip = new PanelContainer { Name = "NoticeTypeChip_" + n.Id, ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
+        var type = ShellTheme.Text(n.Type, "FieldLabel");
+        type.Name = "NoticeType_" + n.Id;
+        chip.AddChild(type);
+        names.AddChild(chip);
+
+        var blurb = ShellTheme.Text(n.Blurb, wrap: true);
+        blurb.Name = "NoticeBlurb_" + n.Id;
+        col.AddChild(blurb);
+        col.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
+        var whenInset = new PanelContainer { Name = "NoticeWhenInset_" + n.Id, ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Ignore };
+        var when = ShellTheme.Text(n.When, "HudValue", wrap: true);
+        when.Name = "NoticeWhen_" + n.Id;
+        whenInset.AddChild(when);
+        col.AddChild(whenInset);
+        var status = ShellTheme.Text(StatusUnconfirmed, "Dim", wrap: true);
+        status.Name = "NoticeStatus_" + n.Id;
+        col.AddChild(status);
+        foreach (var l in new Control[] { title, type, blurb, when, status }) l.MouseFilter = MouseFilterEnum.Ignore;
+        card.TooltipText = $"{n.Title} · {n.Type}\n{n.Blurb}\n{n.When} · preview only";
         return card;
     }
 
@@ -97,18 +160,27 @@ public partial class EventsPanel : ShellPanel
         OnViewChanged();
     }
 
+    /// <summary>Drawn from the confirmed check plus the shell's last Events read; never from a pending one.</summary>
     public override void OnViewChanged()
     {
+        if (Shell == null || _refresh == null) return;
         var v = Shell.Events;
         _refresh.Disabled = Shell.Busy;
-        _confirmed.Text = v.HasView
-            ? $"Signed in as {v.AccountName} · checked at {ShellTheme.Clock(v.ConfirmedAtMs)}"
-            : "Sign-in not checked yet";
+        _refresh.Text = Shell.EventsRefreshing ? "Refreshing…" : "Refresh events";
+        _confirmed.Text = v.HasView ? $"Last confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}" : "Awaiting server confirmation";
+        _summary.Text = v.HasView
+            ? $"Signed in as {v.AccountName}"
+            : "Refresh to confirm which account is signed in.";
+        foreach (var label in _status.Values)
+            label.Text = v.HasView ? StatusPreview : StatusUnconfirmed;
+
         var last = Shell.LastEventsRead;
-        _readStatus.ThemeTypeVariation = Shell.EventsRefreshing ? "Dim" : "Bad";
-        _readStatus.Text = Shell.EventsRefreshing ? "Checking sign-in with the server…"
-            : last is { IsOk: false } ? last.Message + (v.HasView ? " Showing the last confirmed sign-in time." : "")
+        _readStatus.Text = Shell.EventsRefreshing ? "Refreshing events…"
+            : last is { IsOk: false } ? (last.Outcome == ApiOutcome.Refused ? "Refresh refused. " : "Refresh unavailable. ") + last.Message +
+                (v.HasView ? " Showing the last confirmed sign-in time." : "")
             : "";
-        _readStatus.Visible = _readStatus.Text.Length > 0;
+        _readFeedback.ThemeTypeVariation = Shell.EventsRefreshing ? "Chip" : "ErrorBox";
+        _readStatus.ThemeTypeVariation = Shell.EventsRefreshing ? "HudValue" : "Bad";
+        _readFeedback.Visible = _readStatus.Text.Length > 0;
     }
 }

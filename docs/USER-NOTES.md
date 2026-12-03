@@ -2,6 +2,14 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Event cards and living omens (Godot client)
+
+- **Events** now starts with an **Event log**: when the server last confirmed your account and who is signed in.
+- Press **Refresh events** (in the log or the footer) to check with the server. The panel only changes after the server answers. If it can't be reached, you see why and the last confirmed time stays on screen.
+- Six event cards: **Gathering Storm**, **Harvest Festival**, **Border Raid**, **Red Comet**, **Golden Harvest** and **Blood Moon**. Each shows its type (like **Weather** or **Omen**), a short line about it and when it happens in a dark box.
+- New living omens: a comet with a glowing tail, a wheat sheaf swaying in the wind and a moon slowly turning red. They stay easy to see in Day and Snowy night.
+- These are previews. Live events are not on the server yet.
+
 ## 2026-12-03 — Easier-to-read Quests
 
 - Quest descriptions and goals have more room in Day and Snowy night. The six icons move more gently, and the map keeps its route and destination visible.

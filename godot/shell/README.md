@@ -34,7 +34,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
 Panels (plain C# nodes inside the shell): `CharacterPanel` (hero card with a `HeroPortrait` living portrait and Account, Motto and Crest cards with `CharacterIcon` living icons, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards with short descriptions for stores and vault items, with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (typed ledger cards with `LedgerIcon` living ledger icons, with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (account check, zone cards with `ZoneIcon` living icons and
-fight cards with `CombatIcon` living icons, with `CombatView`), `SkillsPanel` (account check with `SkillsView`, and six skill previews with `SkillIcon` living icons, descriptions and XP insets), `GuildPanel` (account check with `GuildView` and four role previews with `RosterIcon` living icons), `QuestsPanel` (Quest log with **Refresh quests** and six preview quest cards with `QuestIcon` living icons, with `QuestsView`), `EventsPanel` (account check and placeholder notice cards with `EventOmen` living omens, with `EventsView`), `MapPanel` (account check and placeholder region cards with `RegionIcon` living region icons, with `MapView`), and `PlaceholderPanel` (a generic "coming soon" panel, currently unused). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
+fight cards with `CombatIcon` living icons, with `CombatView`), `SkillsPanel` (account check with `SkillsView`, and six skill previews with `SkillIcon` living icons, descriptions and XP insets), `GuildPanel` (account check with `GuildView` and four role previews with `RosterIcon` living icons), `QuestsPanel` (Quest log with **Refresh quests** and six preview quest cards with `QuestIcon` living icons, with `QuestsView`), `EventsPanel` (Event log with **Refresh events** and six preview event cards with `EventOmen` living omens, with `EventsView`), `MapPanel` (account check and placeholder region cards with `RegionIcon` living region icons, with `MapView`), and `PlaceholderPanel` (a generic "coming soon" panel, currently unused). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
 ## Living backgrounds
@@ -183,19 +183,23 @@ well and each dark detail to 3:1 against the key mark it sits on, in both styles
 
 ## Living event omens
 
-`EventOmen.cs` draws one omen on each Events notice card, in a 48 px opaque gold-rimmed well.
+`EventOmen.cs` draws one omen on each Events card, in a 48 px opaque gold-rimmed well.
 
-| Notice | Omen | Motion |
+| Event | Omen | Motion |
 |---|---|---|
-| Storm | Pale cloud over a steady yellow lightning bolt | The cloud drifts and faint rain falls beside the bolt |
-| Festival | Gold flame with a cream core in a bronze brazier | The flame tip sways gently as dim sparks rise and fade |
-| Raid | Ivory swallowtail war banner with a crimson stripe on a wooden pole | The cloth ripples gently while faint smoke drifts behind |
+| Gathering Storm | Pale cloud over a steady yellow lightning bolt | The cloud drifts and faint rain falls beside the bolt |
+| Harvest Festival | Gold flame with a cream core in a bronze brazier | The flame tip sways gently as dim sparks rise and fade |
+| Border Raid | Ivory swallowtail war banner with a crimson stripe on a wooden pole | The cloth ripples gently while faint smoke drifts behind |
+| Red Comet | Pale-gold comet head with a solid ember tail | The comet glides a little along its path while two faint stars twinkle |
+| Golden Harvest | Gold wheat sheaf tied with a green band | The grain heads lean in a soft wind while chaff drifts off |
+| Blood Moon | Ivory moon with a crimson shadow inside a faint red haze | The shadow slides slowly back and forth across the moon; ivory always shows |
 
-The main mark (cloud, flame or cloth) and the accent (bolt, core or stripe) are always drawn solid in the same colours
+The main mark (cloud, flame, cloth, comet head, wheat or moon) and the accent (bolt, core, stripe, tail, band or
+shadow) are always drawn solid in the same colours
 in every style. The rain, sparks and smoke fade behind them. Each omen's loop is staggered by the signed-in account ID
-(from the login token) plus the notice ID. Snowy night adds one faint flake near the well's edge. Omens redraw at most
+(from the login token) plus the event ID. Snowy night adds one faint flake near the well's edge. Omens redraw at most
 30 times per second, pause while Events is hidden and send no requests. The self-check holds the main mark to 4.5:1
-and the accent to 3:1 against the well. It also checks the raid stripe against the cloth at 3:1 in both styles.
+and the accent to 3:1 against the well. It also checks the raid stripe against the cloth and the blood-moon shadow against the moon at 3:1 in both styles.
 
 ## Living region icons
 
@@ -365,12 +369,15 @@ Confirming clears the saved account and token and leaves the server address and 
   server's HTTP `Date` confirms the log and moves each status line from **Account unconfirmed** to **Preview only**.
   Pending and failed reads show separate feedback and retain the last confirmed name and time. A confirmed retry
   clears the feedback, and a 401 returns to sign-in. Quest progress is unavailable.
-- **Events** under **Realm** (Hold courtyard backdrop) has a **Notice board preview** with **Storm**, **Festival** and
-  **Raid** cards, each with a living omen and a short description of the notice category. Live events are unavailable.
-  **Check sign-in** in the panel or footer sends the login Bearer token on read-only `GET /me`. HTTP 200 with the same
-  account ID, a nonblank name and the server's HTTP `Date` confirms the name and time in **Account check**. Pending
-  reads and outages preserve the previous confirmation, and a 401 returns to sign-in. The notices never change with a
-  reply. Live events await a server events route.
+- **Events** under **Realm** (Hold courtyard backdrop) opens with an **Event log**: **Last confirmed at**,
+  **Signed in as …** and a green **Refresh events** button. Below it the **Event board** shows six preview cards
+  (**Gathering Storm**, **Harvest Festival**, **Border Raid**, **Red Comet**, **Golden Harvest**, **Blood Moon**), each
+  with a living omen, a gold title and type chip above a description, a dark **When ·** inset and a status line.
+  **Refresh events** in the log or footer sends the login Bearer token on read-only `GET /me`. HTTP 200 with the same
+  account ID, a nonblank name and the server's HTTP `Date` confirms the log and moves each status line from
+  **Account unconfirmed** to **Preview only**. Pending and failed reads show separate feedback and retain the last
+  confirmed name and time. A confirmed retry clears the feedback, and a 401 returns to sign-in. Live events are
+  unavailable: the card text is fixed preview copy.
 - **Map** under **Realm** (forest backdrop) has an **Overworld preview** with **Hold**, **Forest** and **Hills** cards,
   each with a living region icon and a short region description. Region travel and scouting are unavailable. **Check sign-in** in
   the panel or footer sends the login Bearer token on read-only `GET /me`. HTTP 200 with the same account ID, a
@@ -433,9 +440,10 @@ it checks both sign-in controls, confirmed timestamps and role-card retention th
 It measures the cards, insets and icon details and their redraw cap in both styles. For Quests it checks both
 **Refresh quests** controls, retention during pending and failed reads, and a confirmed retry that advances the
 server time and clears the error. It brings each card into view and measures the card, goal inset, icon marks and
-the map destination in both styles, alongside the outage feedback and redraw cap. For Events it checks the first view, both sign-in controls, outage retention, and that Events keeps the
-notice cards and other panel confirmations intact. It measures card and omen contrast, the Raid stripe against the
-cloth, and the omen redraw cap in both styles. For Map it checks the first view, both sign-in controls, pending and
+the map destination in both styles, alongside the outage feedback and redraw cap. For Events it checks both **Refresh events** controls, retention during pending and failed reads, and
+a confirmed retry that advances the server time and clears the error, with other panel confirmations intact. It brings
+each card into view and measures the card, time inset, omen marks, the Raid stripe and Blood Moon shadow against their
+key marks, the outage feedback and the omen redraw cap in both styles. For Map it checks the first view, both sign-in controls, pending and
 outage feedback, and retention of the region cards and other panel confirmations. It checks the sidebar and footer at
 1280×720 and measures card contrast, icon contrast and redraws in both styles. For Settings it checks the initial
 summary, confirmed refresh, outage retention and recovery, and a locally saved style switch during a pending check.
@@ -465,7 +473,7 @@ first PowerShell window to stop Node.
 ## Not done yet
 
 - Map has no region data yet: the Hold, Forest and Hills cards are placeholders until the server has a map route.
-- Events has no event data yet: the Storm, Festival and Raid notices are placeholders until the server has an events route.
+- Events has no event data yet: the six event cards are previews until the server has an events route.
 - Live quest progress awaits a server quest route. Quests shows six previews and checks the signed-in account.
 - Guild previews roles while member lists await a read-only roster route. Combat previews zones and shows fight cards marked **Soon**.
 - Character stats (Level, Might, Guard, Renown) are placeholders until the server has a hero route.

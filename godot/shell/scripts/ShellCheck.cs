@@ -19,8 +19,9 @@ namespace SecondCrownShell;
 ///   (guest refusal and fixture replies through the confirmation gate; typed ledger cards with living ledger icons) · Combat zone cards and sword/shield/banner fight cards with living icons (Select sends nothing;
 ///   Check sign-in waits for GET /me) · Character hero card and Account, Motto and Crest cards (GET /me) with a living portrait and living icons · Skills cards with living icons including Fishing and an XP preview · Guild role cards with living icons and a sign-in check · Quests
 ///   log (Refresh quests waits for GET /me) and preview quest cards (title, type chip, description, goal inset, status
-///   line that changes only after a confirmed read) with six living quest icons · Events account check
-///   (Check sign-in waits for GET /me) and placeholder notice cards with living omens · Map account check (Check sign-in waits
+///   line that changes only after a confirmed read) with six living quest icons · Events log (Refresh events waits for
+///   GET /me) and preview event cards (title, type chip, description, time inset, status line that changes only after
+///   a confirmed read) with six living omens · Map account check (Check sign-in waits
 ///   for GET /me) and placeholder region cards with living region icons · Settings account
 ///   summary, sign-in check, Style card active marker and confirmed status line (Refresh waits for GET /me) and
 ///   confirmed log out.
@@ -1232,7 +1233,8 @@ public partial class ShellCheck : Node
             icon.Kind == q.Kind);
 
     /// <summary>
-    /// Events confirms the account through read-only GET /me; the placeholder notice cards never change with a reply.
+    /// Events confirms the account through read-only GET /me; the event cards keep their fixed text and only their
+    /// status lines move from "unconfirmed" to "preview" once a reply is confirmed.
     /// </summary>
     private async Task Events(AppShell shell)
     {
@@ -1249,42 +1251,68 @@ public partial class ShellCheck : Node
         Click(shell, "Navevents");
         await Frames();
         var line = (Label)shell.FindChild("EventsConfirmed", recursive: true, owned: false);
+        var account = (Label)shell.FindChild("EventsSummary", recursive: true, owned: false);
+        var feedback = (Control)shell.FindChild("EventsReadFeedback", recursive: true, owned: false);
         var grid = (GridContainer)shell.FindChild("EventsGrid", recursive: true, owned: false);
         var cards = grid.GetChildren().ToArray();
         bool CardsUnchanged() => NoticeCardsShown(shell) && grid.GetChildren().SequenceEqual(cards);
+        bool StatusLines(string text) => EventsPanel.Notices.All(n =>
+            shell.FindChild("NoticeStatus_" + n.Id, recursive: true, owned: false) is Label { Text: var t } && t == text);
         Expect(_app.Backdrop.Scene == BackdropScene.Hold && !shell.Events.HasView && !shell.Busy &&
-            _app.Api.RequestsStarted == requests && line.Text == "Sign-in not checked yet" && CardsUnchanged() &&
-            shell.FindChild("EventsRefresh", recursive: true, owned: false) is Button { Text: "Check sign-in" } &&
-            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Text: "Check sign-in" },
-            "Events opens the notice board preview and sends no request");
+            _app.Api.RequestsStarted == requests && line.Text == "Awaiting server confirmation" && CardsUnchanged() &&
+            StatusLines(EventsPanel.StatusUnconfirmed) &&
+            shell.FindChild("EventsRefresh", recursive: true, owned: false) is Button { Text: "Refresh events" } &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Text: "Refresh events" },
+            "Events opens the event board and sends no request");
 
         Click(shell, "EventsRefresh");
         Expect(shell.EventsRefreshing && !shell.Events.HasView && _app.Api.RequestsStarted == requests + 1 &&
-            line.Text == "Sign-in not checked yet" && CardsUnchanged() &&
-            shell.FindChild("EventsRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
-            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Check sign-in" },
+            line.Text == "Awaiting server confirmation" && CardsUnchanged() && StatusLines(EventsPanel.StatusUnconfirmed) &&
+            shell.FindChild("EventsRefresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refreshing…" } &&
+            shell.FindChild("EventsReadStatus", recursive: true, owned: false) is Label { Text: "Refreshing events…" } waiting &&
+            waiting.IsVisibleInTree() &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh events" },
             "both Events refresh controls wait for the server reply");
         await WaitForIdle(shell);
         Expect(shell.LastEventsRead is { IsOk: true, ServerDateMs: > 0 } reply && shell.Events.HasView &&
             ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Events.AccountName == _app.Session.Name &&
-            line.Text == $"Signed in as {shell.Events.AccountName} · checked at {ShellTheme.Clock(reply.ServerDateMs)}" &&
-            CardsUnchanged(), "the same-account reply updates the Events check and preserves the notice cards");
+            line.Text == $"Last confirmed at {ShellTheme.Clock(reply.ServerDateMs)}" &&
+            account.Text == $"Signed in as {shell.Events.AccountName}" && !feedback.IsVisibleInTree() &&
+            CardsUnchanged() && StatusLines(EventsPanel.StatusPreview),
+            "the same-account reply updates the event log and card status lines and keeps the event text");
 
         long confirmed = shell.Events.ConfirmedAtMs;
         string confirmedLine = line.Text;
+        string confirmedAccount = account.Text;
         _app.Api.SetBase("http://127.0.0.1:9");
         var down = await shell.RefreshEvents();
         _app.Api.SetBase(_url);
         Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Events.ConfirmedAtMs == confirmed &&
-            line.Text == confirmedLine && CardsUnchanged() &&
-            shell.FindChild("EventsReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
+            line.Text == confirmedLine && account.Text == confirmedAccount && CardsUnchanged() && StatusLines(EventsPanel.StatusPreview) &&
+            shell.FindChild("EventsReadStatus", recursive: true, owned: false) is Label status && status.IsVisibleInTree() &&
+            status.Text.StartsWith("Refresh unavailable. ") &&
             status.Text.Contains("last confirmed sign-in time"), "outage preserves the Events check and explains why");
+        var startingStyle = _app.Mode;
+        foreach (var (mode, style) in new[] { (ShellMode.Day, "day"), (ShellMode.Night, "night") })
+        {
+            _app.ApplyMode(mode);
+            await Shot($"events_unavailable_{style}");
+            ExpectReadable(shell, "EventsReadFeedback", $"Events outage feedback ({style})", inset: 6f);
+        }
+        _app.ApplyMode(startingStyle);
+        // HTTP Date has second precision. Ensure the retry can show a distinct server time.
+        await ToSignal(GetTree().CreateTimer(1.1), SceneTreeTimer.SignalName.Timeout);
+        requests = _app.Api.RequestsStarted;
         Click(shell, "Refresh");
         Expect(shell.EventsRefreshing && shell.Events.ConfirmedAtMs == confirmed && line.Text == confirmedLine &&
-            CardsUnchanged(), "footer keeps the confirmed Events check and cards while waiting");
+            account.Text == confirmedAccount && CardsUnchanged() && StatusLines(EventsPanel.StatusPreview) &&
+            _app.Api.RequestsStarted == requests + 1,
+            "footer sends one read and keeps the confirmed Events check and cards while waiting");
         await WaitForIdle(shell);
-        Expect(shell.LastEventsRead?.IsOk == true && shell.Events.ConfirmedAtMs >= confirmed && CardsUnchanged(),
-            "the footer confirms the Events check");
+        Expect(shell.LastEventsRead is { IsOk: true } retry && shell.Events.ConfirmedAtMs > confirmed &&
+            shell.Events.ConfirmedAtMs == retry.ServerDateMs && line.Text == $"Last confirmed at {ShellTheme.Clock(retry.ServerDateMs)}" &&
+            account.Text == confirmedAccount && CardsUnchanged() && StatusLines(EventsPanel.StatusPreview) && !feedback.IsVisibleInTree(),
+            "a confirmed footer retry advances the server time and clears the outage while reusing the event cards");
         string latestLine = line.Text;
         int afterRefresh = _app.Api.RequestsStarted;
         Click(shell, "Navhome");
@@ -1411,15 +1439,22 @@ public partial class ShellCheck : Node
             shell.FindChild("RegionStatus_" + r.Id, recursive: true, owned: false) is Label line && line.Text == r.Status &&
             shell.FindChild("RegionIcon_" + r.Id, recursive: true, owned: false) is RegionIcon icon && icon.IsVisibleInTree() && icon.Kind == r.Icon);
 
-    /// <summary>Every placeholder notice card shows its fixed title, its status line and a living omen, whatever the
-    /// server confirmed.</summary>
+    /// <summary>Every event card shows its fixed title, type chip, description and time line, a status line and its
+    /// living omen, whatever the server confirmed; the six omens are all different.</summary>
     private static bool NoticeCardsShown(AppShell shell) =>
         shell.FindChild("EventsGrid", recursive: true, owned: false) is GridContainer { Columns: EventsPanel.Columns } grid &&
-        grid.GetChildCount() == EventsPanel.Notices.Length && EventsPanel.Notices.All(q =>
-            shell.FindChild("NoticeTitle_" + q.Id, recursive: true, owned: false) is Label title && title.Text == q.Title &&
+        grid.GetChildCount() == EventsPanel.Notices.Length &&
+        EventsPanel.Notices.Select(n => n.Omen).Distinct().Count() == EventsPanel.Notices.Length && EventsPanel.Notices.All(n =>
+            shell.FindChild("NoticeTitle_" + n.Id, recursive: true, owned: false) is Label title && title.Text == n.Title &&
             title.IsVisibleInTree() &&
-            shell.FindChild("NoticeStatus_" + q.Id, recursive: true, owned: false) is Label line && line.Text == q.Status &&
-            shell.FindChild("EventOmen_" + q.Id, recursive: true, owned: false) is EventOmen omen && omen.IsVisibleInTree() && omen.Kind == q.Omen);
+            shell.FindChild("NoticeType_" + n.Id, recursive: true, owned: false) is Label type && type.Text == n.Type &&
+            type.IsVisibleInTree() &&
+            shell.FindChild("NoticeBlurb_" + n.Id, recursive: true, owned: false) is Label blurb && blurb.Text == n.Blurb &&
+            shell.FindChild("NoticeWhen_" + n.Id, recursive: true, owned: false) is Label when && when.Text == n.When &&
+            shell.FindChild("NoticeStatus_" + n.Id, recursive: true, owned: false) is Label line &&
+            (line.Text == EventsPanel.StatusUnconfirmed || line.Text == EventsPanel.StatusPreview) &&
+            shell.FindChild("EventOmen_" + n.Id, recursive: true, owned: false) is EventOmen omen && omen.IsVisibleInTree() &&
+            omen.Kind == n.Omen);
 
     /// <summary>
     /// Settings shows the account summary seeded from the sign-in reply, replaces it only after a confirmed GET /me,
@@ -2033,22 +2068,33 @@ public partial class ShellCheck : Node
                 }
                 if (id == "events")
                 {
+                    var eventsScroll = (ScrollContainer)shell.FindChild("EventsScroll", recursive: true, owned: false);
                     ExpectReadable(shell, "EventsStatus", $"Events status card ({style})");
-                    ExpectReadable(shell, "EventsBoard", $"Notice board preview ({style})");
+                    ExpectReadable(shell, "EventsBoard", $"Event board ({style})", clip: eventsScroll.GetGlobalRect());
                     ExpectReadableButtons(shell, $"Events ({style})");
-                    Expect(NoticeCardsShown(shell), $"Event placeholder notices ({style})");
+                    Expect(NoticeCardsShown(shell), $"Event cards ({style})");
                     foreach (var n in EventsPanel.Notices)
                     {
-                        ExpectReadable(shell, "Notice_" + n.Id, $"{n.Title} notice card ({style})");
+                        var eventCard = (Control)shell.FindChild("Notice_" + n.Id, recursive: true, owned: false);
+                        if (!eventsScroll.GetGlobalRect().Grow(1f).Encloses(eventCard.GetGlobalRect()))
+                        {
+                            eventsScroll.EnsureControlVisible(eventCard);
+                            await Shot($"events_{n.Id}_{style}");
+                        }
+                        Expect(eventsScroll.GetGlobalRect().Grow(1f).Encloses(eventCard.GetGlobalRect()), $"{n.Title} card is fully shown ({style})");
+                        ExpectReadable(shell, "Notice_" + n.Id, $"{n.Title} event card ({style})");
+                        ExpectReadable(shell, "NoticeWhenInset_" + n.Id, $"{n.Title} time inset ({style})", inset: 4f);
                         if (shell.FindChild("EventOmen_" + n.Id, recursive: true, owned: false) is EventOmen omen)
                         {
-                            ExpectReadableMark(omen, omen.KeyColor, omen.WellColor, $"{n.Title} omen ({style})");
-                            ExpectReadableMark(omen, omen.AccentColor, omen.WellColor, $"{n.Title} omen accent ({style})", minimumContrast: 3f);
-                            if (omen.Kind == OmenKind.Raid)
-                                ExpectReadableMark(omen, omen.AccentColor, omen.KeyColor, $"Raid stripe against the cloth ({style})", minimumContrast: 3f);
+                            ExpectReadableMark(omen, omen.KeyColor, omen.WellColor, $"{n.Title} {n.Omen} omen ({style})");
+                            ExpectReadableMark(omen, omen.AccentColor, omen.WellColor, $"{n.Title} {n.Omen} omen accent ({style})", minimumContrast: 3f);
+                            if (omen.AccentOnKey)
+                                ExpectReadableMark(omen, omen.AccentColor, omen.KeyColor, $"{n.Title} accent against its key mark ({style})", minimumContrast: 3f);
                         }
                         else Expect(false, $"{n.Title} omen ({style}): nothing rendered to measure");
                     }
+                    eventsScroll.ScrollVertical = 0;
+                    await Frames();
                     await ExpectIconCadence(EventsPanel.Notices.Select(n => shell.FindChild("EventOmen_" + n.Id, recursive: true, owned: false) as Control).ToArray(),
                         EventsPanel.Notices.Length, $"Event omens ({style})");
                 }

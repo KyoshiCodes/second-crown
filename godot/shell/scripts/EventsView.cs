@@ -2,7 +2,7 @@ namespace SecondCrownShell;
 
 /// <summary>
 /// Events' last confirmed account name and check time from read-only <c>GET /me</c>. The server has no events route
-/// yet, so this confirms only who is signed in; the notice cards stay fixed previews.
+/// yet, so this confirms only who is signed in; the event cards stay fixed previews.
 /// </summary>
 public sealed class EventsView : IAccountCheck
 {

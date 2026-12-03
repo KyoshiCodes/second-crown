@@ -342,14 +342,15 @@ public partial class AppShell : Control
             InventoryPanel => "Refresh inventory",
             CharacterPanel => "Refresh character",
             QuestsPanel => "Refresh quests",
-            CombatPanel or SkillsPanel or GuildPanel or EventsPanel or MapPanel or SettingsPanel => "Check sign-in",
+            EventsPanel => "Refresh events",
+            CombatPanel or SkillsPanel or GuildPanel or MapPanel or SettingsPanel => "Check sign-in",
             _ => "Refresh",
         };
         _refresh.TooltipText = panel is BankPanel ? "Fetch the confirmed practice ledger from the server"
             : panel is InventoryPanel ? "Fetch the confirmed stores and practice vault from the server"
             : panel is CharacterPanel ? "Fetch your confirmed hero summary from the server"
-            : panel is QuestsPanel ? "Confirm this account with the server (read-only)"
-            : panel is CombatPanel or SkillsPanel or GuildPanel or EventsPanel or MapPanel or SettingsPanel ? "Verify this account with the server"
+            : panel is QuestsPanel or EventsPanel ? "Confirm this account with the server (read-only)"
+            : panel is CombatPanel or SkillsPanel or GuildPanel or MapPanel or SettingsPanel ? "Verify this account with the server"
             : "Fetch the confirmed stores and research from the server";
         App.SetScene(SceneFor(id));
         SetDetail(null);
@@ -546,7 +547,8 @@ public partial class AppShell : Control
     public Task<ApiResult> RefreshQuests() =>
         CheckAccount(Quests, on => QuestsRefreshing = on, r => LastQuestsRead = r);
 
-    /// <summary>Checks the account from Events through GET /me with the login token. The notice cards are fixed previews.</summary>
+    /// <summary>Refresh events: checks the account through read-only GET /me with the login token (no events route
+    /// yet). Only a confirmed same-account reply moves the Event log and card status lines; the event cards are fixed previews.</summary>
     public Task<ApiResult> RefreshEvents() =>
         CheckAccount(Events, on => EventsRefreshing = on, r => LastEventsRead = r);
 
