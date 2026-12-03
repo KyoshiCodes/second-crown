@@ -17,7 +17,7 @@ namespace SecondCrownShell;
 ///   cards with living icons (one Refresh reads stores and vault; each card waits for its own confirmed source) · Research tech cards with living icons: card Start · early claim refused ·
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
 ///   (guest refusal and fixture replies through the confirmation gate; ledger cards with living ink pips) · Combat zone cards and sword/shield/banner fight cards with living icons (Select sends nothing;
-///   Check sign-in waits for GET /me) · Character hero card and Account, Motto and Crest cards (GET /me) with a living portrait and living icons · Skills cards (title, description, Level —, empty XP bar, status inset) with living icons including Fishing (Refresh waits for GET /me) · Guild sign-in check and placeholder roster cards with living banners · Quests
+///   Check sign-in waits for GET /me) · Character hero card and Account, Motto and Crest cards (GET /me) with a living portrait and living icons · Skills cards (title, description, Level —, empty XP bar, status inset) with living icons including Fishing (Refresh waits for GET /me) · Guild roster cards (Leader, Officer, Member, Recruit: title, role line, status inset) with living roster icons (Refresh roster waits for GET /me) · Quests
 ///   account check (Check sign-in waits for GET /me) and placeholder quest cards with living scrolls · Events account check
 ///   (Check sign-in waits for GET /me) and placeholder notice cards with living omens · Map account check (Check sign-in waits
 ///   for GET /me) and placeholder region cards with living region icons · Settings account
@@ -952,7 +952,8 @@ public partial class ShellCheck : Node
     }
 
     /// <summary>
-    /// Guild confirms the account through read-only GET /me while roster availability stays independent of it.
+    /// Guild refreshes its roster cards through read-only GET /me: only a confirmed same-account reply changes the
+    /// account line and the cards' status insets; pending reads and outages keep the last confirmed text.
     /// </summary>
     private async Task Guild(AppShell shell)
     {
@@ -966,44 +967,54 @@ public partial class ShellCheck : Node
         var line = (Label)shell.FindChild("GuildConfirmed", recursive: true, owned: false);
         var roster = (GridContainer)shell.FindChild("GuildRoster", recursive: true, owned: false);
         var cards = roster.GetChildren().ToArray();
-        bool RosterUnchanged() => GuildRosterUnavailable(shell) && roster.GetChildren().SequenceEqual(cards);
+        bool RosterUnchanged() => GuildRosterShown(shell) && roster.GetChildren().SequenceEqual(cards);
         Expect(_app.Backdrop.Scene == BackdropScene.Guild && !shell.Guild.HasView && !shell.Busy &&
-            _app.Api.RequestsStarted == requests && line.Text == "Sign-in not checked yet" && RosterUnchanged(),
-            "Guild opens the roster preview and sends no request");
+            _app.Api.RequestsStarted == requests && line.Text == "Sign-in not checked yet" && RosterUnchanged() &&
+            GuildPanel.Roster.Length == 4 && RosterStatusIs(shell, GuildPanel.StatusUnchecked),
+            "Guild opens four roster cards (title, role line, living icon, unchecked status) without a request");
+        Expect(GuildPanel.Roster.All(r => shell.FindChild("Roster_" + r.Id, recursive: true, owned: false) is Control c &&
+                c.FindChildren("*", "Button", true, false).Count == 0),
+            "roster cards carry no action buttons; only Refresh roster talks to the server");
 
         Click(shell, "GuildRefresh");
         Expect(shell.GuildRefreshing && !shell.Guild.HasView && _app.Api.RequestsStarted == requests + 1 &&
-            line.Text == "Sign-in not checked yet" && RosterUnchanged() &&
-            shell.FindChild("GuildRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
-            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Check sign-in" },
-            "both Guild refresh controls wait for the server reply");
+            line.Text == "Sign-in not checked yet" && RosterUnchanged() && RosterStatusIs(shell, GuildPanel.StatusUnchecked) &&
+            shell.FindChild("GuildReadStatus", recursive: true, owned: false) is Label { Visible: true, Text: "Refreshing the roster with the server…" } &&
+            shell.FindChild("GuildRefresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh roster" } &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh roster" },
+            "both Guild refresh controls wait for the server reply and the cards keep their status");
         await WaitForIdle(shell);
         Expect(shell.LastGuildRead is { IsOk: true, ServerDateMs: > 0 } reply && shell.Guild.HasView &&
             ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Guild.AccountName == _app.Session.Name &&
             line.Text == $"Signed in as {shell.Guild.AccountName} · checked at {ShellTheme.Clock(reply.ServerDateMs)}" &&
-            RosterUnchanged(), "the same-account reply updates the sign-in card and preserves the roster cards");
+            RosterUnchanged() && RosterStatusIs(shell, $"No names listed yet · checked {ShellTheme.Clock(reply.ServerDateMs)}"),
+            "the same-account reply updates the account line and every roster status inset");
 
         long confirmed = shell.Guild.ConfirmedAtMs;
         string confirmedLine = line.Text;
+        string confirmedStatus = GuildPanel.RosterStatus(shell.Guild);
         _app.Api.SetBase("http://127.0.0.1:9");
         var down = await shell.RefreshGuild();
         _app.Api.SetBase(_url);
         Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Guild.ConfirmedAtMs == confirmed &&
-            line.Text == confirmedLine && RosterUnchanged() &&
+            line.Text == confirmedLine && RosterUnchanged() && RosterStatusIs(shell, confirmedStatus) &&
             shell.FindChild("GuildReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
-            status.Text.Contains("last confirmed sign-in time"), "outage preserves Guild's sign-in time and explains why");
+            status.Text.Contains("last confirmed roster check"), "outage preserves Guild's roster status and explains why");
         Click(shell, "Refresh");
         Expect(shell.GuildRefreshing && shell.Guild.ConfirmedAtMs == confirmed && line.Text == confirmedLine &&
-            RosterUnchanged(), "footer keeps the confirmed account and roster cards while waiting");
+            RosterUnchanged() && RosterStatusIs(shell, confirmedStatus),
+            "footer keeps the confirmed account and roster status while waiting");
         await WaitForIdle(shell);
-        Expect(shell.LastGuildRead?.IsOk == true && shell.Guild.ConfirmedAtMs >= confirmed && RosterUnchanged(),
-            "the footer confirms Guild sign-in");
+        Expect(shell.LastGuildRead?.IsOk == true && shell.Guild.ConfirmedAtMs >= confirmed && RosterUnchanged() &&
+            RosterStatusIs(shell, GuildPanel.RosterStatus(shell.Guild)),
+            "the footer confirms the Guild roster");
         string latestLine = line.Text;
+        string latestStatus = GuildPanel.RosterStatus(shell.Guild);
         int afterRefresh = _app.Api.RequestsStarted;
         Click(shell, "Navhome");
         shell.SetStatus("Synced stores");
         Click(shell, "Navguild");
-        Expect(line.Text == latestLine && RosterUnchanged() && _app.Api.RequestsStarted == afterRefresh &&
+        Expect(line.Text == latestLine && RosterUnchanged() && RosterStatusIs(shell, latestStatus) && _app.Api.RequestsStarted == afterRefresh &&
             shell.FindChild("Status", recursive: true, owned: false) is Label { Text: "" },
             "reopening Guild clears an unrelated footer message and keeps its confirmation");
         Expect(shell.View.ConfirmedAtMs == research && shell.Combat.ConfirmedAtMs == combat &&
@@ -1450,15 +1461,20 @@ public partial class ShellCheck : Node
         Click(shell, "Navhome");
     }
 
-    /// <summary>Every placeholder roster card shows its fixed title, its line and a living banner, whatever the
-    /// server confirmed.</summary>
-    private static bool GuildRosterUnavailable(AppShell shell) =>
+    /// <summary>Every roster card shows its fixed title, its role line and a living role icon, whatever the server
+    /// confirmed.</summary>
+    private static bool GuildRosterShown(AppShell shell) =>
         shell.FindChild("GuildRoster", recursive: true, owned: false) is GridContainer { Columns: GuildPanel.Columns } grid &&
         grid.GetChildCount() == GuildPanel.Roster.Length && GuildPanel.Roster.All(r =>
             shell.FindChild("RosterTitle_" + r.Id, recursive: true, owned: false) is Label title && title.Text == r.Title &&
             title.IsVisibleInTree() &&
             shell.FindChild("RosterLine_" + r.Id, recursive: true, owned: false) is Label line && line.Text == r.Line &&
-            shell.FindChild("GuildBanner_" + r.Id, recursive: true, owned: false) is GuildBanner banner && banner.IsVisibleInTree());
+            shell.FindChild("RosterIcon_" + r.Id, recursive: true, owned: false) is RosterIcon icon && icon.IsVisibleInTree() &&
+            icon.Role == r.Role && icon.Size.X >= GuildPanel.IconEdge - 0.5f);
+
+    /// <summary>Every roster card's status inset shows exactly this line.</summary>
+    private static bool RosterStatusIs(AppShell shell, string text) => GuildPanel.Roster.All(r =>
+        shell.FindChild("RosterStatus_" + r.Id, recursive: true, owned: false) is Label l && l.Text == text);
 
     /// <summary>Sample the main rendered mark of every skill icon against its well.</summary>
     private void ExpectReadableIcons(AppShell shell, string style)
@@ -1663,8 +1679,9 @@ public partial class ShellCheck : Node
         Click(shell, "GuildRefresh");
         await WaitForIdle(shell);
         Expect(shell.LastGuildRead is { IsOk: true } guildRead && ShellApi.Str(guildRead.Body, "id") == _app.Session.AccountId &&
-            shell.Guild.AccountName == _app.Session.Name && GuildRosterUnavailable(shell),
-            "the disposable token confirms Guild sign-in with the roster still unavailable");
+            shell.Guild.AccountName == _app.Session.Name && GuildRosterShown(shell) &&
+            RosterStatusIs(shell, GuildPanel.RosterStatus(shell.Guild)),
+            "the disposable token confirms the Guild roster cards");
 
         Click(shell, "Navbank");
         Expect(!shell.Ledger.HasView && !shell.Busy, "a new signed-in account starts with an empty Bank view");
@@ -1817,25 +1834,36 @@ public partial class ShellCheck : Node
                 else if (scene == BackdropScene.Guild)
                 {
                     ExpectReadable(shell, "GuildStatus", $"Guild status card ({style})");
-                    ExpectReadable(shell, "GuildMembers", $"Guild roster preview ({style})");
-                    ExpectReadable(shell, "GuildPlanned", $"Guild planned card ({style})");
+                    ExpectReadable(shell, "GuildMembers", $"Guild roster ({style})");
                     ExpectReadableButtons(shell, $"Guild ({style})");
-                    Expect(GuildRosterUnavailable(shell), $"Guild roster placeholders ({style})");
+                    Expect(GuildRosterShown(shell), $"Guild roster cards ({style})");
                     foreach (var r in GuildPanel.Roster)
                     {
                         ExpectReadable(shell, "Roster_" + r.Id, $"{r.Title} roster card ({style})");
-                        if (shell.FindChild("GuildBanner_" + r.Id, recursive: true, owned: false) is GuildBanner banner)
+                        ExpectReadable(shell, "RosterDetails_" + r.Id, $"{r.Title} roster status inset ({style})", inset: 4f);
+                        if (shell.FindChild("RosterIcon_" + r.Id, recursive: true, owned: false) is RosterIcon icon)
                         {
-                            ExpectReadableMark(banner, banner.KeyColor, banner.WellColor, $"{r.Title} banner trim ({style})");
-                            ExpectReadableMark(banner, banner.Cloth, banner.WellColor, $"{r.Title} banner cloth ({style})", minimumContrast: 3f);
-                            float ratio = (Luminance(banner.KeyColor) + 0.05f) / (Luminance(banner.Cloth) + 0.05f);
-                            Expect(ratio >= 3f, $"{r.Title} banner chevron ({style}): {ratio:0.0}:1");
+                            ExpectReadableMark(icon, icon.KeyColor, icon.WellColor, $"{r.Title} roster icon ({style})");
+                            ExpectReadableMark(icon, icon.AccentColor, icon.AccentBackgroundColor, $"{r.Title} roster icon detail ({style})", minimumContrast: 3f);
                         }
-                        else Expect(false, $"{r.Title} banner ({style}): nothing rendered to measure");
+                        else Expect(false, $"{r.Title} roster icon ({style}): nothing rendered to measure");
                     }
-                    await ExpectIconCadence(GuildPanel.Roster.Select(r => shell.FindChild("GuildBanner_" + r.Id, recursive: true, owned: false) as Control).ToArray(),
-                        GuildPanel.Roster.Length, $"Guild banners ({style})");
+                    await ExpectIconCadence(GuildPanel.Roster.Select(r => shell.FindChild("RosterIcon_" + r.Id, recursive: true, owned: false) as Control).ToArray(),
+                        GuildPanel.Roster.Length, $"Guild roster icons ({style})");
                     await ExpectMotionCadence($"Guild ({style})", outdoorSnow: false);
+                    // The roster cards can push Planned below the fold: scroll to it before measuring.
+                    if (shell.FindChild("GuildPlanned", recursive: true, owned: false) is Control guildPlanned)
+                    {
+                        Node up = guildPlanned.GetParent();
+                        while (up != null && up is not ScrollContainer) up = up.GetParent();
+                        (up as ScrollContainer)?.EnsureControlVisible(guildPlanned);
+                        await Frames();
+                        await Shot($"guild_planned_{style}");
+                        ExpectReadable(shell, "GuildPlanned", $"Guild planned card ({style})");
+                        (up as ScrollContainer)?.Set("scroll_vertical", 0);
+                        await Frames();
+                    }
+                    else Expect(false, $"Guild planned card ({style}): no rendered panel to measure");
                 }
                 if (id == "quests")
                 {

@@ -34,7 +34,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
 Panels (plain C# nodes inside the shell): `CharacterPanel` (hero card with a `HeroPortrait` living portrait and Account, Motto and Crest cards with `CharacterIcon` living icons, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards with short descriptions for stores and vault items, with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (ledger cards with `InkPip` living ink pips, with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (account check, zone cards with `ZoneIcon` living icons and
-fight cards with `CombatIcon` living icons, with `CombatView`), `SkillsPanel` (account check with `SkillsView`, and six skill previews with `SkillIcon` living icons, descriptions and XP insets), `GuildPanel` (status line and placeholder roster cards with `GuildBanner` living banners, with `GuildView`), `QuestsPanel` (account check and placeholder quest cards with `QuestScroll` living scrolls, with `QuestsView`), `EventsPanel` (account check and placeholder notice cards with `EventOmen` living omens, with `EventsView`), `MapPanel` (account check and placeholder region cards with `RegionIcon` living region icons, with `MapView`), and `PlaceholderPanel` (a generic "coming soon" panel, currently unused). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
+fight cards with `CombatIcon` living icons, with `CombatView`), `SkillsPanel` (account check with `SkillsView`, and six skill previews with `SkillIcon` living icons, descriptions and XP insets), `GuildPanel` (account check and four role roster cards with `RosterIcon` living roster icons and status insets, with `GuildView`), `QuestsPanel` (account check and placeholder quest cards with `QuestScroll` living scrolls, with `QuestsView`), `EventsPanel` (account check and placeholder notice cards with `EventOmen` living omens, with `EventsView`), `MapPanel` (account check and placeholder region cards with `RegionIcon` living region icons, with `MapView`), and `PlaceholderPanel` (a generic "coming soon" panel, currently unused). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
 ## Living backgrounds
@@ -141,22 +141,23 @@ cards do not write in step. Snowy night adds one faint flake near the well's edg
 second, pause while Bank is hidden and send no requests. The self-check holds the quill to 4.5:1 against the well
 in both styles.
 
-## Living guild banners
+## Living roster icons
 
-`GuildBanner.cs` draws one banner on each Guild roster card, in a 44 px opaque gold-rimmed well.
+`RosterIcon.cs` draws one icon on each Guild roster card, in a 52 px opaque gold-rimmed well.
 
-| Part | Motion |
-|---|---|
-| Pennant | A shallow ripple moves across the swallowtail cloth |
-| Fold | A slow shadow fades at each end of its travel |
-| Chevron | A cream chevron rides the wave near the middle |
-| Pole | The cream pole, finial and foot stay still |
+| Role | Icon | Motion |
+|---|---|---|
+| Leader | Gold crown with three ruby jewels | Bobs gently while a soft glint runs along the band |
+| Officer | Silver-rimmed blue shield with a silver star | The star twinkles and a faint sheen crosses the field |
+| Member | Crimson swallowtail pennant with a cream chevron on a cream pole | A shallow ripple moves across the cloth |
+| Recruit | Quill over a parchment strip with one printed line | The quill signs, lifts away, and the signature fades before the next loop |
 
-The cloth is crimson for **Members**, blue for **Invitations** and green for **Member ranks**. The pole,
-finial and chevron stay the same cream in every style. Each banner's ripple is staggered by the signed-in account ID
-(from the login token) plus the card ID, the same way every run. Snowy night adds one faint flake near the well's
-edge. Banners redraw at most 30 times per second, pause while Guild is hidden and send no requests. The self-check
-holds the cream marks to 4.5:1 against the well in both styles.
+The main marks (gold crown, silver rim, cream pole, parchment) and the details (ruby, star, crimson cloth, ink) use
+fixed colours that read on Day's dusk-brown cards and Snowy night's slate cards alike. Each icon's loop is staggered
+by the signed-in account ID (from the login token) plus the card ID, the same way every run. Snowy night adds one
+faint flake near the well's edge. Icons redraw at most 30 times per second, pause while Guild is hidden and send no
+requests. The self-check holds each main mark to 4.5:1 against the well and each detail to 3:1 against what it sits
+on, in both styles.
 
 ## Living quest scrolls
 
@@ -336,12 +337,14 @@ Confirming clears the saved account and token and leaves the server address and 
   **Check sign-in** in the panel or footer sends the login Bearer token on read-only `GET /me`. A dated HTTP 200
   reply for the same account updates **Last confirmed sign-in**. Pending or failed reads keep that time visible,
   and a 401 returns to sign-in. The skill previews stay fixed until the server provides progress.
-- **Guild** has a **Roster preview** with **Members**, **Invitations** and **Member ranks** cards and living banners.
-  The cards are fixed previews. Treasury and Halls remain in the planned section. **Check sign-in**
-  in the panel or footer refreshes the login account through read-only `GET /me` with the Bearer token. HTTP 200
-  with the same account ID, a nonblank name and the server's HTTP `Date` confirms the name and time. Pending reads
-  and outages preserve the previous confirmation, and a 401 returns to sign-in. Roster access awaits a read-only
-  endpoint because `/api/guild/fetch` can settle raids and mark defender notices read.
+- **Guild** opens with **Account check** and a green **Refresh roster**, then a **Roster** card with four role cards:
+  **Leader**, **Officer**, **Member** and **Recruit**. Each has a living icon, a gold title, a short role line and a
+  dark status inset that reads **Not checked yet** until the server confirms, then **No names listed yet · checked
+  <time>**. Treasury and Halls remain in the planned section. **Refresh roster** in the panel or footer sends the login
+  Bearer token on read-only `GET /me`. HTTP 200 with the same account ID, a nonblank name and the server's HTTP `Date`
+  confirms the account line and every inset. Pending reads and outages preserve the previous confirmation, and a 401
+  returns to sign-in. Names await a read-only roster endpoint because `/api/guild/fetch` can settle raids and mark
+  defender notices read.
 - **Quests** under **Realm** has a **Quest board preview** with **Tutorial**, **Daily** and **Story** cards, each with a
   living scroll and a short description. The board labels progress as unavailable. **Check sign-in** in the panel or footer sends
   the login Bearer token on read-only `GET /me`. HTTP 200 with the same account ID, a nonblank name and the server's
@@ -408,8 +411,9 @@ leaving the panel clears them. It verifies card, inset, icon detail and portrait
 and scrolls to the stats preview before measuring it.
 For Skills it checks both sign-in controls, outage retention and that the six XP previews stay fixed. It measures
 the inset, track outline and labels alongside card and icon contrast in both styles. For Guild
-it checks account confirmation, roster-card retention through refresh and outage, and the card, cloth and trim
-contrast and redraw caps in both styles. For Quests it checks the first view, both sign-in controls, outage retention
+it checks the four role cards and icons on open, both Refresh roster controls, status insets that change only with
+the confirmed reply and survive an outage, a footer refresh and reopening, and the card, inset, icon mark and icon
+detail contrast and redraw caps in both styles, then scrolls to Planned. For Quests it checks the first view, both sign-in controls, outage retention
 and the unchanged preview cards. It measures the rendered parchment, ink and seals and the scroll redraw cap in
 both styles. For Events it checks the first view, both sign-in controls, outage retention, and that Events keeps the
 notice cards and other panel confirmations intact. It measures card and omen contrast, the Raid stripe against the
@@ -444,7 +448,7 @@ first PowerShell window to stop Node.
 - Map has no region data yet: the Hold, Forest and Hills cards are placeholders until the server has a map route.
 - Events has no event data yet: the Storm, Festival and Raid notices are placeholders until the server has an events route.
 - Quests has no quest data yet: the Tutorial, Daily and Story cards are placeholders until the server has a quest route.
-- Guild has no roster yet: Members shows placeholder cards until the server has a read-only roster route. Combat previews zones and shows fight cards marked **Soon**.
+- Guild lists no names yet: the four role cards say **No names listed yet** until the server has a read-only roster route. Combat previews zones and shows fight cards marked **Soon**.
 - Character stats (Level, Might, Guard, Renown) are placeholders until the server has a hero route.
 - Skills is a training preview. The XP bars are empty placeholders; levels and XP await a server skills route.
 - Bank is read-only: no enrol, list, buy or cancel yet. A guest account has no ledger.

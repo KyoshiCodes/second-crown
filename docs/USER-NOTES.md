@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Guild roster cards (Godot client)
+
+- **Guild** now shows a card for each guild role: **Leader**, **Officer**, **Member** and **Recruit**. Each has a small moving icon — a crown, a shield with a star, a waving banner and a quill signing its name — plus a short line about what the role does.
+- A dark line at the bottom of each card says when the roster was last checked. No names show yet, because the server does not share guild members yet.
+- Press **Refresh roster** on the page or in the footer. The cards change only after the server confirms. If the server can't be reached, the last confirmed time stays and the reason is shown.
+
 ## 2026-12-03 — Clearer Skills progress previews
 
 - Each skill card groups **Level —**, **— XP** and an empty track in a dark inset. Progress is unavailable in the shell. The Fishing leap is gentler, and sparks, glints and flakes are softer.
