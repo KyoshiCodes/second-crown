@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Clearer Guild role previews
+
+- **Roster preview** shows Leader, Officer, Member and Recruit. Each role has a dark description inset and a calmer icon. Member lists are unavailable in the shell.
+- Use **Check sign-in** on the page or in the footer. A successful check updates the name and time in **Account check**. Pending or failed checks keep the previous confirmation visible and the role cards stay in place.
+
 ## 2026-12-03 — Guild roster cards (Godot client)
 
 - **Guild** now shows a card for each guild role: **Leader**, **Officer**, **Member** and **Recruit**. Each has a small moving icon — a crown, a shield with a star, a waving banner and a quill signing its name — plus a short line about what the role does.

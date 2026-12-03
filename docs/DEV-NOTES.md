@@ -1,3 +1,9 @@
+## 2026-12-03 — Shell Guild roster contrast and sign-in feedback
+
+- **Panel.** `RosterDetails_<id>` holds `RosterLine_<id>` and `GuildRosterAvailability` explains availability above the role grid. `OnViewChanged` updates only the account check, button and request feedback.
+- **Read.** Both **Check sign-in** controls call `RefreshGuild` and use the same-account `GET /me` gate. The read leaves the fixed role cards untouched. `/api/guild/fetch` can settle raids and mark defender notices read.
+- **Icons and check.** `RosterIcon` keeps the shield star and parchment's printed line solid. The crown, pennant and quill move more gently. The windowed check retains the four role nodes through pending, confirmed and unavailable reads and samples their descriptions and icon details in both styles.
+
 ## 2026-12-03 — Shell Skills contrast and sign-in feedback
 
 - **Panel.** `SkillsPanel.SkillCard` builds static level, track and XP labels inside `SkillDetails<Kind>`, with a fixed `XP unavailable` caption. The wider track uses the existing `XpBar` style.

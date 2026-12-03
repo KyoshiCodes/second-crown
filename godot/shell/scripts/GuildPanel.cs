@@ -1,17 +1,14 @@
-using System.Collections.Generic;
 using Godot;
 
 namespace SecondCrownShell;
 
 /// <summary>
 /// Guild, top to bottom:
-///   · Account check — the confirmed account and time, and a Refresh roster button.
-///   · Roster — one card per role (Leader, Officer, Member, Recruit): a living <see cref="RosterIcon"/>, the role title,
-///     a short role line and a dark status inset.
+///   · Account check — the confirmed account and time, and a Check sign-in button.
+///   · Roster preview — one card per role with a living <see cref="RosterIcon"/> and an inset role description.
 ///   · Planned guild features.
-/// Refresh roster (panel or footer) sends one read-only <c>GET /me</c> with the login token (see <see cref="GuildView"/>).
-/// Only a confirmed same-account reply changes the account line and the cards' status insets; pending reads, refusals
-/// and outages keep the last confirmed text. The server has no roster route yet, so no names are listed.
+/// Check sign-in sends read-only <c>GET /me</c> with the login token. A confirmed same-account reply updates
+/// <see cref="GuildView"/>. Pending or failed reads preserve the account check. The role previews stay fixed.
 /// </summary>
 public partial class GuildPanel : ShellPanel
 {
@@ -29,19 +26,10 @@ public partial class GuildPanel : ShellPanel
         new("recruit", RosterRole.Recruit, "Recruit", "New arrivals serving their trial."),
     };
 
-    public const string StatusUnchecked = "Not checked yet";
-
-    /// <summary>A roster card's status line for the last confirmed read. Depends only on the confirmed view, so it
-    /// changes only when the server confirms a refresh.</summary>
-    public static string RosterStatus(GuildView v) =>
-        v.HasView ? $"No names listed yet · checked {ShellTheme.Clock(v.ConfirmedAtMs)}" : StatusUnchecked;
-
     private Button _refresh;
     private Label _confirmed, _readStatus;
-    private readonly List<Label> _statuses = new();
 
     public override string Title => "Guild";
-    public override string Subtitle => "Your guild roster and planned guild features.";
 
     protected override void Build()
     {
@@ -51,19 +39,19 @@ public partial class GuildPanel : ShellPanel
         page.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         scroll.AddChild(page);
 
-        // ---- account check: confirmed account and Refresh roster
+        // ---- account check: confirmed account and Check sign-in
         var (status, statusBody) = Card("Account check");
         status.Name = "GuildStatus";
         status.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         page.AddChild(status);
         var foot = ShellTheme.RowBox(10);
-        _confirmed = ShellTheme.Text("", "Dim", wrap: true);
+        _confirmed = ShellTheme.Text("", wrap: true);
         _confirmed.Name = "GuildConfirmed";
         _confirmed.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _confirmed.VerticalAlignment = VerticalAlignment.Center;
         foot.AddChild(_confirmed);
-        _refresh = ShellTheme.Btn("Refresh roster", () => _ = Shell.RefreshGuild(), "Primary",
-            "Confirm this account and the roster with the server");
+        _refresh = ShellTheme.Btn("Check sign-in", () => _ = Shell.RefreshGuild(), "Primary",
+            "Verify this account with the server");
         _refresh.Name = "GuildRefresh";
         _refresh.CustomMinimumSize = new Vector2(150f, 36f);
         _refresh.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -74,10 +62,13 @@ public partial class GuildPanel : ShellPanel
         statusBody.AddChild(_readStatus);
 
         // ---- roster cards
-        var (members, membersBody) = Card("Roster");
+        var (members, membersBody) = Card("Roster preview");
         members.Name = "GuildMembers";
         members.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         page.AddChild(members);
+        var availability = ShellTheme.Text("Member lists are unavailable in the shell.", "Dim", wrap: true);
+        availability.Name = "GuildRosterAvailability";
+        membersBody.AddChild(availability);
         var roster = new GridContainer { Name = "GuildRoster", Columns = Columns, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         roster.AddThemeConstantOverride("h_separation", 12);
         roster.AddThemeConstantOverride("v_separation", 12);
@@ -111,7 +102,7 @@ public partial class GuildPanel : ShellPanel
         }
     }
 
-    /// <summary>One roster card: a living role icon, the role title, its role line and a status inset.</summary>
+    /// <summary>One roster card with a living role icon, title and inset description.</summary>
     private Control RosterCard(RosterSlot r, string account)
     {
         var card = new PanelContainer
@@ -138,16 +129,10 @@ public partial class GuildPanel : ShellPanel
         col.AddChild(title);
         var text = ShellTheme.Text(r.Line, "Dim", wrap: true);
         text.Name = "RosterLine_" + r.Id;
-        text.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        col.AddChild(text);
-
         var chip = new PanelContainer { Name = "RosterDetails_" + r.Id, ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Ignore };
+        chip.AddChild(text);
         col.AddChild(chip);
-        var status = ShellTheme.Text(StatusUnchecked, "HudValue", wrap: true);
-        status.Name = "RosterStatus_" + r.Id;
-        chip.AddChild(status);
-        _statuses.Add(status);
-        foreach (var l in new Control[] { title, text, status }) l.MouseFilter = MouseFilterEnum.Ignore;
+        title.MouseFilter = text.MouseFilter = MouseFilterEnum.Ignore;
         return card;
     }
 
@@ -165,12 +150,10 @@ public partial class GuildPanel : ShellPanel
         _confirmed.Text = v.HasView
             ? $"Signed in as {v.AccountName} · checked at {ShellTheme.Clock(v.ConfirmedAtMs)}"
             : "Sign-in not checked yet";
-        string line = RosterStatus(v);
-        foreach (var s in _statuses) s.Text = line;
         var last = Shell.LastGuildRead;
         _readStatus.ThemeTypeVariation = Shell.GuildRefreshing ? "Dim" : "Bad";
-        _readStatus.Text = Shell.GuildRefreshing ? "Refreshing the roster with the server…"
-            : last is { IsOk: false } ? last.Message + (v.HasView ? " Showing the last confirmed roster check." : "")
+        _readStatus.Text = Shell.GuildRefreshing ? "Checking sign-in with the server…"
+            : last is { IsOk: false } ? last.Message + (v.HasView ? " Showing the last confirmed sign-in time." : "")
             : "";
         _readStatus.Visible = _readStatus.Text.Length > 0;
     }

@@ -33,7 +33,7 @@ public partial class AppShell : Control
     public SkillsView Skills { get; } = new();
     public ApiResult LastSkillsRead { get; private set; }
     public bool SkillsRefreshing { get; private set; }
-    /// <summary>The last confirmed roster check from the Guild panel (GET /me; the server lists no names yet).</summary>
+    /// <summary>The last confirmed sign-in check from the Guild panel (GET /me).</summary>
     public GuildView Guild { get; } = new();
     public ApiResult LastGuildRead { get; private set; }
     public bool GuildRefreshing { get; private set; }
@@ -336,15 +336,13 @@ public partial class AppShell : Control
             BankPanel => "Refresh ledger",
             InventoryPanel => "Refresh inventory",
             CharacterPanel => "Refresh character",
-            GuildPanel => "Refresh roster",
-            CombatPanel or SkillsPanel or QuestsPanel or EventsPanel or MapPanel or SettingsPanel => "Check sign-in",
+            CombatPanel or SkillsPanel or GuildPanel or QuestsPanel or EventsPanel or MapPanel or SettingsPanel => "Check sign-in",
             _ => "Refresh",
         };
         _refresh.TooltipText = panel is BankPanel ? "Fetch the confirmed practice ledger from the server"
             : panel is InventoryPanel ? "Fetch the confirmed stores and practice vault from the server"
             : panel is CharacterPanel ? "Fetch your confirmed hero summary from the server"
-            : panel is GuildPanel ? "Confirm this account and the roster with the server"
-            : panel is CombatPanel or SkillsPanel or QuestsPanel or EventsPanel or MapPanel or SettingsPanel ? "Verify this account with the server"
+            : panel is CombatPanel or SkillsPanel or GuildPanel or QuestsPanel or EventsPanel or MapPanel or SettingsPanel ? "Verify this account with the server"
             : "Fetch the confirmed stores and research from the server";
         App.SetScene(SceneFor(id));
         SetDetail(null);
@@ -508,13 +506,11 @@ public partial class AppShell : Control
     public Task<ApiResult> RefreshCombat() =>
         CheckAccount(Combat, on => CombatRefreshing = on, r => LastCombatRead = r);
 
-    /// <summary>Refreshes Skills with GET /me and the login token. Only a confirmed same-account reply changes the skill
-    /// cards' status lines; the skill catalog is independent of this read.</summary>
+    /// <summary>Checks sign-in from Skills through GET /me with the login token. The skill cards are fixed previews.</summary>
     public Task<ApiResult> RefreshSkills() =>
         CheckAccount(Skills, on => SkillsRefreshing = on, r => LastSkillsRead = r);
 
-    /// <summary>Refreshes the Guild roster cards through GET /me with the login token. Only a confirmed same-account
-    /// reply changes the account line and the cards' status insets.</summary>
+    /// <summary>Checks sign-in from Guild through GET /me with the login token. The role cards are fixed previews.</summary>
     public Task<ApiResult> RefreshGuild() =>
         CheckAccount(Guild, on => GuildRefreshing = on, r => LastGuildRead = r);
 

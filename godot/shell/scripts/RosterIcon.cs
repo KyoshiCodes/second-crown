@@ -11,7 +11,7 @@ public enum RosterRole { Leader, Officer, Member, Recruit }
 /// Each sits in an opaque gold-rimmed well, so the same bright marks read on Day's dusk-brown cards and Snowy night's
 /// slate cards:
 ///   Leader  · a gold crown with ruby jewels bobs gently while a glint runs along its band
-///   Officer · a silver-rimmed blue shield whose silver star twinkles under a passing sheen
+///   Officer · a silver-rimmed blue shield with a steady silver star over a faint sheen
 ///   Member  · a crimson pennant ripples from a cream pole, carrying a cream chevron
 ///   Recruit · a quill signs its name on a parchment strip below a printed line, then the ink dries and fades
 /// In Snowy night one faint flake drifts along the well's edge. Motion advances at most 30 times per second
@@ -47,7 +47,7 @@ public partial class RosterIcon : Control
     private static readonly Color Silver = new(0.86f, 0.89f, 0.94f);
     private static readonly Color Field = new(0.24f, 0.36f, 0.68f);
     private static readonly Color Cream = new(0.95f, 0.90f, 0.76f);
-    private static readonly Color Crimson = new(0.81f, 0.37f, 0.33f);
+    private static readonly Color Crimson = new(0.75f, 0.34f, 0.30f);
     private static readonly Color Parchment = new(0.96f, 0.91f, 0.78f);
     private static readonly Color Ink = new(0.30f, 0.22f, 0.16f);
     private static readonly Color Feather = new(0.90f, 0.93f, 0.98f);
@@ -130,13 +130,13 @@ public partial class RosterIcon : Control
         {
             float f = Frac(_time * 0.04f);
             DrawCircle(U(0.92f + Mathf.Sin(_time * 0.5f) * 0.006f, 0.13f + f * 0.68f), Mathf.Max(0.8f, 0.018f * S),
-                new Color(0.92f, 0.95f, 1f, 0.13f * Mathf.Sin(f * Mathf.Pi)), antialiased: true);
+                new Color(0.92f, 0.95f, 1f, 0.09f * Mathf.Sin(f * Mathf.Pi)), antialiased: true);
         }
     }
 
     private void DrawCrown()
     {
-        float b = Mathf.Sin(_time * 1.2f) * 0.015f;
+        float b = Mathf.Sin(_time * 0.75f) * 0.008f;
         Vector2 C(float x, float y) => U(x, y + b);
         DrawColoredPolygon(new[]
         {
@@ -147,18 +147,17 @@ public partial class RosterIcon : Control
             DrawCircle(C(x, y), 0.045f * S, Gold, antialiased: true);
         // Band shading line and three jewels.
         DrawLine(C(0.22f, 0.56f), C(0.78f, 0.56f), Gold.Darkened(0.30f), Mathf.Max(1f, 0.025f * S), true);
-        foreach (float x in new[] { 0.34f, 0.50f, 0.66f })
-            DrawCircle(C(x, 0.635f), 0.055f * S, Ruby, antialiased: true);
-
-        // A glint runs along the band, then the crown rests.
-        float t = Frac(_time / 4.8f);
+        // A faint glint runs below the jewels, then the crown rests.
+        float t = Frac(_time / 7f);
         if (t < 0.35f)
         {
             float k = t / 0.35f;
             float x = Mathf.Lerp(0.24f, 0.76f, k);
-            DrawLine(C(x + 0.03f, 0.58f), C(x - 0.03f, 0.69f), new Color(Colors.White, 0.32f * Mathf.Sin(k * Mathf.Pi)),
-                Mathf.Max(1.5f, 0.04f * S), true);
+            DrawLine(C(x - 0.025f, 0.68f), C(x + 0.025f, 0.68f), new Color(Colors.White, 0.16f * Mathf.Sin(k * Mathf.Pi)),
+                Mathf.Max(1f, 0.026f * S), true);
         }
+        foreach (float x in new[] { 0.34f, 0.50f, 0.66f })
+            DrawCircle(C(x, 0.635f), 0.055f * S, Ruby, antialiased: true);
     }
 
     private void DrawShield()
@@ -166,34 +165,33 @@ public partial class RosterIcon : Control
         DrawColoredPolygon(new[] { U(0.24f, 0.20f), U(0.76f, 0.20f), U(0.76f, 0.50f), U(0.50f, 0.84f), U(0.24f, 0.50f) }, Silver);
         DrawColoredPolygon(new[] { U(0.30f, 0.26f), U(0.70f, 0.26f), U(0.70f, 0.49f), U(0.50f, 0.76f), U(0.30f, 0.49f) }, Field);
 
-        // A five-pointed star that twinkles gently.
-        float scale = 1f + Mathf.Sin(_time * 1.6f) * 0.06f;
+        // Keep the moving sheen behind the star and inside the shield's upper field.
+        float t = Frac(_time / 7.8f);
+        if (t < 0.4f)
+        {
+            float k = t / 0.4f;
+            float x = Mathf.Lerp(0.37f, 0.65f, k);
+            DrawLine(U(x, 0.29f), U(x - 0.04f, 0.46f), new Color(Colors.White, 0.10f * Mathf.Sin(k * Mathf.Pi)),
+                Mathf.Max(1f, 0.035f * S), true);
+        }
+
         var center = U(0.50f, 0.47f);
         var star = new Vector2[10];
         for (int i = 0; i < 10; i++)
         {
-            float r = (i % 2 == 0 ? 0.14f : 0.06f) * S * scale;
+            float r = (i % 2 == 0 ? 0.14f : 0.06f) * S;
             float a = -Mathf.Pi / 2f + i * Mathf.Pi / 5f;
             star[i] = center + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
         }
         DrawColoredPolygon(star, Silver);
 
-        // A soft sheen crosses the upper field, then the shield rests.
-        float t = Frac(_time / 5.2f);
-        if (t < 0.4f)
-        {
-            float k = t / 0.4f;
-            float x = Mathf.Lerp(0.36f, 0.66f, k);
-            DrawLine(U(x, 0.28f), U(x - 0.05f, 0.46f), new Color(Colors.White, 0.18f * Mathf.Sin(k * Mathf.Pi)),
-                Mathf.Max(1.5f, 0.05f * S), true);
-        }
     }
 
     // Pennant geometry in unit space: hoisted on the pole at x = PoleX between Top and Bottom, flying to Tip.
     private const float PoleX = 0.28f, Top = 0.20f, Bottom = 0.56f, Tip = 0.84f;
 
     /// <summary>The ripple's vertical offset at k (0 = pole, 1 = tip): pinned at the pole, growing toward the tail.</summary>
-    private float Wave(float k) => 0.024f * k * Mathf.Sin(_time * 1.35f - k * 4.2f);
+    private float Wave(float k) => 0.015f * k * Mathf.Sin(_time * 0.9f - k * 4.2f);
 
     private void DrawPennant()
     {
@@ -233,23 +231,22 @@ public partial class RosterIcon : Control
         DrawLine(U(0.22f, 0.61f), U(0.62f, 0.61f), Ink, Mathf.Max(2f, 0.05f * S));
 
         // The signature is written, held, then fades before the next loop.
-        float t = Frac(_time / 6.4f);
-        float write = Mathf.SmoothStep(0f, 1f, Mathf.Clamp(t / 0.5f, 0f, 1f));
-        float alpha = 1f - Mathf.SmoothStep(0.82f, 1f, t);
-        const int steps = 12;
-        int drawn = Mathf.Max(1, (int)(write * steps));
-        var sig = new Vector2[drawn + 1];
-        for (int i = 0; i <= drawn; i++)
+        float t = Frac(_time / 9f);
+        float write = Mathf.SmoothStep(0f, 0.56f, t);
+        float fade = 1f - Mathf.SmoothStep(0.76f, 1f, t);
+        Vector2 Signature(float k) => U(0.22f + 0.50f * k, 0.74f + Mathf.Sin(k * 14f) * 0.025f);
+        if (write > 0f && fade > 0f)
         {
-            float k = i / (float)steps;
-            sig[i] = U(0.22f + 0.50f * k, 0.74f + Mathf.Sin(k * 14f) * 0.025f);
+            const int steps = 12;
+            var sig = new Vector2[steps + 1];
+            for (int i = 0; i <= steps; i++) sig[i] = Signature(write * i / steps);
+            DrawPolyline(sig, new Color(Ink, 0.74f * fade), Mathf.Max(1.5f, 0.035f * S), true);
         }
-        if (drawn >= 1) DrawPolyline(sig, new Color(Ink, alpha), Mathf.Max(1.5f, 0.035f * S), true);
 
-        // The quill follows the pen point while writing and lifts away to rest.
-        var tip = sig[drawn];
-        float lift = t < 0.5f ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp((t - 0.5f) / 0.2f, 0f, 1f)) * 0.06f;
-        tip += new Vector2(0f, -lift * S);
+        // The quill lifts before returning to the start so it does not jump between loops.
+        float reset = Mathf.SmoothStep(0.70f, 1f, t);
+        float lift = 0.09f * Mathf.Sin(Mathf.Pi * Mathf.SmoothStep(0.56f, 1f, t));
+        var tip = Signature(write * (1f - reset)) - new Vector2(0f, lift * S);
         var end = tip + new Vector2(0.20f, -0.44f) * S;
         var dir = (end - tip).Normalized();
         var perp = new Vector2(-dir.Y, dir.X);

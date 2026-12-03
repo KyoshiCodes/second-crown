@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-03 — Godot shell Guild roster contrast and sign-in feedback
+
+- The roster preview shows each role description in a dark inset and explains in one place that member lists are unavailable. The crown glint and pennant ripple are gentler, the shield star stays steady, and the quill returns smoothly between signatures.
+- Both refresh controls read **Check sign-in**. The login Bearer token is used for the same read-only account check. Pending and failed reads preserve the last confirmed name and time. The role cards stay fixed when the server confirms sign-in.
+- The windowed check samples the four role descriptions and icon details in Day and Snowy night and checks account confirmation and outage retention with the preview intact.
+- Godot 4.7.2 passed all 734 windowed checks against local Node. Role-description insets measured 9.4:1 in Day and 10.4:1 in Snowy night. The main icon marks measured at least 12.2:1. All 13 Node regression tests passed, and the server logged zero unexpected errors.
+
 ## 2026-12-03 — Godot shell Guild roster cards and living roster icons
 
 - **Layout** (`godot/shell/scripts/GuildPanel.cs`). Guild is now a scrolling page: **Account check** with the confirmed account line and a green **Refresh roster** button, then a **Roster** card with a 2-column grid of four role cards, then **Planned** (Treasury, Halls).
