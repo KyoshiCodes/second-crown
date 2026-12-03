@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-03 — Godot shell Events contrast and refresh feedback
+
+- The six preview cards label their dark insets **Example timing**. Larger omens move more gently, with dimmer rain, sparks and chaff, a steadier comet tail, and clearer banner, sheaf and moon details.
+- Both **Refresh events** controls check the account with its login Bearer token. The log explains what it is checking and retains the last confirmed account and time through failures. A valid retry clears the error. Preview text and example timing stay fixed.
+- The windowed check verifies that changing style during a pending retry sends no additional request and preserves the confirmed view. It measures all six cards, timing insets, omens and outage feedback in both styles.
+- Godot 4.7.2 passed all 941 windowed checks against local Node. Timing insets measured 9.4:1 in Day and 10.4:1 in Snowy night. The raid stripe and moon shadow measured 4.9:1 and 5.0:1 in both styles. The web app and sim suites passed 1,825 and 1,103 tests respectively. Node passed 222 tests with one symlink-permission skip and logged zero unexpected errors during the shell run.
+
 ## 2026-12-03 — Godot shell Event cards and living omens
 
 - **Event log** (`godot/shell/scripts/EventsPanel.cs`). The old **Account check** card is now an **Event log**: **Last confirmed at**, **Signed in as …**, a green **Refresh events** button and a separate pending/error inset (**Refreshing events…**, **Refresh unavailable. … Showing the last confirmed sign-in time.**). The footer button reads **Refresh events** on this panel. The panel now scrolls.

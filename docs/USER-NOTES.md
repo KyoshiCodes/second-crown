@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Clearer Events previews
+
+- The six cards mark their times as examples. The omens are larger and move more gently, with clearer details on the banner, wheat sheaf and moon.
+- **Refresh events** checks your account with the server. A failed check keeps the last confirmed name and time on screen. Live events are unavailable.
+
 ## 2026-12-03 — Event cards and living omens (Godot client)
 
 - **Events** now starts with an **Event log**: when the server last confirmed your account and who is signed in.

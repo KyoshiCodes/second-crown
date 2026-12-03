@@ -21,7 +21,7 @@ public enum OmenKind { Storm, Festival, Raid, Comet, Harvest, BloodMoon }
 /// </summary>
 public partial class EventOmen : Control
 {
-    public const float Side = 48f;
+    public const float Side = 52f;
 
     public OmenKind Kind { get; }
     /// <summary>Which style to draw (night adds a flake). Read every frame, so a style switch shows at once.</summary>
@@ -51,15 +51,15 @@ public partial class EventOmen : Control
     private static readonly Color Core = new(1.00f, 0.95f, 0.74f);
     private static readonly Color Bronze = new(0.58f, 0.40f, 0.24f);
     private static readonly Color Cloth = new(0.94f, 0.89f, 0.79f);
-    private static readonly Color Stripe = new(0.75f, 0.34f, 0.30f);
+    private static readonly Color Stripe = new(0.68f, 0.22f, 0.22f);
     private static readonly Color Wood = new(0.62f, 0.44f, 0.26f);
     private static readonly Color Finial = new(0.88f, 0.72f, 0.40f);
     private static readonly Color Head = new(1.00f, 0.94f, 0.78f);
     private static readonly Color Tail = new(0.96f, 0.54f, 0.30f);
     private static readonly Color Grain = new(0.95f, 0.80f, 0.40f);
-    private static readonly Color Band = new(0.58f, 0.82f, 0.46f);
+    private static readonly Color Band = new(0.31f, 0.45f, 0.25f);
     private static readonly Color Moon = new(0.94f, 0.90f, 0.84f);
-    private static readonly Color Shadow = new(0.80f, 0.30f, 0.28f);
+    private static readonly Color Shadow = new(0.68f, 0.22f, 0.22f);
 
     /// <summary>The omen's main mark (cloud, flame, banner cloth, comet head, wheat or moon), held at 4.5:1 against the well.</summary>
     public Color KeyColor => Kind switch
@@ -68,14 +68,14 @@ public partial class EventOmen : Control
         OmenKind.Harvest => Grain, OmenKind.BloodMoon => Moon, _ => Cloud,
     };
     /// <summary>The omen's accent (bolt, flame core, banner stripe, comet tail, sheaf band or moon shadow), held at 3:1
-    /// against the well; the banner stripe and the moon shadow sit on the key mark and are held at 3:1 against it too.</summary>
+    /// against the well. Some accents also contrast with the key mark they sit on.</summary>
     public Color AccentColor => Kind switch
     {
         OmenKind.Festival => Core, OmenKind.Raid => Stripe, OmenKind.Comet => Tail,
         OmenKind.Harvest => Band, OmenKind.BloodMoon => Shadow, _ => Bolt,
     };
     /// <summary>True when the accent is drawn on top of the key mark, so it must also read against it.</summary>
-    public bool AccentOnKey => Kind is OmenKind.Raid or OmenKind.BloodMoon;
+    public bool AccentOnKey => Kind is OmenKind.Raid or OmenKind.BloodMoon or OmenKind.Harvest;
 
     /// <summary>The well's fill: the theme's field colour, so it follows the style.</summary>
     public Color WellColor => (GetThemeStylebox("normal", "LineEdit") as StyleBoxFlat)?.BgColor ?? Colors.Black;
@@ -97,7 +97,7 @@ public partial class EventOmen : Control
         if (!IsVisibleInTree()) return;
         float dt = SceneBackdrop.MotionStep(ref _motionElapsed, delta);
         if (dt == 0f) return;
-        _time += dt;
+        _time += dt * 0.65f;
         QueueRedraw();
     }
 
@@ -153,7 +153,7 @@ public partial class EventOmen : Control
         {
             float f = Frac(_time * 0.45f + i * 0.29f);
             float y = 0.56f + f * 0.26f;
-            DrawLine(U(xs[i], y), U(xs[i] - 0.02f, y + 0.07f), new Color(Rain, 0.38f * Mathf.Sin(f * Mathf.Pi)), lineWidth, true);
+            DrawLine(U(xs[i], y), U(xs[i] - 0.02f, y + 0.07f), new Color(Rain, 0.28f * Mathf.Sin(f * Mathf.Pi)), lineWidth, true);
         }
 
         // The bolt: always drawn solid so it stays readable; it does not move.
@@ -171,15 +171,15 @@ public partial class EventOmen : Control
     /// <summary>A gold flame with a cream core sways over a bronze brazier; sparks rise and fade.</summary>
     private void DrawFestival()
     {
-        float sway = Mathf.Sin(_time * 1.4f) * 0.024f;
-        float lift = Mathf.Sin(_time * 1.8f) * 0.014f;
+        float sway = Mathf.Sin(_time * 1.4f) * 0.018f;
+        float lift = Mathf.Sin(_time * 1.8f) * 0.010f;
 
         // Sparks first, so they never cover the flame.
         for (int i = 0; i < 3; i++)
         {
             float f = Frac(_time * 0.32f + i * 0.33f);
             float x = 0.50f + (i - 1) * 0.12f + Mathf.Sin(_time * 0.9f + i) * 0.02f;
-            DrawCircle(U(x, 0.40f - f * 0.26f), Mathf.Max(0.8f, 0.022f * S), new Color(Flame, 0.36f * Mathf.Sin(f * Mathf.Pi)), antialiased: true);
+            DrawCircle(U(x, 0.40f - f * 0.26f), Mathf.Max(0.8f, 0.022f * S), new Color(Flame, 0.23f * Mathf.Sin(f * Mathf.Pi)), antialiased: true);
         }
 
         // Outer flame, then its core: the tip sways and lifts, the base stays in the brazier.
@@ -232,17 +232,17 @@ public partial class EventOmen : Control
         // Faint stars first, so the comet always covers them.
         for (int i = 0; i < 2; i++)
         {
-            float a = 0.10f + 0.20f * (0.5f + 0.5f * Mathf.Sin(_time * 1.3f + i * 2.1f));
+            float a = 0.08f + 0.10f * (0.5f + 0.5f * Mathf.Sin(_time * 1.3f + i * 2.1f));
             var at = i == 0 ? U(0.28f, 0.26f) : U(0.74f, 0.76f);
             DrawCircle(at, Mathf.Max(0.8f, 0.022f * S), new Color(Head, a), antialiased: true);
         }
 
         // Head and tail travel together along the diagonal from lower left to upper right.
-        float t = Mathf.Sin(_time * 0.45f) * 0.03f;
+        float t = Mathf.Sin(_time * 0.45f) * 0.022f;
         var head = new Vector2(0.68f + t, 0.32f - t);
         var dir = new Vector2(-0.70f, 0.70f);   // towards the tail, already unit length
         var side = new Vector2(dir.Y, -dir.X);
-        float len = 0.46f + Mathf.Sin(_time * 0.9f) * 0.02f;
+        const float len = 0.46f;
         // A soft outer glow on the tail, then the solid tail: a long taper that is widest at the head.
         var tip = head + dir * (len + 0.06f);
         Poly(new Color(Tail, 0.25f), head + side * 0.15f, head - side * 0.15f, tip);
@@ -253,14 +253,14 @@ public partial class EventOmen : Control
     /// <summary>A gold wheat sheaf tied with a green band leans in a soft wind; chaff drifts off to the right.</summary>
     private void DrawHarvest()
     {
-        float lean = Mathf.Sin(_time * 1.1f) * 0.03f;
+        float lean = Mathf.Sin(_time * 1.1f) * 0.02f;
 
         // Chaff behind the sheaf: three flecks that drift right and fade.
         for (int i = 0; i < 3; i++)
         {
             float f = Frac(_time * 0.30f + i * 0.33f);
             DrawCircle(U(0.56f + f * 0.30f, 0.30f + i * 0.08f + Mathf.Sin(_time + i) * 0.02f), Mathf.Max(0.8f, 0.018f * S),
-                new Color(Grain, 0.40f * Mathf.Sin(f * Mathf.Pi)), antialiased: true);
+                new Color(Grain, 0.22f * Mathf.Sin(f * Mathf.Pi)), antialiased: true);
         }
 
         // Five stalks fan out from the band; their heads lean with the wind, the base stays put.
@@ -290,14 +290,14 @@ public partial class EventOmen : Control
         const float r = 0.27f;
 
         // The haze pulses softly behind the moon.
-        float glow = 0.10f + 0.06f * Mathf.Sin(_time * 0.8f);
+        float glow = 0.10f + 0.04f * Mathf.Sin(_time * 0.8f);
         DrawCircle(U(c.X, c.Y), (r + 0.08f) * S, new Color(Shadow, glow), antialiased: true);
 
         DrawCircle(U(c.X, c.Y), r * S, Moon, antialiased: true);
 
         // The shadow is the lens where a same-sized disc, offset by d to the right, overlaps the moon. d stays between
-        // 0.7r and 1.3r so the moon's ivory face always shows next to the shadow.
-        float d = r * (1.0f + 0.3f * Mathf.Sin(_time * 0.35f));
+        // 0.82r and 1.18r so the moon's ivory face always shows next to the shadow.
+        float d = r * (1.0f + 0.18f * Mathf.Sin(_time * 0.35f));
         float a = Mathf.Acos(d / (2f * r));
         const int steps = 12;
         // The moon's own edge inside the shadow disc (both corners included), then the shadow disc's edge inside the

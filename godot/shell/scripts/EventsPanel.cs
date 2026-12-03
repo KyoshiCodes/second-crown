@@ -6,8 +6,8 @@ namespace SecondCrownShell;
 
 /// <summary>
 /// Events: an Event log card (last confirmed time, who is signed in and a green "Refresh events" button), then an event
-/// board of Melvor-style event cards. Each card shows a living <see cref="EventOmen"/> (storm, festival, raid, comet,
-/// harvest or blood moon), a gold title with its event type chip, a short description, a dark "when" inset and a
+/// board of event cards. Each card shows a living <see cref="EventOmen"/> (storm, festival, raid, comet,
+/// harvest or blood moon), a gold title with its event type chip, a short description, an example timing inset and a
 /// status line.
 ///
 /// The server has no events route yet, so Refresh events (here and in the bottom bar) is the read-only <c>GET /me</c>
@@ -27,17 +27,17 @@ public partial class EventsPanel : ShellPanel
     public static readonly NoticeSlot[] Notices =
     {
         new("storm", "Gathering Storm", "Weather", "Dark clouds roll in over the hold. Fields and roads may suffer.",
-            "When · sudden, lasts a few hours", OmenKind.Storm),
+            "Sudden, lasts a few hours", OmenKind.Storm),
         new("festival", "Harvest Festival", "Festival", "Fires are lit in the square and the hold celebrates together.",
-            "When · once each season", OmenKind.Festival),
+            "Once each season", OmenKind.Festival),
         new("raid", "Border Raid", "Threat", "Raiders have been seen near the walls. The garrison stands ready.",
-            "When · without warning", OmenKind.Raid),
+            "Without warning", OmenKind.Raid),
         new("comet", "Red Comet", "Omen", "A burning star crosses the night sky. The seers argue over what it means.",
-            "When · rare, a few nights", OmenKind.Comet),
+            "Rare, lasts a few nights", OmenKind.Comet),
         new("harvest", "Golden Harvest", "Season", "The fields ripen early and the granaries fill fast.",
-            "When · late summer", OmenKind.Harvest),
+            "Late summer", OmenKind.Harvest),
         new("blood_moon", "Blood Moon", "Omen", "The moon turns crimson and the beasts beyond the walls grow bold.",
-            "When · one night", OmenKind.BloodMoon),
+            "One night", OmenKind.BloodMoon),
     };
 
     /// <summary>The card status line before any confirmed read for this account.</summary>
@@ -110,7 +110,7 @@ public partial class EventsPanel : ShellPanel
         }
     }
 
-    /// <summary>One event card: a living omen, a gold title with its type chip, the description, a dark "when" inset
+    /// <summary>One event card: a living omen, a gold title with its type chip, the description, an example timing inset
     /// and the status line (which <see cref="OnViewChanged"/> fills from the confirmed check).</summary>
     public static Control NoticeCard(NoticeSlot n, string account, Func<ShellMode> mode)
     {
@@ -141,15 +141,21 @@ public partial class EventsPanel : ShellPanel
         col.AddChild(blurb);
         col.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
         var whenInset = new PanelContainer { Name = "NoticeWhenInset_" + n.Id, ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Ignore };
+        var timing = ShellTheme.Column(0);
+        timing.MouseFilter = MouseFilterEnum.Ignore;
+        var timingLabel = ShellTheme.Text("EXAMPLE TIMING", "Caption");
+        timingLabel.MouseFilter = MouseFilterEnum.Ignore;
+        timing.AddChild(timingLabel);
         var when = ShellTheme.Text(n.When, "HudValue", wrap: true);
         when.Name = "NoticeWhen_" + n.Id;
-        whenInset.AddChild(when);
+        timing.AddChild(when);
+        whenInset.AddChild(timing);
         col.AddChild(whenInset);
         var status = ShellTheme.Text(StatusUnconfirmed, "Dim", wrap: true);
         status.Name = "NoticeStatus_" + n.Id;
         col.AddChild(status);
         foreach (var l in new Control[] { title, type, blurb, when, status }) l.MouseFilter = MouseFilterEnum.Ignore;
-        card.TooltipText = $"{n.Title} · {n.Type}\n{n.Blurb}\n{n.When} · preview only";
+        card.TooltipText = $"{n.Title} · {n.Type}\n{n.Blurb}\nExample timing · {n.When}";
         return card;
     }
 
@@ -175,9 +181,9 @@ public partial class EventsPanel : ShellPanel
             label.Text = v.HasView ? StatusPreview : StatusUnconfirmed;
 
         var last = Shell.LastEventsRead;
-        _readStatus.Text = Shell.EventsRefreshing ? "Refreshing events…"
+        _readStatus.Text = Shell.EventsRefreshing ? "Checking your account…"
             : last is { IsOk: false } ? (last.Outcome == ApiOutcome.Refused ? "Refresh refused. " : "Refresh unavailable. ") + last.Message +
-                (v.HasView ? " Showing the last confirmed sign-in time." : "")
+                (v.HasView ? "\nShowing the last confirmed account and time." : "")
             : "";
         _readFeedback.ThemeTypeVariation = Shell.EventsRefreshing ? "Chip" : "ErrorBox";
         _readStatus.ThemeTypeVariation = Shell.EventsRefreshing ? "HudValue" : "Bad";

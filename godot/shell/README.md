@@ -183,23 +183,24 @@ well and each dark detail to 3:1 against the key mark it sits on, in both styles
 
 ## Living event omens
 
-`EventOmen.cs` draws one omen on each Events card, in a 48 px opaque gold-rimmed well.
+`EventOmen.cs` draws one omen on each Events card, in a 52 px opaque gold-rimmed well.
 
 | Event | Omen | Motion |
 |---|---|---|
 | Gathering Storm | Pale cloud over a steady yellow lightning bolt | The cloud drifts and faint rain falls beside the bolt |
 | Harvest Festival | Gold flame with a cream core in a bronze brazier | The flame tip sways gently as dim sparks rise and fade |
 | Border Raid | Ivory swallowtail war banner with a crimson stripe on a wooden pole | The cloth ripples gently while faint smoke drifts behind |
-| Red Comet | Pale-gold comet head with a solid ember tail | The comet glides a little along its path while two faint stars twinkle |
-| Golden Harvest | Gold wheat sheaf tied with a green band | The grain heads lean in a soft wind while chaff drifts off |
-| Blood Moon | Ivory moon with a crimson shadow inside a faint red haze | The shadow slides slowly back and forth across the moon; ivory always shows |
+| Red Comet | Pale-gold comet head with a solid ember tail | The comet glides slowly with a steady tail and two faint stars |
+| Golden Harvest | Gold wheat sheaf tied with a dark green band | The grain heads lean gently while faint chaff drifts off |
+| Blood Moon | Ivory moon with a deep red shadow inside a faint haze | The shadow drifts a short distance across the moon |
 
 The main mark (cloud, flame, cloth, comet head, wheat or moon) and the accent (bolt, core, stripe, tail, band or
 shadow) are always drawn solid in the same colours
 in every style. The rain, sparks and smoke fade behind them. Each omen's loop is staggered by the signed-in account ID
 (from the login token) plus the event ID. Snowy night adds one faint flake near the well's edge. Omens redraw at most
 30 times per second, pause while Events is hidden and send no requests. The self-check holds the main mark to 4.5:1
-and the accent to 3:1 against the well. It also checks the raid stripe against the cloth and the blood-moon shadow against the moon at 3:1 in both styles.
+and the accent to 3:1 against the well. It also checks the raid stripe and blood-moon shadow at 4.5:1 against their
+pale marks, and the harvest tie at 3:1 against the wheat, in both styles.
 
 ## Living region icons
 
@@ -372,12 +373,12 @@ Confirming clears the saved account and token and leaves the server address and 
 - **Events** under **Realm** (Hold courtyard backdrop) opens with an **Event log**: **Last confirmed at**,
   **Signed in as …** and a green **Refresh events** button. Below it the **Event board** shows six preview cards
   (**Gathering Storm**, **Harvest Festival**, **Border Raid**, **Red Comet**, **Golden Harvest**, **Blood Moon**), each
-  with a living omen, a gold title and type chip above a description, a dark **When ·** inset and a status line.
+  with a living omen, a gold title and type chip above a description, an **Example timing** inset and a status line.
   **Refresh events** in the log or footer sends the login Bearer token on read-only `GET /me`. HTTP 200 with the same
   account ID, a nonblank name and the server's HTTP `Date` confirms the log and moves each status line from
-  **Account unconfirmed** to **Preview only**. Pending and failed reads show separate feedback and retain the last
-  confirmed name and time. A confirmed retry clears the feedback, and a 401 returns to sign-in. Live events are
-  unavailable: the card text is fixed preview copy.
+  **Account unconfirmed** to **Preview only**. The pending status reads **Checking your account…**. Pending and failed
+  reads retain the last confirmed name and time. A confirmed retry clears the feedback, and a 401 returns to sign-in.
+  Live events are unavailable, and the cards show fixed timing examples.
 - **Map** under **Realm** (forest backdrop) has an **Overworld preview** with **Hold**, **Forest** and **Hills** cards,
   each with a living region icon and a short region description. Region travel and scouting are unavailable. **Check sign-in** in
   the panel or footer sends the login Bearer token on read-only `GET /me`. HTTP 200 with the same account ID, a
@@ -440,10 +441,10 @@ it checks both sign-in controls, confirmed timestamps and role-card retention th
 It measures the cards, insets and icon details and their redraw cap in both styles. For Quests it checks both
 **Refresh quests** controls, retention during pending and failed reads, and a confirmed retry that advances the
 server time and clears the error. It brings each card into view and measures the card, goal inset, icon marks and
-the map destination in both styles, alongside the outage feedback and redraw cap. For Events it checks both **Refresh events** controls, retention during pending and failed reads, and
-a confirmed retry that advances the server time and clears the error, with other panel confirmations intact. It brings
-each card into view and measures the card, time inset, omen marks, the Raid stripe and Blood Moon shadow against their
-key marks, the outage feedback and the omen redraw cap in both styles. For Map it checks the first view, both sign-in controls, pending and
+the map destination in both styles, alongside the outage feedback and redraw cap. For Events it checks both
+**Refresh events** controls, retention during pending and failed reads, and a style switch during a confirmed retry.
+It measures the six cards, timing insets, omen marks and details, outage feedback and redraw cap in both styles.
+For Map it checks the first view, both sign-in controls, pending and
 outage feedback, and retention of the region cards and other panel confirmations. It checks the sidebar and footer at
 1280×720 and measures card contrast, icon contrast and redraws in both styles. For Settings it checks the initial
 summary, confirmed refresh, outage retention and recovery, and a locally saved style switch during a pending check.

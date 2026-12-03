@@ -1269,7 +1269,7 @@ public partial class ShellCheck : Node
         Expect(shell.EventsRefreshing && !shell.Events.HasView && _app.Api.RequestsStarted == requests + 1 &&
             line.Text == "Awaiting server confirmation" && CardsUnchanged() && StatusLines(EventsPanel.StatusUnconfirmed) &&
             shell.FindChild("EventsRefresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refreshing…" } &&
-            shell.FindChild("EventsReadStatus", recursive: true, owned: false) is Label { Text: "Refreshing events…" } waiting &&
+            shell.FindChild("EventsReadStatus", recursive: true, owned: false) is Label { Text: "Checking your account…" } waiting &&
             waiting.IsVisibleInTree() &&
             shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh events" },
             "both Events refresh controls wait for the server reply");
@@ -1291,7 +1291,7 @@ public partial class ShellCheck : Node
             line.Text == confirmedLine && account.Text == confirmedAccount && CardsUnchanged() && StatusLines(EventsPanel.StatusPreview) &&
             shell.FindChild("EventsReadStatus", recursive: true, owned: false) is Label status && status.IsVisibleInTree() &&
             status.Text.StartsWith("Refresh unavailable. ") &&
-            status.Text.Contains("last confirmed sign-in time"), "outage preserves the Events check and explains why");
+            status.Text.Contains("last confirmed account and time"), "outage preserves the Events check and explains why");
         var startingStyle = _app.Mode;
         foreach (var (mode, style) in new[] { (ShellMode.Day, "day"), (ShellMode.Night, "night") })
         {
@@ -1308,7 +1308,13 @@ public partial class ShellCheck : Node
             account.Text == confirmedAccount && CardsUnchanged() && StatusLines(EventsPanel.StatusPreview) &&
             _app.Api.RequestsStarted == requests + 1,
             "footer sends one read and keeps the confirmed Events check and cards while waiting");
+        _app.ApplyMode(startingStyle == ShellMode.Day ? ShellMode.Night : ShellMode.Day);
+        Expect(shell.EventsRefreshing && shell.Events.ConfirmedAtMs == confirmed && line.Text == confirmedLine &&
+            account.Text == confirmedAccount && CardsUnchanged() && StatusLines(EventsPanel.StatusPreview) &&
+            _app.Api.RequestsStarted == requests + 1,
+            "changing style during the Events retry sends no request and keeps the last confirmation");
         await WaitForIdle(shell);
+        _app.ApplyMode(startingStyle);
         Expect(shell.LastEventsRead is { IsOk: true } retry && shell.Events.ConfirmedAtMs > confirmed &&
             shell.Events.ConfirmedAtMs == retry.ServerDateMs && line.Text == $"Last confirmed at {ShellTheme.Clock(retry.ServerDateMs)}" &&
             account.Text == confirmedAccount && CardsUnchanged() && StatusLines(EventsPanel.StatusPreview) && !feedback.IsVisibleInTree(),
@@ -2089,7 +2095,8 @@ public partial class ShellCheck : Node
                             ExpectReadableMark(omen, omen.KeyColor, omen.WellColor, $"{n.Title} {n.Omen} omen ({style})");
                             ExpectReadableMark(omen, omen.AccentColor, omen.WellColor, $"{n.Title} {n.Omen} omen accent ({style})", minimumContrast: 3f);
                             if (omen.AccentOnKey)
-                                ExpectReadableMark(omen, omen.AccentColor, omen.KeyColor, $"{n.Title} accent against its key mark ({style})", minimumContrast: 3f);
+                                ExpectReadableMark(omen, omen.AccentColor, omen.KeyColor, $"{n.Title} accent against its key mark ({style})",
+                                    minimumContrast: omen.Kind == OmenKind.Harvest ? 3f : 4.5f);
                         }
                         else Expect(false, $"{n.Title} omen ({style}): nothing rendered to measure");
                     }

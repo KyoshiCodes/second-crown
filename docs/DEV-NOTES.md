@@ -1,3 +1,9 @@
+## 2026-12-03 — Shell Events contrast and refresh feedback
+
+- `NoticeWhenInset_<id>` labels the fixed preview value **Example timing**. `EventsReadStatus` reports the pending account check and puts the confirmed-account explanation on a separate line when a refresh fails.
+- `EventOmen` uses a 52 px well, slower loops and dimmer particles. The raid stripe and blood-moon shadow now target 4.5:1 against the pale marks they sit on. The harvest band is darker against its wheat and is checked for at least 3:1 there. The existing 30 Hz redraw cap applies.
+- `AppShell.RefreshEvents` still uses account-matched, dated `GET /me` with the login Bearer token through `EventsView.Apply`. `ShellCheck.Events` switches styles during a pending retry and checks that the original request, confirmed fields and card nodes stay intact until confirmation.
+
 ## 2026-12-03 — Shell Event cards and living omens
 
 - **Panel.** `EventsPanel` mirrors `QuestsPanel`: `EventsScroll` > page column, `EventsStatus` (**Event log**) with `EventsConfirmed` (`HudValue`), `EventsSummary`, `EventsRefresh` (`Primary`, **Refreshing…** while pending) and `EventsReadFeedback` (`Chip` pending, `ErrorBox` failure) > `EventsReadStatus`; `EventsBoard` > `EventsGrid` (3 columns). `NoticeSlot` is now `(Id, Title, Type, Blurb, When, OmenKind Omen)`, six fixed slots. Card nodes: `Notice_<id>`, `EventOmen_<id>`, `NoticeTitle_<id>`, `NoticeTypeChip_<id>` > `NoticeType_<id>`, `NoticeBlurb_<id>`, `NoticeWhenInset_<id>` > `NoticeWhen_<id>`, `NoticeStatus_<id>` (`StatusUnconfirmed` / `StatusPreview`, driven by `EventsView.HasView`).
