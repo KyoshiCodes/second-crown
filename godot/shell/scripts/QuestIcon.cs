@@ -14,7 +14,7 @@ public enum QuestKind { Scroll, Banner, Chest, Sword, Map, Crown }
 ///   Banner · a cream pennant with a dark ink chevron ripples on a gold-tipped pole; a tinted trim runs along its foot
 ///   Chest  · a wooden chest with gold bands; the lid lifts a little and a gold glint rises from inside
 ///   Sword  · a silver blade with a dark fuller bobs gently while a glint slides down its edge
-///   Map    · a cream map whose dashed ink route draws itself toward a tinted X that pulses at the end
+///   Map    · a cream map with a dashed ink route that darkens toward a steady destination mark
 ///   Crown  · a gold crown with tinted jewels and a dark band line; a gleam sweeps across it
 /// The key marks (parchment, cloth, gold, silver) and the dark details keep the same colours in every style; the
 /// card's tint only colours seals, trims and jewels. In Snowy night one faint flake drifts along the well's edge.
@@ -23,7 +23,7 @@ public enum QuestKind { Scroll, Banner, Chest, Sword, Map, Crown }
 /// </summary>
 public partial class QuestIcon : Control
 {
-    public const float Side = 48f;
+    public const float Side = 52f;
 
     public QuestKind Kind { get; }
     /// <summary>The card's tint: the scroll's seal, the banner's trim, the map's X and the crown's jewels.</summary>
@@ -74,6 +74,8 @@ public partial class QuestIcon : Control
         _ => Ink,
     };
 
+    internal Color DestinationColor => Tint.Darkened(0.24f);
+
     /// <summary>The well's fill: the theme's field colour, so it follows the style.</summary>
     public Color WellColor => (GetThemeStylebox("normal", "LineEdit") as StyleBoxFlat)?.BgColor ?? Colors.Black;
 
@@ -94,7 +96,7 @@ public partial class QuestIcon : Control
         if (!IsVisibleInTree()) return;
         float dt = SceneBackdrop.MotionStep(ref _motionElapsed, delta);
         if (dt == 0f) return;
-        _time += dt;
+        _time += dt * 0.65f;
         QueueRedraw();
     }
 
@@ -143,7 +145,7 @@ public partial class QuestIcon : Control
     {
         const float left = 0.26f, right = 0.74f, top = 0.20f;
         float phase = Frac(_time / 9f);
-        float bottom = 0.657f + 0.046f * Swell(phase);
+        float bottom = 0.657f + 0.032f * Swell(phase);
 
         Rect(left, top, right - left, bottom - top, Parchment);
         Rect(right - 0.04f, top, 0.04f, bottom - top, new Color(0f, 0f, 0f, 0.08f));
@@ -187,7 +189,7 @@ public partial class QuestIcon : Control
         const int steps = 8;
         const float x0 = 0.30f, x1 = 0.76f, top = 0.20f, foot = 0.66f;
         var cloth = new Vector2[steps * 2 + 3];
-        float Ripple(float k) => Mathf.Sin(t * 2.0f - k * 4.2f) * 0.022f * k;
+        float Ripple(float k) => Mathf.Sin(t * 2.0f - k * 4.2f) * 0.016f * k;
         for (int i = 0; i <= steps; i++)
         {
             float k = (float)i / steps;
@@ -230,19 +232,19 @@ public partial class QuestIcon : Control
         Rect(x + 0.08f, bodyTop, 0.07f, bodyH, Gold);
         Rect(x + w - 0.15f, bodyTop, 0.07f, bodyH, Gold);
         Rect(0.42f, bodyTop + 0.02f, 0.16f, 0.15f, Gold);
-        Rect(0.47f, bodyTop + 0.04f, 0.06f, 0.10f, GoldEdge);
+        Rect(0.46f, bodyTop + 0.04f, 0.08f, 0.10f, GoldEdge);
 
         // A glint rising from inside while the lid is up.
         if (open > 0.05f)
         {
             float rise = Frac(_time * 0.6f);
-            DrawCircle(U(0.50f + Mathf.Sin(_time * 2f) * 0.03f, bodyTop - 0.04f - rise * 0.18f), W(0.03f, 1.2f),
-                new Color(Gold, open * (1f - rise)), antialiased: true);
-            Rect(x + 0.03f, bodyTop - 0.03f * open, w - 0.06f, 0.03f * open, new Color(Gold, 0.55f * open));
+            DrawCircle(U(0.50f + Mathf.Sin(_time * 2f) * 0.03f, bodyTop - 0.04f - rise * 0.14f), W(0.03f, 1.2f),
+                new Color(Gold, 0.35f * open * Mathf.Sin(rise * Mathf.Pi)), antialiased: true);
+            Rect(x + 0.03f, bodyTop - 0.03f * open, w - 0.06f, 0.03f * open, new Color(Gold, 0.30f * open));
         }
 
         // Lid: lifts a few pixels and tilts back on its rear edge.
-        float lift = 0.06f * open;
+        float lift = 0.045f * open;
         const float lidH = 0.16f;
         var lid = new Vector2[]
         {
@@ -257,7 +259,7 @@ public partial class QuestIcon : Control
 
     private void DrawSword()
     {
-        float bob = Mathf.Sin(_time * 1.3f) * 0.02f;
+        float bob = Mathf.Sin(_time * 1.3f) * 0.012f;
         float Y(float y) => y + bob;
 
         // Blade: silver, pointing up, with a dark fuller down the middle.
@@ -270,7 +272,7 @@ public partial class QuestIcon : Control
         if (g < 0.5f)
         {
             float gy = Mathf.Lerp(0.20f, 0.60f, g / 0.5f);
-            DrawCircle(U(0.45f, Y(gy)), W(0.022f, 1f), new Color(Colors.White, 0.55f * Mathf.Sin(g / 0.5f * Mathf.Pi)), antialiased: true);
+            DrawCircle(U(0.45f, Y(gy)), W(0.022f, 1f), new Color(Colors.White, 0.30f * Mathf.Sin(g / 0.5f * Mathf.Pi)), antialiased: true);
         }
 
         // Crossguard, grip and pommel.
@@ -294,25 +296,25 @@ public partial class QuestIcon : Control
         DrawColoredPolygon(new[] { U(0.24f, 0.44f), U(0.30f, 0.34f), U(0.36f, 0.44f) }, Ink);
         Rect(0.62f, 0.28f, 0.10f, 0.08f, Ink);
 
-        // Dashed route from the hill to the X, drawing itself, holding, then fading for the next loop.
+        // Keep the route visible for the whole loop as the dark ink moves toward the destination.
         var pts = new[] { U(0.30f, 0.50f), U(0.40f, 0.64f), U(0.54f, 0.56f), U(0.68f, 0.68f) };
         float draw = Mathf.SmoothStep(0f, 1f, phase / 0.6f);
         float fade = 1f - Mathf.SmoothStep(0f, 1f, (phase - 0.85f) / 0.15f);
-        int dashes = 12;
+        const int dashes = 12;
         for (int i = 0; i < dashes; i++)
         {
             float a = (float)i / dashes, b = a + 0.5f / dashes;
-            if (a > draw) break;
-            DrawLine(Along(pts, a), Along(pts, Mathf.Min(b, draw)), new Color(Ink, fade), W(0.035f, 1.5f), true);
+            float ink = Mathf.Clamp((draw - a) * dashes, 0f, 1f) * fade;
+            DrawLine(Along(pts, a), Along(pts, b), new Color(Ink, 0.72f + 0.28f * ink), W(0.04f, 1.5f), true);
         }
 
-        // The X at the route's end, pulsing in the card's tint once the route arrives.
-        float pulse = draw >= 1f ? 0.5f + 0.5f * Mathf.Sin(_time * 4f) : 0f;
+        // Steady destination mark with a darker stroke against the parchment.
         var x = U(0.70f, 0.70f);
-        float arm = W(0.06f, 2f) * (1f + 0.15f * pulse);
-        float lw = W(0.04f, 1.5f);
-        DrawLine(x + new Vector2(-arm, -arm), x + new Vector2(arm, arm), Tint, lw, true);
-        DrawLine(x + new Vector2(-arm, arm), x + new Vector2(arm, -arm), Tint, lw, true);
+        float arm = W(0.06f, 2f);
+        float lw = W(0.05f, 2f);
+        var mark = DestinationColor;
+        DrawLine(x + new Vector2(-arm, -arm), x + new Vector2(arm, arm), mark, lw, true);
+        DrawLine(x + new Vector2(-arm, arm), x + new Vector2(arm, -arm), mark, lw, true);
     }
 
     private static Vector2 Along(Vector2[] pts, float k)
@@ -354,7 +356,7 @@ public partial class QuestIcon : Control
         if (phase < 0.4f)
         {
             float gx = Mathf.Lerp(0.20f, 0.80f, phase / 0.4f);
-            float a = 0.35f * Mathf.Sin(phase / 0.4f * Mathf.Pi);
+            float a = 0.22f * Mathf.Sin(phase / 0.4f * Mathf.Pi);
             DrawLine(U(gx - 0.04f, Y(0.62f)), U(gx + 0.04f, Y(0.38f)), new Color(Colors.White, a), W(0.03f, 1f), true);
         }
     }

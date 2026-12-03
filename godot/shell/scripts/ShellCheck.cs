@@ -1124,6 +1124,8 @@ public partial class ShellCheck : Node
         Click(shell, "Navquests");
         await Frames();
         var line = (Label)shell.FindChild("QuestsConfirmed", recursive: true, owned: false);
+        var account = (Label)shell.FindChild("QuestsSummary", recursive: true, owned: false);
+        var feedback = (Control)shell.FindChild("QuestsReadFeedback", recursive: true, owned: false);
         var grid = (GridContainer)shell.FindChild("QuestsGrid", recursive: true, owned: false);
         var cards = grid.GetChildren().ToArray();
         bool CardsUnchanged() => QuestCardsShown(shell) && grid.GetChildren().SequenceEqual(cards);
@@ -1148,27 +1150,42 @@ public partial class ShellCheck : Node
         Expect(shell.LastQuestsRead is { IsOk: true, ServerDateMs: > 0 } reply && shell.Quests.HasView &&
             ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Quests.AccountName == _app.Session.Name &&
             line.Text == $"Last confirmed at {ShellTheme.Clock(reply.ServerDateMs)}" &&
-            shell.FindChild("QuestsSummary", recursive: true, owned: false) is Label { Text: var summary } &&
-            summary.StartsWith($"Signed in as {shell.Quests.AccountName} · ") &&
+            account.Text == $"Signed in as {shell.Quests.AccountName}" && !feedback.IsVisibleInTree() &&
             CardsUnchanged() && StatusLines(QuestsPanel.StatusPreview),
             "the same-account reply updates the quest log and card status lines and keeps the quest text");
 
         long confirmed = shell.Quests.ConfirmedAtMs;
         string confirmedLine = line.Text;
+        string confirmedAccount = account.Text;
         _app.Api.SetBase("http://127.0.0.1:9");
         var down = await shell.RefreshQuests();
         _app.Api.SetBase(_url);
         Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Quests.ConfirmedAtMs == confirmed &&
-            line.Text == confirmedLine && CardsUnchanged() && StatusLines(QuestsPanel.StatusPreview) &&
+            line.Text == confirmedLine && account.Text == confirmedAccount && CardsUnchanged() && StatusLines(QuestsPanel.StatusPreview) &&
             shell.FindChild("QuestsReadStatus", recursive: true, owned: false) is Label status && status.IsVisibleInTree() &&
             status.Text.StartsWith("Refresh unavailable. ") &&
             status.Text.Contains("last confirmed sign-in time"), "outage preserves the Quests check and explains why");
+        var startingStyle = _app.Mode;
+        foreach (var (mode, style) in new[] { (ShellMode.Day, "day"), (ShellMode.Night, "night") })
+        {
+            _app.ApplyMode(mode);
+            await Shot($"quests_unavailable_{style}");
+            ExpectReadable(shell, "QuestsReadFeedback", $"Quests outage feedback ({style})", inset: 6f);
+        }
+        _app.ApplyMode(startingStyle);
+        // HTTP Date has second precision. Ensure the retry can show a distinct server time.
+        await ToSignal(GetTree().CreateTimer(1.1), SceneTreeTimer.SignalName.Timeout);
+        requests = _app.Api.RequestsStarted;
         Click(shell, "Refresh");
         Expect(shell.QuestsRefreshing && shell.Quests.ConfirmedAtMs == confirmed && line.Text == confirmedLine &&
-            CardsUnchanged(), "footer keeps the confirmed Quests check and cards while waiting");
+            account.Text == confirmedAccount && CardsUnchanged() && StatusLines(QuestsPanel.StatusPreview) &&
+            _app.Api.RequestsStarted == requests + 1,
+            "footer sends one read and keeps the confirmed Quests check and cards while waiting");
         await WaitForIdle(shell);
-        Expect(shell.LastQuestsRead?.IsOk == true && shell.Quests.ConfirmedAtMs >= confirmed && CardsUnchanged(),
-            "the footer confirms the Quests check");
+        Expect(shell.LastQuestsRead is { IsOk: true } retry && shell.Quests.ConfirmedAtMs > confirmed &&
+            shell.Quests.ConfirmedAtMs == retry.ServerDateMs && line.Text == $"Last confirmed at {ShellTheme.Clock(retry.ServerDateMs)}" &&
+            account.Text == confirmedAccount && CardsUnchanged() && StatusLines(QuestsPanel.StatusPreview) && !feedback.IsVisibleInTree(),
+            "a confirmed footer retry advances the server time and clears the outage while reusing the preview cards");
         string latestLine = line.Text;
         int afterRefresh = _app.Api.RequestsStarted;
         Click(shell, "Navhome");
@@ -1984,35 +2001,33 @@ public partial class ShellCheck : Node
                 }
                 if (id == "quests")
                 {
+                    var questsScroll = (ScrollContainer)shell.FindChild("QuestsScroll", recursive: true, owned: false);
                     ExpectReadable(shell, "QuestsStatus", $"Quests status card ({style})");
-                    ExpectReadable(shell, "QuestsBoard", $"Quest board ({style})");
+                    ExpectReadable(shell, "QuestsBoard", $"Quest board ({style})", clip: questsScroll.GetGlobalRect());
                     ExpectReadableButtons(shell, $"Quests ({style})");
                     Expect(QuestCardsShown(shell), $"Quest cards ({style})");
                     foreach (var q in QuestsPanel.Quests)
                     {
-                        var questCard = shell.FindChild("Quest_" + q.Id, recursive: true, owned: false) as Control;
-                        Node up = questCard?.GetParent();
-                        while (up != null && up is not ScrollContainer) up = up.GetParent();
-                        if (questCard != null && up is ScrollContainer sc && !sc.GetGlobalRect().Encloses(questCard.GetGlobalRect()))
+                        var questCard = (Control)shell.FindChild("Quest_" + q.Id, recursive: true, owned: false);
+                        if (!questsScroll.GetGlobalRect().Grow(1f).Encloses(questCard.GetGlobalRect()))
                         {
-                            sc.EnsureControlVisible(questCard);
-                            await Frames();
+                            questsScroll.EnsureControlVisible(questCard);
                             await Shot($"quests_{q.Id}_{style}");
                         }
+                        Expect(questsScroll.GetGlobalRect().Grow(1f).Encloses(questCard.GetGlobalRect()), $"{q.Title} card is fully shown ({style})");
                         ExpectReadable(shell, "Quest_" + q.Id, $"{q.Title} quest card ({style})");
-                        ExpectReadable(shell, "QuestGoalInset_" + q.Id, $"{q.Title} goal inset ({style})");
+                        ExpectReadable(shell, "QuestGoalInset_" + q.Id, $"{q.Title} goal inset ({style})", inset: 4f);
                         if (shell.FindChild("QuestIcon_" + q.Id, recursive: true, owned: false) is QuestIcon icon)
                         {
                             ExpectReadableMark(icon, icon.KeyColor, icon.WellColor, $"{q.Title} {q.Kind} icon ({style})");
                             ExpectReadableMark(icon, icon.AccentColor, icon.KeyColor, $"{q.Title} {q.Kind} icon detail ({style})", minimumContrast: 3f);
+                            if (icon.Kind == QuestKind.Map)
+                                ExpectReadableMark(icon, icon.DestinationColor, icon.KeyColor, $"{q.Title} destination mark ({style})");
                         }
                         else Expect(false, $"{q.Title} quest icon ({style}): nothing rendered to measure");
                     }
-                    if (shell.FindChild("QuestsScroll", recursive: true, owned: false) is ScrollContainer questsScroll)
-                    {
-                        questsScroll.Set("scroll_vertical", 0);
-                        await Frames();
-                    }
+                    questsScroll.ScrollVertical = 0;
+                    await Frames();
                     await ExpectIconCadence(QuestsPanel.Quests.Select(q => shell.FindChild("QuestIcon_" + q.Id, recursive: true, owned: false) as Control).ToArray(),
                         QuestsPanel.Quests.Length, $"Quest icons ({style})");
                 }
@@ -2210,7 +2225,7 @@ public partial class ShellCheck : Node
             $"{skill.Name} XP ({style}): rim {rimContrast:0.0}:1, fill palette {fillContrast:0.0}:1, text {labelContrast:0.0}:1");
     }
 
-    private void ExpectReadable(Control screen, string panelName, string what, float inset = 9f)
+    private void ExpectReadable(Control screen, string panelName, string what, float inset = 9f, Rect2? clip = null)
     {
         if (_lastShot == null || screen.FindChild(panelName, recursive: true, owned: false) is not Control panel)
         {
@@ -2223,6 +2238,7 @@ public partial class ShellCheck : Node
         float worstBg = 0f;
         void Sample(float x, float y)
         {
+            if (clip is Rect2 bounds && !bounds.HasPoint(new Vector2(x, y))) return;
             int px = (int)(x * scale.X), py = (int)(y * scale.Y);
             if (px >= 0 && py >= 0 && px < _lastShot.GetWidth() && py < _lastShot.GetHeight())
                 worstBg = Mathf.Max(worstBg, Luminance(_lastShot.GetPixel(px, py)));

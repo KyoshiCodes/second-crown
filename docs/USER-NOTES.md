@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Easier-to-read Quests
+
+- Quest descriptions and goals have more room in Day and Snowy night. The six icons move more gently, and the map keeps its route and destination visible.
+- **Refresh quests** confirms the account name and time in the Quest log. A failed check leaves the last confirmation visible. The cards are previews, and quest progress is unavailable.
+
 ## 2026-12-03 — Clearer Quest cards (Godot client)
 
 - **Quests** now starts with a **Quest log**: when the server last confirmed your account and who is signed in.

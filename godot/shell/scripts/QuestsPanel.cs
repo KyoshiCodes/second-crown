@@ -40,9 +40,9 @@ public partial class QuestsPanel : ShellPanel
     };
 
     /// <summary>The card status line before any confirmed read for this account.</summary>
-    public const string StatusUnconfirmed = "Awaiting the first confirmed read";
+    public const string StatusUnconfirmed = "Account unconfirmed";
     /// <summary>The card status line once the server has confirmed the account (progress itself is not on the server).</summary>
-    public const string StatusPreview = "Preview · progress not tracked by the server yet";
+    public const string StatusPreview = "Preview only";
 
     private readonly Dictionary<string, Label> _status = new();
     private Button _refresh;
@@ -50,7 +50,7 @@ public partial class QuestsPanel : ShellPanel
     private PanelContainer _readFeedback;
 
     public override string Title => "Quests";
-    public override string Subtitle => "Preview quests for your hold. Refresh confirms your account with the server.";
+    public override string Subtitle => "Preview quests for your hold.";
 
     protected override void Build()
     {
@@ -94,7 +94,7 @@ public partial class QuestsPanel : ShellPanel
         board.Name = "QuestsBoard";
         board.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         page.AddChild(board);
-        boardBody.AddChild(ShellTheme.Text("Quest progress is not on the server yet; these cards are a preview.", "Dim", wrap: true));
+        boardBody.AddChild(ShellTheme.Text("Quest progress is unavailable.", wrap: true));
         var grid = new GridContainer { Name = "QuestsGrid", Columns = Columns, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         grid.AddThemeConstantOverride("h_separation", 10);
         grid.AddThemeConstantOverride("v_separation", 10);
@@ -114,34 +114,31 @@ public partial class QuestsPanel : ShellPanel
     public static Control QuestCard(QuestSlot q, string account, Func<ShellMode> mode)
     {
         var card = new PanelContainer { Name = "Quest_" + q.Id, ThemeTypeVariation = "Card", SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        var line = ShellTheme.RowBox(10);
-        line.MouseFilter = MouseFilterEnum.Ignore;
-        card.AddChild(line);
-        var icon = new QuestIcon(q.Kind, q.Tint, (account ?? "") + ":" + q.Id) { Name = "QuestIcon_" + q.Id, Mode = mode };
-        icon.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-        line.AddChild(icon);
-
-        var col = ShellTheme.Column(4);
-        col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        var col = ShellTheme.Column(7);
         col.MouseFilter = MouseFilterEnum.Ignore;
-        line.AddChild(col);
-        var head = ShellTheme.RowBox(6);
+        card.AddChild(col);
+        var head = ShellTheme.RowBox(10);
         head.MouseFilter = MouseFilterEnum.Ignore;
         col.AddChild(head);
+        head.AddChild(new QuestIcon(q.Kind, q.Tint, (account ?? "") + ":" + q.Id) { Name = "QuestIcon_" + q.Id, Mode = mode });
+        var names = ShellTheme.Column(2);
+        names.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        names.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        names.MouseFilter = MouseFilterEnum.Ignore;
+        head.AddChild(names);
         var title = ShellTheme.Text(q.Title, "TechTitle", wrap: true);
         title.Name = "QuestTitle_" + q.Id;
-        title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        title.VerticalAlignment = VerticalAlignment.Center;
-        head.AddChild(title);
-        var chip = new PanelContainer { Name = "QuestTypeChip_" + q.Id, ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Ignore, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        names.AddChild(title);
+        var chip = new PanelContainer { Name = "QuestTypeChip_" + q.Id, ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
         var type = ShellTheme.Text(q.Type, "FieldLabel");
         type.Name = "QuestType_" + q.Id;
         chip.AddChild(type);
-        head.AddChild(chip);
+        names.AddChild(chip);
 
-        var blurb = ShellTheme.Text(q.Blurb, "Dim", wrap: true);
+        var blurb = ShellTheme.Text(q.Blurb, wrap: true);
         blurb.Name = "QuestBlurb_" + q.Id;
         col.AddChild(blurb);
+        col.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
         var goalInset = new PanelContainer { Name = "QuestGoalInset_" + q.Id, ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Ignore };
         var goal = ShellTheme.Text(q.Goal, "HudValue", wrap: true);
         goal.Name = "QuestGoal_" + q.Id;
@@ -150,11 +147,7 @@ public partial class QuestsPanel : ShellPanel
         var status = ShellTheme.Text(StatusUnconfirmed, "Dim", wrap: true);
         status.Name = "QuestStatus_" + q.Id;
         col.AddChild(status);
-        foreach (var l in new Control[] { title, type, blurb, goal, status })
-        {
-            l.SizeFlagsHorizontal = l == type ? SizeFlags.ShrinkCenter : SizeFlags.ExpandFill;
-            l.MouseFilter = MouseFilterEnum.Ignore;
-        }
+        foreach (var l in new Control[] { title, type, blurb, goal, status }) l.MouseFilter = MouseFilterEnum.Ignore;
         card.TooltipText = $"{q.Title} · {q.Type}\n{q.Blurb}\n{q.Goal} · preview only";
         return card;
     }
@@ -175,13 +168,10 @@ public partial class QuestsPanel : ShellPanel
         _refresh.Text = Shell.QuestsRefreshing ? "Refreshing…" : "Refresh quests";
         _confirmed.Text = v.HasView ? $"Last confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}" : "Awaiting server confirmation";
         _summary.Text = v.HasView
-            ? $"Signed in as {v.AccountName} · {Quests.Length} quests in preview"
-            : "Cards show their status after a confirmed read.";
+            ? $"Signed in as {v.AccountName}"
+            : "Refresh to confirm which account is signed in.";
         foreach (var label in _status.Values)
-        {
             label.Text = v.HasView ? StatusPreview : StatusUnconfirmed;
-            label.ThemeTypeVariation = v.HasView ? "Warn" : "Dim";
-        }
 
         var last = Shell.LastQuestsRead;
         _readStatus.Text = Shell.QuestsRefreshing ? "Refreshing quests…"

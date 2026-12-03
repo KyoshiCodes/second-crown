@@ -1,3 +1,9 @@
+## 2026-12-03 — Shell Quests contrast and refresh feedback
+
+- `QuestsPanel.QuestCard` keeps the three-column board and existing nodes. Each card has a stacked title and type beside its icon, then a brighter description above a full-width goal inset. `OnViewChanged` reads `QuestsView.HasView` for the neutral **Account unconfirmed** and **Preview only** statuses.
+- `QuestIcon` uses a 52 px well, slower loops, dimmer glints, a wider lock detail and a steady dashed map route and destination. The route darkens in sequence and returns to its base colour. The shared redraw cap still applies.
+- `AppShell.RefreshQuests` and `QuestsView.Apply` retain the read-only, account-matched `GET /me` confirmation with the login Bearer token and HTTP `Date`. `ShellCheck.Quests` covers the original card nodes and confirmed fields through an outage, then verifies a newer server time and cleared error after a footer retry. The style pass measures the full cards, insets, and rendered icon marks, including the map destination.
+
 ## 2026-12-03 — Shell Quest cards and living quest icons
 
 - **Panel.** `QuestsPanel` wraps its content in `QuestsScroll` > page column. `QuestsStatus` (titled **Quest log**) holds `QuestsConfirmed` (`HudValue`), `QuestsSummary`, `QuestsRefresh` (`Primary`, text **Refreshing…** while pending) and `QuestsReadFeedback` (`Chip` while pending, `ErrorBox` on failure) containing `QuestsReadStatus`. `QuestsBoard` > `QuestsGrid` (3 columns). `QuestSlot` is now `(Id, Title, Type, Blurb, Goal, QuestKind Kind, Color Tint)`; six fixed slots. Cards: `Quest_<id>` with `QuestIcon_<id>`, `QuestTitle_<id>` (`TechTitle`), `QuestTypeChip_<id>` > `QuestType_<id>` (`Chip` + `FieldLabel`), `QuestBlurb_<id>`, `QuestGoalInset_<id>` > `QuestGoal_<id>`, `QuestStatus_<id>`. `OnViewChanged` sets every status line to `StatusUnconfirmed` / `StatusPreview` from `Shell.Quests.HasView` only, so a pending read cannot move them.

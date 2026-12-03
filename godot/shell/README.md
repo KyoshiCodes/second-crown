@@ -164,16 +164,16 @@ on, in both styles.
 
 ## Living quest icons
 
-`QuestIcon.cs` draws one icon on each Quests card, in a 48 px opaque gold-rimmed well. The motif follows the quest type.
+`QuestIcon.cs` draws one icon on each Quests card, in a 52 px opaque gold-rimmed well. The motif follows the quest type.
 
 | Motif | Card | Motion |
 |---|---|---|
 | Scroll | First Steps | Parchment unrolls slightly between wooden rollers while a third ink line writes and fades; a wax seal glints |
 | Banner | Daily Muster | A cream pennant with a dark ink chevron ripples on a gold-tipped pole; a tinted trim runs along its foot |
-| Chest | Supply Cache | Dark wood with gold bands and a keyhole; the lid lifts a little and a gold glint rises from inside |
-| Sword | Wolf Bounty | A silver blade with a dark fuller bobs gently while a glint slides down its edge |
-| Map | The Old Roads | A dashed ink route draws itself across a cream map to an X that pulses in the card's tint |
-| Crown | The Second Crown | A gleam sweeps a gold crown with a dark band line and tinted jewels |
+| Chest | Supply Cache | A wood chest with a clear gold lock, a shallow lid lift and a faint glint |
+| Sword | Wolf Bounty | A silver blade with a dark fuller barely bobs while a faint glint slides down its edge |
+| Map | The Old Roads | The visible dashed route darkens toward a steady red destination |
+| Crown | The Second Crown | A faint gleam sweeps a gold crown with a dark band line and tinted jewels |
 
 Parchment, gold, silver and the dark details stay the same in every style; the card's tint colours only seals, trims,
 the X and jewels. Each icon's loop is staggered by the signed-in account ID (from the login token) plus the card ID,
@@ -360,11 +360,11 @@ Confirming clears the saved account and token and leaves the server address and 
 - **Quests** under **Realm** opens with a **Quest log**: **Last confirmed at**, **Signed in as …** and a green
   **Refresh quests** button. Below it the **Quest board** shows six preview cards (**First Steps**, **Daily Muster**,
   **Supply Cache**, **Wolf Bounty**, **The Old Roads**, **The Second Crown**), each with a living quest icon, a gold
-  title, a type chip, a short description, a dark goal inset and a status line. **Refresh quests** in the log or footer
-  sends the login Bearer token on read-only `GET /me` (there is no quest route yet). HTTP 200 with the same account ID,
-  a nonblank name and the server's HTTP `Date` confirms the log and moves each status line from **Awaiting the first
-  confirmed read** to **Preview · progress not tracked by the server yet**. Pending reads show **Refreshing quests…**
-  and change nothing else; outages keep the previous confirmation and say why, and a 401 returns to sign-in.
+  title and type chip above a full-width description and dark goal inset. **Refresh quests** in the log or footer
+  sends the login Bearer token on read-only `GET /me`. HTTP 200 with the same account ID, a nonblank name and the
+  server's HTTP `Date` confirms the log and moves each status line from **Account unconfirmed** to **Preview only**.
+  Pending and failed reads show separate feedback and retain the last confirmed name and time. A confirmed retry
+  clears the feedback, and a 401 returns to sign-in. Quest progress is unavailable.
 - **Events** under **Realm** (Hold courtyard backdrop) has a **Notice board preview** with **Storm**, **Festival** and
   **Raid** cards, each with a living omen and a short description of the notice category. Live events are unavailable.
   **Check sign-in** in the panel or footer sends the login Bearer token on read-only `GET /me`. HTTP 200 with the same
@@ -430,10 +430,10 @@ and scrolls to the stats preview before measuring it.
 For Skills it checks both sign-in controls, outage retention and that the six XP previews stay fixed. It measures
 the inset, track outline and labels alongside card and icon contrast in both styles. For Guild
 it checks both sign-in controls, confirmed timestamps and role-card retention through refresh, outage and reopening.
-It measures the cards, insets and icon details and their redraw cap in both styles. For Quests it checks the first view, both **Refresh quests** controls, that
-the log and card status lines wait for the confirmed reply, outage retention and every card part with six distinct
-motifs. It scrolls each card into view and measures the card, goal inset, icon key mark and dark detail and the icon
-redraw cap in both styles. For Events it checks the first view, both sign-in controls, outage retention, and that Events keeps the
+It measures the cards, insets and icon details and their redraw cap in both styles. For Quests it checks both
+**Refresh quests** controls, retention during pending and failed reads, and a confirmed retry that advances the
+server time and clears the error. It brings each card into view and measures the card, goal inset, icon marks and
+the map destination in both styles, alongside the outage feedback and redraw cap. For Events it checks the first view, both sign-in controls, outage retention, and that Events keeps the
 notice cards and other panel confirmations intact. It measures card and omen contrast, the Raid stripe against the
 cloth, and the omen redraw cap in both styles. For Map it checks the first view, both sign-in controls, pending and
 outage feedback, and retention of the region cards and other panel confirmations. It checks the sidebar and footer at
@@ -466,7 +466,7 @@ first PowerShell window to stop Node.
 
 - Map has no region data yet: the Hold, Forest and Hills cards are placeholders until the server has a map route.
 - Events has no event data yet: the Storm, Festival and Raid notices are placeholders until the server has an events route.
-- Quests has no quest data yet: the Tutorial, Daily and Story cards are placeholders until the server has a quest route.
+- Live quest progress awaits a server quest route. Quests shows six previews and checks the signed-in account.
 - Guild previews roles while member lists await a read-only roster route. Combat previews zones and shows fight cards marked **Soon**.
 - Character stats (Level, Might, Guard, Renown) are placeholders until the server has a hero route.
 - Skills is a training preview. The XP bars are empty placeholders; levels and XP await a server skills route.

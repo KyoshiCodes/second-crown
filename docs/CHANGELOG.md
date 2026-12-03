@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-03 — Godot shell Quests contrast and refresh feedback
+
+- Quest titles and type chips sit beside larger icons. Brighter descriptions and dark goal insets use the full card width. The scroll, banner, chest, sword, map and crown move more gently. The map keeps its route and destination visible, and the chest has a clearer lock.
+- Both **Refresh quests** controls check the signed-in account with the login Bearer token. The log keeps the confirmed name and server time through pending and failed reads. A valid reply updates the check and shows **Preview only** on the cards. Quest progress remains unavailable.
+- The windowed check verifies the first read, outage retention and a footer retry with a newer server time. It samples the feedback inset and all six cards and icon details in both styles.
+- Godot 4.7.2 passed all 888 windowed checks against local Node. Goal insets measured 9.4:1 in Day and 10.4:1 in Snowy night. All 13 Node regression tests passed, and the server logged zero unexpected errors.
+
 ## 2026-12-03 — Godot shell Quest cards and living quest icons
 
 - **Quest log** (`godot/shell/scripts/QuestsPanel.cs`). The old **Account check** card is now a **Quest log**: **Last confirmed at**, **Signed in as … · 6 quests in preview**, a green **Refresh quests** button and a separate pending/error inset (**Refreshing quests…**, **Refresh unavailable. … Showing the last confirmed sign-in time.**). The footer button reads **Refresh quests** on this panel. The panel now scrolls.
