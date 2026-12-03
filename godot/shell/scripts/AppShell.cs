@@ -24,6 +24,9 @@ public partial class AppShell : Control
     public LedgerView Ledger { get; } = new();
     /// <summary>The last ledger read's outcome, displayed in Bank alongside the confirmed snapshot.</summary>
     public ApiResult LastLedgerRead { get; private set; }
+    /// <summary>The last Research desk read's outcome (POST /api/research/fetch from the Research panel); null until asked.</summary>
+    public ApiResult LastResearchRead { get; private set; }
+    public bool ResearchRefreshing { get; private set; }
     public bool LedgerRefreshing { get; private set; }
     /// <summary>The last confirmed account check from the Combat panel (GET /me).</summary>
     public CombatView Combat { get; } = new();
@@ -291,6 +294,7 @@ public partial class AppShell : Control
         _refresh = ShellTheme.Btn("Refresh", () =>
         {
             if (Current is BankPanel) _ = RefreshLedger();
+            else if (Current is ResearchPanel) _ = RefreshResearch();
             else if (Current is InventoryPanel) _ = RefreshInventory();
             else if (Current is CharacterPanel) _ = RefreshCharacter();
             else if (Current is CombatPanel) _ = RefreshCombat();
@@ -333,6 +337,7 @@ public partial class AppShell : Control
         _refresh.Text = panel switch
         {
             HomePanel => "Refresh stores",
+            ResearchPanel => "Refresh research",
             BankPanel => "Refresh ledger",
             InventoryPanel => "Refresh inventory",
             CharacterPanel => "Refresh character",
@@ -399,6 +404,22 @@ public partial class AppShell : Control
 
     /// <summary>POST /api/research/fetch: read-only; returns the confirmed stores and research.</summary>
     public Task<ApiResult> Refresh() => Run("/api/research/fetch", null, "Asking the server for your stores and research…");
+
+    /// <summary>The Research desk's Refresh: the same read-only POST /api/research/fetch with the login token, tracked so
+    /// the panel can say it is waiting and why a read failed. The cards change only when <see cref="ServerView.Apply"/>
+    /// accepts the complete reply; a refusal or outage keeps the last confirmed research.</summary>
+    public async Task<ApiResult> RefreshResearch()
+    {
+        if (Busy) return null;
+        ResearchRefreshing = true;
+        var r = await Run("/api/research/fetch", null, "Asking the server for your research…");
+        if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
+        ResearchRefreshing = false;
+        LastResearchRead = r;
+        if (r?.Outcome == ApiOutcome.Ok) SetStatus($"Research confirmed at {ShellTheme.Clock(View.ConfirmedAtMs)}", Tone.Good);
+        Current?.OnViewChanged();
+        return r;
+    }
 
     public Task<ApiResult> StartResearch(string techId) =>
         Run("/api/research/start", new JsonObject { ["tech"] = techId }, $"Starting {ResearchTree.Find(techId)?.Name ?? techId}…");

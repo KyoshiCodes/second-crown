@@ -11,7 +11,7 @@ namespace SecondCrownShell;
 ///   Herb Lore · a green flask bubbles
 ///   Tempered Steel · a steel gear turns and throws an occasional spark
 ///   Scribes' Ledger · a quill writes a line of ink across a scroll
-///   Watch Rota · an hourglass runs its sand, then turns over
+///   Watch Rota · a brass lens sweeps over a watch map; the beacon grows under the glass and a glint crosses it
 ///   Royal Library · a star pulses above a closed tome
 /// Any other tech id falls back to an open book. In Snowy night a faint flake drifts along the edge of the well.
 /// Motion advances at most 30 times per second (<see cref="SceneBackdrop.MotionStep"/>) and stops while the icon is
@@ -21,7 +21,7 @@ public partial class TechIcon : Control
 {
     public const float Side = 52f;
 
-    public enum Motif { Banner, Flask, Gear, Quill, Hourglass, Star, Book }
+    public enum Motif { Banner, Flask, Gear, Quill, Lens, Star, Book }
 
     public string TechId { get; }
     public Motif Kind { get; }
@@ -48,7 +48,7 @@ public partial class TechIcon : Control
         "herb_lore" => Motif.Flask,
         "tempered_steel" => Motif.Gear,
         "scribes_ledger" => Motif.Quill,
-        "watch_rota" => Motif.Hourglass,
+        "watch_rota" => Motif.Lens,
         "royal_library" => Motif.Star,
         _ => Motif.Book,
     };
@@ -61,7 +61,7 @@ public partial class TechIcon : Control
     private static readonly Color Parchment = new(0.96f, 0.91f, 0.78f);
     private static readonly Color Ink = new(0.30f, 0.24f, 0.20f);
     private static readonly Color Feather = new(0.92f, 0.95f, 1.00f);
-    private static readonly Color Sand = new(1.00f, 0.80f, 0.44f);
+    private static readonly Color Brass = new(1.00f, 0.80f, 0.44f);
     private static readonly Color Wood = new(0.66f, 0.45f, 0.26f);
     private static readonly Color Spark = new(1.00f, 0.88f, 0.42f);
     private static readonly Color Tome = new(0.36f, 0.48f, 0.78f);
@@ -73,7 +73,7 @@ public partial class TechIcon : Control
         Motif.Flask => Brew,
         Motif.Gear => Steel,
         Motif.Quill => Parchment,
-        Motif.Hourglass => Sand,
+        Motif.Lens => Brass,
         Motif.Star => Spark,
         _ => Parchment,
     };
@@ -124,7 +124,7 @@ public partial class TechIcon : Control
             case Motif.Flask: DrawFlask(); break;
             case Motif.Gear: DrawGear(); break;
             case Motif.Quill: DrawQuill(); break;
-            case Motif.Hourglass: DrawHourglass(); break;
+            case Motif.Lens: DrawLens(); break;
             case Motif.Star: DrawStar(); break;
             default: DrawBook(); break;
         }
@@ -246,34 +246,33 @@ public partial class TechIcon : Control
         DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
     }
 
-    private void DrawHourglass()
+    private void DrawLens()
     {
-        // Sand runs for most of the loop, then the glass turns over (the sand flips with it, so it stays full).
-        float t = Frac(_time / 6.0f);
-        float run = Mathf.Clamp(t / 0.75f, 0f, 1f);
-        float turn = Mathf.SmoothStep(0f, 1f, (t - 0.75f) / 0.25f);
-        float s = S;
-        DrawSetTransform(U(0.5f, 0.5f), turn * Mathf.Pi, Vector2.One);
-        float top = 1f - run;
-        // Top bulb sand shrinks toward the waist; bottom pile grows from the base.
-        float th = 0.26f * top;
-        if (th > 0.01f)
-            DrawColoredPolygon(new[] { new Vector2(-0.20f * s * (0.3f + 0.7f * top), (-0.04f - th) * s),
-                new Vector2(0.20f * s * (0.3f + 0.7f * top), (-0.04f - th) * s), new Vector2(0, -0.03f * s) }, Sand);
-        float bh = 0.26f * run;
-        if (bh > 0.01f)
-            DrawColoredPolygon(new[] { new Vector2(-0.22f * s, 0.32f * s), new Vector2(0.22f * s, 0.32f * s),
-                new Vector2(0.06f * s * Mathf.Max(0.25f, 1f - run), (0.32f - bh) * s), new Vector2(-0.06f * s * Mathf.Max(0.25f, 1f - run), (0.32f - bh) * s) }, Sand);
-        if (run < 1f && turn == 0f)
-            DrawLine(new Vector2(0, -0.03f * s), new Vector2(0, (0.32f - bh) * s), Sand, Mathf.Max(1f, 0.022f * s));
-        // Glass outline and the wooden caps.
-        var glass = new[] { new Vector2(-0.24f * s, -0.32f * s), new Vector2(0.24f * s, -0.32f * s), new Vector2(0.03f * s, -0.02f * s),
-            new Vector2(0.03f * s, 0.02f * s), new Vector2(0.24f * s, 0.32f * s), new Vector2(-0.24f * s, 0.32f * s),
-            new Vector2(-0.03f * s, 0.02f * s), new Vector2(-0.03f * s, -0.02f * s), new Vector2(-0.24f * s, -0.32f * s) };
-        DrawPolyline(glass, new Color(Glass, 0.85f), Mathf.Max(1.2f, 0.028f * s), true);
-        DrawRect(new Rect2(-0.30f * s, -0.40f * s, 0.60f * s, 0.07f * s), Wood);
-        DrawRect(new Rect2(-0.30f * s, 0.33f * s, 0.60f * s, 0.07f * s), Wood);
-        DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+        // A watch map: a parchment strip with a dotted patrol path and a red beacon mark.
+        DrawRect(new Rect2(U(0.12f, 0.58f), new Vector2(0.76f, 0.26f) * S), Parchment);
+        for (int i = 0; i < 6; i++)
+            DrawCircle(U(0.20f + i * 0.09f, 0.74f - Mathf.Sin(i * 0.9f) * 0.05f), Mathf.Max(0.8f, 0.012f * S), new Color(Ink, 0.55f), antialiased: true);
+        var beacon = U(0.66f, 0.68f);
+        // The lens sweeps slowly over the map, the way a lookout scans the walls.
+        var c = U(0.46f + Mathf.Sin(_time * 0.9f) * 0.14f, 0.42f + Mathf.Sin(_time * 1.8f) * 0.04f);
+        float r = 0.19f * S;
+        float near = Mathf.Clamp(1f - c.DistanceTo(beacon) / r, 0f, 1f);
+        // The beacon grows under the glass (the lens magnifies it).
+        float br = Mathf.Max(1.2f, (0.028f + 0.030f * near) * S);
+        DrawLine(beacon - new Vector2(br, br), beacon + new Vector2(br, br), Crimson.Darkened(0.15f), Mathf.Max(1.4f, 0.03f * S), true);
+        DrawLine(beacon + new Vector2(-br, br), beacon + new Vector2(br, -br), Crimson.Darkened(0.15f), Mathf.Max(1.4f, 0.03f * S), true);
+        // Handle first so the rim sits over it.
+        var dir = new Vector2(0.62f, 0.78f);
+        DrawLine(c + dir * r, c + dir * (r + 0.17f * S), Wood, Mathf.Max(2.5f, 0.07f * S), true);
+        DrawCircle(c, r, new Color(Glass, 0.22f + 0.10f * near), antialiased: true);
+        DrawArc(c, r, 0f, Mathf.Tau, 32, Brass, Mathf.Max(2f, 0.05f * S), true);
+        // A glint crosses the glass now and then.
+        float t = Frac(_time / 3.2f);
+        if (t < 0.35f)
+        {
+            float a = Mathf.Sin(t / 0.35f * Mathf.Pi);
+            DrawArc(c, r * 0.68f, -2.7f, -1.7f, 8, new Color(Colors.White, 0.55f * a), Mathf.Max(1.2f, 0.03f * S), true);
+        }
     }
 
     private void DrawStar()

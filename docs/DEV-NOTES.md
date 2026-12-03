@@ -1,3 +1,10 @@
+## 2026-12-03 — Shell Research cards and living research icons
+
+- **Shell.** `AppShell.RefreshResearch()` runs `Run("/api/research/fetch")` (login Bearer) with `ResearchRefreshing` set, then stores `LastResearchRead` and re-draws `Current`. The footer **Refresh** routes to it when `Current is ResearchPanel` and reads **Refresh research**. `Refresh()` (Home) is unchanged.
+- **Panel.** `ResearchPanel` wraps its grid in `ResearchScroll` > page column with a `ResearchDesk` card (`ResearchConfirmed`, `ResearchProgress`, `ResearchRefresh`, `ResearchReadStatus`). Cards gain `TechType_<id>` (`Chip` + `FieldLabel`), `TechBlurb_<id>`, `TechBonus_<id>`, `TechDetails_<id>` (`Chip` holding `TechCost_<id>` + time) and `TechBadge_<id>` (`Chip` holding `TechStatus_<id>`). Existing node names and statuses are kept so the Start/Claim checks still apply. `ResearchPanel.Flavor` / `FlavorOf` hold the fixed type + one-line description per tech id (fallback **Study** + summary); not rules, so they live in the shell, not `research.json`.
+- **Icon.** `TechIcon.Motif.Hourglass` → `Motif.Lens` (Watch Rota). The beacon X is drawn before the glass so the translucent lens tints it; its size grows with proximity to the lens centre. Key colour `Brass` = the old `Sand` value.
+- **Check.** Research step: card parts and distinct motifs; `ResearchRefresh` click asserts Busy + one request + unchanged `ConfirmedAtMs`/statuses, then a confirmed desk; the unavailable read now goes through `RefreshResearch` and asserts `ResearchReadStatus`. Style loop adds `ExpectReadable(ResearchDesk)`. Not run here (no Godot binary); `dotnet build` is clean.
+
 ## 2026-12-03 — Shell Bank readability and confirmation feedback
 
 - **Panel.** `EntryDetails_<id>` holds the amount in the existing `Chip` style. `BankConfirmed` and `BankRefresh` share a row, with pending and failure feedback in `BankStatus`. The guest empty state reports the refusal, and reopening Bank while idle clears old footer feedback.

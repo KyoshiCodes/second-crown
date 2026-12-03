@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Clearer Research cards (Godot client)
+
+- **Research** now starts with a **Research desk**: when the server last confirmed your research, how many techs you have finished, and what is in progress.
+- Press **Refresh research** (on the desk or in the footer) to check with the server. The cards only change after the server answers. If it can't be reached, you see why and the last confirmed research stays on screen.
+- Each card shows the tech's type (like **Drill** or **Scholar**), a short line about what it is, its bonus, what it needs, its cost and time in a dark box, and a status badge next to **Start** or **Claim**.
+- Watch Rota has a new moving icon: a brass lens sweeping over a watch map. The others (banner, flask, gear, quill on a scroll, star over a book) stay the same.
+
 ## 2026-12-03 — Clearer Bank balances and listings
 
 - Ledger amounts are easier to spot in dark insets. The icons move more gently, and the withdrawal note keeps its cross visible.

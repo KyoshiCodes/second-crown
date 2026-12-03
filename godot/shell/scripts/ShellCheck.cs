@@ -14,7 +14,7 @@ namespace SecondCrownShell;
 /// PC is untouched. Walks the real screens against the real server:
 ///   login (day + night) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
 ///   saved-token sign-in · Home resource cards with role lines, living icons and a confirmed-change glow (card Refresh waits for the server) · Inventory item
-///   cards with living icons (one Refresh reads stores and vault; each card waits for its own confirmed source) · Research tech cards with living icons: card Start · early claim refused ·
+///   cards with living icons (one Refresh reads stores and vault; each card waits for its own confirmed source) · Research desk (Refresh research waits for the confirmed read) and typed research cards with living icons (book, scroll, lens…): card Start · early claim refused ·
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
 ///   (guest refusal and fixture replies through the confirmation gate; typed ledger cards with living ledger icons) · Combat zone cards and sword/shield/banner fight cards with living icons (Select sends nothing;
 ///   Check sign-in waits for GET /me) · Character hero card and Account, Motto and Crest cards (GET /me) with a living portrait and living icons · Skills cards with living icons including Fishing and an XP preview · Guild role cards with living icons and a sign-in check · Quests
@@ -232,6 +232,33 @@ public partial class ShellCheck : Node
             TechStatus(shell, "tempered_steel") == "Locked" && TechStatus(shell, "royal_library") == "Locked" &&
             TechAction(shell, "field_drills") is { Visible: true, Text: "Start" } && TechAction(shell, "tempered_steel") is { Visible: false },
             "Research shows six tech cards with living icons and confirmed statuses");
+        Expect(ResearchTree.Techs.All(t =>
+                shell.FindChild("TechType_" + t.Id, recursive: true, owned: false) is Control { Visible: true } &&
+                shell.FindChild("TechBlurb_" + t.Id, recursive: true, owned: false) is Label { Text.Length: > 0 } &&
+                shell.FindChild("TechBonus_" + t.Id, recursive: true, owned: false) is Label bonus && bonus.Text == "Bonus · " + t.Summary &&
+                shell.FindChild("TechBadge_" + t.Id, recursive: true, owned: false) is Control { Visible: true } &&
+                shell.FindChild("TechDetails_" + t.Id, recursive: true, owned: false) is Control { Visible: true }) &&
+            ResearchPanel.Flavor.Count == ResearchTree.Techs.Count && TechIcon.MotifFor("watch_rota") == TechIcon.Motif.Lens &&
+            ResearchTree.Techs.Select(t => TechIcon.MotifFor(t.Id)).Distinct().Count() == ResearchTree.Techs.Count,
+            "each research card has a type chip, description, bonus, cost inset and status badge, and its own living icon");
+        {
+            long before = shell.View.ConfirmedAtMs;
+            int requests = _app.Api.RequestsStarted;
+            Click(shell, "ResearchRefresh");
+            Expect(shell.Busy && shell.ResearchRefreshing && shell.View.ConfirmedAtMs == before &&
+                TechStatus(shell, "field_drills") == "Ready" &&
+                shell.FindChild("ResearchRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
+                TechAction(shell, "field_drills") is { Disabled: true } &&
+                ResearchReadStatus(shell).StartsWith("Refreshing research", StringComparison.Ordinal) &&
+                _app.Api.RequestsStarted == requests + 1,
+                "Refresh research sends one read and keeps every card on its last confirmed status while waiting");
+            await WaitForIdle(shell);
+            Expect(shell.LastResearchRead?.IsOk == true && shell.View.ConfirmedAtMs >= before && !shell.ResearchRefreshing &&
+                ResearchReadStatus(shell) == "" && TechStatus(shell, "field_drills") == "Ready" &&
+                (shell.FindChild("ResearchConfirmed", recursive: true, owned: false) as Label)?.Text.StartsWith("Last confirmed at", StringComparison.Ordinal) == true &&
+                shell.FindChild("Refresh", recursive: true, owned: false) is Button { Text: "Refresh research" },
+                "the confirmed research read updates the desk and keeps the cards on the server's status");
+        }
         await Shot("research_night");
         Click(shell, "TechAction_field_drills");
         Expect(shell.Busy && shell.View.ActiveId == null && TechStatus(shell, "field_drills") == "Ready" &&
@@ -264,9 +291,12 @@ public partial class ShellCheck : Node
         await Shot("research_day");
 
         _app.Api.SetBase("http://127.0.0.1:9");
-        var unavailable = await shell.Refresh();
+        var unavailable = await shell.RefreshResearch();
         Expect(unavailable?.Outcome == ApiOutcome.Unavailable && confirmed == shell.View.ConfirmedAtMs &&
             shell.View.Have("Food") == 340, "unavailable server keeps the last confirmed balances");
+        Expect(TechStatus(shell, "field_drills").StartsWith("In progress", StringComparison.Ordinal) &&
+            ResearchReadStatus(shell).EndsWith("Showing the last confirmed research.", StringComparison.Ordinal),
+            "an unavailable Refresh research keeps the cards and says the research shown is the last confirmed");
         await Shot("research_unavailable_day");
         _app.Api.SetBase(_url);
         ((ResearchPanel)shell.Panel("research")).Select("field_drills");
@@ -1616,6 +1646,9 @@ public partial class ShellCheck : Node
     private static string TechStatus(AppShell shell, string id) =>
         (shell.FindChild("TechStatus_" + id, recursive: true, owned: false) as Label)?.Text ?? "";
 
+    private static string ResearchReadStatus(AppShell shell) =>
+        shell.FindChild("ResearchReadStatus", recursive: true, owned: false) is Label { Visible: true } l ? l.Text : "";
+
     private static string TechCost(AppShell shell, string id) =>
         (shell.FindChild("TechCost_" + id, recursive: true, owned: false) as Label)?.Text ?? "";
 
@@ -2036,6 +2069,7 @@ public partial class ShellCheck : Node
             await Shot($"research_scene_{style}");
             ExpectReadable(shell, "Content", $"Research ({style})");
             ExpectReadable(shell, "Detail", $"Research details ({style})");
+            ExpectReadable(shell, "ResearchDesk", $"Research desk ({style})");
             foreach (var tech in ResearchTree.Techs)
             {
                 ExpectReadable(shell, "TechCard_" + tech.Id, $"{tech.Name} card ({style})");
