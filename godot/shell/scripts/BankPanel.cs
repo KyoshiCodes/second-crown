@@ -9,8 +9,8 @@ namespace SecondCrownShell;
 /// <summary>
 /// Bank: the server's practice ledger (GET /auction, read-only) as the server last confirmed it for this account.
 /// A vault card holds the practice balances; below it a Melvor-style grid of small ledger cards, newest first: each
-/// shows the time the entry was first confirmed, its status, the entry text and a living <see cref="InkPip"/> whose
-/// ink takes the status tint. "Refresh ledger" (here and in the bottom bar) asks the server again; the cards change only after a
+/// shows a living <see cref="LedgerIcon"/> for its type (listing, sale, purchase, market sale, withdrawal), a title,
+/// the status, a short amount line, the entry text and the time it was first confirmed. "Refresh ledger" (here and in the bottom bar) asks the server again; the cards change only after a
 /// confirmed reply (<see cref="LedgerView.Apply"/>). The server allows the ledger only for Discord accounts, so a
 /// guest sees the server's refusal in the empty state. Nothing here is computed locally.
 /// </summary>
@@ -160,15 +160,18 @@ public partial class BankPanel : ShellPanel
         }
     }
 
-    /// <summary>One ledger card: a living ink pip, the first-confirmed time and status, then the entry text.
-    /// Built only from a confirmed <see cref="LedgerEntry"/>; the shell check also builds one to measure the pip.</summary>
+    /// <summary>One ledger card: a living <see cref="LedgerIcon"/> for the entry type, a gold title ("Sale · Iron")
+    /// with the status badge, a short amount line, then the entry sentence and its first-confirmed time.
+    /// Built only from a confirmed <see cref="LedgerEntry"/>; the shell check also builds sample cards to measure them.</summary>
     public static Control EntryCard(LedgerEntry e, Func<ShellMode> mode)
     {
         var card = new PanelContainer { Name = "Entry" + e.Id, ThemeTypeVariation = "Card", SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        var line = ShellTheme.RowBox(10);
+        var line = ShellTheme.RowBox(12);
         line.MouseFilter = MouseFilterEnum.Ignore;
         card.AddChild(line);
-        line.AddChild(new InkPip(e.Status, e.Id) { Name = "InkPip_" + e.Id, Mode = mode });
+        var icon = new LedgerIcon(e.Kind, e.Id) { Name = "LedgerIcon_" + e.Id, Mode = mode };
+        icon.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        line.AddChild(icon);
 
         var col = ShellTheme.Column(4);
         col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -177,31 +180,40 @@ public partial class BankPanel : ShellPanel
         var head = ShellTheme.RowBox(6);
         head.MouseFilter = MouseFilterEnum.Ignore;
         col.AddChild(head);
-        var when = ShellTheme.Text($"First seen {ShellTheme.Clock(e.SeenAtMs)}", "Dim", wrap: true);
-        when.Name = "EntryTime_" + e.Id;
-        when.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        when.VerticalAlignment = VerticalAlignment.Center;
-        head.AddChild(when);
-        var (statusText, statusTone) = e.Status switch
-        {
-            "open" => ("Open", "FieldLabel"),
-            "sold" => ("Sold", "Good"),
-            _ => ("Withdrawn", "Dim"),
-        };
-        var badge = new PanelContainer { ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Ignore };
+        var title = ShellTheme.Text(e.Title, "TechTitle", wrap: true);
+        title.Name = "EntryTitle_" + e.Id;
+        title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        title.VerticalAlignment = VerticalAlignment.Center;
+        head.AddChild(title);
+        var (statusText, statusTone) = StatusWord(e.Status);
+        var badge = new PanelContainer { ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Ignore, SizeFlagsVertical = SizeFlags.ShrinkCenter };
         var status = ShellTheme.Text(statusText, statusTone);
         status.Name = "EntryStatus_" + e.Id;
-        status.MouseFilter = MouseFilterEnum.Ignore;
         badge.AddChild(status);
         head.AddChild(badge);
-        var text = ShellTheme.Text(e.Text, e.Mine ? "Subheading" : null, wrap: true);
+
+        var amount = ShellTheme.Text(e.Amount, "HudValue", wrap: true);
+        amount.Name = "EntryAmount_" + e.Id;
+        col.AddChild(amount);
+        var text = ShellTheme.Text(e.Text, e.Mine ? "Subheading" : "Dim", wrap: true);
         text.Name = "EntryText_" + e.Id;
         text.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         col.AddChild(text);
-        foreach (var l in new Control[] { when, text }) l.MouseFilter = MouseFilterEnum.Ignore;
+        var when = ShellTheme.Text($"First seen {ShellTheme.Clock(e.SeenAtMs)}", "Dim", wrap: true);
+        when.Name = "EntryTime_" + e.Id;
+        col.AddChild(when);
+        foreach (var l in new Control[] { title, status, amount, text, when }) l.MouseFilter = MouseFilterEnum.Ignore;
 
         var seen = DateTimeOffset.FromUnixTimeMilliseconds(e.SeenAtMs).ToLocalTime();
-        card.TooltipText = $"First seen in a confirmed read at {seen:g}" + (e.Mine ? " · involves you" : "");
+        card.TooltipText = $"{e.Title} · {e.Amount}\nFirst seen in a confirmed read at {seen:g}" + (e.Mine ? " · involves you" : "");
         return card;
     }
+
+    /// <summary>The status badge's word and label style.</summary>
+    public static (string Text, string Tone) StatusWord(string status) => status switch
+    {
+        "open" => ("Open", "FieldLabel"),
+        "sold" => ("Sold", "Good"),
+        _ => ("Withdrawn", "Dim"),
+    };
 }

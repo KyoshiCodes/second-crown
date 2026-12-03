@@ -7,8 +7,18 @@ using System.Text.RegularExpressions;
 namespace SecondCrownShell;
 
 /// <summary>One confirmed ledger line for the Bank panel. <see cref="SeenAtMs"/> is the server time (HTTP Date) of the
-/// first confirmed read that showed this entry in its current state: the ledger itself stores no times.</summary>
-public sealed record LedgerEntry(string Id, string Status, string Text, bool Mine, long SeenAtMs);
+/// first confirmed read that showed this entry in its current state: the ledger itself stores no times.
+/// <see cref="Kind"/>, <see cref="Title"/> and <see cref="Amount"/> are the card's wording, derived from the same confirmed
+/// listing as <see cref="Text"/> (<see cref="LedgerView.Entry"/>).</summary>
+public sealed record LedgerEntry(string Id, string Status, string Text, bool Mine, long SeenAtMs)
+{
+    /// <summary>The entry type the card's living icon shows.</summary>
+    public LedgerKind Kind { get; init; } = Status switch { "open" => LedgerKind.Listing, "sold" => LedgerKind.MarketSale, _ => LedgerKind.Withdrawal };
+    /// <summary>The card title, such as "Sale · Iron".</summary>
+    public string Title { get; init; } = "";
+    /// <summary>The short amount line, such as "2 Iron for 15 gold".</summary>
+    public string Amount { get; init; } = "";
+}
 
 /// <summary>
 /// The last confirmed practice ledger (GET /auction, server/ledger.mjs) for the signed-in account: the practice
@@ -57,7 +67,7 @@ public sealed class LedgerView
             }
         }
 
-        var rows = new List<(string id, string status, string text, bool mine)>();
+        var rows = new List<LedgerEntry>();
         var ids = new HashSet<string>();
         foreach (var node in listings)
         {
@@ -69,23 +79,22 @@ public sealed class LedgerView
                 !Items.Contains(item) || quantity == null || !Whole.IsMatch(quantity) || quantity == "0" ||
                 price == null || !Whole.IsMatch(price) || price == "0" || !Statuses.Contains(status) ||
                 (status == "sold" && string.IsNullOrWhiteSpace(buyer))) return false;
-            bool mine = seller == accountId || buyer == accountId;
-            rows.Add((id, status, Describe(accountId, seller, sellerName, item, quantity, price, status, buyer), mine));
+            rows.Add(Entry(accountId, id, seller, sellerName, item, quantity, price, status, buyer, 0));
         }
 
         // The server lists this account's open listings first (oldest first), then the recent ones newest first.
         int lead = 0;
-        while (lead < rows.Count && rows[lead].status == "open" && ShellApi.Str(listings[lead] as JsonObject, "sellerId") == accountId) lead++;
+        while (lead < rows.Count && rows[lead].Status == "open" && ShellApi.Str(listings[lead] as JsonObject, "sellerId") == accountId) lead++;
         rows.Reverse(0, lead);
 
         var seen = new Dictionary<string, long>();
         var entries = new List<LedgerEntry>(rows.Count);
-        foreach (var (id, status, text, mine) in rows)
+        foreach (var row in rows)
         {
-            string key = id + "|" + status;
+            string key = row.Id + "|" + row.Status;
             long at = _seen.TryGetValue(key, out var first) ? first : server;
             seen[key] = at;
-            entries.Add(new LedgerEntry(id, status, text, mine, at));
+            entries.Add(row with { SeenAtMs = at });
         }
         // Stable: entries first confirmed by a later read come first; within one read the server's order stands.
         entries = entries.OrderByDescending(e => e.SeenAtMs).ToList();
@@ -110,19 +119,55 @@ public sealed class LedgerView
         _ => item,
     };
 
-    private static string Describe(string me, string seller, string sellerName, string item, string quantity, string price,
-        string status, string buyer)
+    /// <summary>Card wording for each entry type: the title word and the status badge.</summary>
+    public static string KindName(LedgerKind kind) => kind switch
+    {
+        LedgerKind.Listing => "Listing",
+        LedgerKind.Sale => "Sale",
+        LedgerKind.Purchase => "Purchase",
+        LedgerKind.MarketSale => "Market sale",
+        _ => "Withdrawal",
+    };
+
+    /// <summary>
+    /// One ledger entry from one already-validated listing, as seen by account <paramref name="me"/>: its type (your
+    /// listing or another player's is a Listing; a sold lot is your Sale, your Purchase, or a Market sale between
+    /// others; a cancelled lot is a Withdrawal), a title, a short amount line and the full sentence. Wording only:
+    /// every number comes from the listing as the server sent it.
+    /// </summary>
+    public static LedgerEntry Entry(string me, string id, string seller, string sellerName, string item, string quantity,
+        string price, string status, string buyer, long seenAtMs)
     {
         string lot = quantity == "1" ? $"1 {ItemName(item).TrimEnd('s')}" : $"{quantity} {ItemName(item)}";
         string who = seller == me ? "You" : string.IsNullOrWhiteSpace(sellerName) ? "A player" : sellerName.Trim();
         string gold = price == "1" ? "1 gold" : $"{price} gold";
-        return status switch
+        var kind = status switch
         {
-            "open" => $"{who} listed {lot} for {gold}.",
-            "cancelled" => $"{who} withdrew {lot}.",
-            _ when buyer == me => $"You bought {lot} from {who} for {gold}.",
-            _ when seller == me => $"Your {lot} sold for {gold}.",
+            "open" => LedgerKind.Listing,
+            "cancelled" => LedgerKind.Withdrawal,
+            _ when buyer == me => LedgerKind.Purchase,
+            _ when seller == me => LedgerKind.Sale,
+            _ => LedgerKind.MarketSale,
+        };
+        string text = kind switch
+        {
+            LedgerKind.Listing => $"{who} listed {lot} for {gold}.",
+            LedgerKind.Withdrawal => $"{who} withdrew {lot}.",
+            LedgerKind.Purchase => $"You bought {lot} from {who} for {gold}.",
+            LedgerKind.Sale => $"Your {lot} sold for {gold}.",
             _ => $"{who} sold {lot} for {gold}.",
+        };
+        string amount = kind switch
+        {
+            LedgerKind.Listing => $"{lot} · asking {gold}",
+            LedgerKind.Withdrawal => $"{lot} · was {gold}",
+            _ => $"{lot} for {gold}",
+        };
+        return new LedgerEntry(id, status, text, seller == me || buyer == me, seenAtMs)
+        {
+            Kind = kind,
+            Title = $"{KindName(kind)} · {ItemName(item)}",
+            Amount = amount,
         };
     }
 }

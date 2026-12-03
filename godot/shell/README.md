@@ -33,7 +33,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/login.tscn` | `LoginScreen.cs` | Centred sign-in modal: server address, game token, or guest. |
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
-Panels (plain C# nodes inside the shell): `CharacterPanel` (hero card with a `HeroPortrait` living portrait and Account, Motto and Crest cards with `CharacterIcon` living icons, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards with short descriptions for stores and vault items, with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (ledger cards with `InkPip` living ink pips, with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (account check, zone cards with `ZoneIcon` living icons and
+Panels (plain C# nodes inside the shell): `CharacterPanel` (hero card with a `HeroPortrait` living portrait and Account, Motto and Crest cards with `CharacterIcon` living icons, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards with short descriptions for stores and vault items, with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (typed ledger cards with `LedgerIcon` living ledger icons, with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (account check, zone cards with `ZoneIcon` living icons and
 fight cards with `CombatIcon` living icons, with `CombatView`), `SkillsPanel` (account check with `SkillsView`, and six skill previews with `SkillIcon` living icons, descriptions and XP insets), `GuildPanel` (account check with `GuildView` and four role previews with `RosterIcon` living icons), `QuestsPanel` (account check and placeholder quest cards with `QuestScroll` living scrolls, with `QuestsView`), `EventsPanel` (account check and placeholder notice cards with `EventOmen` living omens, with `EventsView`), `MapPanel` (account check and placeholder region cards with `RegionIcon` living region icons, with `MapView`), and `PlaceholderPanel` (a generic "coming soon" panel, currently unused). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
@@ -125,21 +125,24 @@ while Combat is hidden. They are purely visual and send nothing. The self-check 
 ivory (banner) marks to 4.5:1 against the well, and the sword guard, shield boss ring and banner chevron to 3:1
 against what they sit on, in both styles.
 
-## Living ink pips
+## Living ledger icons
 
-`InkPip.cs` draws one pip on each Bank ledger card, in a 36 px opaque gold-rimmed well like the other icons.
+`LedgerIcon.cs` draws one icon on each Bank ledger card, in a 46 px opaque gold-rimmed well like the other icons. The
+icon follows the entry type, which `LedgerView.Entry` reads from the confirmed listing.
 
-| Part | Motion |
-|---|---|
-| Quill | A cream quill traces a short stroke and returns smoothly |
-| Stroke | The ink fades gently over a 6.4-second loop |
-| Ink blot | The status tint stays visible under the nib |
+| Type | When | Icon | Motion |
+|---|---|---|---|
+| Listing | An open listing (yours or another player's) | A cream price tag on a gold nail, with an ink price | The tag swings gently |
+| Sale | Your lot sold | A short stack of gold coins | A coin drops onto the stack and glints as it lands |
+| Purchase | You bought a lot | A tied burlap sack | The sack settles with a small bounce as a gold coin arcs away |
+| Market sale | Two other players traded | Silver scales with a gold weight and a cream bundle | The beam tips slowly |
+| Withdrawal | A listing was withdrawn | A cream note beside a gold slot | The note slides back while an ink cross is struck through it and fades |
 
-The ink is tinted by the entry's status: gold for **Open**, green for **Sold** and grey for **Withdrawn**. The quill
-stays the same cream in every style. Each entry's id staggers its loop, the same way every run, so neighbouring
-cards do not write in step. Snowy night adds one faint flake near the well's edge. Pips redraw at most 30 times per
-second, pause while Bank is hidden and send no requests. The self-check holds the quill to 4.5:1 against the well
-in both styles.
+The practice exchange records only listings, so there are no deposit or interest icons. Each entry's id staggers its
+loop, the same way every run, so neighbouring cards do not move in step. Snowy night adds one faint flake near the
+well's edge. Icons redraw at most 30 times per second, pause while Bank is hidden and send no requests. The
+self-check holds each icon's main mark (cream, gold, burlap or silver) to 4.5:1 against the well and its detail (ink,
+coin edge, cord or gold weight) to 3:1 against what it sits on, in both styles.
 
 ## Living roster icons
 
@@ -301,8 +304,10 @@ Confirming clears the saved account and token and leaves the server address and 
   server time plus elapsed time on the device and can enable **Claim**. **Complete** requires the server to confirm
   the claim. A refusal or outage keeps the last confirmed progress and explains the error in the footer.
 - **Bank** reads the practice vault (Gold, Iron, Banners, Relics) and up to 60 ledger cards in a two-column grid,
-  newest first. Each card shows a living ink pip, a **First seen** time, an **Open**, **Sold** or **Withdrawn**
-  badge, and the entry text in bold when it involves you. Both **Refresh ledger**
+  newest first. Each card shows a living ledger icon, a gold title with the entry type and item (**Listing**,
+  **Sale**, **Purchase**, **Market sale** or **Withdrawal**, e.g. **Sale · Iron**), an **Open**, **Sold** or
+  **Withdrawn** badge, a short amount line (e.g. **2 Iron for 15 gold**), the entry text (bright when it involves
+  you) and a **First seen** time. Both **Refresh ledger**
   buttons send read-only `GET /auction` with the login Bearer token. A complete HTTP 200 reply for that account,
   stamped with the server's HTTP `Date`, confirms the view. Pending and failed reads keep the last confirmed
   balances and cards visible. A confirmed change keeps the existing nodes and animation for unchanged entries.
@@ -420,8 +425,9 @@ outage feedback, and retention of the region cards and other panel confirmations
 summary, confirmed refresh, outage retention and recovery, and a locally saved style switch during a pending check.
 It measures the active-style controls and confirmation row in both styles and covers both Log out entry points,
 keyboard cancellation, saved-session clearing and the backdrop redraw cap. For Bank it checks the guest's 403 refusal and rejects
-fixture replies with a wrong account, missing `Date` or invalid listing. It builds three sample ledger cards (open,
-sold, withdrawn) beside the empty guest grid. It measures card contrast, pip contrast and pip redraws in both
+fixture replies with a wrong account, missing `Date` or invalid listing. It builds five sample ledger cards (listing,
+sale, purchase, market sale, withdrawal) beside the empty guest grid and checks each card's type, title, amount,
+badge, text and time. It measures card, badge, icon mark and icon detail contrast and icon redraws in both
 styles, then removes them and checks that no request was sent and the ledger is unchanged. It requires a loopback address and uses
 `user://shell_check_session.json`.
 
@@ -435,7 +441,7 @@ $env:SECOND_CROWN_SHELL_TEST_BANK_TOKEN = Read-Host "Enter the local Bank test t
 
 This adds Guild's sign-in check with the disposable account, confirmed and failed ledger reads, and populated Bank
 screenshots in both styles. The check also verifies that inserting and removing a fixture preserves an unchanged
-card and its pip.
+card and its ledger icon.
 
 Look for `SHELL CHECK ok`. Screenshots are saved to `godot/shell/exports/shell_*.png`. Press **Ctrl+C** in the
 first PowerShell window to stop Node.

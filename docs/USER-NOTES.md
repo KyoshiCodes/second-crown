@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Clearer Bank ledger cards (Godot client)
+
+- Each **Bank** ledger card now says what kind of entry it is: **Listing**, **Sale**, **Purchase**, **Market sale** (two other players traded) or **Withdrawal**, with the item, like **Sale · Iron**.
+- Under the title, a short line gives the amount, like **2 Iron for 15 gold** or **4 Iron · was 12 gold**.
+- A small moving icon shows the type: a swinging price tag, a coin landing on a stack, a sack with a coin leaving, tipping scales, or a note being crossed out.
+- Press **Refresh ledger** to update. The cards change only after the server confirms.
+
 ## 2026-12-03 — Clearer Guild role previews
 
 - **Roster preview** shows Leader, Officer, Member and Recruit. Each role has a dark description inset and a calmer icon. Member lists are unavailable in the shell.

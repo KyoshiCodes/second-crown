@@ -1,3 +1,11 @@
+## 2026-12-03 — Shell Bank ledger cards and living ledger icons
+
+- **Model.** `LedgerEntry` keeps its positional `(Id, Status, Text, Mine, SeenAtMs)` and gains init-only `Kind` (`LedgerKind`), `Title` and `Amount`, so record equality (and `LedgerView.Revision`) covers them. New public static `LedgerView.Entry(me, id, seller, sellerName, item, quantity, price, status, buyer, seenAtMs)` replaces the private `Describe`; `Apply` builds rows with it, then sets `SeenAtMs` with `with`. `KindName(LedgerKind)` gives the title word. The sentence wording is unchanged.
+- **Kinds.** open → `Listing`; cancelled → `Withdrawal`; sold with `buyerId == me` → `Purchase`; sold with `sellerId == me` → `Sale`; other sold → `MarketSale`. No deposit/interest kinds: `server/ledger.mjs` records only listings, so inventing them would show unconfirmed data.
+- **Card.** `BankPanel.EntryCard` builds `Entry<id>` with `LedgerIcon_<id>`, `EntryTitle_<id>` (`TechTitle`), the `Chip` badge `EntryStatus_<id>`, `EntryAmount_<id>` (`HudValue`), `EntryText_<id>` (`Subheading` when `Mine`, else `Dim`) and `EntryTime_<id>`. `BankPanel.StatusWord(status)` is shared with the check. Refresh, `AppShell.RefreshLedger` and the `LedgerView.Apply` gate are untouched.
+- **Icon.** New `LedgerIcon` (46 px) with `KeyColor` / `AccentColor` / `AccentBackgroundColor`: cream tag / ink on cream; gold coins / dark gold edge on gold; burlap sack / cord on burlap; silver scales / gold weight on the well; cream note / ink on cream. Detail lines that the check samples are drawn without antialiasing so they keep their exact colour at 46 px. Seeded by kind + entry id. `InkPip.cs` is deleted (no other users).
+- **Check.** `BankPipSample` → `BankCardSample` (five kinds from `LedgerView.Entry`, node names above, key and detail marks, cadence; still no requests and no ledger change). `CheckLedgerReplies` asserts kind/title/amount for the fixture listings. `SignedInBank` looks for `LedgerIcon_*`, `EntryTitle_*` and `EntryAmount_*` on the newest card. Not run here (no Godot binary); `dotnet build` is clean.
+
 ## 2026-12-03 — Shell Guild roster contrast and sign-in feedback
 
 - **Panel.** `RosterDetails_<id>` holds `RosterLine_<id>` and `GuildRosterAvailability` explains availability above the role grid. `OnViewChanged` updates only the account check, button and request feedback.

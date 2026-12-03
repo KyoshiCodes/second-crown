@@ -16,7 +16,7 @@ namespace SecondCrownShell;
 ///   saved-token sign-in · Home resource cards with role lines, living icons and a confirmed-change glow (card Refresh waits for the server) · Inventory item
 ///   cards with living icons (one Refresh reads stores and vault; each card waits for its own confirmed source) · Research tech cards with living icons: card Start · early claim refused ·
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
-///   (guest refusal and fixture replies through the confirmation gate; ledger cards with living ink pips) · Combat zone cards and sword/shield/banner fight cards with living icons (Select sends nothing;
+///   (guest refusal and fixture replies through the confirmation gate; typed ledger cards with living ledger icons) · Combat zone cards and sword/shield/banner fight cards with living icons (Select sends nothing;
 ///   Check sign-in waits for GET /me) · Character hero card and Account, Motto and Crest cards (GET /me) with a living portrait and living icons · Skills cards with living icons including Fishing and an XP preview · Guild role cards with living icons and a sign-in check · Quests
 ///   account check (Check sign-in waits for GET /me) and placeholder quest cards with living scrolls · Events account check
 ///   (Check sign-in waits for GET /me) and placeholder notice cards with living omens · Map account check (Check sign-in waits
@@ -511,15 +511,16 @@ public partial class ShellCheck : Node
         await Shot("bank_refused_day");
         ExpectReadable(shell, "Content", "Bank empty (Day)");
         CheckLedgerReplies(_app.Session.AccountId);
-        await BankPipSample(shell);
+        await BankCardSample(shell);
     }
 
     /// <summary>
-    /// A guest's ledger is refused, so the real Bank grid stays empty. To measure the living ink pips anyway, this
-    /// builds three check-only cards (open, sold, withdrawn) with <see cref="BankPanel.EntryCard"/> beside the empty
-    /// grid, measures them in both styles, and removes them. They never touch <see cref="AppShell.Ledger"/>.
+    /// A guest's ledger is refused, so the real Bank grid stays empty. To measure the ledger cards and their living
+    /// icons anyway, this builds five check-only cards (listing, sale, purchase, market sale, withdrawal) with
+    /// <see cref="LedgerView.Entry"/> and <see cref="BankPanel.EntryCard"/> beside the empty grid, measures them in
+    /// both styles, and removes them. They never touch <see cref="AppShell.Ledger"/>.
     /// </summary>
-    private async Task BankPipSample(AppShell shell)
+    private async Task BankCardSample(AppShell shell)
     {
         int requests = _app.Api.RequestsStarted;
         if (shell.FindChild("BankEntries", recursive: true, owned: false) is not GridContainer grid)
@@ -529,14 +530,19 @@ public partial class ShellCheck : Node
         }
         Expect(grid.Columns == BankPanel.Columns && grid.GetChildCount() == 0, "Bank ledger cards sit in an empty grid until a confirmed read");
         long at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var sample = new GridContainer { Name = "BankPipSample", Columns = BankPanel.Columns, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        const string me = "sample-me";
+        var sample = new GridContainer { Name = "BankCardSample", Columns = BankPanel.Columns, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         var entries = new[]
         {
-            new LedgerEntry("sample-open", "open", "You listed 2 Iron for 15 gold.", true, at),
-            new LedgerEntry("sample-sold", "sold", "Ash sold 1 Relic for 90 gold.", false, at - 60_000),
-            new LedgerEntry("sample-wd", "cancelled", "Bea withdrew 4 Iron.", false, at - 120_000),
+            (LedgerView.Entry(me, "sample-list", me, "You", "iron", "2", "15", "open", null, at), LedgerKind.Listing, "Listing · Iron", "2 Iron · asking 15 gold"),
+            (LedgerView.Entry(me, "sample-sale", me, "You", "banners", "1", "40", "sold", "p-ash", at - 30_000), LedgerKind.Sale, "Sale · Banners", "1 Banner for 40 gold"),
+            (LedgerView.Entry(me, "sample-buy", "p-ash", "Ash", "relics", "1", "90", "sold", me, at - 60_000), LedgerKind.Purchase, "Purchase · Relics", "1 Relic for 90 gold"),
+            (LedgerView.Entry(me, "sample-market", "p-cy", "Cy", "iron", "6", "30", "sold", "p-ash", at - 90_000), LedgerKind.MarketSale, "Market sale · Iron", "6 Iron for 30 gold"),
+            (LedgerView.Entry(me, "sample-wd", "p-bea", "Bea", "iron", "4", "12", "cancelled", null, at - 120_000), LedgerKind.Withdrawal, "Withdrawal · Iron", "4 Iron · was 12 gold"),
         };
-        foreach (var e in entries) sample.AddChild(BankPanel.EntryCard(e, () => _app.Mode));
+        foreach (var (e, kind, title, amount) in entries)
+            Expect(e.Kind == kind && e.Title == title && e.Amount == amount, $"{title}: ledger type, title and amount come from the listing");
+        foreach (var (e, _, _, _) in entries) sample.AddChild(BankPanel.EntryCard(e, () => _app.Mode));
         grid.GetParent().AddChild(sample);
         try
         {
@@ -544,25 +550,28 @@ public partial class ShellCheck : Node
             {
                 _app.ApplyMode(mode);
                 await Shot($"bank_cards_{style}");
-                foreach (var e in entries)
+                foreach (var (e, _, _, _) in entries)
                 {
-                    ExpectReadable(shell, "Entry" + e.Id, $"{e.Status} ledger card ({style})");
-                    string word = e.Status switch { "open" => "Open", "sold" => "Sold", _ => "Withdrawn" };
-                    if (sample.FindChild("InkPip_" + e.Id, recursive: true, owned: false) is InkPip pip &&
+                    ExpectReadable(shell, "Entry" + e.Id, $"{e.Title} ledger card ({style})");
+                    string word = BankPanel.StatusWord(e.Status).Text;
+                    if (sample.FindChild("LedgerIcon_" + e.Id, recursive: true, owned: false) is LedgerIcon icon && icon.Kind == e.Kind &&
+                        sample.FindChild("EntryTitle_" + e.Id, recursive: true, owned: false) is Label { Text: var t } && t == e.Title &&
+                        sample.FindChild("EntryAmount_" + e.Id, recursive: true, owned: false) is Label { Text: var a } && a == e.Amount &&
                         sample.FindChild("EntryTime_" + e.Id, recursive: true, owned: false) is Label time &&
                         time.Text == $"First seen {ShellTheme.Clock(e.SeenAtMs)}" &&
                         sample.FindChild("EntryStatus_" + e.Id, recursive: true, owned: false) is Label status && status.Text == word &&
                         status.GetParent() is PanelContainer badge && badge.GetThemeStylebox("panel") is StyleBoxFlat fill &&
                         sample.FindChild("EntryText_" + e.Id, recursive: true, owned: false) is Label { Text: var text } && text == e.Text)
                     {
-                        ExpectReadableMark(pip, pip.KeyColor, pip.WellColor, $"{e.Status} ink pip ({style})");
+                        ExpectReadableMark(icon, icon.KeyColor, icon.WellColor, $"{e.Title} ledger icon ({style})");
+                        ExpectReadableMark(icon, icon.AccentColor, icon.AccentBackgroundColor, $"{e.Title} ledger icon detail ({style})", minimumContrast: 3f);
                         float ratio = (Luminance(status.GetThemeColor("font_color")) + 0.05f) / (Luminance(fill.BgColor) + 0.05f);
                         Expect(ratio >= 4.5f, $"{word} ledger badge ({style}): {ratio:0.0}:1");
                     }
-                    else Expect(false, $"{e.Status} ledger card ({style}): missing pip, first-seen time, status or description");
+                    else Expect(false, $"{e.Title} ledger card ({style}): missing icon, title, amount, first-seen time, status or description");
                 }
-                await ExpectIconCadence(entries.Select(e => sample.FindChild("InkPip_" + e.Id, recursive: true, owned: false) as Control).ToArray(),
-                    entries.Length, $"Bank ink pips ({style})");
+                await ExpectIconCadence(entries.Select(x => sample.FindChild("LedgerIcon_" + x.Item1.Id, recursive: true, owned: false) as Control).ToArray(),
+                    entries.Length, $"Bank ledger icons ({style})");
             }
         }
         finally
@@ -571,7 +580,7 @@ public partial class ShellCheck : Node
             sample.QueueFree();
         }
         Expect(!shell.Ledger.HasView && grid.GetChildCount() == 0 && _app.Api.RequestsStarted == requests,
-            "ink pips are purely visual: no requests and no change to the confirmed ledger");
+            "ledger icons are purely visual: no requests and no change to the confirmed ledger");
     }
 
     /// <summary>
@@ -1650,6 +1659,12 @@ public partial class ShellCheck : Node
             ledger.Entries.Single(e => e.Id == "mine-new").SeenAtMs == now - 60_000 &&
             ledger.Entries.Single(e => e.Id == "mine-old").Text == "Your 2 Iron sold for 15 gold.",
             "a later read puts newly confirmed entries first and keeps earlier times");
+        Expect(ledger.Entries.Single(e => e.Id == "mine-old") is { Kind: LedgerKind.Sale, Title: "Sale · Iron", Amount: "2 Iron for 15 gold" } &&
+            ledger.Entries.Single(e => e.Id == "mine-new") is { Kind: LedgerKind.Listing, Amount: "1 Banner · asking 40 gold" } &&
+            ledger.Entries.Single(e => e.Id == "new-5").Kind == LedgerKind.Listing &&
+            ledger.Entries.Single(e => e.Id == "sold-3") is { Kind: LedgerKind.Purchase, Title: "Purchase · Relics" } &&
+            ledger.Entries.Single(e => e.Id == "wd-2") is { Kind: LedgerKind.Withdrawal, Amount: "4 Iron · was 12 gold" },
+            "confirmed listings become sale, listing, purchase and withdrawal cards with their amounts");
         int revision = ledger.Revision;
         var broken = (JsonObject)second.DeepClone();
         broken["listings"]![0]!["quantity"] = "2\n";
@@ -1695,12 +1710,15 @@ public partial class ShellCheck : Node
             await Shot($"bank_entries_{style}");
             ExpectReadable(shell, "BankVault", $"Bank vault ({style})");
             ExpectReadable(shell, "BankLedger", $"Bank listings ({style})");
-            if (first.FindChild("InkPip_*", recursive: true, owned: false) is InkPip pip)
+            if (first.FindChild("LedgerIcon_*", recursive: true, owned: false) is LedgerIcon icon &&
+                first.FindChild("EntryTitle_*", recursive: true, owned: false) is Label { Text.Length: > 0 } &&
+                first.FindChild("EntryAmount_*", recursive: true, owned: false) is Label { Text.Length: > 0 })
             {
-                ExpectReadableMark(pip, pip.KeyColor, pip.WellColor, $"newest ledger card's ink pip ({style})");
-                await ExpectIconCadence(new Control[] { pip }, 1, $"newest ledger card's ink pip ({style})");
+                ExpectReadableMark(icon, icon.KeyColor, icon.WellColor, $"newest ledger card's icon ({style})");
+                ExpectReadableMark(icon, icon.AccentColor, icon.AccentBackgroundColor, $"newest ledger card's icon detail ({style})", minimumContrast: 3f);
+                await ExpectIconCadence(new Control[] { icon }, 1, $"newest ledger card's icon ({style})");
             }
-            else Expect(false, $"newest ledger card ({style}): no ink pip rendered");
+            else Expect(false, $"newest ledger card ({style}): no ledger icon, title or amount rendered");
         }
         Click(shell, "BankRefresh");
         Expect(shell.LedgerRefreshing && cards.GetChild(0) == first, "pending refresh keeps the confirmed cards visible");
@@ -1728,7 +1746,7 @@ public partial class ShellCheck : Node
         Expect(shell.Ledger.Apply(fixture, _app.Session.AccountId), "a complete same-account fixture confirms a new ledger entry");
         shell.Panel("bank").OnViewChanged();
         Expect(cards.GetChild(0).Name == "Entry" + fixtureId && cards.GetChild(1) == first,
-            "a confirmed insert keeps the unchanged card and its ink pip");
+            "a confirmed insert keeps the unchanged card and its ledger icon");
         Click(shell, "Refresh");
         await WaitForIdle(shell);
         Expect(shell.LastLedgerRead?.IsOk == true && cards.GetChild(0) == first &&
