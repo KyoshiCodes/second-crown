@@ -34,7 +34,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
 Panels (plain C# nodes inside the shell): `CharacterPanel` (hero card with a `HeroPortrait` living portrait and Account, Motto and Crest cards with `CharacterIcon` living icons, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards with short descriptions for stores and vault items, with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (typed ledger cards with `LedgerIcon` living ledger icons, with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (account check, zone cards with `ZoneIcon` living icons and
-fight cards with `CombatIcon` living icons, with `CombatView`), `SkillsPanel` (account check with `SkillsView`, and six skill previews with `SkillIcon` living icons, descriptions and XP insets), `GuildPanel` (account check with `GuildView` and four role previews with `RosterIcon` living icons), `QuestsPanel` (Quest log with **Refresh quests** and six preview quest cards with `QuestIcon` living icons, with `QuestsView`), `EventsPanel` (Event log with **Refresh events** and six preview event cards with `EventOmen` living omens, with `EventsView`), `MapPanel` (account check and placeholder region cards with `RegionIcon` living region icons, with `MapView`), and `PlaceholderPanel` (a generic "coming soon" panel, currently unused). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
+fight cards with `CombatIcon` living icons, with `CombatView`), `SkillsPanel` (account check with `SkillsView`, and six skill previews with `SkillIcon` living icons, descriptions and XP insets), `GuildPanel` (account check with `GuildView` and four role previews with `RosterIcon` living icons), `QuestsPanel` (Quest log with **Refresh quests** and six preview quest cards with `QuestIcon` living icons, with `QuestsView`), `EventsPanel` (Event log with **Refresh events** and six preview event cards with `EventOmen` living omens, with `EventsView`), `MapPanel` (Survey log with **Refresh map** and six preview location cards with `RegionIcon` living map icons, with `MapView`), and `PlaceholderPanel` (a generic "coming soon" panel, currently unused). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
 ## Living backgrounds
@@ -204,19 +204,23 @@ pale marks, and the harvest tie at 3:1 against the wheat, in both styles.
 
 ## Living region icons
 
-`RegionIcon.cs` draws one icon on each Map region card, in a 48 px opaque gold-rimmed well.
+`RegionIcon.cs` draws one icon on each Map location card, in a 52 px opaque gold-rimmed well.
 
-| Region | Icon | Motion |
+| Location type | Icon | Motion |
 |---|---|---|
 | Hold | Pale stone keep with a gate, a framed gold window and a gold pennant | The pennant moves gently and faint smoke rises behind the left tower |
 | Forest | Broad green tree on a light wooden trunk | The canopy sways slightly while a dim gold leaf drifts down |
 | Hills | Two sage hills with a dark trail across the front hill | Grass tufts sway while a faint cloud and a gliding bird drift across the sky |
+| Mountain | Pale rock peak with a snowcap and a dark ridge line before a far slate peak | Mist drifts across the slopes, a glint pulses on the snow and a faint bird circles |
+| Coast | Aqua sea beside a sand spit, with a dark-hulled boat under an ivory sail | Foam lines roll across the water, the boat bobs and a faint gull glides |
+| Marsh | Pale green pool with deep green lily pads and cattail reeds | The pads bob, a ripple widens, the reeds sway and a soft marsh light drifts |
 
-The main mark (stone, canopy or front hill) and the accent (pennant and window, trunk or trail) stay opaque in both
-styles. The smoke, leaf, cloud and bird fade. Each icon's loop is staggered by
-the signed-in account ID (from the login token) plus the region ID. Snowy night adds one faint flake near the well's
-edge. Icons redraw at most 30 times per second, pause while Map is hidden and send no requests. The self-check holds
-the main mark to 4.5:1 against the well and accents to 3:1 against their surroundings. The Hills trail is sampled against the front hill.
+The main mark (stone, canopy, front hill, peak rock, sea or pool) and the accent (pennant and window, trunk, trail,
+ridge, hull or lily pads) stay opaque in both styles. Smoke, leaf, cloud, birds, mist, foam, ripple and marsh light
+fade. Each icon's loop is staggered by the signed-in account ID (from the login token) plus the location ID. Snowy
+night adds one faint flake near the well's edge. Icons redraw at most 30 times per second, pause while Map is hidden
+and send no requests. The self-check holds the main mark to 4.5:1 against the well and accents to 3:1 against what
+they sit on: the well for Hold and Forest, the key mark for Hills, Mountain, Coast and Marsh.
 
 ## Living skill icons
 
@@ -379,12 +383,14 @@ Confirming clears the saved account and token and leaves the server address and 
   **Account unconfirmed** to **Preview only**. The pending status reads **Checking your account…**. Pending and failed
   reads retain the last confirmed name and time. A confirmed retry clears the feedback, and a 401 returns to sign-in.
   Live events are unavailable, and the cards show fixed timing examples.
-- **Map** under **Realm** (forest backdrop) has an **Overworld preview** with **Hold**, **Forest** and **Hills** cards,
-  each with a living region icon and a short region description. Region travel and scouting are unavailable. **Check sign-in** in
-  the panel or footer sends the login Bearer token on read-only `GET /me`. HTTP 200 with the same account ID, a
-  nonblank name and the server's HTTP `Date` confirms the name and time in **Account check**. Pending reads and
-  outages preserve the previous confirmation, and a 401 returns to sign-in. The region cards never change with a
-  reply. Live regions await a server map route.
+- **Map** under **Realm** (forest backdrop) opens with a **Survey log** above a **Realm atlas** of six preview
+  location cards (**The Hold**, **Greenwood**, **Barrow Hills**, **Greyspire**, **Saltmere Coast**, **Mirefen**),
+  each with a living map icon, a gold title and type chip above a description, a **Found here** inset and a status
+  line. **Refresh map** in the log or footer sends the login Bearer token on read-only `GET /me`. HTTP 200 with the
+  same account ID, a nonblank name and the server's HTTP `Date` confirms the log and moves each status line from
+  **Account unconfirmed** to **Preview only**. The pending status reads **Checking your account…**. Pending and failed
+  reads retain the last confirmed name and time. A confirmed retry clears the feedback, and a 401 returns to sign-in.
+  Region travel and scouting are unavailable; live regions await a server map route.
 - **Settings** shows the account name, type and ID, signed-in server address, and last account confirmation.
   The time comes from sign-in or a later check. **Check sign-in** in either card or the footer sends the login
   Bearer token on read-only `GET /me`. An HTTP 200 reply for the same account ID with a name, type and server `Date`
@@ -444,9 +450,10 @@ server time and clears the error. It brings each card into view and measures the
 the map destination in both styles, alongside the outage feedback and redraw cap. For Events it checks both
 **Refresh events** controls, retention during pending and failed reads, and a style switch during a confirmed retry.
 It measures the six cards, timing insets, omen marks and details, outage feedback and redraw cap in both styles.
-For Map it checks the first view, both sign-in controls, pending and
-outage feedback, and retention of the region cards and other panel confirmations. It checks the sidebar and footer at
-1280×720 and measures card contrast, icon contrast and redraws in both styles. For Settings it checks the initial
+For Map it checks the first view, both **Refresh map** controls, retention during pending and failed reads, a
+style switch during a confirmed retry, and other panel confirmations. It checks the sidebar and footer at 1280×720,
+brings each location card into view and measures the card, found-here inset, icon marks and accents, outage feedback
+and redraw cap in both styles. For Settings it checks the initial
 summary, confirmed refresh, outage retention and recovery, and a locally saved style switch during a pending check.
 It measures the active-style controls and confirmation row in both styles and covers both Log out entry points,
 keyboard cancellation, saved-session clearing and the backdrop redraw cap. For Bank it checks the guest's 403 refusal and rejects
@@ -473,7 +480,7 @@ first PowerShell window to stop Node.
 
 ## Not done yet
 
-- Map has no region data yet: the Hold, Forest and Hills cards are placeholders until the server has a map route.
+- Map has no region data yet: the six location cards are previews until the server has a map route.
 - Events has no event data yet: the six event cards are previews until the server has an events route.
 - Live quest progress awaits a server quest route. Quests shows six previews and checks the signed-in account.
 - Guild previews roles while member lists await a read-only roster route. Combat previews zones and shows fight cards marked **Soon**.

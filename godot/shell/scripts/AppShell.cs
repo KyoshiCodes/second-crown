@@ -343,14 +343,15 @@ public partial class AppShell : Control
             CharacterPanel => "Refresh character",
             QuestsPanel => "Refresh quests",
             EventsPanel => "Refresh events",
-            CombatPanel or SkillsPanel or GuildPanel or MapPanel or SettingsPanel => "Check sign-in",
+            MapPanel => "Refresh map",
+            CombatPanel or SkillsPanel or GuildPanel or SettingsPanel => "Check sign-in",
             _ => "Refresh",
         };
         _refresh.TooltipText = panel is BankPanel ? "Fetch the confirmed practice ledger from the server"
             : panel is InventoryPanel ? "Fetch the confirmed stores and practice vault from the server"
             : panel is CharacterPanel ? "Fetch your confirmed hero summary from the server"
-            : panel is QuestsPanel or EventsPanel ? "Confirm this account with the server (read-only)"
-            : panel is CombatPanel or SkillsPanel or GuildPanel or MapPanel or SettingsPanel ? "Verify this account with the server"
+            : panel is QuestsPanel or EventsPanel or MapPanel ? "Confirm this account with the server (read-only)"
+            : panel is CombatPanel or SkillsPanel or GuildPanel or SettingsPanel ? "Verify this account with the server"
             : "Fetch the confirmed stores and research from the server";
         App.SetScene(SceneFor(id));
         SetDetail(null);
@@ -552,7 +553,8 @@ public partial class AppShell : Control
     public Task<ApiResult> RefreshEvents() =>
         CheckAccount(Events, on => EventsRefreshing = on, r => LastEventsRead = r);
 
-    /// <summary>Checks the account from Map through GET /me with the login token. The region cards are fixed previews.</summary>
+    /// <summary>Refresh map: checks the account through read-only GET /me with the login token (no map route yet). Only a
+    /// confirmed same-account reply moves the Survey log and card status lines; the location cards are fixed previews.</summary>
     public Task<ApiResult> RefreshMap() =>
         CheckAccount(Map, on => MapRefreshing = on, r => LastMapRead = r);
 

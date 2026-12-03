@@ -2,6 +2,14 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Map location cards and living map icons (Godot client)
+
+- **Map** now starts with a **Survey log**: when the server last confirmed your account and who is signed in.
+- Press **Refresh map** (in the log or the footer) to check with the server. The panel only changes after the server answers. If it can't be reached, you see why and the last confirmed time stays on screen.
+- Six location cards: **The Hold**, **Greenwood**, **Barrow Hills**, **Greyspire**, **Saltmere Coast** and **Mirefen**. Each shows its type (like **Peak** or **Shore**), a short line about it and what is found there in a dark box.
+- New living map icons: a snowy mountain with drifting mist, a boat bobbing off a sandy coast and a marsh pool with lily pads and swaying reeds. They stay easy to see in Day and Snowy night.
+- These are previews. Travel and scouting are not on the server yet.
+
 ## 2026-12-03 — Clearer Events previews
 
 - The six cards mark their times as examples. The omens are larger and move more gently, with clearer details on the banner, wheat sheaf and moon.

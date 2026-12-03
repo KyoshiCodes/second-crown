@@ -21,8 +21,9 @@ namespace SecondCrownShell;
 ///   log (Refresh quests waits for GET /me) and preview quest cards (title, type chip, description, goal inset, status
 ///   line that changes only after a confirmed read) with six living quest icons · Events log (Refresh events waits for
 ///   GET /me) and preview event cards (title, type chip, description, time inset, status line that changes only after
-///   a confirmed read) with six living omens · Map account check (Check sign-in waits
-///   for GET /me) and placeholder region cards with living region icons · Settings account
+///   a confirmed read) with six living omens · Map survey log (Refresh map waits for GET /me) and preview
+///   location cards (title, type chip, description, found-here inset, status line that changes only after a
+///   confirmed read) with six living region icons · Settings account
 ///   summary, sign-in check, Style card active marker and confirmed status line (Refresh waits for GET /me) and
 ///   confirmed log out.
 /// A local Discord test token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN also checks confirmed reads and outage retention.
@@ -1348,7 +1349,8 @@ public partial class ShellCheck : Node
     }
 
     /// <summary>
-    /// Map confirms the account through read-only GET /me; the placeholder region cards never change with a reply.
+    /// Map confirms the account through read-only GET /me; the location cards keep their fixed text and only their
+    /// status lines move from "unconfirmed" to "preview" once a reply is confirmed.
     /// </summary>
     private async Task Map(AppShell shell)
     {
@@ -1365,14 +1367,19 @@ public partial class ShellCheck : Node
         Click(shell, "Navmap");
         await Frames();
         var line = (Label)shell.FindChild("MapConfirmed", recursive: true, owned: false);
+        var account = (Label)shell.FindChild("MapSummary", recursive: true, owned: false);
+        var feedback = (Control)shell.FindChild("MapReadFeedback", recursive: true, owned: false);
         var grid = (GridContainer)shell.FindChild("MapGrid", recursive: true, owned: false);
         var cards = grid.GetChildren().ToArray();
         bool CardsUnchanged() => RegionCardsShown(shell) && grid.GetChildren().SequenceEqual(cards);
+        bool StatusLines(string text) => MapPanel.Regions.All(r =>
+            shell.FindChild("RegionStatus_" + r.Id, recursive: true, owned: false) is Label { Text: var t } && t == text);
         Expect(_app.Backdrop.Scene == BackdropScene.Skills && !shell.Map.HasView && !shell.Busy &&
-            _app.Api.RequestsStarted == requests && line.Text == "Sign-in not checked yet" && CardsUnchanged() &&
-            shell.FindChild("MapRefresh", recursive: true, owned: false) is Button { Text: "Check sign-in" } &&
-            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Text: "Check sign-in" },
-            "Map opens the overworld preview and sends no request");
+            _app.Api.RequestsStarted == requests && line.Text == "Awaiting server confirmation" && CardsUnchanged() &&
+            StatusLines(MapPanel.StatusUnconfirmed) &&
+            shell.FindChild("MapRefresh", recursive: true, owned: false) is Button { Text: "Refresh map" } &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Text: "Refresh map" },
+            "Map opens the realm atlas and sends no request");
         Expect(shell.FindChild("BottomBar", recursive: true, owned: false) is Control bar &&
             bar.GetGlobalRect().End.Y <= GetViewport().GetVisibleRect().Size.Y + 0.5f &&
             shell.FindChild("Navsettings", recursive: true, owned: false) is Control last &&
@@ -1381,32 +1388,58 @@ public partial class ShellCheck : Node
 
         Click(shell, "MapRefresh");
         Expect(shell.MapRefreshing && !shell.Map.HasView && _app.Api.RequestsStarted == requests + 1 &&
-            line.Text == "Sign-in not checked yet" && CardsUnchanged() &&
-            shell.FindChild("MapRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
-            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Check sign-in" } &&
-            shell.FindChild("MapReadStatus", recursive: true, owned: false) is Label { Visible: true, Text: "Checking sign-in with the server…" },
+            line.Text == "Awaiting server confirmation" && CardsUnchanged() && StatusLines(MapPanel.StatusUnconfirmed) &&
+            shell.FindChild("MapRefresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refreshing…" } &&
+            shell.FindChild("MapReadStatus", recursive: true, owned: false) is Label { Text: "Checking your account…" } waiting &&
+            waiting.IsVisibleInTree() &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh map" },
             "both Map refresh controls wait for the server reply");
         await WaitForIdle(shell);
         Expect(shell.LastMapRead is { IsOk: true, ServerDateMs: > 0 } reply && shell.Map.HasView &&
             ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Map.AccountName == _app.Session.Name &&
-            line.Text == $"Signed in as {shell.Map.AccountName} · checked at {ShellTheme.Clock(reply.ServerDateMs)}" &&
-            CardsUnchanged(), "the same-account reply updates the Map check and preserves the region cards");
+            line.Text == $"Last confirmed at {ShellTheme.Clock(reply.ServerDateMs)}" &&
+            account.Text == $"Signed in as {shell.Map.AccountName}" && !feedback.IsVisibleInTree() &&
+            CardsUnchanged() && StatusLines(MapPanel.StatusPreview),
+            "the same-account reply updates the survey log and card status lines and keeps the location text");
 
         long confirmed = shell.Map.ConfirmedAtMs;
         string confirmedLine = line.Text;
+        string confirmedAccount = account.Text;
         _app.Api.SetBase("http://127.0.0.1:9");
         var down = await shell.RefreshMap();
         _app.Api.SetBase(_url);
         Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Map.ConfirmedAtMs == confirmed &&
-            line.Text == confirmedLine && CardsUnchanged() &&
-            shell.FindChild("MapReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
-            status.Text.Contains("last confirmed sign-in time"), "outage preserves the Map check and explains why");
+            line.Text == confirmedLine && account.Text == confirmedAccount && CardsUnchanged() && StatusLines(MapPanel.StatusPreview) &&
+            shell.FindChild("MapReadStatus", recursive: true, owned: false) is Label status && status.IsVisibleInTree() &&
+            status.Text.StartsWith("Refresh unavailable. ") &&
+            status.Text.Contains("last confirmed account and time"), "outage preserves the Map check and explains why");
+        var startingStyle = _app.Mode;
+        foreach (var (mode, style) in new[] { (ShellMode.Day, "day"), (ShellMode.Night, "night") })
+        {
+            _app.ApplyMode(mode);
+            await Shot($"map_unavailable_{style}");
+            ExpectReadable(shell, "MapReadFeedback", $"Map outage feedback ({style})", inset: 6f);
+        }
+        _app.ApplyMode(startingStyle);
+        // HTTP Date has second precision. Ensure the retry can show a distinct server time.
+        await ToSignal(GetTree().CreateTimer(1.1), SceneTreeTimer.SignalName.Timeout);
+        requests = _app.Api.RequestsStarted;
         Click(shell, "Refresh");
         Expect(shell.MapRefreshing && shell.Map.ConfirmedAtMs == confirmed && line.Text == confirmedLine &&
-            CardsUnchanged(), "footer keeps the confirmed Map check and cards while waiting");
+            account.Text == confirmedAccount && CardsUnchanged() && StatusLines(MapPanel.StatusPreview) &&
+            _app.Api.RequestsStarted == requests + 1,
+            "footer sends one read and keeps the confirmed Map check and cards while waiting");
+        _app.ApplyMode(startingStyle == ShellMode.Day ? ShellMode.Night : ShellMode.Day);
+        Expect(shell.MapRefreshing && shell.Map.ConfirmedAtMs == confirmed && line.Text == confirmedLine &&
+            account.Text == confirmedAccount && CardsUnchanged() && StatusLines(MapPanel.StatusPreview) &&
+            _app.Api.RequestsStarted == requests + 1,
+            "changing style during the Map retry sends no request and keeps the last confirmation");
         await WaitForIdle(shell);
-        Expect(shell.LastMapRead?.IsOk == true && shell.Map.ConfirmedAtMs >= confirmed && CardsUnchanged(),
-            "the footer confirms the Map check");
+        _app.ApplyMode(startingStyle);
+        Expect(shell.LastMapRead is { IsOk: true } retry && shell.Map.ConfirmedAtMs > confirmed &&
+            shell.Map.ConfirmedAtMs == retry.ServerDateMs && line.Text == $"Last confirmed at {ShellTheme.Clock(retry.ServerDateMs)}" &&
+            account.Text == confirmedAccount && CardsUnchanged() && StatusLines(MapPanel.StatusPreview) && !feedback.IsVisibleInTree(),
+            "a confirmed footer retry advances the server time and clears the outage while reusing the location cards");
         string latestLine = line.Text;
         int afterRefresh = _app.Api.RequestsStarted;
         Click(shell, "Navhome");
@@ -1435,15 +1468,22 @@ public partial class ShellCheck : Node
         Click(shell, "Navhome");
     }
 
-    /// <summary>Every placeholder region card shows its fixed title, its status line and a living icon, whatever the
-    /// server confirmed.</summary>
+    /// <summary>Every location card shows its fixed title, type chip, description and finds line, a status line and its
+    /// living icon, whatever the server confirmed; the six icons are all different.</summary>
     private static bool RegionCardsShown(AppShell shell) =>
         shell.FindChild("MapGrid", recursive: true, owned: false) is GridContainer { Columns: MapPanel.Columns } grid &&
-        grid.GetChildCount() == MapPanel.Regions.Length && MapPanel.Regions.All(r =>
+        grid.GetChildCount() == MapPanel.Regions.Length &&
+        MapPanel.Regions.Select(r => r.Icon).Distinct().Count() == MapPanel.Regions.Length && MapPanel.Regions.All(r =>
             shell.FindChild("RegionTitle_" + r.Id, recursive: true, owned: false) is Label title && title.Text == r.Title &&
             title.IsVisibleInTree() &&
-            shell.FindChild("RegionStatus_" + r.Id, recursive: true, owned: false) is Label line && line.Text == r.Status &&
-            shell.FindChild("RegionIcon_" + r.Id, recursive: true, owned: false) is RegionIcon icon && icon.IsVisibleInTree() && icon.Kind == r.Icon);
+            shell.FindChild("RegionType_" + r.Id, recursive: true, owned: false) is Label type && type.Text == r.Type &&
+            type.IsVisibleInTree() &&
+            shell.FindChild("RegionBlurb_" + r.Id, recursive: true, owned: false) is Label blurb && blurb.Text == r.Blurb &&
+            shell.FindChild("RegionFinds_" + r.Id, recursive: true, owned: false) is Label finds && finds.Text == r.Finds &&
+            shell.FindChild("RegionStatus_" + r.Id, recursive: true, owned: false) is Label line &&
+            (line.Text == MapPanel.StatusUnconfirmed || line.Text == MapPanel.StatusPreview) &&
+            shell.FindChild("RegionIcon_" + r.Id, recursive: true, owned: false) is RegionIcon icon && icon.IsVisibleInTree() &&
+            icon.Kind == r.Icon);
 
     /// <summary>Every event card shows its fixed title, type chip, description and time line, a status line and its
     /// living omen, whatever the server confirmed; the six omens are all different.</summary>
@@ -2107,21 +2147,32 @@ public partial class ShellCheck : Node
                 }
                 if (id == "map")
                 {
+                    var mapScroll = (ScrollContainer)shell.FindChild("MapScroll", recursive: true, owned: false);
                     ExpectReadable(shell, "MapStatus", $"Map status card ({style})");
-                    ExpectReadable(shell, "MapBoard", $"Overworld preview ({style})");
+                    ExpectReadable(shell, "MapBoard", $"Realm atlas ({style})", clip: mapScroll.GetGlobalRect());
                     ExpectReadableButtons(shell, $"Map ({style})");
-                    Expect(RegionCardsShown(shell), $"Map placeholder regions ({style})");
+                    Expect(RegionCardsShown(shell), $"Map location cards ({style})");
                     foreach (var r in MapPanel.Regions)
                     {
-                        ExpectReadable(shell, "Region_" + r.Id, $"{r.Title} region card ({style})");
+                        var regionCard = (Control)shell.FindChild("Region_" + r.Id, recursive: true, owned: false);
+                        if (!mapScroll.GetGlobalRect().Grow(1f).Encloses(regionCard.GetGlobalRect()))
+                        {
+                            mapScroll.EnsureControlVisible(regionCard);
+                            await Shot($"map_{r.Id}_{style}");
+                        }
+                        Expect(mapScroll.GetGlobalRect().Grow(1f).Encloses(regionCard.GetGlobalRect()), $"{r.Title} card is fully shown ({style})");
+                        ExpectReadable(shell, "Region_" + r.Id, $"{r.Title} location card ({style})");
+                        ExpectReadable(shell, "RegionFindsInset_" + r.Id, $"{r.Title} found-here inset ({style})", inset: 4f);
                         if (shell.FindChild("RegionIcon_" + r.Id, recursive: true, owned: false) is RegionIcon icon)
                         {
-                            ExpectReadableMark(icon, icon.KeyColor, icon.WellColor, $"{r.Title} region icon ({style})");
-                            string accent = icon.Kind == RegionKind.Hills ? "Hills trail against the hillside" : $"{r.Title} region accent";
+                            ExpectReadableMark(icon, icon.KeyColor, icon.WellColor, $"{r.Title} {r.Icon} icon ({style})");
+                            string accent = icon.AccentOnKey ? $"{r.Title} accent against its key mark" : $"{r.Title} icon accent";
                             ExpectReadableMark(icon, icon.AccentColor, icon.AccentBackgroundColor, $"{accent} ({style})", minimumContrast: 3f);
                         }
                         else Expect(false, $"{r.Title} region icon ({style}): nothing rendered to measure");
                     }
+                    mapScroll.ScrollVertical = 0;
+                    await Frames();
                     await ExpectIconCadence(MapPanel.Regions.Select(r => shell.FindChild("RegionIcon_" + r.Id, recursive: true, owned: false) as Control).ToArray(),
                         MapPanel.Regions.Length, $"Region icons ({style})");
                 }

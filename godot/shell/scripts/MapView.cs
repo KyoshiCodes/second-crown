@@ -2,7 +2,8 @@ namespace SecondCrownShell;
 
 /// <summary>
 /// Map's last confirmed account name and check time from read-only <c>GET /me</c>. The server has no map route yet,
-/// so this confirms only who is signed in; the region cards stay fixed previews.
+/// so this confirms only who is signed in; the location cards stay fixed previews and only their status lines
+/// move once a check is confirmed.
 /// </summary>
 public sealed class MapView : IAccountCheck
 {
