@@ -336,13 +336,15 @@ public partial class AppShell : Control
             BankPanel => "Refresh ledger",
             InventoryPanel => "Refresh inventory",
             CharacterPanel => "Refresh character",
-            CombatPanel or SkillsPanel or GuildPanel or QuestsPanel or EventsPanel or MapPanel or SettingsPanel => "Check sign-in",
+            SkillsPanel => "Refresh skills",
+            CombatPanel or GuildPanel or QuestsPanel or EventsPanel or MapPanel or SettingsPanel => "Check sign-in",
             _ => "Refresh",
         };
         _refresh.TooltipText = panel is BankPanel ? "Fetch the confirmed practice ledger from the server"
             : panel is InventoryPanel ? "Fetch the confirmed stores and practice vault from the server"
             : panel is CharacterPanel ? "Fetch your confirmed hero summary from the server"
-            : panel is CombatPanel or SkillsPanel or GuildPanel or QuestsPanel or EventsPanel or MapPanel or SettingsPanel ? "Verify this account with the server"
+            : panel is SkillsPanel ? "Confirm this account with the server (read-only)"
+            : panel is CombatPanel or GuildPanel or QuestsPanel or EventsPanel or MapPanel or SettingsPanel ? "Verify this account with the server"
             : "Fetch the confirmed stores and research from the server";
         App.SetScene(SceneFor(id));
         SetDetail(null);
@@ -506,7 +508,8 @@ public partial class AppShell : Control
     public Task<ApiResult> RefreshCombat() =>
         CheckAccount(Combat, on => CombatRefreshing = on, r => LastCombatRead = r);
 
-    /// <summary>Checks sign-in from Skills with GET /me. The skill catalog is independent of this read.</summary>
+    /// <summary>Refreshes Skills with GET /me and the login token. Only a confirmed same-account reply changes the skill
+    /// cards' status lines; the skill catalog is independent of this read.</summary>
     public Task<ApiResult> RefreshSkills() =>
         CheckAccount(Skills, on => SkillsRefreshing = on, r => LastSkillsRead = r);
 

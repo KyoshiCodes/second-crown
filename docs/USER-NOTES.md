@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Clearer Skills page with a new Fishing skill (Godot client)
+
+- **Skills** now starts with an **Account check** card that shows when the server last confirmed your sign-in, with a **Refresh** button beside it.
+- Each skill has its own card with a small moving icon, a title and a short description. **Fishing** is new: a little fish jumps back and forth over the water.
+- Every card shows **Level —** and **— XP** for now, because skill XP is not saved on the server yet. A dark line at the bottom of each card says when it was last checked.
+- Press **Refresh** on the page or **Refresh skills** in the footer. The cards change only after the server confirms. If the server can't be reached, the last confirmed time stays and the reason is shown.
+
 ## 2026-12-03 — Clearer Combat previews
 
 - **Preview** switches between Forest and Mountain pass scenery. The mountain trail is clearer, and the campfire, sword, shield and banner move more gently.

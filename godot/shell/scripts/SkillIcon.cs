@@ -9,6 +9,7 @@ namespace SecondCrownShell;
 ///   Farming · a sprout sways and spreads its leaves
 ///   Woodcutting · a tree sheds an autumn leaf that drifts down
 ///   Mining · a pickaxe eases toward the rock with two faint sparks
+///   Fishing · a fish leaps from rippling water and splashes back
 ///   Combat · a sword sways on guard with a glint running up the blade
 ///   Research · an open book turns a page
 /// In Snowy night sparse flakes drift near the edges of the well. Motion advances at most 30 times per second (the backdrop's
@@ -46,6 +47,8 @@ public partial class SkillIcon : Control
     private static readonly Color Parchment = new(0.96f, 0.91f, 0.78f);
     private static readonly Color Ink = new(0.45f, 0.35f, 0.26f);
     private static readonly Color Spark = new(1.00f, 0.88f, 0.42f);
+    private static readonly Color FishScale = new(0.74f, 0.90f, 1.00f);
+    private static readonly Color Water = new(0.32f, 0.60f, 0.86f);
 
     /// <summary>The icon's main mark, the colour the readability check holds against the well.</summary>
     public Color KeyColor => Kind switch
@@ -53,6 +56,7 @@ public partial class SkillIcon : Control
         SkillsView.Kind.Farming => Leaf,
         SkillsView.Kind.Woodcutting => Canopy,
         SkillsView.Kind.Mining => Steel,
+        SkillsView.Kind.Fishing => FishScale,
         SkillsView.Kind.Combat => Steel,
         _ => Parchment,
     };
@@ -102,6 +106,7 @@ public partial class SkillIcon : Control
             case SkillsView.Kind.Farming: DrawSprout(); break;
             case SkillsView.Kind.Woodcutting: DrawTree(); break;
             case SkillsView.Kind.Mining: DrawPickaxe(); break;
+            case SkillsView.Kind.Fishing: DrawFish(); break;
             case SkillsView.Kind.Combat: DrawSword(); break;
             default: DrawBook(); break;
         }
@@ -174,6 +179,50 @@ public partial class SkillIcon : Control
                 var dir = Vector2.Up.Rotated(-0.50f + i * 0.85f);
                 DrawCircle(hit + dir * k * 0.11f * s, Mathf.Max(1f, 0.018f * s), new Color(Spark, 0.48f * Mathf.Sin(k * Mathf.Pi)));
             }
+        }
+    }
+
+    private void DrawFish()
+    {
+        float s = S;
+        // Two rippling water lines across the bottom of the well.
+        for (int line = 0; line < 2; line++)
+        {
+            float y = 0.74f + line * 0.09f;
+            var pts = new Vector2[9];
+            for (int i = 0; i < pts.Length; i++)
+            {
+                float x = 0.14f + i * 0.09f;
+                pts[i] = U(x, y + Mathf.Sin(_time * 2.0f + x * 11f + line * 1.3f) * 0.012f);
+            }
+            DrawPolyline(pts, line == 0 ? Water : Water.Darkened(0.20f), Mathf.Max(1.5f, 0.035f * s), true);
+        }
+        // The fish leaps over the water one way, turns, and leaps back; it is mid-air for the whole loop so the mark is
+        // always drawn.
+        float phase = Frac(_time / 7.2f);
+        bool back = phase >= 0.5f;
+        float leg = back ? (phase - 0.5f) * 2f : phase * 2f;
+        float k = Mathf.SmoothStep(0f, 1f, leg);
+        float dir = back ? -1f : 1f;
+        float x0 = back ? Mathf.Lerp(0.72f, 0.28f, k) : Mathf.Lerp(0.28f, 0.72f, k);
+        float y0 = 0.64f - Mathf.Sin(k * Mathf.Pi) * 0.34f;
+        float angle = dir * Mathf.Lerp(-0.75f, 0.75f, k);
+        DrawSetTransform(U(x0, y0), angle, new Vector2(dir, 1f));
+        float L = 0.17f * s, H = 0.075f * s;
+        DrawColoredPolygon(new[] { new Vector2(L, 0), new Vector2(L * 0.35f, -H), new Vector2(-L * 0.45f, -H * 0.80f),
+            new Vector2(-L * 0.75f, 0), new Vector2(-L * 0.45f, H * 0.80f), new Vector2(L * 0.35f, H) }, FishScale);
+        float flick = Mathf.Sin(_time * 7f) * 0.20f * H;
+        DrawColoredPolygon(new[] { new Vector2(-L * 0.70f, 0), new Vector2(-L * 1.10f, -H + flick), new Vector2(-L * 1.10f, H + flick) }, FishScale);
+        DrawCircle(new Vector2(L * 0.55f, -H * 0.20f), Mathf.Max(1f, 0.018f * s), Ink);
+        DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+        // A small splash where it left the water.
+        if (leg < 0.22f)
+        {
+            float p = leg / 0.22f;
+            float takeoff = back ? 0.72f : 0.28f;
+            for (int i = -1; i <= 1; i += 2)
+                DrawCircle(U(takeoff + i * p * 0.08f, 0.70f - Mathf.Sin(p * Mathf.Pi) * 0.08f), Mathf.Max(1f, 0.02f * s),
+                    new Color(Colors.White, 0.45f * (1f - p)));
         }
     }
 

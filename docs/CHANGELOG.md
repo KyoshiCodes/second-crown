@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-03 — Godot shell Skills cards and living skill icons
+
+- **Layout** (`godot/shell/scripts/SkillsPanel.cs`). Skills is now a scrolling page like Combat: the **Account check** card moves to the top with **Last confirmed sign-in** and a green **Refresh** button, followed by a **Skills** heading and a 3-column grid of skill cards.
+- **Skill cards.** Six cards: Farming, Woodcutting, Mining, **Fishing** (new), Combat and Research. Each shows a 64 px living icon, a gold title, a short description, **Level —** beside an empty XP bar and **— XP**, and a dark status inset: **XP unavailable · not checked yet** or **XP unavailable · checked at 04:02:37**. Cards have no buttons and send nothing.
+- **Living skill icons** (`SkillIcon.cs`). New **Fishing** motif: a silver fish leaps in an arc over two rippling water lines, turns and leaps back, with a small splash at take-off; it stays fully drawn for the whole loop. The other five motifs are unchanged. All six share the opaque gold-rimmed well, two faint flakes in Snowy night, the 30 redraws per second cap and pause while hidden.
+- **Confirmation.** The panel **Refresh** and the footer **Refresh skills** (renamed from **Check sign-in**) send the login Bearer token on read-only `GET /me`. Only a dated HTTP 200 for the same account changes the confirmed time and every card's status line. Pending and failed reads keep the last confirmation and say why. Skill XP is not on the server, so level and XP stay **—**.
+- **Check.** The Skills step checks six cards (title, description, icon kind and size, no buttons), **Level —**/**— XP**/empty bars, that every inset line stays unconfirmed while pending, changes only with the confirmed reply and survives an outage and a footer refresh, and the `StatusLine` fixture. The style pass also measures each status inset. Godot 4.7.2 passed all 699 windowed checks against local Node. Skill cards measured 7.6:1 in Day and 8.3:1 in Snowy night, status insets 9.4:1 and 10.4:1, the Fishing mark 14.4:1 or better, and all six icons stayed at 29 redraws per second. The login, Home, Research, Bank, Inventory, Character, Combat, Guild, Quests, Events, Map and Settings checks pass unchanged. `packages/*`, `server/`, `godot/buildings/` and `godot/core/` are untouched.
+
 ## 2026-12-03 — Godot shell Combat contrast and sign-in feedback
 
 - Zone descriptions sit in dark insets, and **Preview** keeps its local selection and gold highlight. The fight cards keep their **Soon** labels through account checks.
