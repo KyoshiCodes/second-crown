@@ -1,3 +1,9 @@
+## 2026-12-03 — Shell Skills contrast and sign-in feedback
+
+- **Panel.** `SkillsPanel.SkillCard` builds static level, track and XP labels inside `SkillDetails<Kind>`, with a fixed `XP unavailable` caption. The wider track uses the existing `XpBar` style.
+- **Read.** `OnViewChanged` updates `SkillsConfirmed`, the button and request feedback from the existing `SkillsView`. Both **Check sign-in** controls call `RefreshSkills` with the login Bearer token. Account checks leave the skill cards alone.
+- **Icons and check.** Fishing uses a 10-second shallow leap and return. `SkillIcon` softens its splash, falling leaf, sparks, sword glint and Snowy night flakes. The windowed check samples insets, XP labels and track edges and preserves the preview through pending, confirmed and failed reads.
+
 ## 2026-12-03 — Shell Combat contrast and sign-in feedback
 
 - **Panel.** `ZoneDetails_<zone>` holds the scenery description. `FightDetails_<id>` holds the static **Soon** label. `CombatConfirmed` is the sole in-panel source for the last sign-in time, and `CombatReadStatus` presents pending and failed check feedback.

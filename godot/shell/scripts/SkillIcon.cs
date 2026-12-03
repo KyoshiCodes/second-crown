@@ -143,14 +143,14 @@ public partial class SkillIcon : Control
         DrawCircle(U(0.64f, 0.45f), 0.15f * S * breathe, Canopy.Darkened(0.12f));
         DrawCircle(U(0.50f, 0.33f), 0.21f * S * breathe, Canopy);
         // One autumn leaf drifting down from the canopy's edge.
-        float t = Frac(_time / 4.6f);
+        float t = Frac(_time / 6.2f);
         float alpha = Mathf.SmoothStep(0f, 0.16f, t) * (1f - Mathf.SmoothStep(0.75f, 1f, t));
         var p = U(0.66f + t * 0.12f + Mathf.Sin(t * Mathf.Tau) * 0.045f, 0.48f + t * 0.33f);
         float angle = Mathf.Sin(t * Mathf.Tau) * 0.50f;
         DrawSetTransform(p, angle, Vector2.One);
         float r = 0.06f * S;
         DrawColoredPolygon(new[] { new Vector2(0, -r), new Vector2(r * 0.6f, 0), new Vector2(0, r), new Vector2(-r * 0.6f, 0) },
-            new Color(Autumn, 0.58f * alpha));
+            new Color(Autumn, 0.36f * alpha));
         DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
     }
 
@@ -159,7 +159,7 @@ public partial class SkillIcon : Control
         DrawColoredPolygon(new[] { U(0.52f, 0.86f), U(0.58f, 0.62f), U(0.72f, 0.56f), U(0.88f, 0.66f), U(0.90f, 0.86f) }, Rock);
         DrawPolyline(new[] { U(0.62f, 0.70f), U(0.70f, 0.66f), U(0.76f, 0.74f) }, Rock.Darkened(0.35f), 1.5f, true);
         // Ease through a small swing and rest on the rock.
-        float t = Frac(_time / 3.0f);
+        float t = Frac(_time / 4.5f);
         float swing = Mathf.SmoothStep(0f, 0.50f, t) * (1f - Mathf.SmoothStep(0.50f, 0.78f, t));
         float angle = Mathf.Lerp(0.95f, 0.25f, swing);
         var pivot = U(0.26f, 0.84f);
@@ -177,7 +177,7 @@ public partial class SkillIcon : Control
             for (int i = 0; i < 2; i++)
             {
                 var dir = Vector2.Up.Rotated(-0.50f + i * 0.85f);
-                DrawCircle(hit + dir * k * 0.11f * s, Mathf.Max(1f, 0.018f * s), new Color(Spark, 0.48f * Mathf.Sin(k * Mathf.Pi)));
+                DrawCircle(hit + dir * k * 0.11f * s, Mathf.Max(1f, 0.018f * s), new Color(Spark, 0.26f * Mathf.Sin(k * Mathf.Pi)));
             }
         }
     }
@@ -193,25 +193,25 @@ public partial class SkillIcon : Control
             for (int i = 0; i < pts.Length; i++)
             {
                 float x = 0.14f + i * 0.09f;
-                pts[i] = U(x, y + Mathf.Sin(_time * 2.0f + x * 11f + line * 1.3f) * 0.012f);
+                pts[i] = U(x, y + Mathf.Sin(_time * 1.35f + x * 11f + line * 1.3f) * 0.008f);
             }
             DrawPolyline(pts, line == 0 ? Water : Water.Darkened(0.20f), Mathf.Max(1.5f, 0.035f * s), true);
         }
-        // The fish leaps over the water one way, turns, and leaps back; it is mid-air for the whole loop so the mark is
-        // always drawn.
-        float phase = Frac(_time / 7.2f);
+        // Keep the fish outlined above the ripples throughout a shallow leap and return.
+        const float left = 0.32f, right = 0.68f;
+        float phase = Frac(_time / 10f);
         bool back = phase >= 0.5f;
         float leg = back ? (phase - 0.5f) * 2f : phase * 2f;
         float k = Mathf.SmoothStep(0f, 1f, leg);
         float dir = back ? -1f : 1f;
-        float x0 = back ? Mathf.Lerp(0.72f, 0.28f, k) : Mathf.Lerp(0.28f, 0.72f, k);
-        float y0 = 0.64f - Mathf.Sin(k * Mathf.Pi) * 0.34f;
-        float angle = dir * Mathf.Lerp(-0.75f, 0.75f, k);
+        float x0 = back ? Mathf.Lerp(right, left, k) : Mathf.Lerp(left, right, k);
+        float y0 = 0.64f - Mathf.Sin(k * Mathf.Pi) * 0.18f;
+        float angle = dir * Mathf.Lerp(-0.34f, 0.34f, k);
         DrawSetTransform(U(x0, y0), angle, new Vector2(dir, 1f));
         float L = 0.17f * s, H = 0.075f * s;
         DrawColoredPolygon(new[] { new Vector2(L, 0), new Vector2(L * 0.35f, -H), new Vector2(-L * 0.45f, -H * 0.80f),
             new Vector2(-L * 0.75f, 0), new Vector2(-L * 0.45f, H * 0.80f), new Vector2(L * 0.35f, H) }, FishScale);
-        float flick = Mathf.Sin(_time * 7f) * 0.20f * H;
+        float flick = Mathf.Sin(_time * 4.2f) * 0.13f * H;
         DrawColoredPolygon(new[] { new Vector2(-L * 0.70f, 0), new Vector2(-L * 1.10f, -H + flick), new Vector2(-L * 1.10f, H + flick) }, FishScale);
         DrawCircle(new Vector2(L * 0.55f, -H * 0.20f), Mathf.Max(1f, 0.018f * s), Ink);
         DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
@@ -219,17 +219,17 @@ public partial class SkillIcon : Control
         if (leg < 0.22f)
         {
             float p = leg / 0.22f;
-            float takeoff = back ? 0.72f : 0.28f;
+            float takeoff = back ? right : left;
             for (int i = -1; i <= 1; i += 2)
                 DrawCircle(U(takeoff + i * p * 0.08f, 0.70f - Mathf.Sin(p * Mathf.Pi) * 0.08f), Mathf.Max(1f, 0.02f * s),
-                    new Color(Colors.White, 0.45f * (1f - p)));
+                    new Color(Colors.White, 0.24f * (1f - p)));
         }
     }
 
     private void DrawSword()
     {
         float s = S;
-        float bob = Mathf.Sin(_time * 1.0f) * 0.04f;
+        float bob = Mathf.Sin(_time * 0.75f) * 0.026f;
         DrawSetTransform(U(0.5f, 0.52f), Mathf.Pi / 4f + bob, Vector2.One);
         DrawColoredPolygon(new[] { new Vector2(-0.045f * s, 0.10f * s), new Vector2(-0.045f * s, -0.36f * s), new Vector2(0, -0.44f * s),
             new Vector2(0.045f * s, -0.36f * s), new Vector2(0.045f * s, 0.10f * s) }, Steel);
@@ -243,7 +243,7 @@ public partial class SkillIcon : Control
             float k = t / 0.45f;
             var p = new Vector2(0, Mathf.Lerp(0.06f, -0.38f, k) * s);
             float a = Mathf.Sin(k * Mathf.Pi);
-            DrawCircle(p, 0.038f * s, new Color(Colors.White, 0.30f * a), antialiased: true);
+            DrawCircle(p, 0.028f * s, new Color(Colors.White, 0.17f * a), antialiased: true);
         }
         DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
     }
@@ -261,7 +261,7 @@ public partial class SkillIcon : Control
             DrawLine(U(0.56f, y + 0.035f), U(0.80f, y), Ink, 1f, true);
         }
         // A page lifts from the right and settles on the left, then the book rests.
-        float t = Frac(_time / 4.8f);
+        float t = Frac(_time / 6.8f);
         if (t < 0.4f)
         {
             float p = Mathf.SmoothStep(0f, 1f, t / 0.4f);
@@ -284,7 +284,7 @@ public partial class SkillIcon : Control
             float x = 0.09f + i * 0.82f + Mathf.Sin(_time * 0.7f + i * 1.7f) * 0.009f;
             float t = Frac(_time * 0.065f + i * 0.41f);
             float y = 0.12f + t * 0.75f;
-            DrawCircle(U(x, y), Mathf.Max(0.8f, 0.015f * S), new Color(0.92f, 0.95f, 1f, 0.30f * Mathf.Sin(t * Mathf.Pi)));
+            DrawCircle(U(x, y), Mathf.Max(0.8f, 0.015f * S), new Color(0.92f, 0.95f, 1f, 0.14f * Mathf.Sin(t * Mathf.Pi)));
         }
     }
 }

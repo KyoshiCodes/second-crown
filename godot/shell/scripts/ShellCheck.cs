@@ -890,34 +890,32 @@ public partial class ShellCheck : Node
         bool XpPreview() => SkillsView.All.All(skill =>
             shell.FindChild("SkillLevel" + skill.Kind, recursive: true, owned: false) is Label { Text: SkillsView.LevelLine } &&
             shell.FindChild("SkillXpText" + skill.Kind, recursive: true, owned: false) is Label { Text: SkillsView.XpCaption } &&
+            shell.FindChild("SkillProgress" + skill.Kind, recursive: true, owned: false) is Label { Text: SkillsView.ProgressUnavailable } &&
             shell.FindChild("SkillXp" + skill.Kind, recursive: true, owned: false) is ProgressBar { Value: 0 } bar && bar.IsVisibleInTree());
-        // Every card's inset line follows the one confirmed check, never a pending or failed read.
-        bool CardStatuses(string text) => SkillsView.All.All(skill =>
-            shell.FindChild("SkillProgress" + skill.Kind, recursive: true, owned: false) is Label l && l.Text == text);
-        string CheckedLine(long at) => $"XP unavailable · checked at {ShellTheme.Clock(at)}";
         var lastCheck = (Label)shell.FindChild("SkillsConfirmed", recursive: true, owned: false);
         Expect(_app.Backdrop.Scene == BackdropScene.Skills && !shell.Skills.HasView && !shell.Busy &&
             _app.Api.RequestsStarted == requests && SkillsView.All.Count == 6 && AllCards() &&
-            lastCheck.Text == "Not checked yet" && CardStatuses(SkillsView.Unconfirmed),
+            lastCheck.Text == "Not checked yet",
             "Skills opens six skill cards (title, description, living icon) without a request");
         Expect(XpPreview(), "every card shows Level —, an empty XP bar and — XP before a confirmed read");
         Expect(SkillsView.All.All(skill => shell.FindChild("Skill" + skill.Kind, recursive: true, owned: false) is Control c &&
                 c.FindChildren("*", "Button", true, false).Count == 0),
-            "skill cards carry no action buttons; only Refresh talks to the server");
+            "skill cards carry no action buttons; only Check sign-in talks to the server");
 
         Click(shell, "SkillsRefresh");
         Expect(shell.SkillsRefreshing && !shell.Skills.HasView && AllCards() && _app.Api.RequestsStarted == requests + 1 &&
-            lastCheck.Text == "Not checked yet" && CardStatuses(SkillsView.Unconfirmed) &&
-            shell.FindChild("SkillsRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
-            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh skills" },
-            "both Skills Refresh controls wait for the account reply and the cards keep their status");
+            lastCheck.Text == "Not checked yet" &&
+            shell.FindChild("SkillsReadStatus", recursive: true, owned: false) is Label { Visible: true, Text: "Checking sign-in with the server…" } &&
+            shell.FindChild("SkillsRefresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Check sign-in" } &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Check sign-in" },
+            "both Skills sign-in controls wait for the account reply");
         Expect(XpPreview(), "a pending Skills read leaves the level, XP lines and bars alone");
         await WaitForIdle(shell);
         Expect(shell.LastSkillsRead is { IsOk: true, ServerDateMs: > 0 } reply && shell.Skills.HasView &&
             ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && AllCards() &&
             shell.Skills.ConfirmedAtMs == reply.ServerDateMs &&
-            lastCheck.Text == ShellTheme.Clock(reply.ServerDateMs) && CardStatuses(CheckedLine(reply.ServerDateMs)),
-            "the same-account reply updates the Skills check time and every card's status line");
+            lastCheck.Text == ShellTheme.Clock(reply.ServerDateMs),
+            "the same-account reply updates the Skills account check time");
         Expect(XpPreview(), "a confirmed sign-in leaves the unavailable level and XP intact");
 
         long confirmed = shell.Skills.ConfirmedAtMs;
@@ -925,16 +923,16 @@ public partial class ShellCheck : Node
         var down = await shell.RefreshSkills();
         _app.Api.SetBase(_url);
         Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Skills.ConfirmedAtMs == confirmed && AllCards() &&
-            lastCheck.Text == ShellTheme.Clock(confirmed) && CardStatuses(CheckedLine(confirmed)) &&
+            lastCheck.Text == ShellTheme.Clock(confirmed) &&
             shell.FindChild("SkillsReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
             status.Text.Contains("last confirmed sign-in time") && XpPreview(),
-            "outage preserves the Skills check time and card status lines, and explains why");
+            "outage preserves the Skills check time and previews, and explains why");
         Click(shell, "Refresh");
-        Expect(shell.SkillsRefreshing && shell.Skills.ConfirmedAtMs == confirmed && CardStatuses(CheckedLine(confirmed)),
+        Expect(shell.SkillsRefreshing && shell.Skills.ConfirmedAtMs == confirmed && lastCheck.Text == ShellTheme.Clock(confirmed) && XpPreview(),
             "footer refresh keeps the last check until the reply");
         await WaitForIdle(shell);
         Expect(shell.LastSkillsRead?.IsOk == true && shell.Skills.ConfirmedAtMs >= confirmed && AllCards() && XpPreview() &&
-            CardStatuses(CheckedLine(shell.Skills.ConfirmedAtMs)),
+            lastCheck.Text == ShellTheme.Clock(shell.Skills.ConfirmedAtMs),
             "the footer confirms sign-in and preserves the skill catalog and preview");
         Expect(shell.View.ConfirmedAtMs == research && shell.Combat.ConfirmedAtMs == combat && shell.Ledger.Revision == ledger,
             "Skills reads leave stores, research, Combat's sign-in check and the ledger alone");
@@ -947,7 +945,6 @@ public partial class ShellCheck : Node
         Expect(!gate.Apply(Reply("someone-else", now), me) && !gate.Apply(Reply(me, 0), me) &&
             !gate.Apply(Reply(me, now, ApiOutcome.Refused, 403), me) && !gate.HasView,
             "Skills ignores other accounts, undated and refused replies");
-        Expect(SkillsView.StatusLine(gate) == SkillsView.Unconfirmed, "an unconfirmed Skills view says XP has not been checked yet");
         Expect(gate.Apply(Reply(me, now), me) && gate.ConfirmedAtMs == now &&
             !gate.Apply(Reply("someone-else", now + 1000), me) && gate.ConfirmedAtMs == now,
             "a complete account reply confirms and a later mismatched reply preserves the time");
@@ -1906,7 +1903,7 @@ public partial class ShellCheck : Node
                     foreach (var skill in SkillsView.All)
                     {
                         ExpectReadable(shell, "Skill" + skill.Kind, $"{skill.Name} card ({style})");
-                        ExpectReadable(shell, "SkillDetails" + skill.Kind, $"{skill.Name} status inset ({style})", inset: 4f);
+                        ExpectReadable(shell, "SkillDetails" + skill.Kind, $"{skill.Name} XP inset ({style})", inset: 4f);
                         ExpectReadableSkillProgress(shell, skill, style);
                     }
                     ExpectReadable(shell, "SkillsStatus", $"Skills sign-in card ({style})");
@@ -2007,8 +2004,9 @@ public partial class ShellCheck : Node
             shell.FindChild("SkillXp" + skill.Kind, recursive: true, owned: false) is not ProgressBar bar ||
             shell.FindChild("SkillXpText" + skill.Kind, recursive: true, owned: false) is not Label xp ||
             shell.FindChild("SkillLevel" + skill.Kind, recursive: true, owned: false) is not Label progress ||
-            shell.FindChild("Skill" + skill.Kind, recursive: true, owned: false) is not PanelContainer card ||
-            card.GetThemeStylebox("panel") is not StyleBoxFlat cardStyle || bar.GetThemeStylebox("fill") is not StyleBoxFlat fill)
+            shell.FindChild("SkillProgress" + skill.Kind, recursive: true, owned: false) is not Label unavailable ||
+            shell.FindChild("SkillDetails" + skill.Kind, recursive: true, owned: false) is not PanelContainer inset ||
+            inset.GetThemeStylebox("panel") is not StyleBoxFlat insetStyle || bar.GetThemeStylebox("fill") is not StyleBoxFlat fill)
         {
             Expect(false, $"{skill.Name} XP ({style}): no track or labels to measure");
             return;
@@ -2023,12 +2021,13 @@ public partial class ShellCheck : Node
         // The top edge can land on a fractional pixel when the bar is centered beside its label.
         float rim = Mathf.Max(Luminance(_lastShot.GetPixel(x, top)), Luminance(_lastShot.GetPixel(x, top + 1)));
         float track = Luminance(_lastShot.GetPixel(x, center));
-        float cardFill = Luminance(cardStyle.BgColor);
-        float rimContrast = (rim + 0.05f) / (Mathf.Max(track, cardFill) + 0.05f);
+        float insetFill = Luminance(insetStyle.BgColor);
+        float rimContrast = (rim + 0.05f) / (Mathf.Max(track, insetFill) + 0.05f);
         float fillContrast = (Luminance(fill.BgColor) + 0.05f) / (track + 0.05f);
-        float labelContrast = (Mathf.Min(Luminance(xp.GetThemeColor("font_color")),
-            Luminance(progress.GetThemeColor("font_color"))) + 0.05f) / (cardFill + 0.05f);
-        Expect(bar.Value == 0 && rect.Size.Y >= 12f && rimContrast >= 3f && fillContrast >= 3f && labelContrast >= 4.5f,
+        float labelLight = Mathf.Min(Luminance(unavailable.GetThemeColor("font_color")),
+            Mathf.Min(Luminance(xp.GetThemeColor("font_color")), Luminance(progress.GetThemeColor("font_color"))));
+        float labelContrast = (labelLight + 0.05f) / (insetFill + 0.05f);
+        Expect(bar.Value == 0 && rect.Size.X >= 120f && rect.Size.Y >= 12f && rimContrast >= 3f && fillContrast >= 3f && labelContrast >= 4.5f,
             $"{skill.Name} XP ({style}): rim {rimContrast:0.0}:1, fill palette {fillContrast:0.0}:1, text {labelContrast:0.0}:1");
     }
 

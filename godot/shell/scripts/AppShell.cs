@@ -336,15 +336,13 @@ public partial class AppShell : Control
             BankPanel => "Refresh ledger",
             InventoryPanel => "Refresh inventory",
             CharacterPanel => "Refresh character",
-            SkillsPanel => "Refresh skills",
-            CombatPanel or GuildPanel or QuestsPanel or EventsPanel or MapPanel or SettingsPanel => "Check sign-in",
+            CombatPanel or SkillsPanel or GuildPanel or QuestsPanel or EventsPanel or MapPanel or SettingsPanel => "Check sign-in",
             _ => "Refresh",
         };
         _refresh.TooltipText = panel is BankPanel ? "Fetch the confirmed practice ledger from the server"
             : panel is InventoryPanel ? "Fetch the confirmed stores and practice vault from the server"
             : panel is CharacterPanel ? "Fetch your confirmed hero summary from the server"
-            : panel is SkillsPanel ? "Confirm this account with the server (read-only)"
-            : panel is CombatPanel or GuildPanel or QuestsPanel or EventsPanel or MapPanel or SettingsPanel ? "Verify this account with the server"
+            : panel is CombatPanel or SkillsPanel or GuildPanel or QuestsPanel or EventsPanel or MapPanel or SettingsPanel ? "Verify this account with the server"
             : "Fetch the confirmed stores and research from the server";
         App.SetScene(SceneFor(id));
         SetDetail(null);

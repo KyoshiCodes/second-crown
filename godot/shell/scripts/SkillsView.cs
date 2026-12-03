@@ -23,18 +23,9 @@ public sealed class SkillsView : IAccountCheck
         new(Kind.Research, "Research", "Study at the royal library", "Read old tomes to unlock new crafts."),
     };
 
-    /// <summary>
-    /// Visual fill (0..1) for the empty XP preview.
-    /// </summary>
-    public static float XpFraction(Kind kind) => 0f;
-
     public const string LevelLine = "Level —";
     public const string XpCaption = "— XP";
-    public const string Unconfirmed = "XP unavailable · not checked yet";
-
-    /// <summary>The line inside every skill card's dark inset. It changes only when a confirmed check replaces the view.</summary>
-    public static string StatusLine(IAccountCheck view) =>
-        view.HasView ? $"XP unavailable · checked at {ShellTheme.Clock(view.ConfirmedAtMs)}" : Unconfirmed;
+    public const string ProgressUnavailable = "XP unavailable";
 
     /// <summary>Server time (HTTP Date) of the last confirmed check (0 = never).</summary>
     public long ConfirmedAtMs { get; private set; }

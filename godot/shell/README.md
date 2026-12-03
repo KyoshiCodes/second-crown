@@ -34,7 +34,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
 Panels (plain C# nodes inside the shell): `CharacterPanel` (hero card with a `HeroPortrait` living portrait and Account, Motto and Crest cards with `CharacterIcon` living icons, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards with short descriptions for stores and vault items, with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (ledger cards with `InkPip` living ink pips, with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (account check, zone cards with `ZoneIcon` living icons and
-fight cards with `CombatIcon` living icons, all with confirmed status, with `CombatView`), `SkillsPanel` (account check and six skill cards with `SkillIcon` living icons, descriptions, Level/XP lines and confirmed status insets, with `SkillsView`), `GuildPanel` (status line and placeholder roster cards with `GuildBanner` living banners, with `GuildView`), `QuestsPanel` (account check and placeholder quest cards with `QuestScroll` living scrolls, with `QuestsView`), `EventsPanel` (account check and placeholder notice cards with `EventOmen` living omens, with `EventsView`), `MapPanel` (account check and placeholder region cards with `RegionIcon` living region icons, with `MapView`), and `PlaceholderPanel` (a generic "coming soon" panel, currently unused). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
+fight cards with `CombatIcon` living icons, with `CombatView`), `SkillsPanel` (account check with `SkillsView`, and six skill previews with `SkillIcon` living icons, descriptions and XP insets), `GuildPanel` (status line and placeholder roster cards with `GuildBanner` living banners, with `GuildView`), `QuestsPanel` (account check and placeholder quest cards with `QuestScroll` living scrolls, with `QuestsView`), `EventsPanel` (account check and placeholder notice cards with `EventOmen` living omens, with `EventsView`), `MapPanel` (account check and placeholder region cards with `RegionIcon` living region icons, with `MapView`), and `PlaceholderPanel` (a generic "coming soon" panel, currently unused). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
 ## Living backgrounds
@@ -216,7 +216,7 @@ the main mark to 4.5:1 against the well and accents to 3:1 against their surroun
 | Farming | A sprout sways and spreads its leaves |
 | Woodcutting | A leaf slowly drifts from the tree |
 | Mining | A pickaxe eases toward the rock with a faint pair of sparks |
-| Fishing | A silver fish leaps over rippling water, turns and leaps back with a small splash |
+| Fishing | A silver fish makes a slow, shallow leap over gentle ripples and returns with a faint splash |
 | Combat | A sword tilts slightly and catches a soft glint |
 | Research | An open book slowly turns a page |
 
@@ -331,13 +331,11 @@ Confirming clears the saved account and token and leaves the server address and 
   read-only `GET /me`. It applies a dated HTTP 200 reply for the same account ID with a nonblank name and type.
   Motto and crest must be strings when present. Pending or failed reads leave the profile and portrait banner as
   last confirmed and show separate feedback. A 401 returns to sign-in. Level, Might, Guard and Renown are marked as a stats preview.
-- **Skills** under **Training** opens with **Account check**: **Last confirmed sign-in** and a green **Refresh**.
-  Below it six skill cards — Farming, Woodcutting, Mining, Fishing, Combat and Research — each show a living icon,
-  a gold title, a short description, **Level —** beside an outlined empty XP bar and **— XP**, and a dark inset that
-  reads **XP unavailable · not checked yet** or **XP unavailable · checked at 04:02:37**. **Refresh** on the card or
-  **Refresh skills** in the footer sends the login Bearer token on read-only `GET /me`. Only a dated HTTP 200 reply
-  for the same account changes the confirmed time and every inset line. Pending or failed reads preserve the last
-  confirmation, and a 401 returns to sign-in. Level and XP stay **—** until the server keeps skill XP.
+- **Skills** under **Training** has six previews for Farming, Woodcutting, Mining, Fishing, Combat and Research.
+  Each shows a living icon and an inset with **Level —**, **— XP**, a wider empty track and **XP unavailable**.
+  **Check sign-in** in the panel or footer sends the login Bearer token on read-only `GET /me`. A dated HTTP 200
+  reply for the same account updates **Last confirmed sign-in**. Pending or failed reads keep that time visible,
+  and a 401 returns to sign-in. The skill previews stay fixed until the server provides progress.
 - **Guild** has a **Roster preview** with **Members**, **Invitations** and **Member ranks** cards and living banners.
   The cards are fixed previews. Treasury and Halls remain in the planned section. **Check sign-in**
   in the panel or footer refreshes the login account through read-only `GET /me` with the Bearer token. HTTP 200
@@ -408,8 +406,8 @@ For Character it checks the unconfirmed first view, reply validation, a profile 
 and pending and outage retention. It checks that only the confirmed Motto and Crest edits light their rims and that
 leaving the panel clears them. It verifies card, inset, icon detail and portrait contrast and redraws in both styles,
 and scrolls to the stats preview before measuring it.
-For Skills it checks sign-in confirmation, outage retention and the unchanged XP preview. It measures the bar
-outline and label contrast alongside card and icon readability in both styles. For Guild
+For Skills it checks both sign-in controls, outage retention and that the six XP previews stay fixed. It measures
+the inset, track outline and labels alongside card and icon contrast in both styles. For Guild
 it checks account confirmation, roster-card retention through refresh and outage, and the card, cloth and trim
 contrast and redraw caps in both styles. For Quests it checks the first view, both sign-in controls, outage retention
 and the unchanged preview cards. It measures the rendered parchment, ink and seals and the scroll redraw cap in

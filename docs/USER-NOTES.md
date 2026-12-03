@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Clearer Skills progress previews
+
+- Each skill card groups **Level —**, **— XP** and an empty track in a dark inset. Progress is unavailable in the shell. The Fishing leap is gentler, and sparks, glints and flakes are softer.
+- Use **Check sign-in** in the panel or footer. A successful reply updates the time in **Account check**. Pending or failed checks keep the previous time visible, and the skill previews stay in place.
+
 ## 2026-12-03 — Clearer Skills page with a new Fishing skill (Godot client)
 
 - **Skills** now starts with an **Account check** card that shows when the server last confirmed your sign-in, with a **Refresh** button beside it.

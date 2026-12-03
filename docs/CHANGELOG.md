@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-03 — Godot shell Skills contrast and sign-in feedback
+
+- Each skill groups its unavailable level, XP and wider empty track in one dark inset. The account card shows the single confirmed sign-in time.
+- Both refresh controls read **Check sign-in**. A confirmed same-account reply updates the timestamp. Pending checks and outages retain the previous confirmation and all six previews.
+- Fishing has a shallower, slower leap, softer ripples and a fainter splash. The other skill effects and Snowy night flakes are quieter. The windowed check measures XP labels and track edges against the inset in both styles.
+- Godot 4.7.2 passed all 723 windowed checks against local Node. XP track outlines measured 5.8:1 in Day and 6.3:1 in Snowy night. The labels measured at least 9.3:1, and the Fishing icon measured at least 14.4:1. All 13 Node regression tests passed, and the server logged zero unexpected errors.
+
 ## 2026-12-03 — Godot shell Skills cards and living skill icons
 
 - **Layout** (`godot/shell/scripts/SkillsPanel.cs`). Skills is now a scrolling page like Combat: the **Account check** card moves to the top with **Last confirmed sign-in** and a green **Refresh** button, followed by a **Skills** heading and a 3-column grid of skill cards.
