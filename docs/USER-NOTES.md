@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Clearer Combat page with fight cards (Godot client)
+
+- The **Combat** page now starts with an **Account check** card that says when the server last confirmed your sign-in, with **Refresh status** beside it.
+- **Zones** still has **Forest** and **Mountain pass**. **Preview** only changes the scenery behind the page.
+- A new **Fights** row shows **Training duel**, **Hold defence** and **Banner raid**, each with a small moving icon: a sword, a shield and a banner. They are marked **Soon** — you cannot start a fight yet.
+- Press **Refresh status** on the page or in the footer. The cards' status lines change only after the server confirms.
+
 ## 2026-12-03 — Character profile and icon polish
 
 - Find the last confirmed profile check on the hero card. The Account, Motto and Crest cards put their values and change status in dark insets.

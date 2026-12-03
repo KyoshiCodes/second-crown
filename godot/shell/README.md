@@ -33,8 +33,8 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/login.tscn` | `LoginScreen.cs` | Centred sign-in modal: server address, game token, or guest. |
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
-Panels (plain C# nodes inside the shell): `CharacterPanel` (hero card with a `HeroPortrait` living portrait and Account, Motto and Crest cards with `CharacterIcon` living icons, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards with short descriptions for stores and vault items, with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (ledger cards with `InkPip` living ink pips, with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone cards with `ZoneIcon` living icons and
-confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, progress lines and placeholder XP bars, with `SkillsView`), `GuildPanel` (status line and placeholder roster cards with `GuildBanner` living banners, with `GuildView`), `QuestsPanel` (account check and placeholder quest cards with `QuestScroll` living scrolls, with `QuestsView`), `EventsPanel` (account check and placeholder notice cards with `EventOmen` living omens, with `EventsView`), `MapPanel` (account check and placeholder region cards with `RegionIcon` living region icons, with `MapView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
+Panels (plain C# nodes inside the shell): `CharacterPanel` (hero card with a `HeroPortrait` living portrait and Account, Motto and Crest cards with `CharacterIcon` living icons, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards with short descriptions for stores and vault items, with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (ledger cards with `InkPip` living ink pips, with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (account check, zone cards with `ZoneIcon` living icons and
+fight cards with `CombatIcon` living icons, all with confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, progress lines and placeholder XP bars, with `SkillsView`), `GuildPanel` (status line and placeholder roster cards with `GuildBanner` living banners, with `GuildView`), `QuestsPanel` (account check and placeholder quest cards with `QuestScroll` living scrolls, with `QuestsView`), `EventsPanel` (account check and placeholder notice cards with `EventOmen` living omens, with `EventsView`), `MapPanel` (account check and placeholder region cards with `RegionIcon` living region icons, with `MapView`), and `PlaceholderPanel` (a generic "coming soon" panel, currently unused). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
 ## Living backgrounds
@@ -108,6 +108,22 @@ self-check holds the silver and parchment to 4.5:1 against the well, and the vis
 
 Snowy night adds one faint flake near each well's edge. Icons redraw at most 30 times per second and pause while
 Combat is hidden. The self-check holds the pine green and the snow cap to 4.5:1 against the well in both styles.
+
+## Living combat icons
+
+`CombatIcon.cs` draws one icon per Combat fight card in a 56 px opaque gold-rimmed well (`CombatPanel.FightIconEdge`),
+the same well as the zone and skill icons.
+
+| Fight | Icon | Motion |
+|---|---|---|
+| Training duel | An upright steel sword with a gold guard and pommel | The sword rocks gently like a salute; a glint runs up the blade |
+| Hold defence | A round steel shield with gold rivets and a bronze-ringed gold boss | The boss swells slowly, as if bracing for a blow |
+| Banner raid | An ivory swallowtail banner with a red chevron on a pole with a gold finial | The cloth ripples, more toward the free edge |
+
+Snowy night adds two faint flakes near the edges of the well. Icons redraw at most 30 times per second and pause
+while Combat is hidden. They are purely visual and send nothing. The self-check holds the steel (sword, shield) and
+ivory (banner) marks to 4.5:1 against the well, and the sword guard, shield boss ring and banner chevron to 3:1
+against what they sit on, in both styles.
 
 ## Living ink pips
 
@@ -301,12 +317,16 @@ Confirming clears the saved account and token and leaves the server address and 
   previous snapshot and time visible. The message beside the refresh button shows progress or an incomplete read.
   The footer reports separate Store and Vault outcomes. Guest vault cards say
   **Requires Discord**. A 401 returns to sign-in before either result is published.
-- **Combat** shows **Forest** and **Mountain pass** cards. Use **Preview** to switch the local scenery. The active
-  card gets a gold frame and reads **Previewing**. The choice lasts for the session and sends zero requests.
+- **Combat** opens with the **Account check** card: **Last confirmed sign-in** and **Refresh status**. Below it,
+  **Zones** shows **Forest** and **Mountain pass** cards (living icon, title, description, status inset, **Preview**).
+  Use **Preview** to switch the local scenery. The active card gets a gold frame and reads **Previewing**. The
+  choice lasts for the session and sends zero requests. **Fights** shows **Training duel**, **Hold defence** and
+  **Banner raid** cards, each with a living sword, shield or banner, a title, a description and a status inset
+  (**Soon · not checked yet** or **Soon · confirmed at 14:02**). Fight cards have no buttons and send nothing.
   **Refresh status** on the Account check card or in the footer sends read-only `GET /me` with the login Bearer
-  token. An HTTP 200 reply for the same account with the server's HTTP `Date` updates the sign-in time on both
-  cards. Pending and failed checks preserve the last confirmation. A 401 returns to sign-in. Hero, Expeditions
-  and Raids are previews until combat routes exist.
+  token. An HTTP 200 reply for the same account with the server's HTTP `Date` updates the sign-in time and every
+  zone and fight card's status line. Pending and failed checks preserve the last confirmation. A 401 returns to
+  sign-in. Fights open when combat routes exist.
 - **Character** under **Training** opens with a portrait, the confirmed name, a title from the account type and crest,
   and one **Last confirmed profile check** time. **Account**, **Motto** and **Crest** each show a living icon and a dark
   inset with the value and the result of the last check. A confirmed change lights that card's icon rim green.
@@ -383,7 +403,10 @@ For Research it presses Start and Claim on Field Drills, checks missing or short
 checks an early refusal and retries a failed claim after the 30-second server timer. It samples every tech card
 and icon mark and the icon redraw cap in both styles. For Combat it checks that Preview sends zero requests,
 including during a pending status check, and keeps the confirmed data. It verifies outage retention, account ID
-and server `Date` validation, and both zones' card and icon contrast and redraws in both styles.
+and server `Date` validation, and both zones' card and icon contrast and redraws in both styles. It checks that the
+three fight cards have a title, description, status line and living icon and no button, that their status lines change
+only with the confirmed check, and scrolls them into view to measure card, inset, icon mark and icon detail contrast and
+redraws in both styles.
 For Character it checks the unconfirmed first view, reply validation, a profile edit on the disposable Node account,
 and pending and outage retention. It checks that only the confirmed Motto and Crest edits light their rims and that
 leaving the panel clears them. It verifies card, inset, icon detail and portrait contrast and redraws in both styles,
@@ -426,7 +449,7 @@ first PowerShell window to stop Node.
 - Map has no region data yet: the Hold, Forest and Hills cards are placeholders until the server has a map route.
 - Events has no event data yet: the Storm, Festival and Raid notices are placeholders until the server has an events route.
 - Quests has no quest data yet: the Tutorial, Daily and Story cards are placeholders until the server has a quest route.
-- Guild has no roster yet: Members shows placeholder cards until the server has a read-only roster route. Combat previews zones and lists planned features.
+- Guild has no roster yet: Members shows placeholder cards until the server has a read-only roster route. Combat previews zones and shows fight cards marked **Soon**.
 - Character stats (Level, Might, Guard, Renown) are placeholders until the server has a hero route.
 - Skills is a training preview. The XP bars are empty placeholders; levels and XP await a server skills route.
 - Bank is read-only: no enrol, list, buy or cancel yet. A guest account has no ledger.

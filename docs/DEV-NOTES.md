@@ -1,3 +1,11 @@
+## 2026-12-03 — Shell Combat zone and fight cards
+
+- **Panel.** `CombatPanel` now derives from `ShellPanel` (title/subtitle overrides) and builds a `ScrollContainer` page: `CombatStatus` (with new `CombatConfirmed`, `CombatRefresh`, `CombatReadStatus`), a `CombatZones` grid and a `CombatFights` grid. Zone cards keep `ZoneCard_<zone>`, `ZoneIcon_<zone>`, `ZoneName_<zone>`, `ZoneStatus_<zone>` and the `ZoneForest`/`ZoneMountain` buttons; the status label now sits in a `Chip` panel `ZoneDetails_<zone>`. Fight cards come from `CombatPanel.Fights`: `FightCard_<id>` with `CombatIcon_<id>`, `FightTitle_<id>`, `FightDescription_<id>` and `FightStatus_<id>` inside `FightDetails_<id>`. `PlaceholderPanel` is no longer used by any panel but is kept.
+- **Status.** `StatusLine(CombatView)` (zones) is unchanged; `FightStatusLine(CombatView)` gives `Soon · confirmed at <clock>` or `Soon · not checked yet`. Both are set only in `OnViewChanged` from `Shell.Combat`, which changes only inside a confirmed `CombatView.Apply`.
+- **Icons.** `CombatIcon` follows `CharacterIcon`: `Kinds` (`Duel`, `Defence`, `Raid`), `Edge` (56 px, `CombatPanel.FightIconEdge`), `Mode`, `KeyColor`, `AccentColor`/`AccentBackgroundColor`, `WellColor` and `MotionStep` cadence. No glow or state.
+- **Read.** Unchanged: `AppShell.RefreshCombat` → `CheckAccount` → `GET /me` with the Bearer token. No new endpoint, no server change.
+- **Check.** `Combat(shell)`'s `CardStatuses` now also requires every fight status to match the same confirmed check, plus a `CombatConfirmed` helper. New `CombatFights(shell, style)` in `Backgrounds` calls `EnsureControlVisible` on `CombatFights`, shoots `combat_fights_<style>`, measures cards, insets, icon marks (4.5:1) and details (3:1), runs `ExpectIconCadence`, scrolls back and asserts no request.
+
 ## 2026-12-03 — Shell Character readability and confirmation polish
 
 - **Panel.** `CharacterConfirmed` is the single profile check time. `CharacterReadStatus` gives progress or failure feedback beside the confirmed summary. `CharacterDetails_<id>` uses the existing `Chip` style for the confirmed value and change line. `OnShown` clears old footer feedback when the shell is idle.
