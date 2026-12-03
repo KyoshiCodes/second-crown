@@ -17,7 +17,7 @@ namespace SecondCrownShell;
 ///   cards with living icons (one Refresh reads stores and vault; each card waits for its own confirmed source) · Research tech cards with living icons: card Start · early claim refused ·
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
 ///   (guest refusal and fixture replies through the confirmation gate; ledger cards with living ink pips) · Combat zone cards with living icons (Select sends nothing;
-///   Refresh status waits for GET /me) · Character hero summary (GET /me) with a living portrait · Skills sign-in check with living icons, progress lines and placeholder XP bars · Guild sign-in check and placeholder roster cards with living banners · Quests
+///   Refresh status waits for GET /me) · Character hero card and Account, Motto and Crest cards (GET /me) with a living portrait and living icons · Skills sign-in check with living icons, progress lines and placeholder XP bars · Guild sign-in check and placeholder roster cards with living banners · Quests
 ///   account check (Check sign-in waits for GET /me) and placeholder quest cards with living scrolls · Events account check
 ///   (Check sign-in waits for GET /me) and placeholder notice cards with living omens · Map account check (Check sign-in waits
 ///   for GET /me) and placeholder region cards with living region icons · Settings account
@@ -696,8 +696,12 @@ public partial class ShellCheck : Node
         Expect(_app.Backdrop.Scene == BackdropScene.Guild && !shell.Character.HasView && !shell.Busy &&
             portrait?.IsVisibleInTree() == true && portrait.Crest() == "" &&
             _app.Api.RequestsStarted == requests && L("CharacterKind").Text == "—" && L("CharacterConfirmed").Text == "—" &&
-            L("CharacterHeroName").Text == "Character profile",
-            "Character opens with a living portrait, an unconfirmed summary and no request");
+            L("CharacterHeroName").Text == "Character profile" && L("CharacterCaption").Text == "HERO" &&
+            L("CharacterTitle").ThemeTypeVariation == "Dim" && L("CharacterStatusLine").Text.StartsWith("Not confirmed yet", StringComparison.Ordinal) &&
+            CharacterCardsReady(shell) && CharacterPanel.Cards.All(c =>
+                FindCharacterIcon(shell, c.Id) is { Pulsing: false } && L("CharacterCardStatus_" + c.Id).Text == "Not confirmed yet" &&
+                L(c.Value).Text == "—"),
+            "Character opens with a living portrait, three unconfirmed identity cards with living icons and no request");
 
         Click(shell, "CharacterRefresh");
         Expect(shell.CharacterRefreshing && !shell.Character.HasView && _app.Api.RequestsStarted == requests + 1 &&
@@ -711,8 +715,12 @@ public partial class ShellCheck : Node
             ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Character.AccountName == _app.Session.Name &&
             L("CharacterHeroName").Text == _app.Session.Name &&
             L("CharacterKind").Text.Length > 1 && L("CharacterCrest").Text != "—" && L("CharacterConfirmed").Text != "—" &&
-            L("CharacterStatusLine").Text == "Server confirmed" && portrait?.Crest() == shell.Character.Crest,
-            "the same-account reply fills the hero summary");
+            L("CharacterStatusLine").Text.StartsWith("Server confirmed · checked ", StringComparison.Ordinal) &&
+            L("CharacterTitle").Text == CharacterPanel.TitleFor(shell.Character.Kind, shell.Character.Crest) &&
+            portrait?.Crest() == shell.Character.Crest && FindCharacterIcon(shell, "Crest")?.Crest() == shell.Character.Crest &&
+            CharacterPanel.Cards.All(c => L("CharacterCardStatus_" + c.Id).Text == "First confirmed check" &&
+                FindCharacterIcon(shell, c.Id) is { Pulsing: false }),
+            "the same-account reply fills the hero card and identity cards without a change glow");
 
         long confirmed = shell.Character.ConfirmedAtMs;
         int revision = shell.Character.Revision;
@@ -724,8 +732,10 @@ public partial class ShellCheck : Node
         Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Character.ConfirmedAtMs == confirmed &&
             shell.Character.Revision == revision && L("CharacterHeroName").Text == name && L("CharacterConfirmed").Text == time &&
             L("CharacterMotto").Text == oldMotto && portrait?.Crest() == oldCrest &&
-            L("CharacterReadStatus") is { Visible: true } status && status.Text.Contains("last confirmed profile"),
-            "outage keeps the profile and portrait crest");
+            L("CharacterReadStatus") is { Visible: true } status && status.Text.Contains("last confirmed profile") &&
+            CharacterPanel.Cards.All(c => L("CharacterCardStatus_" + c.Id).Text == "First confirmed check" &&
+                FindCharacterIcon(shell, c.Id) is { Pulsing: false }),
+            "outage keeps the profile, portrait crest and card lines and lights no icon");
         const string mottoText = "Keep the watch through every winter. Hold the gates until dawn.";
         // Update only the disposable loopback account to simulate an edit from the web client.
         using (var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) })
@@ -741,13 +751,21 @@ public partial class ShellCheck : Node
             "a server-side profile change leaves the open card unchanged until refresh");
         Click(shell, "Refresh");
         Expect(shell.CharacterRefreshing && shell.Character.Revision == revision && L("CharacterConfirmed").Text == time &&
-            L("CharacterMotto").Text == oldMotto && portrait?.Crest() == oldCrest,
-            "footer refresh keeps the former profile and crest until the reply");
+            L("CharacterMotto").Text == oldMotto && portrait?.Crest() == oldCrest &&
+            CharacterPanel.Cards.All(c => FindCharacterIcon(shell, c.Id) is { Pulsing: false }),
+            "footer refresh keeps the former profile, crest and unlit icons until the reply");
         await WaitForIdle(shell);
         Expect(shell.LastCharacterRead?.IsOk == true && shell.Character.Revision == revision + 1 &&
             L("CharacterMotto").Text == $"“{mottoText}”" && L("CharacterCrest").Text == "Moon" && portrait?.Crest() == "moon" &&
             L("Status").Text.StartsWith("Profile confirmed at ", StringComparison.Ordinal),
             "the footer refresh confirms the new motto and updates the portrait crest");
+        Expect(FindCharacterIcon(shell, "Motto") is { Pulsing: true } && FindCharacterIcon(shell, "Crest") is { Pulsing: true } &&
+            FindCharacterIcon(shell, "Account") is { Pulsing: false } && FindCharacterIcon(shell, "Crest").Crest() == "moon" &&
+            L("CharacterCardStatus_Motto").Text == "Changed at the last check" &&
+            L("CharacterCardStatus_Crest").Text == "Changed at the last check" &&
+            L("CharacterCardStatus_Account").Text == "Unchanged at the last check" &&
+            L("CharacterTitle").Text == CharacterPanel.TitleFor(shell.Character.Kind, "moon"),
+            "the confirmed motto and crest change lights only those two icons and updates the title");
         Expect(shell.View.ConfirmedAtMs == research && shell.Combat.ConfirmedAtMs == combat && shell.Skills.ConfirmedAtMs == skills &&
             shell.Guild.ConfirmedAtMs == guild && shell.Settings.ConfirmedAtMs == settings && shell.Ledger.Revision == ledger,
             "Character reads leave stores, research, Combat, Skills, Guild and Settings checks and the ledger alone");
@@ -771,8 +789,32 @@ public partial class ShellCheck : Node
             "a complete reply confirms the profile and blank or malformed fields preserve it");
         Expect(HeroPortrait.BannerFor("ember") == HeroPortrait.BannerFor("ember") && HeroPortrait.BannerFor("") != HeroPortrait.BannerFor("sun"),
             "the banner colour is stable for a crest and neutral before a confirmed read");
+        var trend = new ProfileTrend();
+        var tracked = new CharacterView();
+        bool none = !trend.Observe(tracked) && trend.Changed("Motto") == null;
+        tracked.Apply(Reply(me, now), me);
+        bool first = trend.Observe(tracked) && !trend.Observe(tracked) && trend.Changed("Motto") == null;
+        tracked.Apply(Reply(me, now, motto: "Hold fast"), me);
+        bool same = trend.Observe(tracked) && trend.Changed("Motto") == false && trend.Changed("Crest") == false;
+        tracked.Apply(Reply(me, now + 1000, motto: "Stand firm"), me);
+        bool moved = trend.Observe(tracked) && trend.Changed("Motto") == true && trend.Changed("Account") == false &&
+            !trend.Observe(tracked) && trend.Changed("Motto") == true;
+        Expect(none && first && same && moved && CharacterPanel.TitleFor("guest", "moon") == "Guest of the Moon crest" &&
+            CharacterPanel.TitleFor("discord", "") == "Discord hero without a crest",
+            "profile changes are counted only between confirmed checks, kept across redraws, and titles read plainly");
         Click(shell, "Navhome");
     }
+
+    private static CharacterIcon FindCharacterIcon(AppShell shell, string id) =>
+        shell.FindChild("CharacterIcon_" + id, recursive: true, owned: false) as CharacterIcon;
+
+    /// <summary>All three identity cards are built, visible, titled and carry a full-size living icon of their own motif.</summary>
+    private static bool CharacterCardsReady(AppShell shell) => CharacterPanel.Cards.All(c =>
+        shell.FindChild("CharacterCard_" + c.Id, recursive: true, owned: false) is Control { Visible: true } card && card.IsVisibleInTree() &&
+        shell.FindChild("CharacterCardTitle_" + c.Id, recursive: true, owned: false) is Label { Text: var t } && t == c.Title &&
+        shell.FindChild("CharacterCardDescription_" + c.Id, recursive: true, owned: false) is Label { Text: var d } && d == c.Description &&
+        FindCharacterIcon(shell, c.Id) is { } icon && icon.IsVisibleInTree() && icon.Kind == c.Id &&
+        icon.Size.X >= CharacterPanel.IconEdge - 0.5f);
 
     private async Task Skills(AppShell shell)
     {
@@ -1668,7 +1710,30 @@ public partial class ShellCheck : Node
                 if (id == "character")
                 {
                     ExpectReadable(shell, "CharacterHero", $"Character hero card ({style})");
-                    ExpectReadable(shell, "CharacterPlanned", $"Character stats card ({style})");
+                    var characterIcons = new System.Collections.Generic.List<Control>();
+                    foreach (var c in CharacterPanel.Cards)
+                    {
+                        ExpectReadable(shell, "CharacterCard_" + c.Id, $"Character {c.Title} card ({style})");
+                        if (FindCharacterIcon(shell, c.Id) is { } cardIcon)
+                        {
+                            ExpectReadableMark(cardIcon, cardIcon.KeyColor, cardIcon.WellColor, $"Character {c.Title} icon ({style})");
+                            characterIcons.Add(cardIcon);
+                        }
+                        else Expect(false, $"Character {c.Title} icon ({style}): nothing rendered to measure");
+                    }
+                    await ExpectIconCadence(characterIcons.ToArray(), CharacterPanel.Cards.Length, $"Character card icons ({style})");
+                    // The identity cards push the stats preview below the fold: scroll to it before measuring.
+                    if (shell.FindChild("CharacterPlanned", recursive: true, owned: false) is Control planned)
+                    {
+                        Node up = planned.GetParent();
+                        while (up != null && up is not ScrollContainer) up = up.GetParent();
+                        (up as ScrollContainer)?.EnsureControlVisible(planned);
+                        await Frames();
+                        await Shot($"character_stats_{style}");
+                        ExpectReadable(shell, "CharacterPlanned", $"Character stats card ({style})");
+                        (up as ScrollContainer)?.Set("scroll_vertical", 0);
+                    }
+                    else Expect(false, $"Character stats card ({style}): no rendered panel to measure");
                     ExpectReadableButtons(shell, $"Character ({style})");
                     if (shell.FindChild("CharacterPortrait", recursive: true, owned: false) is HeroPortrait portrait)
                     {

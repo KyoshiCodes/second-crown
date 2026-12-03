@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Clearer Character cards (Godot client)
+
+- The **Character** page opens with a hero card: your portrait, your name, a title such as **Guest of the Moon crest**, and a line that says when the server last confirmed your profile.
+- Under it, **Account**, **Motto** and **Crest** each get their own card with a small moving icon: a helmed figure, a scroll that writes itself, and a shield in your crest's colour.
+- When a confirmed refresh changes your motto or crest (you set these in the web game), that card's icon briefly glows green and the card says **Changed at the last check**.
+- Press **Refresh character** on the page or in the footer. The cards change only after the server confirms the read.
+
 ## 2026-12-03 — Clearer Inventory balances and refresh feedback
 
 - Look below the **Store** or **Vault** badge for the balance and latest change in a dark inset. The banner ripples more gently and the relic's glow is softer.

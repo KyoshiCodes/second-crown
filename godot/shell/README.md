@@ -33,7 +33,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/login.tscn` | `LoginScreen.cs` | Centred sign-in modal: server address, game token, or guest. |
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
-Panels (plain C# nodes inside the shell): `CharacterPanel` (hero summary with a `HeroPortrait` living portrait, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards with short descriptions for stores and vault items, with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (ledger cards with `InkPip` living ink pips, with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone cards with `ZoneIcon` living icons and
+Panels (plain C# nodes inside the shell): `CharacterPanel` (hero card with a `HeroPortrait` living portrait and Account, Motto and Crest cards with `CharacterIcon` living icons, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards with short descriptions for stores and vault items, with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (ledger cards with `InkPip` living ink pips, with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (zone cards with `ZoneIcon` living icons and
 confirmed status, with `CombatView`), `SkillsPanel` (skill cards with `SkillIcon` living icons, progress lines and placeholder XP bars, with `SkillsView`), `GuildPanel` (status line and placeholder roster cards with `GuildBanner` living banners, with `GuildView`), `QuestsPanel` (account check and placeholder quest cards with `QuestScroll` living scrolls, with `QuestsView`), `EventsPanel` (account check and placeholder notice cards with `EventOmen` living omens, with `EventsView`), `MapPanel` (account check and placeholder region cards with `RegionIcon` living region icons, with `MapView`), and `PlaceholderPanel` (the base of `CombatPanel`). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
@@ -78,6 +78,24 @@ The banner colour comes from the confirmed crest (sun, moon, wolf and oak have s
 colour). Before a confirmed read it is a neutral grey-blue. Snowy night adds two faint flakes near the edges. The
 portrait redraws at most 30 times per second and pauses while Character is hidden. The self-check holds the armour
 mark to 4.5:1 against the well in both styles.
+
+## Living character icons
+
+`CharacterIcon.cs` draws one icon per Character identity card in a 58 px opaque gold-rimmed well
+(`CharacterPanel.IconEdge`), the same well as the resource and skill icons.
+
+| Card | Icon | Motion |
+|---|---|---|
+| Account | A silver helmed figure with a red plume | A slow breath lifts the shoulders; the plume sways |
+| Motto | An open parchment scroll | Three ink lines write themselves out under a dipping quill, rest, and start again |
+| Crest | A heater shield with a silver rim and an ivory star | The star turns slowly and a soft glint crosses the shield |
+
+The shield takes the confirmed crest's colour (`HeroPortrait.BannerFor`, the same colour as the portrait banner); before
+a confirmed read it is neutral grey-blue. Snowy night adds two faint flakes near the edges. When a fresh confirmed
+`GET /me` changes a card's value, that icon's rim glows green for 1.15 seconds (`CharacterIcon.Pulse`, driven by
+`ProfileTrend`). The first confirmed check, pending, refused and failed reads, and plain redraws never light it, and
+leaving Character clears it. Icons redraw at most 30 times per second and pause while Character is hidden. The
+self-check holds the silver (Account, Crest) and parchment (Motto) marks to 4.5:1 against the well in both styles.
 
 ## Living zone icons
 
@@ -289,8 +307,11 @@ Confirming clears the saved account and token and leaves the server address and 
   token. An HTTP 200 reply for the same account with the server's HTTP `Date` updates the sign-in time on both
   cards. Pending and failed checks preserve the last confirmation. A 401 returns to sign-in. Hero, Expeditions
   and Raids are previews until combat routes exist.
-- **Character** under **Training** shows the portrait, confirmed name, account type, motto and crest. **Last profile
-  check** uses the server's reply time. **Refresh character** in the panel or footer sends the login Bearer token on
+- **Character** under **Training** opens with a hero card: the portrait, a **HERO** caption, the confirmed name, a
+  title from the account type and crest (**Guest of the Moon crest**) and a status line with the server's check time.
+  **Account**, **Motto** and **Crest** cards below each show a living icon, the confirmed value and a status line
+  (**First confirmed check**, **Unchanged at the last check** or **Changed at the last check**). A confirmed change
+  lights that card's icon rim green. **Last profile check** uses the server's reply time. **Refresh character** in the panel or footer sends the login Bearer token on
   read-only `GET /me`. It applies a dated HTTP 200 reply for the same account ID with a nonblank name and type.
   Motto and crest must be strings when present. Pending or failed reads leave the profile and portrait banner as
   last confirmed. A 401 returns to sign-in. Level, Might, Guard and Renown are marked as a stats preview.
@@ -364,8 +385,10 @@ checks an early refusal and retries a failed claim after the 30-second server ti
 and icon mark and the icon redraw cap in both styles. For Combat it checks that Preview sends zero requests,
 including during a pending status check, and keeps the confirmed data. It verifies outage retention, account ID
 and server `Date` validation, and both zones' card and icon contrast and redraws in both styles.
-For Character it checks the unconfirmed first view, a profile edit on the disposable Node account, and the refresh
-and outage behavior. It verifies reply validation and portrait contrast and redraws in both styles.
+For Character it checks the unconfirmed first view with three cards and living icons, a profile edit on the disposable
+Node account, and the refresh and outage behavior. It checks that no icon glows after the first check, while pending or
+during the outage, and that only the Motto and Crest icons glow after the confirmed edit. It verifies reply validation,
+the card, icon and portrait contrast and redraws in both styles, and scrolls to the stats preview before measuring it.
 For Skills it checks sign-in confirmation, outage retention and the unchanged XP preview. It measures the bar
 outline and label contrast alongside card and icon readability in both styles. For Guild
 it checks account confirmation, roster-card retention through refresh and outage, and the card, cloth and trim

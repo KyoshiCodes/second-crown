@@ -1,16 +1,24 @@
+using System.Collections.Generic;
 using Godot;
 
 namespace SecondCrownShell;
 
 /// <summary>
-/// Character: a living <see cref="HeroPortrait"/>, a short status line and the hero's basic stats. The identity card
-/// (name, account type, motto, crest, last confirmed check) comes only from <see cref="CharacterView"/>, which a
-/// confirmed read-only <c>GET /me</c> with the login token fills. "Refresh character" here and in the bottom bar
-/// runs <see cref="AppShell.RefreshCharacter"/>; the panel keeps its last confirmed summary while the request runs
-/// and if it fails. Level, Might, Guard and Renown are placeholders until the server has a hero route.
+/// Character: a hero card and three identity cards, all filled only from <see cref="CharacterView"/>, which a confirmed
+/// read-only <c>GET /me</c> with the login token fills.
+///   · The hero card has a living <see cref="HeroPortrait"/>, a HERO caption, the name, a title line made from the
+///     confirmed account type and crest ("Guest of the Moon crest"), a status line with the server's check time, and
+///     "Refresh character".
+///   · The Account, Motto and Crest cards each have a living <see cref="CharacterIcon"/>, the confirmed value and a
+///     status line. When a fresh confirmed check changes a card's value, its icon rim glows green and the line says so.
+/// "Refresh character" here and in the bottom bar runs <see cref="AppShell.RefreshCharacter"/>; the panel keeps its last
+/// confirmed summary while the request runs and if it fails. Level, Might, Guard and Renown are placeholders until the
+/// server has a hero route.
 /// </summary>
 public partial class CharacterPanel : ShellPanel
 {
+    public const float IconEdge = 58f;
+
     /// <summary>Planned hero stats, shown as placeholders.</summary>
     public static readonly (string Name, string Note)[] PlannedStats =
     {
@@ -20,13 +28,25 @@ public partial class CharacterPanel : ShellPanel
         ("Renown", "Standing in the realm and guild"),
     };
 
+    /// <summary>The identity cards in display order: id (also the icon motif), card title, value label name, and the
+    /// short description under the title.</summary>
+    public static readonly (string Id, string Title, string Value, string Description)[] Cards =
+    {
+        ("Account", "Account", "CharacterKind", "How you signed in to the realm."),
+        ("Motto", "Motto", "CharacterMotto", "The words your hold lives by."),
+        ("Crest", "Crest", "CharacterCrest", "The mark on your banner and shield."),
+    };
+
     private HeroPortrait _portrait;
-    private Label _heroName, _statusLine, _readStatus;
-    private Label _kind, _motto, _crest, _confirmed;
+    private Label _heroName, _titleLine, _statusLine, _readStatus, _confirmed;
+    private readonly Dictionary<string, Label> _values = new();
+    private readonly Dictionary<string, Label> _cardStatus = new();
+    private readonly Dictionary<string, CharacterIcon> _icons = new();
+    private readonly ProfileTrend _trend = new();
     private Button _refresh;
 
     public override string Title => "Character";
-    public override string Subtitle => "Your profile and a preview of hero stats.";
+    public override string Subtitle => "Your hero card, profile and a preview of hero stats.";
 
     protected override void Build()
     {
@@ -36,7 +56,7 @@ public partial class CharacterPanel : ShellPanel
         page.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         scroll.AddChild(page);
 
-        // ---- hero card: portrait on the left, name, status and identity on the right
+        // ---- hero card: portrait on the left, caption, name, title, status and refresh on the right
         var (heroCard, hero) = Card(null);
         heroCard.Name = "CharacterHero";
         heroCard.SizeFlagsVertical = SizeFlags.ShrinkBegin;
@@ -53,34 +73,28 @@ public partial class CharacterPanel : ShellPanel
 
         var side = ShellTheme.Column(6);
         side.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        side.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         row.AddChild(side);
+        var caption = ShellTheme.Text("HERO", "Caption");
+        caption.Name = "CharacterCaption";
+        side.AddChild(caption);
         _heroName = ShellTheme.Text("", "Heading", wrap: true);
         _heroName.Name = "CharacterHeroName";
         side.AddChild(_heroName);
+        _titleLine = ShellTheme.Text("", "Subheading", wrap: true);
+        _titleLine.Name = "CharacterTitle";
+        side.AddChild(_titleLine);
         _statusLine = ShellTheme.Text("", "Dim", wrap: true);
         _statusLine.Name = "CharacterStatusLine";
         side.AddChild(_statusLine);
 
-        var grid = new GridContainer { Name = "CharacterStats", Columns = 2 };
-        grid.AddThemeConstantOverride("h_separation", 18);
-        grid.AddThemeConstantOverride("v_separation", 6);
-        Label Field(string caption, string name)
-        {
-            var c = ShellTheme.Text(caption, "Dim");
-            c.CustomMinimumSize = new Vector2(150f, 0f);
-            grid.AddChild(c);
-            var v = ShellTheme.Text("—", wrap: true);
-            v.Name = name;
-            v.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            v.MouseFilter = MouseFilterEnum.Pass;
-            grid.AddChild(v);
-            return v;
-        }
-        _kind = Field("Account type", "CharacterKind");
-        _motto = Field("Motto", "CharacterMotto");
-        _crest = Field("Crest", "CharacterCrest");
-        _confirmed = Field("Last profile check", "CharacterConfirmed");
-        side.AddChild(grid);
+        var checkRow = ShellTheme.RowBox(8);
+        var checkCaption = ShellTheme.Text("Last profile check", "Dim");
+        checkRow.AddChild(checkCaption);
+        _confirmed = ShellTheme.Text("—");
+        _confirmed.Name = "CharacterConfirmed";
+        checkRow.AddChild(_confirmed);
+        side.AddChild(checkRow);
 
         var foot = ShellTheme.RowBox(10);
         var note = ShellTheme.Text("Name, motto and crest are set in the web game.", "Dim", wrap: true);
@@ -97,6 +111,13 @@ public partial class CharacterPanel : ShellPanel
         _readStatus = ShellTheme.Text("", "Bad", wrap: true);
         _readStatus.Name = "CharacterReadStatus";
         side.AddChild(_readStatus);
+
+        // ---- identity cards
+        var grid = new GridContainer { Name = "CharacterCards", Columns = Cards.Length, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        grid.AddThemeConstantOverride("h_separation", 12);
+        grid.AddThemeConstantOverride("v_separation", 12);
+        page.AddChild(grid);
+        foreach (var card in Cards) grid.AddChild(IdentityCard(card.Id, card.Title, card.Value, card.Description));
 
         // ---- planned stats
         var (statsCard, stats) = Card("Hero stats");
@@ -120,6 +141,53 @@ public partial class CharacterPanel : ShellPanel
         }
     }
 
+    private Control IdentityCard(string id, string title, string valueName, string description)
+    {
+        var box = new PanelContainer
+        {
+            Name = "CharacterCard_" + id,
+            ThemeTypeVariation = "Card",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            TooltipText = $"Your {title.ToLowerInvariant()}, as the server last confirmed it\n{description}",
+        };
+        var row = ShellTheme.RowBox(10);
+        row.MouseFilter = MouseFilterEnum.Ignore;
+        box.AddChild(row);
+        var icon = new CharacterIcon(id)
+        {
+            Name = "CharacterIcon_" + id,
+            Edge = IconEdge,
+            Mode = () => Shell.App.Mode,
+            Crest = () => Shell.Character.HasView ? Shell.Character.Crest : "",
+        };
+        _icons[id] = icon;
+        row.AddChild(icon);
+
+        var col = ShellTheme.Column(3);
+        col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        col.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        col.MouseFilter = MouseFilterEnum.Ignore;
+        row.AddChild(col);
+
+        var name = ShellTheme.Text(title, "TechTitle");
+        name.Name = "CharacterCardTitle_" + id;
+        col.AddChild(name);
+        var desc = ShellTheme.Text(description, "Dim", wrap: true);
+        desc.Name = "CharacterCardDescription_" + id;
+        col.AddChild(desc);
+        var value = ShellTheme.Text("—", "Subheading", wrap: true);
+        value.Name = valueName;
+        _values[id] = value;
+        col.AddChild(value);
+        var status = ShellTheme.Text("Not confirmed yet", "Dim", wrap: true);
+        status.Name = "CharacterCardStatus_" + id;
+        _cardStatus[id] = status;
+        col.AddChild(status);
+
+        foreach (var l in new Control[] { name, desc, value, status }) l.MouseFilter = MouseFilterEnum.Ignore;
+        return box;
+    }
+
     public override void OnShown()
     {
         base.OnShown();
@@ -129,19 +197,35 @@ public partial class CharacterPanel : ShellPanel
     public override void OnViewChanged()
     {
         var v = Shell.Character;
+        // Only a new confirmed revision can light an icon; pending, refused and failed reads keep the same revision.
+        bool fresh = _trend.Observe(v);
         _refresh.Disabled = Shell.Busy;
         _refresh.Text = Shell.CharacterRefreshing ? "Refreshing…" : "Refresh character";
 
         _heroName.Text = v.HasView ? v.AccountName : "Character profile";
+        _titleLine.Text = v.HasView ? TitleFor(v.Kind, v.Crest) : "Your title appears after a confirmed profile check.";
+        _titleLine.ThemeTypeVariation = v.HasView ? "Subheading" : "Dim";
         _statusLine.Text = v.HasView
-            ? "Server confirmed"
-            : "Refresh character to confirm your profile.";
+            ? $"Server confirmed · checked {ShellTheme.Clock(v.ConfirmedAtMs)}"
+            : "Not confirmed yet · Refresh character to check your profile.";
         _statusLine.ThemeTypeVariation = v.HasView ? "Good" : "Dim";
-        _kind.Text = v.HasView ? Capitalize(v.Kind) : "—";
-        _motto.Text = !v.HasView ? "—" : v.Motto.Length > 0 ? $"“{v.Motto}”" : "No motto set";
-        _crest.Text = !v.HasView ? "—" : v.Crest.Length > 0 ? Capitalize(v.Crest) : "None";
         _confirmed.Text = v.HasView ? ShellTheme.Clock(v.ConfirmedAtMs) : "—";
-        foreach (var l in new[] { _heroName, _kind, _motto, _crest, _confirmed }) l.TooltipText = l.Text;
+
+        foreach (var (id, _, _, _) in Cards)
+        {
+            _values[id].Text = !v.HasView ? "—" : ValueFor(v, id);
+            _values[id].TooltipText = _values[id].Text;
+            bool? changed = _trend.Changed(id);
+            if (fresh) _icons[id].Pulse(changed == true);
+            (_cardStatus[id].Text, _cardStatus[id].ThemeTypeVariation) = changed switch
+            {
+                null when !v.HasView => ("Not confirmed yet", "Dim"),
+                null => ("First confirmed check", "Dim"),
+                true => ("Changed at the last check", "Good"),
+                false => ("Unchanged at the last check", "Dim"),
+            };
+        }
+        foreach (var l in new[] { _heroName, _titleLine, _confirmed }) l.TooltipText = l.Text;
 
         var last = Shell.LastCharacterRead;
         _readStatus.ThemeTypeVariation = Shell.CharacterRefreshing ? "Dim" : "Bad";
@@ -151,5 +235,51 @@ public partial class CharacterPanel : ShellPanel
         _readStatus.Visible = _readStatus.Text.Length > 0;
     }
 
+    /// <summary>The card's displayed value from a confirmed summary.</summary>
+    public static string ValueFor(CharacterView v, string id) => id switch
+    {
+        "Account" => KindName(v.Kind),
+        "Motto" => v.Motto.Length > 0 ? $"“{v.Motto}”" : "No motto set",
+        _ => v.Crest.Length > 0 ? Capitalize(v.Crest) : "None",
+    };
+
+    /// <summary>The hero's title line: the account type and crest, e.g. "Guest of the Moon crest".</summary>
+    public static string TitleFor(string kind, string crest)
+    {
+        string who = KindName(kind);
+        return crest.Length > 0 ? $"{who} of the {Capitalize(crest)} crest" : $"{who} without a crest";
+    }
+
+    private static string KindName(string kind) => kind.ToLowerInvariant() switch
+    {
+        "guest" => "Guest",
+        "discord" => "Discord hero",
+        _ => Capitalize(kind),
+    };
+
     private static string Capitalize(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+}
+
+/// <summary>
+/// Tracks Character's confirmed profile between checks. <see cref="CharacterView.Revision"/> rises only on a confirmed
+/// reply, so it marks a new snapshot; each card compares its value with the confirmed check before it.
+/// </summary>
+public sealed class ProfileTrend
+{
+    private int _revision;
+    private Dictionary<string, string> _latest, _previous;
+
+    /// <summary>Returns true only when a new confirmed check arrived since the last call.</summary>
+    public bool Observe(CharacterView view)
+    {
+        if (!view.HasView || view.Revision == _revision) return false;
+        _revision = view.Revision;
+        _previous = _latest;
+        _latest = new Dictionary<string, string> { ["Account"] = view.Kind, ["Motto"] = view.Motto, ["Crest"] = view.Crest };
+        return true;
+    }
+
+    /// <summary>Null before two confirmed checks; otherwise whether the card's value changed at the latest one.</summary>
+    public bool? Changed(string id) =>
+        _latest == null || _previous == null ? null : _latest[id] != _previous[id];
 }
