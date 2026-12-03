@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Clearer Bank balances and listings
+
+- Ledger amounts are easier to spot in dark insets. The icons move more gently, and the withdrawal note keeps its cross visible.
+- **Refresh ledger** sits next to the last confirmed time. Pending and failed refreshes leave the previous balances and listings visible. The practice ledger accepts game tokens from Discord-linked accounts.
+
 ## 2026-12-03 — Clearer Bank ledger cards (Godot client)
 
 - Each **Bank** ledger card now says what kind of entry it is: **Listing**, **Sale**, **Purchase**, **Market sale** (two other players traded) or **Withdrawal**, with the item, like **Sale · Iron**.

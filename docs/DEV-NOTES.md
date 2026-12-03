@@ -1,3 +1,9 @@
+## 2026-12-03 — Shell Bank readability and confirmation feedback
+
+- **Panel.** `EntryDetails_<id>` holds the amount in the existing `Chip` style. `BankConfirmed` and `BankRefresh` share a row, with pending and failure feedback in `BankStatus`. The guest empty state reports the refusal, and reopening Bank while idle clears old footer feedback.
+- **Icons.** `LedgerIcon` uses smaller movements for the tag, coins and scales. The Withdrawal icon uses static opaque cross strokes on a gently moving note.
+- **Check.** `BankCardSample` scrolls any clipped sample into view before reading contrast pixels. `SignedInBank` uses the disposable Discord-linked account to check the pending confirmation time, vault value and first-seen label, then verifies retention through outages and card reuse after confirmation.
+
 ## 2026-12-03 — Shell Bank ledger cards and living ledger icons
 
 - **Model.** `LedgerEntry` keeps its positional `(Id, Status, Text, Mine, SeenAtMs)` and gains init-only `Kind` (`LedgerKind`), `Title` and `Amount`, so record equality (and `LedgerView.Revision`) covers them. New public static `LedgerView.Entry(me, id, seller, sellerName, item, quantity, price, status, buyer, seenAtMs)` replaces the private `Describe`; `Apply` builds rows with it, then sets `SeenAtMs` with `with`. `KindName(LedgerKind)` gives the title word. The sentence wording is unchanged.

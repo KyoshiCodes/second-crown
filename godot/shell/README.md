@@ -133,10 +133,10 @@ icon follows the entry type, which `LedgerView.Entry` reads from the confirmed l
 | Type | When | Icon | Motion |
 |---|---|---|---|
 | Listing | An open listing (yours or another player's) | A cream price tag on a gold nail, with an ink price | The tag swings gently |
-| Sale | Your lot sold | A short stack of gold coins | A coin drops onto the stack and glints as it lands |
-| Purchase | You bought a lot | A tied burlap sack | The sack settles with a small bounce as a gold coin arcs away |
+| Sale | Your lot sold | A short stack of gold coins | A coin eases onto the stack with a faint glint |
+| Purchase | You bought a lot | A tied burlap sack | The sack settles slightly as a dim gold coin arcs away |
 | Market sale | Two other players traded | Silver scales with a gold weight and a cream bundle | The beam tips slowly |
-| Withdrawal | A listing was withdrawn | A cream note beside a gold slot | The note slides back while an ink cross is struck through it and fades |
+| Withdrawal | A listing was withdrawn | A crossed-out cream note beside a gold slot | The note slides gently and the ink cross stays visible |
 
 The practice exchange records only listings, so there are no deposit or interest icons. Each entry's id staggers its
 loop, the same way every run, so neighbouring cards do not move in step. Snowy night adds one faint flake near the
@@ -306,11 +306,11 @@ Confirming clears the saved account and token and leaves the server address and 
 - **Bank** reads the practice vault (Gold, Iron, Banners, Relics) and up to 60 ledger cards in a two-column grid,
   newest first. Each card shows a living ledger icon, a gold title with the entry type and item (**Listing**,
   **Sale**, **Purchase**, **Market sale** or **Withdrawal**, e.g. **Sale · Iron**), an **Open**, **Sold** or
-  **Withdrawn** badge, a short amount line (e.g. **2 Iron for 15 gold**), the entry text (bright when it involves
-  you) and a **First seen** time. Both **Refresh ledger**
+  **Withdrawn** badge, a short amount in a dark inset, the entry text (bright when it involves you) and a
+  **First seen** time. The panel's **Refresh ledger** button sits beside **Last confirmed at**. Both refresh
   buttons send read-only `GET /auction` with the login Bearer token. A complete HTTP 200 reply for that account,
   stamped with the server's HTTP `Date`, confirms the view. Pending and failed reads keep the last confirmed
-  balances and cards visible. A confirmed change keeps the existing nodes and animation for unchanged entries.
+  balances, cards and confirmation time visible. A confirmed change keeps the existing nodes and animation for unchanged entries.
   **First seen** is the time of the first confirmed read of the displayed listing state.
 - Sign in with a game token from a Discord-linked account to access the practice ledger. A guest's refresh gets
   a 403 with the reason below the vault balances. An enrolled account gets balances. A 401 returns to sign-in.
@@ -426,9 +426,9 @@ summary, confirmed refresh, outage retention and recovery, and a locally saved s
 It measures the active-style controls and confirmation row in both styles and covers both Log out entry points,
 keyboard cancellation, saved-session clearing and the backdrop redraw cap. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It builds five sample ledger cards (listing,
-sale, purchase, market sale, withdrawal) beside the empty guest grid and checks each card's type, title, amount,
-badge, text and time. It measures card, badge, icon mark and icon detail contrast and icon redraws in both
-styles, then removes them and checks that no request was sent and the ledger is unchanged. It requires a loopback address and uses
+sale, purchase, market sale, withdrawal) below the empty guest grid and brings each into view before measuring card,
+amount inset, badge and icon contrast in both styles. It verifies that the samples leave the ledger intact and send
+no requests. The check requires a loopback address and uses
 `user://shell_check_session.json`.
 
 To also exercise a populated Bank, use an enrolled Discord-linked test account with at least one listing on this
@@ -440,8 +440,8 @@ $env:SECOND_CROWN_SHELL_TEST_BANK_TOKEN = Read-Host "Enter the local Bank test t
 ```
 
 This adds Guild's sign-in check with the disposable account, confirmed and failed ledger reads, and populated Bank
-screenshots in both styles. The check also verifies that inserting and removing a fixture preserves an unchanged
-card and its ledger icon.
+screenshots in both styles. It checks pending and outage retention of balances, cards and times, and verifies that
+inserting and removing a fixture preserves an unchanged card and its ledger icon.
 
 Look for `SHELL CHECK ok`. Screenshots are saved to `godot/shell/exports/shell_*.png`. Press **Ctrl+C** in the
 first PowerShell window to stop Node.

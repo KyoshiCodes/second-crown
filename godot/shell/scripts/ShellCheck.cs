@@ -505,6 +505,8 @@ public partial class ShellCheck : Node
             shell.Ledger.Entries.Count == 0, $"guest ledger read is refused and nothing is shown ({guest?.Message})");
         Expect(shell.FindChild("BankStatus", recursive: true, owned: false) is Label { Visible: true } status &&
             status.Text.Contains(guest?.Message ?? "?") && status.Text.Contains("Discord-linked"), "Bank shows the refusal and how to sign in");
+        Expect(shell.FindChild("BankEmpty", recursive: true, owned: false) is Label { Visible: true, Text: "Listings are unavailable for a guest account." },
+            "the refused guest ledger explains why the listings are empty");
         Expect(shell.View.ConfirmedAtMs == research && shell.View.Have("Food") == food,
             "a ledger read leaves Home and Research's confirmed view alone");
         _app.ApplyMode(ShellMode.Day);
@@ -523,7 +525,8 @@ public partial class ShellCheck : Node
     private async Task BankCardSample(AppShell shell)
     {
         int requests = _app.Api.RequestsStarted;
-        if (shell.FindChild("BankEntries", recursive: true, owned: false) is not GridContainer grid)
+        if (shell.FindChild("BankEntries", recursive: true, owned: false) is not GridContainer grid ||
+            shell.FindChild("BankScroll", recursive: true, owned: false) is not ScrollContainer scroll)
         {
             Expect(false, "Bank ledger cards sit in a grid");
             return;
@@ -549,10 +552,19 @@ public partial class ShellCheck : Node
             foreach (var (mode, style) in new[] { (ShellMode.Day, "day"), (ShellMode.Night, "night") })
             {
                 _app.ApplyMode(mode);
+                scroll.ScrollVertical = 0;
                 await Shot($"bank_cards_{style}");
                 foreach (var (e, _, _, _) in entries)
                 {
-                    ExpectReadable(shell, "Entry" + e.Id, $"{e.Title} ledger card ({style})");
+                    var card = sample.GetNode<Control>("Entry" + e.Id);
+                    if (!scroll.GetGlobalRect().Encloses(card.GetGlobalRect()))
+                    {
+                        scroll.EnsureControlVisible(card);
+                        await Shot($"bank_cards_scrolled_{style}");
+                    }
+                    Expect(scroll.GetGlobalRect().Grow(1f).Encloses(card.GetGlobalRect()), $"{e.Title} ledger card is fully shown ({style})");
+                    ExpectReadable(sample, "Entry" + e.Id, $"{e.Title} ledger card ({style})");
+                    ExpectReadable(sample, "EntryDetails_" + e.Id, $"{e.Title} amount inset ({style})", inset: 4f);
                     string word = BankPanel.StatusWord(e.Status).Text;
                     if (sample.FindChild("LedgerIcon_" + e.Id, recursive: true, owned: false) is LedgerIcon icon && icon.Kind == e.Kind &&
                         sample.FindChild("EntryTitle_" + e.Id, recursive: true, owned: false) is Label { Text: var t } && t == e.Title &&
@@ -1703,6 +1715,10 @@ public partial class ShellCheck : Node
             cards.GetChildCount() == Math.Min(shell.Ledger.Entries.Count, BankPanel.MaxCards),
             "real Node reply shows the token account's balances and confirmed listings");
         if (first == null) return;
+        var confirmedLine = (Label)shell.FindChild("BankConfirmed", recursive: true, owned: false);
+        var gold = (Label)shell.FindChild("Bankgold", recursive: true, owned: false);
+        var firstSeen = (Label)first.FindChild("EntryTime_*", recursive: true, owned: false);
+        string seen = firstSeen.Text;
 
         foreach (var (mode, style) in new[] { (ShellMode.Day, "day"), (ShellMode.Night, "night") })
         {
@@ -1720,18 +1736,34 @@ public partial class ShellCheck : Node
             }
             else Expect(false, $"newest ledger card ({style}): no ledger icon, title or amount rendered");
         }
+        long beforeRefresh = shell.Ledger.ConfirmedAtMs;
+        string beforeRefreshLine = confirmedLine.Text, confirmedGold = gold.Text;
         Click(shell, "BankRefresh");
-        Expect(shell.LedgerRefreshing && cards.GetChild(0) == first, "pending refresh keeps the confirmed cards visible");
+        Expect(shell.LedgerRefreshing && cards.GetChild(0) == first && firstSeen.Text == seen && gold.Text == confirmedGold &&
+            shell.Ledger.ConfirmedAtMs == beforeRefresh && confirmedLine.Text == beforeRefreshLine &&
+            shell.FindChild("BankStatus", recursive: true, owned: false) is Label { Visible: true, Text: "Refreshing ledger…" },
+            "pending refresh keeps the cards, first-seen time, balances and confirmation visible");
         await WaitForIdle(shell);
-        Expect(shell.LastLedgerRead?.IsOk == true && cards.GetChild(0) == first, "identical real reply keeps the same card nodes");
+        Expect(shell.LastLedgerRead is { IsOk: true } same && cards.GetChild(0) == first && firstSeen.Text == seen &&
+            shell.Ledger.ConfirmedAtMs == same.ServerDateMs && gold.Text == confirmedGold,
+            "an identical real reply confirms the read and keeps the card and first-seen time");
         int revision = shell.Ledger.Revision;
+        string beforeOutage = confirmedLine.Text;
         _app.Api.SetBase("http://127.0.0.1:9");
         var down = await shell.RefreshLedger();
         _app.Api.SetBase(_url);
         Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Ledger.Revision == revision && cards.GetChild(0) == first &&
+            confirmedLine.Text == beforeOutage && gold.Text == confirmedGold && firstSeen.Text == seen &&
             shell.FindChild("BankStatus", recursive: true, owned: false) is Label { Visible: true } status &&
             status.Text.Contains("last confirmed ledger"), "outage keeps confirmed cards visible and explains their status");
         Expect(shell.View.ConfirmedAtMs == home && home > 0, "Bank reads leave the confirmed Home and Research snapshot intact");
+        int afterOutage = _app.Api.RequestsStarted;
+        Click(shell, "Navhome");
+        shell.SetStatus("Synced stores");
+        Click(shell, "Navbank");
+        Expect(_app.Api.RequestsStarted == afterOutage && confirmedLine.Text == beforeOutage && cards.GetChild(0) == first &&
+            shell.FindChild("Status", recursive: true, owned: false) is Label { Text: "" },
+            "reopening Bank clears unrelated footer feedback and keeps the confirmed ledger");
 
         // Use a validated fixture to exercise a change without writing to the configured test account's ledger.
         var confirmed = await shell.RefreshLedger();

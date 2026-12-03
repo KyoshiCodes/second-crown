@@ -12,7 +12,7 @@ namespace SecondCrownShell;
 /// shows a living <see cref="LedgerIcon"/> for its type (listing, sale, purchase, market sale, withdrawal), a title,
 /// the status, a short amount line, the entry text and the time it was first confirmed. "Refresh ledger" (here and in the bottom bar) asks the server again; the cards change only after a
 /// confirmed reply (<see cref="LedgerView.Apply"/>). The server allows the ledger only for Discord accounts, so a
-/// guest sees the server's refusal in the empty state. Nothing here is computed locally.
+/// guest sees the server's refusal in the empty state. Card wording is derived from the confirmed listings.
 /// </summary>
 public partial class BankPanel : ShellPanel
 {
@@ -27,7 +27,6 @@ public partial class BankPanel : ShellPanel
     private int _shownRevision = -1;
 
     public override string Title => "Bank";
-    public override string Subtitle => "Practice exchange balances and recent listings.";
 
     private static Color VaultColor(string name) => name switch
     {
@@ -39,7 +38,7 @@ public partial class BankPanel : ShellPanel
 
     protected override void Build()
     {
-        var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        var scroll = new ScrollContainer { Name = "BankScroll", SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         AddChild(scroll);
         var col = ShellTheme.Column(12);
         col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -48,9 +47,19 @@ public partial class BankPanel : ShellPanel
         var (vaultCard, vault) = Card("Practice vault");
         vaultCard.Name = "BankVault";
         col.AddChild(vaultCard);
-        _confirmed = ShellTheme.Text("", "Dim");
+        var check = ShellTheme.RowBox(10);
+        _confirmed = ShellTheme.Text("", wrap: true);
         _confirmed.Name = "BankConfirmed";
-        vault.AddChild(_confirmed);
+        _confirmed.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _confirmed.VerticalAlignment = VerticalAlignment.Center;
+        check.AddChild(_confirmed);
+        _refresh = ShellTheme.Btn("Refresh ledger", () => _ = Shell.RefreshLedger(), "Primary",
+            "Fetch the confirmed practice ledger from the server");
+        _refresh.Name = "BankRefresh";
+        _refresh.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        _refresh.CustomMinimumSize = new Vector2(150f, 36f);
+        check.AddChild(_refresh);
+        vault.AddChild(check);
         var balances = ShellTheme.RowBox(10);
         vault.AddChild(balances);
         foreach (var name in LedgerView.VaultNames)
@@ -73,12 +82,6 @@ public partial class BankPanel : ShellPanel
         _readStatus = ShellTheme.Text("", "Dim", wrap: true);
         _readStatus.Name = "BankStatus";
         vault.AddChild(_readStatus);
-        _refresh = ShellTheme.Btn("Refresh ledger", () => _ = Shell.RefreshLedger(), "Primary",
-            "Fetch the confirmed practice ledger from the server");
-        _refresh.Name = "BankRefresh";
-        _refresh.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-        _refresh.CustomMinimumSize = new Vector2(150f, 36f);
-        vault.AddChild(_refresh);
 
         var (ledgerCard, ledger) = Card("Recent listings");
         ledgerCard.Name = "BankLedger";
@@ -98,6 +101,7 @@ public partial class BankPanel : ShellPanel
     public override void OnShown()
     {
         base.OnShown();
+        if (!Shell.Busy) Shell.SetStatus("");
         OnViewChanged();
     }
 
@@ -108,27 +112,27 @@ public partial class BankPanel : ShellPanel
         foreach (var name in LedgerView.VaultNames)
             _vault[name].Text = v.Vault != null ? long.Parse(v.Vault[name], CultureInfo.InvariantCulture).ToString("N0") : "—";
         _confirmed.Text = v.HasView ? $"Last confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}" : "Awaiting the first confirmed read";
-        _vaultNote.Text = !v.HasView ? "" : v.Vault == null
-            ? "Enroll from the web game's auction panel to open a practice vault."
-            : "These balances belong to the practice exchange.";
+        _vaultNote.Text = v.HasView && v.Vault == null
+            ? "Enroll from the web game's auction panel to open a practice vault." : "";
 
         _vaultNote.Visible = _vaultNote.Text.Length > 0;
 
         var last = Shell.LastLedgerRead;
+        bool guestRefused = last is { Outcome: ApiOutcome.Refused, Http: 403 } && Shell.App.Session.Kind == "guest";
         _readStatus.Text = Shell.LedgerRefreshing ? "Refreshing ledger…"
-            : last is { Outcome: ApiOutcome.Refused, Http: 403 } && Shell.App.Session.Kind == "guest"
+            : guestRefused
                 ? last.Message + " Sign in with a game token from a Discord-linked account."
             : last is { IsOk: false } ? last.Message + (v.HasView ? " Showing the last confirmed ledger." : "")
             : "";
         _readStatus.ThemeTypeVariation = Shell.LedgerRefreshing ? "Dim" : "Bad";
         _readStatus.Visible = _readStatus.Text.Length > 0;
         _empty.Visible = v.Entries.Count == 0;
-        _empty.Text = v.HasView
-            ? "The server returned an empty list of recent listings."
+        _empty.Text = v.HasView ? "No recent listings in the confirmed ledger."
+            : guestRefused ? "Listings are unavailable for a guest account."
             : "Confirmed listings appear here after a refresh.";
         _count.Text = !v.HasView || v.Entries.Count == 0 ? ""
             : v.Entries.Count > MaxCards ? $"Showing the newest {MaxCards} of {v.Entries.Count} confirmed entries."
-            : $"{v.Entries.Count} confirmed {(v.Entries.Count == 1 ? "entry" : "entries")} · First seen times";
+            : $"{v.Entries.Count} confirmed {(v.Entries.Count == 1 ? "entry" : "entries")}";
 
         _count.Visible = _count.Text.Length > 0;
 
@@ -194,7 +198,9 @@ public partial class BankPanel : ShellPanel
 
         var amount = ShellTheme.Text(e.Amount, "HudValue", wrap: true);
         amount.Name = "EntryAmount_" + e.Id;
-        col.AddChild(amount);
+        var amountInset = new PanelContainer { Name = "EntryDetails_" + e.Id, ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Ignore };
+        amountInset.AddChild(amount);
+        col.AddChild(amountInset);
         var text = ShellTheme.Text(e.Text, e.Mine ? "Subheading" : "Dim", wrap: true);
         text.Name = "EntryText_" + e.Id;
         text.SizeFlagsHorizontal = SizeFlags.ExpandFill;

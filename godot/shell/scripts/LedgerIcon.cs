@@ -17,7 +17,7 @@ public enum LedgerKind { Listing, Sale, Purchase, MarketSale, Withdrawal }
 ///   Sale       · a gold coin drops onto a short coin stack, which glints as it lands (gold in)
 ///   Purchase   · a tied burlap sack settles with a small bounce as a gold coin arcs away (gold out)
 ///   MarketSale · silver balance scales tip slowly between a gold weight and a cream bundle (other players' trades)
-///   Withdrawal · a cream note slides back toward its slot while an ink cross is struck through it and fades
+///   Withdrawal · a cream note with a steady ink cross slides toward its slot and back
 /// In Snowy night one faint flake drifts along the well's edge. Motion advances at most 30 times per second
 /// (<see cref="SceneBackdrop.MotionStep"/>) and stops while hidden. Purely visual: no state, no requests.
 /// </summary>
@@ -138,11 +138,11 @@ public partial class LedgerIcon : Control
         }
     }
 
-    /// <summary>A price tag swinging from a nail: a small pendulum on a five-second sway.</summary>
+    /// <summary>A price tag swinging gently from a nail.</summary>
     private void DrawTag()
     {
         var nail = U(0.50f, 0.16f);
-        float angle = Mathf.Sin(_time * 1.25f) * 0.12f;
+        float angle = Mathf.Sin(_time * 0.9f) * 0.075f;
         Vector2 R(float x, float y)
         {
             var p = new Vector2(x - 0.50f, y - 0.16f) * S;
@@ -171,18 +171,18 @@ public partial class LedgerIcon : Control
         const float w = 0.44f, h = 0.10f;
         for (int i = 0; i < 4; i++) Coin(U(0.48f + (i % 2 == 0 ? 0f : 0.03f), 0.80f - i * h), w, h);
 
-        float t = Frac(_time / 4.8f);
-        float fall = Mathf.Clamp(t / 0.30f, 0f, 1f);
-        float y = Mathf.Lerp(0.14f, 0.80f - 4 * h, fall * fall);
-        float a = t < 0.80f ? 1f : 1f - Mathf.SmoothStep(0.80f, 1f, t);
+        float t = Frac(_time / 7f);
+        float fall = Mathf.SmoothStep(0f, 0.40f, t);
+        float y = Mathf.Lerp(0.23f, 0.80f - 4 * h, fall);
+        float a = Mathf.SmoothStep(0f, 0.10f, t) * (1f - Mathf.SmoothStep(0.80f, 1f, t));
         var top = U(0.49f, y);
         DrawRect(new Rect2(top - new Vector2(w, h) * S / 2f, new Vector2(w, h) * S), new Color(Gold, a));
         DrawLine(top + new Vector2(-w / 2f, h / 2f) * S, top + new Vector2(w / 2f, h / 2f) * S, new Color(GoldEdge, a),
             Mathf.Max(1f, 0.028f * S));
-        if (t >= 0.30f && t < 0.55f)
+        if (t >= 0.40f && t < 0.60f)
         {
-            float k = (t - 0.30f) / 0.25f;
-            DrawLine(U(0.30f + 0.36f * k, 0.36f), U(0.34f + 0.36f * k, 0.36f), new Color(Colors.White, 0.35f * Mathf.Sin(k * Mathf.Pi)),
+            float k = (t - 0.40f) / 0.20f;
+            DrawLine(U(0.30f + 0.36f * k, 0.36f), U(0.34f + 0.36f * k, 0.36f), new Color(Colors.White, 0.17f * Mathf.Sin(k * Mathf.Pi)),
                 Mathf.Max(1f, 0.035f * S), true);
         }
     }
@@ -190,8 +190,8 @@ public partial class LedgerIcon : Control
     /// <summary>A tied sack settles with a small squash, while a coin arcs away (gold going out).</summary>
     private void DrawSack()
     {
-        float t = Frac(_time / 5.2f);
-        float squash = t < 0.25f ? Mathf.Sin(t / 0.25f * Mathf.Pi) * 0.04f : 0f;
+        float t = Frac(_time / 7.4f);
+        float squash = t < 0.25f ? Mathf.Sin(t / 0.25f * Mathf.Pi) * 0.022f : 0f;
         float wide = 1f + squash, tall = 1f - squash;
         Vector2 B(float x, float y) => U(0.50f + (x - 0.50f) * wide, 0.86f - (0.86f - y) * tall);
 
@@ -213,8 +213,8 @@ public partial class LedgerIcon : Control
         if (t > 0.30f && t < 0.75f)
         {
             float k = (t - 0.30f) / 0.45f;
-            var c = U(0.62f + 0.22f * k, 0.30f - 0.22f * Mathf.Sin(k * Mathf.Pi * 0.8f));
-            float a = Mathf.Sin(k * Mathf.Pi);
+            var c = U(0.62f + 0.18f * k, 0.30f - 0.13f * Mathf.Sin(k * Mathf.Pi * 0.8f));
+            float a = 0.68f * Mathf.Sin(k * Mathf.Pi);
             DrawCircle(c, 0.065f * S, new Color(Gold, a), antialiased: true);
             DrawArc(c, 0.065f * S, 0f, Mathf.Tau, 12, new Color(GoldEdge, a), Mathf.Max(1f, 0.022f * S), true);
         }
@@ -223,12 +223,12 @@ public partial class LedgerIcon : Control
     /// <summary>Balance scales that tip slowly between a gold weight and a cream bundle.</summary>
     private void DrawScales()
     {
-        float tilt = Mathf.Sin(_time * 0.7f) * 0.10f;
+        float tilt = Mathf.Sin(_time * 0.55f) * 0.063f;
         var pivot = U(0.50f, 0.28f);
         var arm = new Vector2(0.30f, 0f).Rotated(tilt) * S;
         var left = pivot - arm;
         var right = pivot + arm;
-        float line = Mathf.Max(1f, 0.032f * S);
+        float line = Mathf.Max(2f, 0.048f * S);
 
         DrawLine(U(0.50f, 0.28f), U(0.50f, 0.82f), Silver, Mathf.Max(1.5f, 0.045f * S), true);
         DrawLine(U(0.36f, 0.84f), U(0.64f, 0.84f), Silver, Mathf.Max(1.5f, 0.050f * S), true);
@@ -247,11 +247,10 @@ public partial class LedgerIcon : Control
         }
     }
 
-    /// <summary>A note slides back toward its slot while an ink cross is struck through it, held, then fades.</summary>
+    /// <summary>The crossed-out note moves gently toward its slot and back.</summary>
     private void DrawNote()
     {
-        float t = Frac(_time / 6.4f);
-        float back = 0.04f * Mathf.SmoothStep(0f, 1f, t / 0.5f) * (1f - Mathf.SmoothStep(0.85f, 1f, t));
+        float back = 0.013f * (1f - Mathf.Cos(_time * Mathf.Tau / 8f));
         Vector2 N(float x, float y) => U(x - back, y);
 
         // The slot: a gold bar at the left.
@@ -260,15 +259,8 @@ public partial class LedgerIcon : Control
         DrawLine(N(0.30f, 0.38f), N(0.70f, 0.38f), Ink, Mathf.Max(2f, 0.045f * S));
         DrawLine(N(0.30f, 0.50f), N(0.62f, 0.50f), Ink, Mathf.Max(2f, 0.045f * S));
 
-        float strike = Mathf.SmoothStep(0f, 1f, (t - 0.10f) / 0.35f);
-        float fade = 1f - Mathf.SmoothStep(0.75f, 0.95f, t);
-        if (strike > 0f && fade > 0f)
-        {
-            var ink = new Color(Ink, 0.85f * fade);
-            float w = Mathf.Max(1.5f, 0.045f * S);
-            float k1 = Mathf.Clamp(strike * 2f, 0f, 1f), k2 = Mathf.Clamp(strike * 2f - 1f, 0f, 1f);
-            DrawLine(N(0.34f, 0.58f), N(0.34f + 0.32f * k1, 0.58f + 0.14f * k1), ink, w, true);
-            if (k2 > 0f) DrawLine(N(0.66f, 0.58f), N(0.66f - 0.32f * k2, 0.58f + 0.14f * k2), ink, w, true);
-        }
+        float crossWidth = Mathf.Max(1.5f, 0.045f * S);
+        DrawLine(N(0.34f, 0.58f), N(0.66f, 0.72f), Ink, crossWidth, true);
+        DrawLine(N(0.66f, 0.58f), N(0.34f, 0.72f), Ink, crossWidth, true);
     }
 }

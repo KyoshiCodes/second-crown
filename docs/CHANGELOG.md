@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-03 — Godot shell Bank readability and confirmation feedback
+
+- Ledger amounts sit in dark insets. The tag, coins, sack and scales move more gently, and the withdrawal note keeps its ink cross visible throughout the loop.
+- **Refresh ledger** sits beside the last confirmed time. Pending and failed checks retain vault balances, card nodes and first-seen times. A refused guest sees why the listings are unavailable.
+- The windowed check brings each of the five sample cards fully into view before measuring it. A disposable Discord-linked account verifies the populated ledger and retention through pending reads and outages.
+- Godot 4.7.2 passed all 790 windowed checks against local Node. Amount insets measured 9.4:1 in Day and 10.4:1 in Snowy night. The rendered icon marks measured at least 10.6:1. All 13 Node regression tests passed, and the server logged zero unexpected errors.
+
 ## 2026-12-03 — Godot shell Bank ledger cards and living ledger icons
 
 - **Ledger cards** (`godot/shell/scripts/BankPanel.cs`). Each card in **Recent listings** shows a living icon, a gold title naming the entry type and item (**Listing · Iron**, **Sale · Banners**, **Purchase · Relics**, **Market sale · Iron**, **Withdrawal · Iron**), the **Open** / **Sold** / **Withdrawn** badge, a short amount line (**2 Iron · asking 15 gold**, **1 Banner for 40 gold**, **4 Iron · was 12 gold**), the full entry sentence (bright when it involves you) and **First seen**. The tooltip repeats the title and amount.
