@@ -55,11 +55,13 @@ public partial class TechIcon : Control
 
     // ---- fixed marks: bright enough against both wells (checked by the shell check)
     private static readonly Color Crimson = new(1.00f, 0.52f, 0.42f);
+    internal static readonly Color BannerStitch = new(0.27f, 0.08f, 0.10f);
     private static readonly Color Brew = new(0.52f, 0.92f, 0.46f);
     private static readonly Color Glass = new(0.80f, 0.88f, 0.94f);
     private static readonly Color Steel = new(0.84f, 0.88f, 0.94f);
-    private static readonly Color Parchment = new(0.96f, 0.91f, 0.78f);
-    private static readonly Color Ink = new(0.30f, 0.24f, 0.20f);
+    internal static readonly Color Parchment = new(0.96f, 0.91f, 0.78f);
+    internal static readonly Color Ink = new(0.30f, 0.24f, 0.20f);
+    internal static readonly Color Beacon = new(0.50f, 0.14f, 0.15f);
     private static readonly Color Feather = new(0.92f, 0.95f, 1.00f);
     private static readonly Color Brass = new(1.00f, 0.80f, 0.44f);
     private static readonly Color Wood = new(0.66f, 0.45f, 0.26f);
@@ -98,7 +100,7 @@ public partial class TechIcon : Control
         if (!IsVisibleInTree()) return;
         float dt = SceneBackdrop.MotionStep(ref _motionElapsed, delta);
         if (dt == 0f) return;
-        _time += dt * 0.65f;
+        _time += dt * 0.50f;
         QueueRedraw();
     }
 
@@ -138,18 +140,18 @@ public partial class TechIcon : Control
         DrawRect(new Rect2(U(0.16f, 0.84f), new Vector2(0.20f, 0.05f) * S), Wood.Darkened(0.2f));
         // The cloth: top and bottom edges ripple with a travelling wave that grows toward the free end.
         const int n = 8;
+        float Wave(float k) => Mathf.Sin(_time * 2.4f - k * 4.2f) * 0.020f * k;
         var pts = new Vector2[n * 2 + 2];
         for (int i = 0; i <= n; i++)
         {
             float k = i / (float)n;
-            float wave = Mathf.Sin(_time * 2.4f - k * 4.2f) * 0.030f * k;
+            float wave = Wave(k);
             pts[i] = U(0.28f + k * 0.56f, 0.20f + wave);
             pts[n * 2 + 1 - i] = U(0.28f + k * 0.56f, 0.56f + wave - k * 0.06f);
         }
         DrawColoredPolygon(pts, Crimson);
-        // A gold chevron sewn on the cloth, riding the same wave.
-        float w = Mathf.Sin(_time * 2.4f - 0.5f * 4.2f) * 0.030f * 0.5f;
-        DrawPolyline(new[] { U(0.42f, 0.32f + w), U(0.54f, 0.42f + w), U(0.66f, 0.32f + w) }, ShellTheme.BrightGold, Mathf.Max(1.5f, 0.04f * S), true);
+        float w = Wave(0.5f);
+        DrawPolyline(new[] { U(0.42f, 0.32f + w), U(0.54f, 0.42f + w), U(0.66f, 0.32f + w) }, BannerStitch, Mathf.Max(2f, 0.057f * S), true);
     }
 
     private void DrawFlask()
@@ -178,7 +180,7 @@ public partial class TechIcon : Control
             float y = Mathf.Lerp(0.78f, 0.30f, t);
             float x = 0.5f + Mathf.Sin(t * Mathf.Tau + i * 2f) * (y > 0.45f ? 0.08f : 0.025f);
             float a = Mathf.Sin(t * Mathf.Pi);
-            DrawCircle(U(x, y), Mathf.Max(1f, (0.021f + 0.008f * i) * S), new Color(Colors.White, 0.34f * a), antialiased: true);
+            DrawCircle(U(x, y), Mathf.Max(1f, (0.021f + 0.008f * i) * S), new Color(Colors.White, 0.24f * a), antialiased: true);
         }
     }
 
@@ -208,7 +210,7 @@ public partial class TechIcon : Control
         {
             float k = t / 0.25f;
             var p = U(0.62f + k * 0.18f, 0.16f - Mathf.Sin(k * Mathf.Pi) * 0.06f + k * 0.04f);
-            DrawCircle(p, Mathf.Max(1f, 0.019f * s), new Color(Spark, 0.38f * (1f - k)), antialiased: true);
+            DrawCircle(p, Mathf.Max(1f, 0.019f * s), new Color(Spark, 0.25f * Mathf.Sin(k * Mathf.Pi)), antialiased: true);
         }
     }
 
@@ -218,9 +220,9 @@ public partial class TechIcon : Control
         DrawRect(new Rect2(U(0.14f, 0.40f), new Vector2(0.72f, 0.42f) * S), Parchment);
         DrawCircle(U(0.14f, 0.61f), 0.06f * S, Parchment.Darkened(0.12f), antialiased: true);
         DrawCircle(U(0.86f, 0.61f), 0.06f * S, Parchment.Darkened(0.12f), antialiased: true);
-        DrawLine(U(0.22f, 0.52f), U(0.78f, 0.52f), new Color(Ink, 0.35f), 1f, true);
-        DrawLine(U(0.22f, 0.70f), U(0.62f, 0.70f), new Color(Ink, 0.35f), 1f, true);
-        // The quill writes a wavy ink line across the middle, rests, then the line fades and it starts again.
+        DrawLine(U(0.22f, 0.52f), U(0.78f, 0.52f), Ink, 2f, true);
+        DrawLine(U(0.22f, 0.72f), U(0.62f, 0.72f), Ink, 2f, true);
+        // The quill writes, rests, and glides back while the middle line fades.
         float t = Frac(_time / 5.0f);
         float write = Mathf.Clamp(t / 0.6f, 0f, 1f);
         float fade = t < 0.85f ? 1f : 1f - (t - 0.85f) / 0.15f;
@@ -237,8 +239,8 @@ public partial class TechIcon : Control
             DrawPolyline(ink, new Color(Ink, fade), Mathf.Max(1.2f, 0.028f * S), true);
             tip = ink[steps];
         }
-        float bob = t < 0.6f ? Mathf.Sin(_time * 9f) * 0.012f : 0f;
-        DrawSetTransform(tip + new Vector2(0, bob * S), -0.6f, Vector2.One);
+        if (t >= 0.85f) tip = tip.Lerp(U(0.22f, 0.61f), Mathf.SmoothStep(0.85f, 1f, t));
+        DrawSetTransform(tip, -0.6f, Vector2.One);
         float s = S;
         DrawColoredPolygon(new[] { Vector2.Zero, new Vector2(0.05f * s, -0.18f * s), new Vector2(0.03f * s, -0.46f * s),
             new Vector2(-0.06f * s, -0.30f * s) }, Feather);
@@ -252,26 +254,28 @@ public partial class TechIcon : Control
         DrawRect(new Rect2(U(0.12f, 0.58f), new Vector2(0.76f, 0.26f) * S), Parchment);
         for (int i = 0; i < 6; i++)
             DrawCircle(U(0.20f + i * 0.09f, 0.74f - Mathf.Sin(i * 0.9f) * 0.05f), Mathf.Max(0.8f, 0.012f * S), new Color(Ink, 0.55f), antialiased: true);
-        var beacon = U(0.66f, 0.68f);
+        var beacon = U(0.61f, 0.69f);
         // The lens sweeps slowly over the map, the way a lookout scans the walls.
-        var c = U(0.46f + Mathf.Sin(_time * 0.9f) * 0.14f, 0.42f + Mathf.Sin(_time * 1.8f) * 0.04f);
+        var c = U(0.49f + Mathf.Sin(_time * 0.9f) * 0.10f, 0.47f);
         float r = 0.19f * S;
         float near = Mathf.Clamp(1f - c.DistanceTo(beacon) / r, 0f, 1f);
         // The beacon grows under the glass (the lens magnifies it).
-        float br = Mathf.Max(1.2f, (0.028f + 0.030f * near) * S);
-        DrawLine(beacon - new Vector2(br, br), beacon + new Vector2(br, br), Crimson.Darkened(0.15f), Mathf.Max(1.4f, 0.03f * S), true);
-        DrawLine(beacon + new Vector2(-br, br), beacon + new Vector2(br, -br), Crimson.Darkened(0.15f), Mathf.Max(1.4f, 0.03f * S), true);
+        float br = (0.052f + 0.028f * near) * S;
         // Handle first so the rim sits over it.
         var dir = new Vector2(0.62f, 0.78f);
         DrawLine(c + dir * r, c + dir * (r + 0.17f * S), Wood, Mathf.Max(2.5f, 0.07f * S), true);
-        DrawCircle(c, r, new Color(Glass, 0.22f + 0.10f * near), antialiased: true);
+        DrawCircle(c, r, new Color(Glass, 0.16f), antialiased: true);
+        DrawArc(c, r, 0f, Mathf.Tau, 32, Ink, Mathf.Max(4f, 0.10f * S), true);
         DrawArc(c, r, 0f, Mathf.Tau, 32, Brass, Mathf.Max(2f, 0.05f * S), true);
+        float stroke = Mathf.Max(2f, 0.055f * S);
+        DrawLine(beacon - new Vector2(br, br), beacon + new Vector2(br, br), Beacon, stroke, true);
+        DrawLine(beacon + new Vector2(-br, br), beacon + new Vector2(br, -br), Beacon, stroke, true);
         // A glint crosses the glass now and then.
         float t = Frac(_time / 3.2f);
         if (t < 0.35f)
         {
             float a = Mathf.Sin(t / 0.35f * Mathf.Pi);
-            DrawArc(c, r * 0.68f, -2.7f, -1.7f, 8, new Color(Colors.White, 0.55f * a), Mathf.Max(1.2f, 0.03f * S), true);
+            DrawArc(c, r * 0.68f, -2.7f, -1.7f, 8, new Color(Colors.White, 0.30f * a), Mathf.Max(1.2f, 0.03f * S), true);
         }
     }
 
@@ -286,7 +290,7 @@ public partial class TechIcon : Control
         float pulse = 0.5f + 0.5f * Mathf.Sin(_time * 1.8f);
         var c = U(0.5f, 0.33f);
         float outer = 0.18f * S, inner = outer * 0.45f;
-        DrawCircle(c, outer * (1.2f + 0.14f * pulse), new Color(Spark, 0.06f + 0.06f * pulse), antialiased: true);
+        DrawCircle(c, outer * (1.2f + 0.08f * pulse), new Color(Spark, 0.04f + 0.04f * pulse), antialiased: true);
         var pts = new Vector2[10];
         for (int i = 0; i < 10; i++)
         {

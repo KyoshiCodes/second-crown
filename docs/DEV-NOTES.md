@@ -1,3 +1,9 @@
+## 2026-12-03 — Shell Research contrast and refresh feedback
+
+- `ResearchPanel` keeps the three-column grid and card nodes. Cost values and paid amounts use `HudValue` when affordable or paid, durations use normal text, and wrapped status labels fill the space beside the action. `ResearchReadFeedback` contains `ResearchReadStatus` and shows as a `Chip` during a read or `ErrorBox` on failure.
+- `RefreshResearch` still calls `POST /api/research/fetch` with the Bearer token. The first read from Research also uses this path when there is no confirmed view. `ServerView.Apply` still gates publication. A successful shared snapshot clears a stale desk failure, including when it comes from Inventory. The countdown can expose Claim based on server time, and completion requires a persisted claim reply.
+- `TechIcon` slows the loops and softens the accents. The banner stitch, scroll ink and map beacon stay visible through the motion. `ShellCheck` measures these details and each card's insets in both styles and checks that a real refresh leaves the original cards and pending Gold balance intact until the reply arrives.
+
 ## 2026-12-03 — Shell Research cards and living research icons
 
 - **Shell.** `AppShell.RefreshResearch()` runs `Run("/api/research/fetch")` (login Bearer) with `ResearchRefreshing` set, then stores `LastResearchRead` and re-draws `Current`. The footer **Refresh** routes to it when `Current is ResearchPanel` and reads **Refresh research**. `Refresh()` (Home) is unchanged.

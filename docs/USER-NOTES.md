@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Easier-to-read Research progress
+
+- Costs and durations are brighter in Day and Snowy night. The cards keep paid costs easy to spot, and the icons move more gently.
+- **Refresh research** checks with the server. The desk shows a short message beneath the confirmation time while it waits. A failed check explains why and leaves your last confirmed progress and balances visible.
+
 ## 2026-12-03 — Clearer Research cards (Godot client)
 
 - **Research** now starts with a **Research desk**: when the server last confirmed your research, how many techs you have finished, and what is in progress.

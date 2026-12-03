@@ -242,22 +242,38 @@ public partial class ShellCheck : Node
             ResearchTree.Techs.Select(t => TechIcon.MotifFor(t.Id)).Distinct().Count() == ResearchTree.Techs.Count,
             "each research card has a type chip, description, bonus, cost inset and status badge, and its own living icon");
         {
+            var grid = (GridContainer)shell.FindChild("TechGrid", recursive: true, owned: false);
+            var cards = grid.GetChildren().ToArray();
+            var statuses = ResearchTree.Techs.Select(t => TechStatus(shell, t.Id)).ToArray();
+            var costs = ResearchTree.Techs.Select(t => TechCost(shell, t.Id)).ToArray();
+            var reported = await _app.Api.Call("/api/guild/stores", new JsonObject
+            {
+                ["stores"] = new JsonObject { ["Food"] = 400, ["Wood"] = 300, ["Stone"] = 60, ["Gold"] = 300 },
+            });
+            // A guest can receive NoGuild with confirmed stores in this route's reply.
+            Expect(reported.Body?["stores"] is JsonObject updated && ShellApi.Long(updated, "Gold") == 300 && shell.View.Have("Gold") == 320,
+                $"Node has a newer Gold balance before Research refreshes the confirmed view ({reported.Message})");
             long before = shell.View.ConfirmedAtMs;
             int requests = _app.Api.RequestsStarted;
             Click(shell, "ResearchRefresh");
             Expect(shell.Busy && shell.ResearchRefreshing && shell.View.ConfirmedAtMs == before &&
-                TechStatus(shell, "field_drills") == "Ready" &&
+                shell.View.Have("Gold") == 320 && HomeAmount(shell, "Gold") == "320" &&
+                grid.GetChildren().SequenceEqual(cards) && ResearchTree.Techs.Select(t => TechStatus(shell, t.Id)).SequenceEqual(statuses) &&
+                ResearchTree.Techs.Select(t => TechCost(shell, t.Id)).SequenceEqual(costs) &&
                 shell.FindChild("ResearchRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
+                shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true } &&
                 TechAction(shell, "field_drills") is { Disabled: true } &&
                 ResearchReadStatus(shell).StartsWith("Refreshing research", StringComparison.Ordinal) &&
                 _app.Api.RequestsStarted == requests + 1,
                 "Refresh research sends one read and keeps every card on its last confirmed status while waiting");
             await WaitForIdle(shell);
             Expect(shell.LastResearchRead?.IsOk == true && shell.View.ConfirmedAtMs >= before && !shell.ResearchRefreshing &&
-                ResearchReadStatus(shell) == "" && TechStatus(shell, "field_drills") == "Ready" &&
+                ResearchReadStatus(shell) == "" && grid.GetChildren().SequenceEqual(cards) &&
+                ResearchTree.Techs.Select(t => TechStatus(shell, t.Id)).SequenceEqual(statuses) &&
+                shell.View.Have("Gold") == 300 && HomeAmount(shell, "Gold") == "300" && InventoryAmount(shell, "Gold") == "300" &&
                 (shell.FindChild("ResearchConfirmed", recursive: true, owned: false) as Label)?.Text.StartsWith("Last confirmed at", StringComparison.Ordinal) == true &&
                 shell.FindChild("Refresh", recursive: true, owned: false) is Button { Text: "Refresh research" },
-                "the confirmed research read updates the desk and keeps the cards on the server's status");
+                "the confirmed research read updates the desk and shared Gold balance while reusing the cards");
         }
         await Shot("research_night");
         Click(shell, "TechAction_field_drills");
@@ -291,13 +307,21 @@ public partial class ShellCheck : Node
         await Shot("research_day");
 
         _app.Api.SetBase("http://127.0.0.1:9");
-        var unavailable = await shell.RefreshResearch();
-        Expect(unavailable?.Outcome == ApiOutcome.Unavailable && confirmed == shell.View.ConfirmedAtMs &&
+        Click(shell, "Refresh");
+        await WaitForIdle(shell);
+        Expect(shell.LastResearchRead?.Outcome == ApiOutcome.Unavailable && confirmed == shell.View.ConfirmedAtMs &&
             shell.View.Have("Food") == 340, "unavailable server keeps the last confirmed balances");
         Expect(TechStatus(shell, "field_drills").StartsWith("In progress", StringComparison.Ordinal) &&
+            TechCost(shell, "field_drills").StartsWith("Paid · ", StringComparison.Ordinal) &&
+            ResearchReadStatus(shell).StartsWith("Refresh unavailable.", StringComparison.Ordinal) &&
             ResearchReadStatus(shell).EndsWith("Showing the last confirmed research.", StringComparison.Ordinal),
             "an unavailable Refresh research keeps the cards and says the research shown is the last confirmed");
         await Shot("research_unavailable_day");
+        ExpectReadable(shell, "ResearchReadFeedback", "Research outage feedback (Day)", inset: 6f);
+        _app.ApplyMode(ShellMode.Night);
+        await Shot("research_unavailable_night");
+        ExpectReadable(shell, "ResearchReadFeedback", "Research outage feedback (Snowy night)", inset: 6f);
+        _app.ApplyMode(ShellMode.Day);
         _app.Api.SetBase(_url);
         ((ResearchPanel)shell.Panel("research")).Select("field_drills");
         await ToSignal(GetTree().CreateTimer((shell.View.RemainingMs + 1100) / 1000.0), SceneTreeTimer.SignalName.Timeout);
@@ -319,9 +343,9 @@ public partial class ShellCheck : Node
         await WaitForIdle(shell);
         Expect(shell.View.Completed.Contains("field_drills") && shell.View.ActiveId == null && shell.View.Have("Food") == 340,
             "Claim confirms the unlock without another charge");
-        Expect(TechStatus(shell, "field_drills") == "Complete" && TechStatus(shell, "tempered_steel") == "Stores short" &&
+        Expect(ResearchReadStatus(shell) == "" && TechStatus(shell, "field_drills") == "Complete" && TechStatus(shell, "tempered_steel") == "Stores short" &&
             TechAction(shell, "tempered_steel") is { Visible: true, Disabled: true, Text: "Start" } &&
-            TechStatus(shell, "herb_lore") == "Ready", "the confirmed claim completes the card and exposes a store shortfall on the unlocked tech");
+            TechStatus(shell, "herb_lore") == "Ready", "the confirmed claim completes the card, shows the unlocked tech's store shortfall, and clears the stale read error");
         await Shot("research_claimed_day");
 
         await Bank(shell);
@@ -1647,7 +1671,7 @@ public partial class ShellCheck : Node
         (shell.FindChild("TechStatus_" + id, recursive: true, owned: false) as Label)?.Text ?? "";
 
     private static string ResearchReadStatus(AppShell shell) =>
-        shell.FindChild("ResearchReadStatus", recursive: true, owned: false) is Label { Visible: true } l ? l.Text : "";
+        shell.FindChild("ResearchReadStatus", recursive: true, owned: false) is Label l && l.IsVisibleInTree() ? l.Text : "";
 
     private static string TechCost(AppShell shell, string id) =>
         (shell.FindChild("TechCost_" + id, recursive: true, owned: false) as Label)?.Text ?? "";
@@ -2066,15 +2090,34 @@ public partial class ShellCheck : Node
             await ExpectMotionCadence($"Combat mountain ({style})", outdoorSnow: mode == ShellMode.Night);
             Click(shell, "ZoneForest");
             Click(shell, "Navresearch");
+            var researchScroll = (ScrollContainer)shell.FindChild("ResearchScroll", recursive: true, owned: false);
+            researchScroll.ScrollVertical = 0;
             await Shot($"research_scene_{style}");
             ExpectReadable(shell, "Content", $"Research ({style})");
             ExpectReadable(shell, "Detail", $"Research details ({style})");
             ExpectReadable(shell, "ResearchDesk", $"Research desk ({style})");
             foreach (var tech in ResearchTree.Techs)
             {
+                var card = (Control)shell.FindChild("TechCard_" + tech.Id, recursive: true, owned: false);
+                if (!researchScroll.GetGlobalRect().Grow(1f).Encloses(card.GetGlobalRect()))
+                {
+                    researchScroll.EnsureControlVisible(card);
+                    await Shot($"research_scrolled_{style}");
+                }
+                Expect(researchScroll.GetGlobalRect().Grow(1f).Encloses(card.GetGlobalRect()), $"{tech.Name} card is fully shown ({style})");
                 ExpectReadable(shell, "TechCard_" + tech.Id, $"{tech.Name} card ({style})");
+                ExpectReadable(shell, "TechDetails_" + tech.Id, $"{tech.Name} cost and time inset ({style})", inset: 4f);
+                ExpectReadable(shell, "TechBadge_" + tech.Id, $"{tech.Name} status badge ({style})", inset: 4f);
                 if (shell.FindChild("TechIcon_" + tech.Id, recursive: true, owned: false) is TechIcon icon)
+                {
                     ExpectReadableMark(icon, icon.KeyColor, icon.WellColor, $"{tech.Name} icon ({style})");
+                    if (icon.Kind == TechIcon.Motif.Banner)
+                        ExpectReadableMark(icon, TechIcon.BannerStitch, icon.KeyColor, $"{tech.Name} banner stitching ({style})");
+                    if (icon.Kind == TechIcon.Motif.Quill)
+                        ExpectReadableMark(icon, TechIcon.Ink, TechIcon.Parchment, $"{tech.Name} scroll ink ({style})");
+                    if (icon.Kind == TechIcon.Motif.Lens)
+                        ExpectReadableMark(icon, TechIcon.Beacon, TechIcon.Parchment, $"{tech.Name} map beacon ({style})");
+                }
                 else Expect(false, $"{tech.Name} icon ({style}): nothing rendered to measure");
             }
             ExpectReadableButtons(shell, $"Research ({style})");

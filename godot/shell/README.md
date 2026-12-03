@@ -255,11 +255,11 @@ against the well in both styles.
 
 | Tech | Icon | Motion |
 |---|---|---|
-| Field Drills | War banner | The cloth ripples on its pole |
+| Field Drills | War banner | The cloth and its dark stitching ripple gently |
 | Herb Lore | Round flask | The green brew shifts slightly and two faint bubbles rise |
 | Tempered Steel | Steel gear | The gear turns slowly with an occasional faint spark |
-| Scribes' Ledger | Quill and scroll | The quill writes a line of ink, rests, and starts again |
-| Watch Rota | Lens over a watch map | A brass lens sweeps the map; the red beacon grows under the glass and a glint crosses it |
+| Scribes' Ledger | Quill and scroll | Two ink lines stay visible as the quill writes a third, rests and glides back |
+| Watch Rota | Lens over a watch map | A brass lens with a dark outline sweeps past a red beacon, with a faint glint |
 | Royal Library | Star over a tome | A soft halo pulses around the steady star |
 
 A tech ID that is not mapped in `TechIcon.MotifFor` shows an open book. Tech icons add one faint flake at the edge
@@ -297,12 +297,13 @@ Confirming clears the saved account and token and leaves the server address and 
   Home explains when the account has no server stores yet. `/api/guild/fetch` can mark defender notices as read.
 - **Research** opens with a **Research desk**: **Last confirmed at**, how many of the six techs are complete, the
   active tech, and a green **Refresh research** button (the footer button reads the same). Both send the login Bearer
-  token on read-only `POST /api/research/fetch`. While it runs the desk says **Refreshing research…** and the cards
-  keep their last confirmed status; a refusal or outage shows the reason and keeps the last confirmed research.
+  token on read-only `POST /api/research/fetch`. The desk shows **Refreshing research…** in a separate inset.
+  An error there gives the reason for a refusal or outage. The last confirmed research and balances remain visible
+  while a read is pending or fails. A newer confirmed snapshot clears the refresh error.
   Below, the six techs from `godot/core/Game.Core/research.json` (embedded at build time) form a three-column grid.
   Each card has a living icon, a gold name, a type chip (**Drill**, **Herbal**, **Smithing**, **Scholar**, **Watch**,
   **Lore**), a one-line description, **Bonus · …**, requirements, a dark inset with **Cost** (or **Paid**) and the
-  duration, and a status badge beside **Start** or **Claim**. Type chips and descriptions are fixed shell text.
+  duration in bright text, and a wrapping status badge beside **Start** or **Claim**. Type chips and descriptions are fixed shell text.
   Click or **Tab** to a card for details on the right and the same action in the footer. **Start** is disabled
   when the latest confirmed balances are missing or short. Use **Refresh** after the account's stores change.
   **Start** and **Claim** send the login Bearer token to `POST /api/research/start` and `POST /api/research/claim`.
@@ -408,10 +409,12 @@ For Inventory it checks that the shared Gold balance waits through both requests
 vault is refused. It checks confirmation times, pending and incomplete feedback, the confirmed Gold rim highlight,
 and the six cards, balance insets and icon contrast in both styles.
 The optional Discord-linked account also checks that a failed refresh retains confirmed vault cards.
-For Research it checks each card's type chip, description, bonus, cost inset and badge, presses **Refresh research**
-and checks that the cards wait for the confirmed reply (and keep it through an outage), then presses Start and Claim on Field Drills, checks missing or short stores, confirms the cost,
-checks an early refusal and retries a failed claim after the 30-second server timer. It samples the desk, every tech card
-and icon mark and the icon redraw cap in both styles. For Combat it checks that Preview sends zero requests,
+For Research it checks each card's type chip, description, bonus, cost inset and badge. It uses **Refresh research**
+to confirm a real balance change and checks that the cards and shared stores wait for that reply. A footer Refresh
+tests outage retention. It checks missing and short stores, the confirmed cost of Field Drills, an early refusal and
+a retry after the 30-second server timer. It scrolls every tech card into view to sample the card, insets, icon marks
+and key icon details in both styles. It also samples the desk and error inset and checks the icon redraw cap.
+For Combat it checks that Preview sends zero requests,
 including during a pending account check. It verifies outage retention, account ID and server `Date` validation,
 and that zone descriptions and fight availability stay fixed. It measures zone and fight cards, insets and icon
 details in both styles and checks their redraw limits.

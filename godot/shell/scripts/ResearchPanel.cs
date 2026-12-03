@@ -56,6 +56,7 @@ public partial class ResearchPanel : ShellPanel
     private string _selected = ResearchTree.Techs[0].Id;
     private double _tick;
     private Label _confirmed, _progress, _readStatus;
+    private PanelContainer _readFeedback;
     private Button _refresh;
 
     public override string Title => "Research";
@@ -77,10 +78,10 @@ public partial class ResearchPanel : ShellPanel
         var lines = ShellTheme.Column(2);
         lines.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         lines.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        _confirmed = ShellTheme.Text("", wrap: true);
+        _confirmed = ShellTheme.Text("", "HudValue", wrap: true);
         _confirmed.Name = "ResearchConfirmed";
         lines.AddChild(_confirmed);
-        _progress = ShellTheme.Text("", "Dim", wrap: true);
+        _progress = ShellTheme.Text("", wrap: true);
         _progress.Name = "ResearchProgress";
         lines.AddChild(_progress);
         check.AddChild(lines);
@@ -91,10 +92,11 @@ public partial class ResearchPanel : ShellPanel
         _refresh.CustomMinimumSize = new Vector2(160f, 36f);
         check.AddChild(_refresh);
         desk.AddChild(check);
+        _readFeedback = new PanelContainer { Name = "ResearchReadFeedback", Visible = false };
         _readStatus = ShellTheme.Text("", "Dim", wrap: true);
         _readStatus.Name = "ResearchReadStatus";
-        _readStatus.Visible = false;
-        desk.AddChild(_readStatus);
+        _readFeedback.AddChild(_readStatus);
+        desk.AddChild(_readFeedback);
 
         var grid = new GridContainer { Name = "TechGrid", Columns = Columns, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         grid.AddThemeConstantOverride("h_separation", 12);
@@ -167,7 +169,7 @@ public partial class ResearchPanel : ShellPanel
         ui.Cost = ShellTheme.Text("", "HudValue", wrap: true);
         ui.Cost.Name = "TechCost_" + tech.Id;
         costCol.AddChild(ui.Cost);
-        var time = ShellTheme.Text($"Time · {ShellTheme.Duration(tech.DurationMs)}", "Dim", wrap: true);
+        var time = ShellTheme.Text($"Time · {ShellTheme.Duration(tech.DurationMs)}", wrap: true);
         time.MouseFilter = MouseFilterEnum.Ignore;
         costCol.AddChild(time);
         costInset.AddChild(costCol);
@@ -178,13 +180,12 @@ public partial class ResearchPanel : ShellPanel
         foot.CustomMinimumSize = new Vector2(0f, 32f);
         foot.MouseFilter = MouseFilterEnum.Ignore;
         ui.Badge = new PanelContainer { Name = "TechBadge_" + tech.Id, ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Ignore,
-            SizeFlagsVertical = SizeFlags.ShrinkCenter };
-        ui.Status = ShellTheme.Text("Checking research", "Dim");
+            SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        ui.Status = ShellTheme.Text("Awaiting server data", "Dim", wrap: true);
         ui.Status.Name = "TechStatus_" + tech.Id;
         ui.Status.VerticalAlignment = VerticalAlignment.Center;
         ui.Badge.AddChild(ui.Status);
         foot.AddChild(ui.Badge);
-        foot.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
         ui.Action = ShellTheme.Btn("", () => Act(tech.Id));
         ui.Action.Name = "TechAction_" + tech.Id;
         ui.Action.CustomMinimumSize = new Vector2(76f, 32f);
@@ -201,8 +202,9 @@ public partial class ResearchPanel : ShellPanel
 
     public override void OnShown()
     {
+        if (!Shell.Busy) Shell.SetStatus("");
         OnViewChanged();
-        if (!Shell.View.HasView && !Shell.Busy) _ = Shell.Refresh();
+        if (!Shell.View.HasView && !Shell.Busy) _ = Shell.RefreshResearch();
     }
 
     public void Select(string techId)
@@ -267,7 +269,7 @@ public partial class ResearchPanel : ShellPanel
                 State.Locked => "Locked",
                 State.NoStores => "No server stores",
                 State.ShortOnStores => "Stores short",
-                _ => Shell.Busy ? "Checking research" : "Awaiting server data",
+                _ => "Awaiting server data",
             };
             ui.Status.ThemeTypeVariation = s switch
             {
@@ -278,9 +280,10 @@ public partial class ResearchPanel : ShellPanel
             };
             ui.Needs.ThemeTypeVariation = s == State.Locked ? "Bad" : "Dim";
             ui.Box.TooltipText = $"{ui.Tech.Name} · {FlavorOf(ui.Tech).Type} · {ui.Status.Text}\n{FlavorOf(ui.Tech).Blurb}\nShow requirements and costs";
-            string amounts = string.Join(" · ", ui.Tech.Cost.Select(c => $"{c.amount:N0} {c.store}"));
+            // Keep wrapped costs readable by keeping each amount with its resource.
+            string amounts = string.Join(", ", ui.Tech.Cost.Select(c => $"{c.amount:N0}\u00a0{c.store}"));
             ui.Cost.Text = $"{(IsPaid(s) ? "Paid" : "Cost")} · {amounts}";
-            ui.Cost.ThemeTypeVariation = s == State.ShortOnStores ? "Bad" : IsPaid(s) ? "Dim" : "HudValue";
+            ui.Cost.ThemeTypeVariation = s == State.ShortOnStores ? "Bad" : "HudValue";
             (ui.Action.Text, ui.Action.Visible) = s switch
             {
                 State.Ready or State.NoStores or State.ShortOnStores => ("Start", true),
@@ -300,17 +303,19 @@ public partial class ResearchPanel : ShellPanel
         var v = Shell.View;
         _refresh.Disabled = Shell.Busy;
         _refresh.Text = Shell.ResearchRefreshing ? "Refreshing…" : "Refresh research";
-        _confirmed.Text = v.HasView ? $"Last confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}" : "Awaiting the first confirmed read";
+        _confirmed.Text = v.HasView ? $"Last confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}" : "Awaiting server confirmation";
         string active = v.ActiveId == null ? "No research in progress."
             : v.RemainingMs > 0 ? $"{ResearchTree.Find(v.ActiveId)?.Name ?? v.ActiveId} in progress · {ShellTheme.Duration(v.RemainingMs)} left."
             : $"{ResearchTree.Find(v.ActiveId)?.Name ?? v.ActiveId} is ready to claim.";
         _progress.Text = v.HasView ? $"{v.Completed.Count} of {ResearchTree.Techs.Count} complete · {active}" : "Cards show their status after a confirmed read.";
         var last = Shell.LastResearchRead;
-        _readStatus.Text = Shell.ResearchRefreshing ? "Refreshing research… the cards keep their last confirmed status until the server replies."
-            : last is { IsOk: false } ? last.Message + (v.HasView ? " Showing the last confirmed research." : "")
+        _readStatus.Text = Shell.ResearchRefreshing ? "Refreshing research…"
+            : last is { IsOk: false } ? (last.Outcome == ApiOutcome.Refused ? "Refresh refused. " : "Refresh unavailable. ") + last.Message +
+                (v.HasView ? " Showing the last confirmed research." : "")
             : "";
-        _readStatus.ThemeTypeVariation = Shell.ResearchRefreshing ? "Dim" : "Bad";
-        _readStatus.Visible = _readStatus.Text.Length > 0;
+        _readFeedback.ThemeTypeVariation = Shell.ResearchRefreshing ? "Chip" : "ErrorBox";
+        _readStatus.ThemeTypeVariation = Shell.ResearchRefreshing ? "HudValue" : "Bad";
+        _readFeedback.Visible = _readStatus.Text.Length > 0;
     }
 
     private void UpdateDetail()

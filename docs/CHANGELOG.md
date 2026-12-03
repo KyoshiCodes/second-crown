@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-03 — Godot shell Research contrast and refresh feedback
+
+- Research cards brighten the paid costs and durations in their dark insets. Wrapped costs keep each amount with its resource name, and status badges can wrap beside **Start** and **Claim**. The icons move more gently, with clearer banner stitching, steady scroll ink and a darker map beacon.
+- Both **Refresh research** controls keep the last confirmed cards and stores visible. The desk shows pending, refused or unavailable reads in a separate inset. A valid later snapshot clears the old error. The login token, server clock and persisted Start and Claim confirmations still govern the shared research view.
+- The windowed check scrolls every tech card into view before measuring it. The refresh test changes the test account's Gold on Node and verifies that Research publishes the balance to Home and Inventory only after confirmation.
+- Godot 4.7.2 passed all 844 windowed checks against local Node. Cost and time insets measured 9.4:1 in Day and 10.4:1 in Snowy night. The server logged zero unexpected errors, and all 13 Node regression tests passed.
+
 ## 2026-12-03 — Godot shell Research cards and living research icons
 
 - **Research desk** (`godot/shell/scripts/ResearchPanel.cs`). A card above the grid shows **Last confirmed at**, **n of 6 complete** with the active tech (time left or ready to claim) and a green **Refresh research** button. The footer button now reads **Refresh research** on this panel. While a read runs the desk says **Refreshing research…** and every card keeps its last confirmed status; a refused or failed read shows the reason and **Showing the last confirmed research.**

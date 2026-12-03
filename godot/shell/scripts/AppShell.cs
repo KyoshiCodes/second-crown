@@ -24,7 +24,7 @@ public partial class AppShell : Control
     public LedgerView Ledger { get; } = new();
     /// <summary>The last ledger read's outcome, displayed in Bank alongside the confirmed snapshot.</summary>
     public ApiResult LastLedgerRead { get; private set; }
-    /// <summary>The last Research desk read's outcome (POST /api/research/fetch from the Research panel); null until asked.</summary>
+    /// <summary>The Research desk read outcome, cleared when a later snapshot refreshes the shared view.</summary>
     public ApiResult LastResearchRead { get; private set; }
     public bool ResearchRefreshing { get; private set; }
     public bool LedgerRefreshing { get; private set; }
@@ -497,7 +497,11 @@ public partial class AppShell : Control
         }
         if (stores.IsOk && !View.Apply(stores, fetch, null))
             stores = new ApiResult(ApiOutcome.Unavailable, stores.Http, null, "The server reply did not confirm the store copy.");
-        if (stores.IsOk) UpdateStores();
+        if (stores.IsOk)
+        {
+            LastResearchRead = null;
+            UpdateStores();
+        }
         if (vault.IsOk && !Ledger.Apply(vault, App.Session.AccountId))
             vault = new ApiResult(ApiOutcome.Unavailable, vault.Http, null, "The server reply did not confirm a vault for this account.");
         LastLedgerRead = vault;
@@ -609,6 +613,7 @@ public partial class AppShell : Control
         switch (r.Outcome)
         {
             case ApiOutcome.Ok:
+                LastResearchRead = null;
                 UpdateStores();
                 SetStatus(r.Message.Length > 0 ? r.Message : $"Synced at {ShellTheme.Clock(View.ConfirmedAtMs)}", Tone.Good);
                 break;
