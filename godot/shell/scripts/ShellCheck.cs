@@ -18,7 +18,8 @@ namespace SecondCrownShell;
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
 ///   (guest refusal and fixture replies through the confirmation gate; typed ledger cards with living ledger icons) · Combat zone cards and sword/shield/banner fight cards with living icons (Select sends nothing;
 ///   Check sign-in waits for GET /me) · Character hero card and Account, Motto and Crest cards (GET /me) with a living portrait and living icons · Skills cards with living icons including Fishing and an XP preview · Guild role cards with living icons and a sign-in check · Quests
-///   account check (Check sign-in waits for GET /me) and placeholder quest cards with living scrolls · Events account check
+///   log (Refresh quests waits for GET /me) and preview quest cards (title, type chip, description, goal inset, status
+///   line that changes only after a confirmed read) with six living quest icons · Events account check
 ///   (Check sign-in waits for GET /me) and placeholder notice cards with living omens · Map account check (Check sign-in waits
 ///   for GET /me) and placeholder region cards with living region icons · Settings account
 ///   summary, sign-in check, Style card active marker and confirmed status line (Refresh waits for GET /me) and
@@ -1108,7 +1109,8 @@ public partial class ShellCheck : Node
     }
 
     /// <summary>
-    /// Quests confirms the account through read-only GET /me; the placeholder quest cards never change with a reply.
+    /// Quests confirms the account through read-only GET /me; the quest cards keep their fixed text and only their
+    /// status lines move from "awaiting" to "preview" once a reply is confirmed.
     /// </summary>
     private async Task Quests(AppShell shell)
     {
@@ -1125,23 +1127,31 @@ public partial class ShellCheck : Node
         var grid = (GridContainer)shell.FindChild("QuestsGrid", recursive: true, owned: false);
         var cards = grid.GetChildren().ToArray();
         bool CardsUnchanged() => QuestCardsShown(shell) && grid.GetChildren().SequenceEqual(cards);
+        bool StatusLines(string text) => QuestsPanel.Quests.All(q =>
+            shell.FindChild("QuestStatus_" + q.Id, recursive: true, owned: false) is Label { Text: var t } && t == text);
         Expect(_app.Backdrop.Scene == BackdropScene.Research && !shell.Quests.HasView && !shell.Busy &&
-            _app.Api.RequestsStarted == requests && line.Text == "Sign-in not checked yet" && CardsUnchanged() &&
-            shell.FindChild("QuestsRefresh", recursive: true, owned: false) is Button { Text: "Check sign-in" } &&
-            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Text: "Check sign-in" },
-            "Quests opens the quest board preview and sends no request");
+            _app.Api.RequestsStarted == requests && line.Text == "Awaiting server confirmation" && CardsUnchanged() &&
+            StatusLines(QuestsPanel.StatusUnconfirmed) &&
+            shell.FindChild("QuestsRefresh", recursive: true, owned: false) is Button { Text: "Refresh quests" } &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Text: "Refresh quests" },
+            "Quests opens the quest board and sends no request");
 
         Click(shell, "QuestsRefresh");
         Expect(shell.QuestsRefreshing && !shell.Quests.HasView && _app.Api.RequestsStarted == requests + 1 &&
-            line.Text == "Sign-in not checked yet" && CardsUnchanged() &&
-            shell.FindChild("QuestsRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
-            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Check sign-in" },
+            line.Text == "Awaiting server confirmation" && CardsUnchanged() && StatusLines(QuestsPanel.StatusUnconfirmed) &&
+            shell.FindChild("QuestsRefresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refreshing…" } &&
+            shell.FindChild("QuestsReadStatus", recursive: true, owned: false) is Label { Text: "Refreshing quests…" } waiting &&
+            waiting.IsVisibleInTree() &&
+            shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh quests" },
             "both Quests refresh controls wait for the server reply");
         await WaitForIdle(shell);
         Expect(shell.LastQuestsRead is { IsOk: true, ServerDateMs: > 0 } reply && shell.Quests.HasView &&
             ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Quests.AccountName == _app.Session.Name &&
-            line.Text == $"Signed in as {shell.Quests.AccountName} · checked at {ShellTheme.Clock(reply.ServerDateMs)}" &&
-            CardsUnchanged(), "the same-account reply updates the Quests check and preserves the quest cards");
+            line.Text == $"Last confirmed at {ShellTheme.Clock(reply.ServerDateMs)}" &&
+            shell.FindChild("QuestsSummary", recursive: true, owned: false) is Label { Text: var summary } &&
+            summary.StartsWith($"Signed in as {shell.Quests.AccountName} · ") &&
+            CardsUnchanged() && StatusLines(QuestsPanel.StatusPreview),
+            "the same-account reply updates the quest log and card status lines and keeps the quest text");
 
         long confirmed = shell.Quests.ConfirmedAtMs;
         string confirmedLine = line.Text;
@@ -1149,8 +1159,9 @@ public partial class ShellCheck : Node
         var down = await shell.RefreshQuests();
         _app.Api.SetBase(_url);
         Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Quests.ConfirmedAtMs == confirmed &&
-            line.Text == confirmedLine && CardsUnchanged() &&
-            shell.FindChild("QuestsReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
+            line.Text == confirmedLine && CardsUnchanged() && StatusLines(QuestsPanel.StatusPreview) &&
+            shell.FindChild("QuestsReadStatus", recursive: true, owned: false) is Label status && status.IsVisibleInTree() &&
+            status.Text.StartsWith("Refresh unavailable. ") &&
             status.Text.Contains("last confirmed sign-in time"), "outage preserves the Quests check and explains why");
         Click(shell, "Refresh");
         Expect(shell.QuestsRefreshing && shell.Quests.ConfirmedAtMs == confirmed && line.Text == confirmedLine &&
@@ -1186,15 +1197,22 @@ public partial class ShellCheck : Node
         Click(shell, "Navhome");
     }
 
-    /// <summary>Every placeholder quest card shows its fixed title, its status line and a living scroll, whatever the
-    /// server confirmed.</summary>
+    /// <summary>Every quest card shows its fixed title, type chip, description and goal, a status line and its living
+    /// icon, whatever the server confirmed; the six motifs are all different.</summary>
     private static bool QuestCardsShown(AppShell shell) =>
         shell.FindChild("QuestsGrid", recursive: true, owned: false) is GridContainer { Columns: QuestsPanel.Columns } grid &&
-        grid.GetChildCount() == QuestsPanel.Quests.Length && QuestsPanel.Quests.All(q =>
+        grid.GetChildCount() == QuestsPanel.Quests.Length &&
+        QuestsPanel.Quests.Select(q => q.Kind).Distinct().Count() == QuestsPanel.Quests.Length && QuestsPanel.Quests.All(q =>
             shell.FindChild("QuestTitle_" + q.Id, recursive: true, owned: false) is Label title && title.Text == q.Title &&
             title.IsVisibleInTree() &&
-            shell.FindChild("QuestStatus_" + q.Id, recursive: true, owned: false) is Label line && line.Text == q.Status &&
-            shell.FindChild("QuestScroll_" + q.Id, recursive: true, owned: false) is QuestScroll scroll && scroll.IsVisibleInTree());
+            shell.FindChild("QuestType_" + q.Id, recursive: true, owned: false) is Label type && type.Text == q.Type &&
+            type.IsVisibleInTree() &&
+            shell.FindChild("QuestBlurb_" + q.Id, recursive: true, owned: false) is Label blurb && blurb.Text == q.Blurb &&
+            shell.FindChild("QuestGoal_" + q.Id, recursive: true, owned: false) is Label goal && goal.Text == q.Goal &&
+            shell.FindChild("QuestStatus_" + q.Id, recursive: true, owned: false) is Label line &&
+            (line.Text == QuestsPanel.StatusUnconfirmed || line.Text == QuestsPanel.StatusPreview) &&
+            shell.FindChild("QuestIcon_" + q.Id, recursive: true, owned: false) is QuestIcon icon && icon.IsVisibleInTree() &&
+            icon.Kind == q.Kind);
 
     /// <summary>
     /// Events confirms the account through read-only GET /me; the placeholder notice cards never change with a reply.
@@ -1967,22 +1985,36 @@ public partial class ShellCheck : Node
                 if (id == "quests")
                 {
                     ExpectReadable(shell, "QuestsStatus", $"Quests status card ({style})");
-                    ExpectReadable(shell, "QuestsBoard", $"Quest board preview ({style})");
+                    ExpectReadable(shell, "QuestsBoard", $"Quest board ({style})");
                     ExpectReadableButtons(shell, $"Quests ({style})");
-                    Expect(QuestCardsShown(shell), $"Quest placeholder cards ({style})");
+                    Expect(QuestCardsShown(shell), $"Quest cards ({style})");
                     foreach (var q in QuestsPanel.Quests)
                     {
-                        ExpectReadable(shell, "Quest_" + q.Id, $"{q.Title} quest card ({style})");
-                        if (shell.FindChild("QuestScroll_" + q.Id, recursive: true, owned: false) is QuestScroll scroll)
+                        var questCard = shell.FindChild("Quest_" + q.Id, recursive: true, owned: false) as Control;
+                        Node up = questCard?.GetParent();
+                        while (up != null && up is not ScrollContainer) up = up.GetParent();
+                        if (questCard != null && up is ScrollContainer sc && !sc.GetGlobalRect().Encloses(questCard.GetGlobalRect()))
                         {
-                            ExpectReadableMark(scroll, scroll.KeyColor, scroll.WellColor, $"{q.Title} scroll parchment ({style})");
-                            ExpectReadableMark(scroll, scroll.Seal, scroll.WellColor, $"{q.Title} scroll seal ({style})", minimumContrast: 3f);
-                            ExpectReadableMark(scroll, scroll.InkColor, scroll.KeyColor, $"{q.Title} scroll ink ({style})");
+                            sc.EnsureControlVisible(questCard);
+                            await Frames();
+                            await Shot($"quests_{q.Id}_{style}");
                         }
-                        else Expect(false, $"{q.Title} scroll ({style}): nothing rendered to measure");
+                        ExpectReadable(shell, "Quest_" + q.Id, $"{q.Title} quest card ({style})");
+                        ExpectReadable(shell, "QuestGoalInset_" + q.Id, $"{q.Title} goal inset ({style})");
+                        if (shell.FindChild("QuestIcon_" + q.Id, recursive: true, owned: false) is QuestIcon icon)
+                        {
+                            ExpectReadableMark(icon, icon.KeyColor, icon.WellColor, $"{q.Title} {q.Kind} icon ({style})");
+                            ExpectReadableMark(icon, icon.AccentColor, icon.KeyColor, $"{q.Title} {q.Kind} icon detail ({style})", minimumContrast: 3f);
+                        }
+                        else Expect(false, $"{q.Title} quest icon ({style}): nothing rendered to measure");
                     }
-                    await ExpectIconCadence(QuestsPanel.Quests.Select(q => shell.FindChild("QuestScroll_" + q.Id, recursive: true, owned: false) as Control).ToArray(),
-                        QuestsPanel.Quests.Length, $"Quest scrolls ({style})");
+                    if (shell.FindChild("QuestsScroll", recursive: true, owned: false) is ScrollContainer questsScroll)
+                    {
+                        questsScroll.Set("scroll_vertical", 0);
+                        await Frames();
+                    }
+                    await ExpectIconCadence(QuestsPanel.Quests.Select(q => shell.FindChild("QuestIcon_" + q.Id, recursive: true, owned: false) as Control).ToArray(),
+                        QuestsPanel.Quests.Length, $"Quest icons ({style})");
                 }
                 if (id == "events")
                 {

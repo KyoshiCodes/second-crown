@@ -2,6 +2,14 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Clearer Quest cards (Godot client)
+
+- **Quests** now starts with a **Quest log**: when the server last confirmed your account and who is signed in.
+- Press **Refresh quests** (in the log or the footer) to check with the server. The panel only changes after the server answers. If it can't be reached, you see why and the last confirmed time stays on screen.
+- Six quest cards: **First Steps**, **Daily Muster**, **Supply Cache**, **Wolf Bounty**, **The Old Roads** and **The Second Crown**. Each shows its type (like **Bounty** or **Story**), a short line about it and its goal in a dark box.
+- Each card has a small moving icon: a scroll, a waving banner, a chest that peeks open, a gleaming sword, a map whose route draws itself, or a crown.
+- These quests are a preview. The server does not track quest progress yet, and the cards say so.
+
 ## 2026-12-03 — Easier-to-read Research progress
 
 - Costs and durations are brighter in Day and Snowy night. The cards keep paid costs easy to spot, and the icons move more gently.

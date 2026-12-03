@@ -341,13 +341,15 @@ public partial class AppShell : Control
             BankPanel => "Refresh ledger",
             InventoryPanel => "Refresh inventory",
             CharacterPanel => "Refresh character",
-            CombatPanel or SkillsPanel or GuildPanel or QuestsPanel or EventsPanel or MapPanel or SettingsPanel => "Check sign-in",
+            QuestsPanel => "Refresh quests",
+            CombatPanel or SkillsPanel or GuildPanel or EventsPanel or MapPanel or SettingsPanel => "Check sign-in",
             _ => "Refresh",
         };
         _refresh.TooltipText = panel is BankPanel ? "Fetch the confirmed practice ledger from the server"
             : panel is InventoryPanel ? "Fetch the confirmed stores and practice vault from the server"
             : panel is CharacterPanel ? "Fetch your confirmed hero summary from the server"
-            : panel is CombatPanel or SkillsPanel or GuildPanel or QuestsPanel or EventsPanel or MapPanel or SettingsPanel ? "Verify this account with the server"
+            : panel is QuestsPanel ? "Confirm this account with the server (read-only)"
+            : panel is CombatPanel or SkillsPanel or GuildPanel or EventsPanel or MapPanel or SettingsPanel ? "Verify this account with the server"
             : "Fetch the confirmed stores and research from the server";
         App.SetScene(SceneFor(id));
         SetDetail(null);
@@ -539,7 +541,8 @@ public partial class AppShell : Control
     public Task<ApiResult> RefreshGuild() =>
         CheckAccount(Guild, on => GuildRefreshing = on, r => LastGuildRead = r);
 
-    /// <summary>Checks the account from Quests through GET /me with the login token. The quest cards are fixed previews.</summary>
+    /// <summary>Refresh quests: GET /me with the login token (no quest route yet). The quest log and card status lines
+    /// change only after a confirmed reply for this account; the quest text is fixed preview copy.</summary>
     public Task<ApiResult> RefreshQuests() =>
         CheckAccount(Quests, on => QuestsRefreshing = on, r => LastQuestsRead = r);
 

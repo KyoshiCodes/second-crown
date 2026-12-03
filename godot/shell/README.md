@@ -34,7 +34,7 @@ Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=U
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
 Panels (plain C# nodes inside the shell): `CharacterPanel` (hero card with a `HeroPortrait` living portrait and Account, Motto and Crest cards with `CharacterIcon` living icons, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards with short descriptions for stores and vault items, with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (typed ledger cards with `LedgerIcon` living ledger icons, with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (account check, zone cards with `ZoneIcon` living icons and
-fight cards with `CombatIcon` living icons, with `CombatView`), `SkillsPanel` (account check with `SkillsView`, and six skill previews with `SkillIcon` living icons, descriptions and XP insets), `GuildPanel` (account check with `GuildView` and four role previews with `RosterIcon` living icons), `QuestsPanel` (account check and placeholder quest cards with `QuestScroll` living scrolls, with `QuestsView`), `EventsPanel` (account check and placeholder notice cards with `EventOmen` living omens, with `EventsView`), `MapPanel` (account check and placeholder region cards with `RegionIcon` living region icons, with `MapView`), and `PlaceholderPanel` (a generic "coming soon" panel, currently unused). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
+fight cards with `CombatIcon` living icons, with `CombatView`), `SkillsPanel` (account check with `SkillsView`, and six skill previews with `SkillIcon` living icons, descriptions and XP insets), `GuildPanel` (account check with `GuildView` and four role previews with `RosterIcon` living icons), `QuestsPanel` (Quest log with **Refresh quests** and six preview quest cards with `QuestIcon` living icons, with `QuestsView`), `EventsPanel` (account check and placeholder notice cards with `EventOmen` living omens, with `EventsView`), `MapPanel` (account check and placeholder region cards with `RegionIcon` living region icons, with `MapView`), and `PlaceholderPanel` (a generic "coming soon" panel, currently unused). Theme: `ShellTheme.cs` builds one Godot `Theme` per style from type variations
 (`Primary`, `Danger`, `Sidebar`, `Heading`, `Card`, `Row`, `Modal` …). Switching style swaps that one theme.
 
 ## Living backgrounds
@@ -162,22 +162,24 @@ faint flake near the well's edge. Icons redraw at most 30 times per second, paus
 requests. The self-check holds each main mark to 4.5:1 against the well and each detail to 3:1 against what it sits
 on, in both styles.
 
-## Living quest scrolls
+## Living quest icons
 
-`QuestScroll.cs` draws one scroll on each Quests card, in a 48 px opaque gold-rimmed well.
+`QuestIcon.cs` draws one icon on each Quests card, in a 48 px opaque gold-rimmed well. The motif follows the quest type.
 
-| Part | Motion |
-|---|---|
-| Parchment | The lower roller eases down slightly and back over nine seconds |
-| Ink | Two dark lines stay visible while a third gently appears and fades |
-| Wax seal | Hangs from the lower roller on a short ribbon and catches a faint glint |
-| Rollers | Wooden rods with bright end caps stay level |
+| Motif | Card | Motion |
+|---|---|---|
+| Scroll | First Steps | Parchment unrolls slightly between wooden rollers while a third ink line writes and fades; a wax seal glints |
+| Banner | Daily Muster | A cream pennant with a dark ink chevron ripples on a gold-tipped pole; a tinted trim runs along its foot |
+| Chest | Supply Cache | Dark wood with gold bands and a keyhole; the lid lifts a little and a gold glint rises from inside |
+| Sword | Wolf Bounty | A silver blade with a dark fuller bobs gently while a glint slides down its edge |
+| Map | The Old Roads | A dashed ink route draws itself across a cream map to an X that pulses in the card's tint |
+| Crown | The Second Crown | A gleam sweeps a gold crown with a dark band line and tinted jewels |
 
-The seal is crimson for **Tutorial**, blue for **Daily** and green for **Story**. The parchment and ink stay the same in
-every style. Each scroll's loop is staggered by the signed-in account ID (from the login token) plus the card ID, the
-same way every run. Snowy night adds one faint flake near the well's edge. Scrolls redraw at most 30 times per second,
-pause while Quests is hidden and send no requests. The self-check holds the parchment to 4.5:1 against the well, the
-ink to 4.5:1 against the parchment and the seal to 3:1 against the well, in both styles.
+Parchment, gold, silver and the dark details stay the same in every style; the card's tint colours only seals, trims,
+the X and jewels. Each icon's loop is staggered by the signed-in account ID (from the login token) plus the card ID,
+the same way every run. Snowy night adds one faint flake near the well's edge. Icons redraw at most 30 times per
+second, pause while Quests is hidden and send no requests. The self-check holds each key mark to 4.5:1 against the
+well and each dark detail to 3:1 against the key mark it sits on, in both styles.
 
 ## Living event omens
 
@@ -355,11 +357,14 @@ Confirming clears the saved account and token and leaves the server address and 
   HTTP `Date` confirms the account line. Pending reads and outages preserve the previous confirmation, and a 401
   returns to sign-in. Treasury and Halls remain planned. Member lists are unavailable pending a read-only roster
   endpoint. `/api/guild/fetch` can settle raids and mark defender notices read.
-- **Quests** under **Realm** has a **Quest board preview** with **Tutorial**, **Daily** and **Story** cards, each with a
-  living scroll and a short description. The board labels progress as unavailable. **Check sign-in** in the panel or footer sends
-  the login Bearer token on read-only `GET /me`. HTTP 200 with the same account ID, a nonblank name and the server's
-  HTTP `Date` confirms the name and time in **Account check**. Pending reads and outages preserve the previous
-  confirmation, and a 401 returns to sign-in. Quest progress awaits a server quest route.
+- **Quests** under **Realm** opens with a **Quest log**: **Last confirmed at**, **Signed in as …** and a green
+  **Refresh quests** button. Below it the **Quest board** shows six preview cards (**First Steps**, **Daily Muster**,
+  **Supply Cache**, **Wolf Bounty**, **The Old Roads**, **The Second Crown**), each with a living quest icon, a gold
+  title, a type chip, a short description, a dark goal inset and a status line. **Refresh quests** in the log or footer
+  sends the login Bearer token on read-only `GET /me` (there is no quest route yet). HTTP 200 with the same account ID,
+  a nonblank name and the server's HTTP `Date` confirms the log and moves each status line from **Awaiting the first
+  confirmed read** to **Preview · progress not tracked by the server yet**. Pending reads show **Refreshing quests…**
+  and change nothing else; outages keep the previous confirmation and say why, and a 401 returns to sign-in.
 - **Events** under **Realm** (Hold courtyard backdrop) has a **Notice board preview** with **Storm**, **Festival** and
   **Raid** cards, each with a living omen and a short description of the notice category. Live events are unavailable.
   **Check sign-in** in the panel or footer sends the login Bearer token on read-only `GET /me`. HTTP 200 with the same
@@ -425,9 +430,10 @@ and scrolls to the stats preview before measuring it.
 For Skills it checks both sign-in controls, outage retention and that the six XP previews stay fixed. It measures
 the inset, track outline and labels alongside card and icon contrast in both styles. For Guild
 it checks both sign-in controls, confirmed timestamps and role-card retention through refresh, outage and reopening.
-It measures the cards, insets and icon details and their redraw cap in both styles. For Quests it checks the first view, both sign-in controls, outage retention
-and the unchanged preview cards. It measures the rendered parchment, ink and seals and the scroll redraw cap in
-both styles. For Events it checks the first view, both sign-in controls, outage retention, and that Events keeps the
+It measures the cards, insets and icon details and their redraw cap in both styles. For Quests it checks the first view, both **Refresh quests** controls, that
+the log and card status lines wait for the confirmed reply, outage retention and every card part with six distinct
+motifs. It scrolls each card into view and measures the card, goal inset, icon key mark and dark detail and the icon
+redraw cap in both styles. For Events it checks the first view, both sign-in controls, outage retention, and that Events keeps the
 notice cards and other panel confirmations intact. It measures card and omen contrast, the Raid stripe against the
 cloth, and the omen redraw cap in both styles. For Map it checks the first view, both sign-in controls, pending and
 outage feedback, and retention of the region cards and other panel confirmations. It checks the sidebar and footer at

@@ -7,7 +7,7 @@ namespace SecondCrownShell;
 public enum OmenKind { Storm, Festival, Raid }
 
 /// <summary>
-/// A small living omen for the Events notice cards, drawn in code like the quest scrolls (no image assets), in an
+/// A small living omen for the Events notice cards, drawn in code like the quest icons (no image assets), in an
 /// opaque gold-rimmed well. Storm: a pale cloud drifts and faint rain falls beside a steady yellow bolt.
 /// Festival: a gold flame with a cream core sways over a bronze brazier while sparks rise.
 /// Raid: an ivory war banner with a crimson stripe ripples on its pole while smoke drifts behind it. The key mark and
