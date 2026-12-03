@@ -1,3 +1,9 @@
+## 2026-12-03 — Shell Combat contrast and sign-in feedback
+
+- **Panel.** `ZoneDetails_<zone>` holds the scenery description. `FightDetails_<id>` holds the static **Soon** label. `CombatConfirmed` is the sole in-panel source for the last sign-in time, and `CombatReadStatus` presents pending and failed check feedback.
+- **Read.** The panel and footer **Check sign-in** controls use `RefreshCombat` and the existing same-account dated `GET /me` gate. `SetZone` switches the local scenery and gold selection, including during a pending read.
+- **Icons and check.** The `ZoneIcon` pass trail is darker and wider against the rock. `CombatIcon` slows the sword and banner and softens the shield highlight. The windowed check samples zone and fight insets and icon marks in both styles and verifies that account replies preserve the preview descriptions and availability labels.
+
 ## 2026-12-03 — Shell Combat zone and fight cards
 
 - **Panel.** `CombatPanel` now derives from `ShellPanel` (title/subtitle overrides) and builds a `ScrollContainer` page: `CombatStatus` (with new `CombatConfirmed`, `CombatRefresh`, `CombatReadStatus`), a `CombatZones` grid and a `CombatFights` grid. Zone cards keep `ZoneCard_<zone>`, `ZoneIcon_<zone>`, `ZoneName_<zone>`, `ZoneStatus_<zone>` and the `ZoneForest`/`ZoneMountain` buttons; the status label now sits in a `Chip` panel `ZoneDetails_<zone>`. Fight cards come from `CombatPanel.Fights`: `FightCard_<id>` with `CombatIcon_<id>`, `FightTitle_<id>`, `FightDescription_<id>` and `FightStatus_<id>` inside `FightDetails_<id>`. `PlaceholderPanel` is no longer used by any panel but is kept.

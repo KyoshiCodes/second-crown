@@ -103,9 +103,9 @@ public partial class CombatIcon : Control
 
     private void DrawSword()
     {
-        // The whole sword rocks a few degrees around its grip, like a fencer's salute.
+        // The blade tilts slightly around its grip.
         var pivot = U(0.50f, 0.74f);
-        float rock = Mathf.Sin(_time * 0.9f) * 0.06f;
+        float rock = Mathf.Sin(_time * 0.65f) * 0.032f;
         DrawSetTransform(pivot, rock, Vector2.One);
         float s = S;
         Vector2 P(float x, float y) => new Vector2(x, y) * s;
@@ -119,11 +119,11 @@ public partial class CombatIcon : Control
         DrawCircle(P(0f, 0.15f), 0.05f * s, ShellTheme.BrightGold);
 
         // A glint runs up the blade every few seconds.
-        float g = Frac(_time / 4.8f);
+        float g = Frac(_time / 7f);
         if (g < 0.4f)
         {
             float k = g / 0.4f;
-            DrawCircle(P(0.035f, -0.14f - 0.40f * k), 0.035f * s, new Color(Colors.White, 0.30f * Mathf.Sin(k * Mathf.Pi)), antialiased: true);
+            DrawCircle(P(0.035f, -0.14f - 0.40f * k), 0.025f * s, new Color(Colors.White, 0.16f * Mathf.Sin(k * Mathf.Pi)), antialiased: true);
         }
         DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
     }
@@ -145,10 +145,10 @@ public partial class CombatIcon : Control
             DrawCircle(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r * 0.93f, Mathf.Max(1f, 0.025f * S), ShellTheme.BrightGold);
         }
         // The boss breathes slowly, as if bracing for a blow.
-        float breath = (Mathf.Sin(_time * Mathf.Tau / 3.6f) + 1f) * 0.5f;
-        DrawCircle(c, r * (0.32f + 0.03f * breath), Bronze);
+        float breath = (Mathf.Sin(_time * Mathf.Tau / 6f) + 1f) * 0.5f;
+        DrawCircle(c, r * (0.32f + 0.015f * breath), Bronze);
         DrawCircle(c, r * 0.20f, ShellTheme.BrightGold);
-        DrawCircle(c + new Vector2(-r * 0.06f, -r * 0.07f), r * 0.07f, new Color(Colors.White, 0.35f + 0.15f * breath), antialiased: true);
+        DrawCircle(c + new Vector2(-r * 0.06f, -r * 0.07f), r * 0.07f, new Color(Colors.White, 0.20f + 0.08f * breath), antialiased: true);
     }
 
     private void DrawBanner()
@@ -160,12 +160,13 @@ public partial class CombatIcon : Control
         // The cloth ripples: each column of the fly end rises and falls a little, more toward the free edge.
         const int steps = 8;
         float left = 0.27f, right = 0.80f, top = 0.18f, bottom = 0.60f;
+        float Wave(float t) => Mathf.Sin(_time * 1.5f - t * 4.2f) * 0.019f * t;
         var upper = new Vector2[steps + 1];
         var lower = new Vector2[steps + 1];
         for (int i = 0; i <= steps; i++)
         {
             float t = i / (float)steps;
-            float wave = Mathf.Sin(_time * 2.2f - t * 4.2f) * 0.035f * t;
+            float wave = Wave(t);
             float x = left + (right - left) * t;
             upper[i] = U(x, top + wave);
             lower[i] = U(x, bottom + wave);
@@ -173,16 +174,13 @@ public partial class CombatIcon : Control
         var cloth = new Vector2[(steps + 1) * 2 + 1];
         for (int i = 0; i <= steps; i++) cloth[i] = upper[i];
         // A swallowtail notch at the fly end.
-        float notchWave = Mathf.Sin(_time * 2.2f - 4.2f) * 0.035f;
-        cloth[steps + 1] = U(right - 0.10f, (top + bottom) / 2f + notchWave);
+        cloth[steps + 1] = U(right - 0.10f, (top + bottom) / 2f + Wave(1f));
         for (int i = 0; i <= steps; i++) cloth[steps + 2 + i] = lower[steps - i];
         DrawColoredPolygon(cloth, Ivory);
 
         // A red chevron that rides the same ripple.
         float mid = 0.42f;
-        float w0 = Mathf.Sin(_time * 2.2f - 0.15f * 4.2f) * 0.035f * 0.15f;
-        float w1 = Mathf.Sin(_time * 2.2f - mid * 4.2f) * 0.035f * mid;
-        float w2 = Mathf.Sin(_time * 2.2f - 0.70f * 4.2f) * 0.035f * 0.70f;
+        float w0 = Wave(0.15f), w1 = Wave(mid), w2 = Wave(0.70f);
         float xa = left + (right - left) * 0.15f, xb = left + (right - left) * mid, xc = left + (right - left) * 0.70f;
         float thick = 0.08f;
         DrawColoredPolygon(new[]
@@ -191,7 +189,7 @@ public partial class CombatIcon : Control
             U(xc, 0.28f + thick + w2), U(xb, 0.40f + thick + w1), U(xa, 0.28f + thick + w0),
         }, Chevron);
         // A soft fold shadow down the middle.
-        DrawLine(U(xb + 0.08f, top + 0.03f + w1), U(xb + 0.08f, bottom - 0.03f + w1), new Color(IvoryShade, 0.55f), Mathf.Max(1f, 0.018f * S), true);
+        DrawLine(U(xb + 0.08f, top + 0.03f + w1), U(xb + 0.08f, bottom - 0.03f + w1), new Color(IvoryShade, 0.28f), Mathf.Max(1f, 0.018f * S), true);
     }
 
     private void DrawWellSnow()

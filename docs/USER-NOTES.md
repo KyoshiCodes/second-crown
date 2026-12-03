@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Clearer Combat previews
+
+- **Preview** switches between Forest and Mountain pass scenery. The mountain trail is clearer, and the campfire, sword, shield and banner move more gently.
+- Use **Check sign-in** on the page or in the footer. The last confirmed sign-in stays visible while the check runs or if it fails. Training duel, Hold defence and Banner raid stay marked **Soon**.
+
 ## 2026-12-03 — Clearer Combat page with fight cards (Godot client)
 
 - The **Combat** page now starts with an **Account check** card that says when the server last confirmed your sign-in, with **Refresh status** beside it.

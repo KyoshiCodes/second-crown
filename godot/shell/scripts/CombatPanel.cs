@@ -5,15 +5,14 @@ namespace SecondCrownShell;
 
 /// <summary>
 /// Combat, top to bottom:
-///   · Account check — the last confirmed sign-in time and "Refresh status".
-///   · Zone cards (Forest, Mountain pass) — a living <see cref="ZoneIcon"/>, the zone name, a short description, a
-///     status chip and a Preview button. Preview changes only the local background.
+///   · Account check — the last confirmed sign-in time and "Check sign-in".
+///   · Zone cards (Forest, Mountain pass) — a living <see cref="ZoneIcon"/>, the zone name, a short description
+///     and a Preview button. Preview changes only the local background.
 ///   · Fight cards (Training duel, Hold defence, Banner raid) — a living <see cref="CombatIcon"/> (sword, shield,
 ///     banner), the fight name, a short description and a "Soon" status chip. Fights are not open yet; nothing here
 ///     sends a fight request.
-/// Every status line comes only from <see cref="CombatView"/>, which a confirmed read-only <c>GET /me</c> with the login
-/// token fills ("Refresh status" here and in the bottom bar runs <see cref="AppShell.RefreshCombat"/>). The panel keeps
-/// its last confirmed status while the request runs and if it fails.
+/// The account check uses <see cref="CombatView"/> and a confirmed read-only <c>GET /me</c> with the login token.
+/// Pending and failed checks preserve the last confirmed time. Zone descriptions and fight availability stay fixed.
 /// </summary>
 public partial class CombatPanel : ShellPanel
 {
@@ -37,27 +36,16 @@ public partial class CombatPanel : ShellPanel
     private sealed class ZoneUi
     {
         public PanelContainer Box;
-        public Label Status;
         public Button Select;
     }
 
     private readonly Dictionary<BackdropZone, ZoneUi> _cards = new();
-    private readonly Dictionary<string, Label> _fightStatus = new();
     private Button _refresh;
     private Label _readStatus, _confirmed;
 
     public override string Title => "Combat";
-    public override string Subtitle => "Preview a zone's scenery and see the fights to come.";
 
     public static string ZoneName(BackdropZone zone) => zone == BackdropZone.Mountain ? "Mountain pass" : "Forest";
-
-    /// <summary>A zone card's status line for the given confirmed view (never for a pending or failed read).</summary>
-    public static string StatusLine(CombatView v) =>
-        v.HasView ? $"Sign-in confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}" : "Sign-in not checked yet";
-
-    /// <summary>A fight card's status line for the given confirmed view (never for a pending or failed read).</summary>
-    public static string FightStatusLine(CombatView v) =>
-        v.HasView ? $"Soon · confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}" : "Soon · not checked yet";
 
     protected override void Build()
     {
@@ -74,18 +62,15 @@ public partial class CombatPanel : ShellPanel
         page.AddChild(card);
 
         var foot = ShellTheme.RowBox(10);
-        var info = ShellTheme.Column(2);
-        info.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        info.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         var checkRow = ShellTheme.RowBox(8);
+        checkRow.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        checkRow.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         checkRow.AddChild(ShellTheme.Text("Last confirmed sign-in", "Dim"));
         _confirmed = ShellTheme.Text("Not checked yet");
         _confirmed.Name = "CombatConfirmed";
         checkRow.AddChild(_confirmed);
-        info.AddChild(checkRow);
-        info.AddChild(ShellTheme.Text("Zone previews are local. Card status changes only after the server confirms.", "Dim", wrap: true));
-        foot.AddChild(info);
-        _refresh = ShellTheme.Btn("Refresh status", () => _ = Shell.RefreshCombat(), "Primary",
+        foot.AddChild(checkRow);
+        _refresh = ShellTheme.Btn("Check sign-in", () => _ = Shell.RefreshCombat(), "Primary",
             "Verify your sign-in with the server");
         _refresh.Name = "CombatRefresh";
         _refresh.CustomMinimumSize = new Vector2(150f, 36f);
@@ -98,7 +83,7 @@ public partial class CombatPanel : ShellPanel
         body.AddChild(_readStatus);
 
         // ---- zone cards
-        page.AddChild(ShellTheme.Text("Zones", "Subheading"));
+        page.AddChild(ShellTheme.Text("Zone previews", "Subheading"));
         var grid = new GridContainer { Name = "CombatZones", Columns = Zones.Length, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         grid.AddThemeConstantOverride("h_separation", 12);
         grid.AddThemeConstantOverride("v_separation", 12);
@@ -115,15 +100,14 @@ public partial class CombatPanel : ShellPanel
         foreach (var (id, title, description) in Fights) fights.AddChild(FightCard(id, title, description));
     }
 
-    /// <summary>A status inset (one line) shared by the zone and fight cards.</summary>
-    private static (PanelContainer chip, Label line) StatusChip(string name, string text)
+    private static PanelContainer DetailChip(string name, string labelName, string text)
     {
-        var chip = new PanelContainer { Name = name.Replace("Status", "Details"), ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Ignore };
+        var chip = new PanelContainer { Name = name, ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Ignore };
         var line = ShellTheme.Text(text, "Dim", wrap: true);
-        line.Name = name;
+        line.Name = labelName;
         line.MouseFilter = MouseFilterEnum.Ignore;
         chip.AddChild(line);
-        return (chip, line);
+        return chip;
     }
 
     private Control ZoneCard(BackdropZone zone, string blurb, ButtonGroup group)
@@ -150,13 +134,10 @@ public partial class CombatPanel : ShellPanel
         var title = ShellTheme.Text(name, "TechTitle");
         title.Name = "ZoneName_" + zone;
         col.AddChild(title);
-        var about = ShellTheme.Text(blurb, "Dim", wrap: true);
-        col.AddChild(about);
-        var (chip, status) = StatusChip("ZoneStatus_" + zone, "");
-        col.AddChild(chip);
-        foreach (var l in new Control[] { title, about }) l.MouseFilter = MouseFilterEnum.Ignore;
+        title.MouseFilter = MouseFilterEnum.Ignore;
+        col.AddChild(DetailChip("ZoneDetails_" + zone, "ZoneDescription_" + zone, blurb));
 
-        var select = ShellTheme.Btn("Preview", () => SetZone(zone), "ZoneButton", $"Preview the {name.ToLowerInvariant()} backdrop");
+        var select = ShellTheme.Btn("Preview", () => SetZone(zone), "ZoneButton", $"Preview the {name.ToLowerInvariant()} scenery locally");
         // Keep the original button names so the zone switch stays addressable.
         select.Name = zone == BackdropZone.Mountain ? "ZoneMountain" : "ZoneForest";
         select.ToggleMode = true;
@@ -165,7 +146,7 @@ public partial class CombatPanel : ShellPanel
         select.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         col.AddChild(select);
 
-        _cards[zone] = new ZoneUi { Box = box, Status = status, Select = select };
+        _cards[zone] = new ZoneUi { Box = box, Select = select };
         return box;
     }
 
@@ -195,11 +176,9 @@ public partial class CombatPanel : ShellPanel
         var desc = ShellTheme.Text(description, "Dim", wrap: true);
         desc.Name = "FightDescription_" + id;
         col.AddChild(desc);
-        var (chip, status) = StatusChip("FightStatus_" + id, "");
-        col.AddChild(chip);
+        col.AddChild(DetailChip("FightDetails_" + id, "FightStatus_" + id, "Soon"));
         foreach (var l in new Control[] { name, desc }) l.MouseFilter = MouseFilterEnum.Ignore;
 
-        _fightStatus[id] = status;
         return box;
     }
 
@@ -234,20 +213,7 @@ public partial class CombatPanel : ShellPanel
     {
         var v = Shell.Combat;
         _refresh.Disabled = Shell.Busy;
-        _refresh.Text = Shell.CombatRefreshing ? "Refreshing…" : "Refresh status";
         _confirmed.Text = v.HasView ? ShellTheme.Clock(v.ConfirmedAtMs) : "Not checked yet";
-        string line = StatusLine(v);
-        foreach (var ui in _cards.Values)
-        {
-            ui.Status.Text = line;
-            ui.Status.ThemeTypeVariation = v.HasView ? "Good" : "Dim";
-        }
-        string fight = FightStatusLine(v);
-        foreach (var status in _fightStatus.Values)
-        {
-            status.Text = fight;
-            status.ThemeTypeVariation = v.HasView ? "Good" : "Dim";
-        }
         var last = Shell.LastCombatRead;
         _readStatus.ThemeTypeVariation = Shell.CombatRefreshing ? "Dim" : "Bad";
         _readStatus.Text = Shell.CombatRefreshing ? "Checking sign-in with the server…"

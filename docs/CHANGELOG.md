@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-03 — Godot shell Combat contrast and sign-in feedback
+
+- Zone descriptions sit in dark insets, and **Preview** keeps its local selection and gold highlight. The fight cards keep their **Soon** labels through account checks.
+- Both refresh controls read **Check sign-in**. Only the account card shows the confirmed time. Progress and failure feedback appear separately while the last confirmation stays visible.
+- The mountain trail stands out against the rock. The campfire flicker, sword glint, shield pulse and banner ripple are calmer. The windowed check samples icon details and card insets in both styles and exercises a preview switch during a pending read.
+- Godot 4.7.2 passed all 704 windowed checks against local Node. Zone and fight insets measured 9.4:1 in Day and 10.4:1 in Snowy night. The pass trail measured 4.4:1 in both styles. All 13 Node regression tests passed, and the server logged zero unexpected errors.
+
 ## 2026-12-03 — Godot shell Combat zone and fight cards with living combat icons
 
 - **Layout** (`godot/shell/scripts/CombatPanel.cs`). Combat is now a scrolling page: the **Account check** card moves to the top and gains **Last confirmed sign-in** beside **Refresh status**. **Zones** keeps the Forest and Mountain pass cards and **Preview**; each status line now sits in a dark inset. The old **Planned** list (Hero, Expeditions, Raids) is replaced by a **Fights** row of three cards. `CombatPanel` now derives from `ShellPanel` instead of `PlaceholderPanel`.

@@ -43,10 +43,12 @@ public partial class ZoneIcon : Control
     private static readonly Color Rock = new(0.62f, 0.65f, 0.70f);
     private static readonly Color RockShade = new(0.48f, 0.51f, 0.57f);
     private static readonly Color Snow = new(0.94f, 0.96f, 1.00f);
-    private static readonly Color Trail = new(0.80f, 0.68f, 0.48f);
+    private static readonly Color Trail = new(0.29f, 0.19f, 0.12f);
 
     /// <summary>The icon's main mark, the colour the readability check holds against the well.</summary>
     public Color KeyColor => Zone == BackdropZone.Mountain ? Snow : Pine;
+    public Color AccentColor => Zone == BackdropZone.Mountain ? Trail : Flame;
+    public Color AccentBackgroundColor => Zone == BackdropZone.Mountain ? Rock : WellColor;
 
     /// <summary>The well's fill: the theme's field colour, so it follows the style.</summary>
     public Color WellColor => (GetThemeStylebox("normal", "LineEdit") as StyleBoxFlat)?.BgColor ?? Colors.Black;
@@ -117,8 +119,8 @@ public partial class ZoneIcon : Control
         DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
 
         // The flame flickers in height and leans with a slow breeze.
-        float flick = 0.85f + 0.07f * Mathf.Sin(_time * 3.8f) * Mathf.Sin(_time * 1.6f + 1.1f);
-        float lean = Mathf.Sin(_time * 1.3f) * 0.014f;
+        float flick = 0.85f + 0.035f * Mathf.Sin(_time * 2.5f) * Mathf.Sin(_time * 1.2f + 1.1f);
+        float lean = Mathf.Sin(_time * 0.9f) * 0.009f;
         float h = 0.26f * flick;
         DrawColoredPolygon(new[] { U(0.58f, 0.79f), U(0.62f, 0.79f - h * 0.55f), U(0.68f + lean, 0.79f - h),
             U(0.74f, 0.79f - h * 0.55f), U(0.78f, 0.79f) }, Flame);
@@ -127,7 +129,7 @@ public partial class ZoneIcon : Control
         // One ember rises and fades.
         float t = Frac(_time / 3.8f);
         var p = U(0.68f + Mathf.Sin(t * Mathf.Tau) * 0.02f, 0.57f - t * 0.24f);
-        DrawCircle(p, Mathf.Max(0.8f, 0.012f * S), new Color(FlameCore, 0.28f * Mathf.Sin(t * Mathf.Pi)));
+        DrawCircle(p, Mathf.Max(0.8f, 0.012f * S), new Color(FlameCore, 0.18f * Mathf.Sin(t * Mathf.Pi)));
     }
 
     private void DrawMountain()
@@ -147,8 +149,8 @@ public partial class ZoneIcon : Control
         DrawColoredPolygon(new[] { U(0.08f, 0.86f), U(0.42f, 0.20f), U(0.76f, 0.86f) }, Rock);
         DrawColoredPolygon(new[] { U(0.42f, 0.20f), U(0.56f, 0.47f), U(0.48f, 0.43f), U(0.42f, 0.49f), U(0.35f, 0.43f), U(0.28f, 0.47f) }, Snow);
         // A switchback trail winding up to the pass.
-        DrawPolyline(new[] { U(0.30f, 0.86f), U(0.46f, 0.76f), U(0.34f, 0.68f), U(0.52f, 0.60f), U(0.60f, 0.62f) },
-            Trail, Mathf.Max(1.2f, 0.018f * S), true);
+        DrawPolyline(new[] { U(0.30f, 0.83f), U(0.46f, 0.76f), U(0.34f, 0.68f), U(0.52f, 0.60f), U(0.60f, 0.62f) },
+            Trail, 0.038f * S, true);
 
         // A glint crosses the cap every few seconds.
         float g = Frac(_time / 7.0f);
@@ -156,7 +158,7 @@ public partial class ZoneIcon : Control
         {
             float k = g / 0.35f;
             DrawCircle(U(0.32f + 0.20f * k, 0.42f - 0.10f * Mathf.Sin(k * Mathf.Pi)), 0.025f * S,
-                new Color(Colors.White, 0.20f * Mathf.Sin(k * Mathf.Pi)), antialiased: true);
+                new Color(Colors.White, 0.10f * Mathf.Sin(k * Mathf.Pi)), antialiased: true);
         }
     }
 

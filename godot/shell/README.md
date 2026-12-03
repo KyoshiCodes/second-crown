@@ -48,7 +48,7 @@ Snowy night palette. Each sidebar section has its own scene.
 | Home, Events | Hold courtyard: keep, curtain wall, gate, well | Swaying banners, flickering torches, fireflies or dust, chimney smoke |
 | Research, Quests | Library and observatory: shelves, telescope, arched window on the sky | Floating pages, twinkling stars, candle glow, snow in the window at night |
 | Guild, Character | Great hall with pillars, long banners and a still ember bed | Short, softly fading ember trails, a steady hearth glow and subtle banner sway |
-| Combat | Forest or mountain pass. Pick with a zone card's **Select** for the current session | Soft mist, sparse leaves or fireflies, subdued campfire |
+| Combat | Forest or mountain pass. Pick with a zone card's **Preview** for the current session | Soft mist, sparse leaves or fireflies, subdued campfire |
 | Skills, Map | The forest | Lighter mist, leaves or fireflies |
 | Settings | Quiet study with a draped window, wall shelf and desk | Four slow dust motes, a dim candle and four faint window flakes in Snowy night |
 | Bank | Vault and counting house with a lower-set door, strongroom shelves, counting table and barred window | Steady vault glow, soft lanterns, sparse dust and slow coin glints, with window snow at night |
@@ -103,11 +103,11 @@ self-check holds the silver and parchment to 4.5:1 against the well, and the vis
 
 | Zone | Icon | Motion |
 |---|---|---|
-| Forest | A bright pine beside a campfire | The pine sways gently above a steadier flame and faint ember |
-| Mountain pass | A snow-capped peak with a switchback trail | A faint cloud drifts behind the peak and a soft glint crosses the snow |
+| Forest | A bright pine beside a campfire | The pine sways gently above a steady flame and dim ember |
+| Mountain pass | A snow-capped peak with a dark switchback trail | A faint cloud drifts behind the peak and a dim glint crosses the snow |
 
 Snowy night adds one faint flake near each well's edge. Icons redraw at most 30 times per second and pause while
-Combat is hidden. The self-check holds the pine green and the snow cap to 4.5:1 against the well in both styles.
+Combat is hidden. The self-check holds the pine green and the snow cap to 4.5:1 against the well. It holds the flame against the well and the trail against the rock to 3:1 in both styles.
 
 ## Living combat icons
 
@@ -116,9 +116,9 @@ the same well as the zone and skill icons.
 
 | Fight | Icon | Motion |
 |---|---|---|
-| Training duel | An upright steel sword with a gold guard and pommel | The sword rocks gently like a salute; a glint runs up the blade |
-| Hold defence | A round steel shield with gold rivets and a bronze-ringed gold boss | The boss swells slowly, as if bracing for a blow |
-| Banner raid | An ivory swallowtail banner with a red chevron on a pole with a gold finial | The cloth ripples, more toward the free edge |
+| Training duel | An upright steel sword with a gold guard and pommel | The sword tilts slightly and catches an occasional dim glint |
+| Hold defence | A round steel shield with gold rivets and a bronze-ringed gold boss | The boss expands slightly and catches a soft highlight |
+| Banner raid | An ivory swallowtail banner with a red chevron on a pole with a gold finial | The cloth ripples gently toward its free edge |
 
 Snowy night adds two faint flakes near the edges of the well. Icons redraw at most 30 times per second and pause
 while Combat is hidden. They are purely visual and send nothing. The self-check holds the steel (sword, shield) and
@@ -317,16 +317,12 @@ Confirming clears the saved account and token and leaves the server address and 
   previous snapshot and time visible. The message beside the refresh button shows progress or an incomplete read.
   The footer reports separate Store and Vault outcomes. Guest vault cards say
   **Requires Discord**. A 401 returns to sign-in before either result is published.
-- **Combat** opens with the **Account check** card: **Last confirmed sign-in** and **Refresh status**. Below it,
-  **Zones** shows **Forest** and **Mountain pass** cards (living icon, title, description, status inset, **Preview**).
-  Use **Preview** to switch the local scenery. The active card gets a gold frame and reads **Previewing**. The
-  choice lasts for the session and sends zero requests. **Fights** shows **Training duel**, **Hold defence** and
-  **Banner raid** cards, each with a living sword, shield or banner, a title, a description and a status inset
-  (**Soon · not checked yet** or **Soon · confirmed at 14:02**). Fight cards have no buttons and send nothing.
-  **Refresh status** on the Account check card or in the footer sends read-only `GET /me` with the login Bearer
-  token. An HTTP 200 reply for the same account with the server's HTTP `Date` updates the sign-in time and every
-  zone and fight card's status line. Pending and failed checks preserve the last confirmation. A 401 returns to
-  sign-in. Fights open when combat routes exist.
+- **Combat** opens with **Account check** and **Last confirmed sign-in**. **Check sign-in** on the card or in the
+  footer sends read-only `GET /me` with the login Bearer token. An HTTP 200 reply for the same account with the
+  server's HTTP `Date` updates the sign-in time. Pending or failed checks keep the last confirmation. A 401 returns
+  to sign-in. **Preview** switches between Forest and Mountain pass scenery during the current session and sends
+  no request. The active card has a gold frame and reads **Previewing**. **Training duel**, **Hold defence** and
+  **Banner raid** are marked **Soon** until combat routes exist.
 - **Character** under **Training** opens with a portrait, the confirmed name, a title from the account type and crest,
   and one **Last confirmed profile check** time. **Account**, **Motto** and **Crest** each show a living icon and a dark
   inset with the value and the result of the last check. A confirmed change lights that card's icon rim green.
@@ -402,11 +398,9 @@ The optional Discord-linked account also checks that a failed refresh retains co
 For Research it presses Start and Claim on Field Drills, checks missing or short stores, confirms the cost,
 checks an early refusal and retries a failed claim after the 30-second server timer. It samples every tech card
 and icon mark and the icon redraw cap in both styles. For Combat it checks that Preview sends zero requests,
-including during a pending status check, and keeps the confirmed data. It verifies outage retention, account ID
-and server `Date` validation, and both zones' card and icon contrast and redraws in both styles. It checks that the
-three fight cards have a title, description, status line and living icon and no button, that their status lines change
-only with the confirmed check, and scrolls them into view to measure card, inset, icon mark and icon detail contrast and
-redraws in both styles.
+including during a pending account check. It verifies outage retention, account ID and server `Date` validation,
+and that zone descriptions and fight availability stay fixed. It measures zone and fight cards, insets and icon
+details in both styles and checks their redraw limits.
 For Character it checks the unconfirmed first view, reply validation, a profile edit on the disposable Node account,
 and pending and outage retention. It checks that only the confirmed Motto and Crest edits light their rims and that
 leaving the panel clears them. It verifies card, inset, icon detail and portrait contrast and redraws in both styles,
