@@ -32,7 +32,8 @@ public partial class HomePanel : ShellPanel
     private readonly Dictionary<string, Label> _status = new();
     private readonly Dictionary<string, ResourceIcon> _icons = new();
     private readonly StoreTrend _trend = new();
-    private Label _confirmed, _storesNote, _research, _account;
+    private Label _confirmed, _storesNote, _research, _account, _link;
+    private PanelContainer _linkBox;
     private Button _refresh;
 
     public override string Title => "Home";
@@ -44,6 +45,25 @@ public partial class HomePanel : ShellPanel
         var page = ShellTheme.Column(12);
         page.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         scroll.AddChild(page);
+
+        // ---- the multiplayer status line: which server, live or local, and its last confirmed reply
+        var link = new PanelContainer { Name = "ServerLink", ThemeTypeVariation = "Chip", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var linkRow = ShellTheme.RowBox(8);
+        linkRow.MouseFilter = MouseFilterEnum.Ignore;
+        link.AddChild(linkRow);
+        var linkCaption = ShellTheme.Text("Multiplayer", "Subheading");
+        linkCaption.MouseFilter = MouseFilterEnum.Ignore;
+        linkRow.AddChild(linkCaption);
+        _link = ShellTheme.Text("", "Dim");
+        _link.Name = "ServerLinkLine";
+        _link.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _link.VerticalAlignment = VerticalAlignment.Center;
+        _link.ClipText = true;
+        _link.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _link.MouseFilter = MouseFilterEnum.Ignore;
+        linkRow.AddChild(_link);
+        _linkBox = link;
+        page.AddChild(link);
 
         // ---- the stores: a header line, the card grid, then the note and Refresh
         var head = ShellTheme.RowBox(10);
@@ -198,6 +218,12 @@ public partial class HomePanel : ShellPanel
             _research.Text = $"{v.Completed.Count} of {ResearchTree.Techs.Count} techs complete.\n{active}";
         }
         var s = Shell.App.Session;
+        // The line moves only when ServerLink.Confirm ran for a confirmed reply; a pending or failed call keeps it.
+        var link = Shell.Link;
+        _link.Text = link.Line(s.BaseUrl);
+        _link.ThemeTypeVariation = link.HasReply ? "Good" : "Dim";
+        _linkBox.TooltipText = $"{link.Line(s.BaseUrl)}\n{ServerLink.Meaning(s.BaseUrl)}" +
+            (link.HasReply ? $"\nLast confirmed route: {link.Route}" : "");
         _account.Text = $"{s.Name}\n{(s.Kind.Length > 0 ? s.Kind : "account")} · {s.AccountId}\n{ShellServer.Label(s.BaseUrl)} · Server: {s.BaseUrl}";
     }
 

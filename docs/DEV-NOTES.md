@@ -1,3 +1,11 @@
+## 2026-12-03 — Shell multiplayer status line
+
+- **`ServerLink`** (`godot/shell/scripts/ServerLink.cs`): `Url`, `Route`, `ConfirmedAtMs`, `Confirmed`, `HasReply`; `Confirm(url, route, serverMs)` ignores a blank address or a non-positive time; `Line(signedInUrl)` and static `Kind` / `Meaning`. No requests, no Godot nodes.
+- **Wiring.** `AppShell.Link` plus private `Confirmed(route, ms)` (also refreshes the `ServerBadge` tooltip via `UpdateServerBadge`). Called only inside Ok branches that already passed a view's `Apply`: `Run` (`POST /api/research/*`, using `View.ConfirmedAtMs`), `RefreshLedger` and the Inventory vault half (`GET /auction`, `Ledger.ConfirmedAtMs`), the Inventory stores half, and `CheckAccount` (`GET /me`, `view.ConfirmedAtMs`). `ShellApp.SignedIn` seeds it when `SettingsView.ApplySignIn` returns true (`POST /guest` when the reply carries a token, else `GET /me`). The URL is `Api.BaseUrl` at confirm time.
+- **Home.** `HomePanel` adds `ServerLink` (Chip) > `ServerLinkLine` (Dim before a reply, Good after), filled in `OnViewChanged`; every confirmed path already calls `OnViewChanged` on all panels.
+- **Check.** `CheckServerSetting` unit-tests `ServerLink`; the Home section asserts the line names the local server with route `POST /api/research/fetch` and time `View.ConfirmedAtMs`, then that the dead-address Refresh leaves `Confirmed`, the text and the time unchanged. 991/991.
+- **Live probe (2026-12-03, no token, read-only).** `GET /me` → 401 JSON, `GET /auction` → 401 JSON, `POST /api/research/fetch` → 200 Ok wire JSON with an empty research tree. Note: the guild/research API accepts requests with no `Authorization` header (`account?.id ?? null` in `serveGuildApi`); the shell always sends the Bearer token, but this is worth a look before early access.
+
 ## 2026-12-03 — Shell server connection polish
 
 - **Helpers.** `ShellServer` adds `IsLive`, `IsLocal`, `ShortName`, `Describe`, and `DescribeStart` so UI and error strings distinguish the live Oracle server (`http://129.153.17.72:8787`), local loopback servers, and custom URLs without mangling custom `http://` prefixes.

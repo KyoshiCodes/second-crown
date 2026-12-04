@@ -215,6 +215,13 @@ public partial class ShellCheck : Node
         await ExpectIconCadence(ServerView.StoreNames.Select(s => shell.FindChild("ResourceIcon_" + s, recursive: true, owned: false) as Control).ToArray(),
             ServerView.StoreNames.Length, "Home resource icons (Snowy night)");
         homeAt = shell.View.ConfirmedAtMs;
+        var linkLine = shell.FindChild("ServerLinkLine", recursive: true, owned: false) as Label;
+        string linkBefore = linkLine?.Text;
+        int linkCount = shell.Link.Confirmed;
+        Expect(shell.Link.HasReply && shell.Link.Url == ShellApi.Normalize(_url) && shell.Link.Route == "POST /api/research/fetch" &&
+            shell.Link.ConfirmedAtMs == homeAt && linkLine?.ThemeTypeVariation == "Good" &&
+            linkBefore?.StartsWith($"Local server (this PC) · {ShellApi.Normalize(_url)} · last confirmed reply ", StringComparison.Ordinal) == true,
+            "Home's multiplayer line names the local server and its last confirmed reply");
         _app.Api.SetBase("http://127.0.0.1:9");
         Click(shell, "Refresh");
         await WaitForIdle(shell);
@@ -233,6 +240,8 @@ public partial class ShellCheck : Node
             shell.FindChild("HomeRefresh", recursive: true, owned: false) is Button { Disabled: false } &&
             ServerView.StoreNames.All(s => !HomeIcon(shell, s).Pulsing),
             "an unavailable footer Refresh keeps the balance, change, and signed-in server visible and lights no icon");
+        Expect(shell.Link.Confirmed == linkCount && linkLine?.Text == linkBefore && shell.Link.ConfirmedAtMs == homeAt,
+            "an unavailable Refresh leaves the multiplayer line unchanged");
 
         await Inventory(shell);
 
@@ -2472,6 +2481,18 @@ public partial class ShellCheck : Node
             "server descriptions name live vs local clearly without mangling custom URLs");
         Expect(ShellApi.LooksLikePage("  <!DOCTYPE html><html>") && ShellApi.LooksLikePage("<head><title>x</title>") &&
             !ShellApi.LooksLikePage("{\"error\":\"x\"}"), "web-page replies are recognised");
+        var link = new ServerLink();
+        Expect(!link.HasReply && link.Line(ShellServer.LiveUrl) == $"Live server (Oracle) · {ShellServer.LiveUrl} · waiting for the first confirmed reply" &&
+            link.Line(_url).StartsWith("Local server (this PC) · ", StringComparison.Ordinal) &&
+            link.Line("http://example.test").StartsWith("Custom server · http://example.test", StringComparison.Ordinal),
+            "multiplayer line names the server and waits before any confirmed reply");
+        Expect(!link.Confirm(ShellServer.LiveUrl, "GET /me", 0) && !link.Confirm("  ", "GET /me", 1) && !link.HasReply,
+            "multiplayer line ignores a reply without a server time or address");
+        Expect(link.Confirm(ShellServer.LiveUrl + "/api/", "GET /me", 1_700_000_000_000) && link.HasReply &&
+            link.Url == ShellServer.LiveUrl && link.Route == "GET /me" && link.Confirmed == 1 &&
+            link.Line(_url).StartsWith($"Live server (Oracle) · {ShellServer.LiveUrl} · last confirmed reply ", StringComparison.Ordinal) &&
+            ServerLink.Kind(ShellServer.LiveUrl) == "Live" && ServerLink.Kind(_url) == "Local" && ServerLink.Kind("http://example.test") == "Custom",
+            "a confirmed reply names the server that sent it");
 
         var field = login.FindChild("LoginServer", recursive: true, owned: false) as LineEdit;
         var hint = login.FindChild("LoginServerHint", recursive: true, owned: false) as Label;

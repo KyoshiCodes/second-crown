@@ -141,7 +141,9 @@ public partial class ShellApp : Control
         Api.Token = token;
         var shell = GD.Load<PackedScene>("res://scenes/shell.tscn").Instantiate<AppShell>();
         shell.App = this;
-        shell.Settings.ApplySignIn(reply, Session.AccountId);
+        // The sign-in reply is the first confirmed reply: it seeds the multiplayer status line, through the same check.
+        if (shell.Settings.ApplySignIn(reply, Session.AccountId))
+            shell.Link.Confirm(Api.BaseUrl, ShellApi.Str(account, "token") != null ? "POST /guest" : "GET /me", shell.Settings.ConfirmedAtMs);
         SwapScreen(shell);
     }
 

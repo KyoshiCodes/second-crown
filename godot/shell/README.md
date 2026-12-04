@@ -77,6 +77,46 @@ or switching to **Live**. If an address redirects, returns non-JSON, or answers 
 (wrong address, or a server older than the shell), the shell shows **Server unavailable** with a clear hint and changes
 nothing. The self-check only runs against a loopback address, so it never touches the live server.
 
+## Multiplayer status line
+
+Home opens with a **Multiplayer** line (`ServerLink.cs`, label `ServerLinkLine`). It names the server you signed in to
+and whether it is live or local, read from the server address setting above:
+
+| Line starts with | Meaning |
+| --- | --- |
+| **Live server (Oracle)** | The shared playtest server at `http://129.153.17.72:8787`. The web game and other players use this same server and account. |
+| **Local server (this PC)** | A `node server/index.mjs` on your PC. Nobody else can see it. |
+| **Custom server** | Any other address. Not the live playtest server. |
+
+Then the address and either **waiting for the first confirmed reply** (dim) or **last confirmed reply HH:MM:SS** (green),
+the server's own time from that reply. Hover the line for what it means and the last confirmed route
+(for example `POST /api/research/fetch`). The top-bar **Local** / **Live (Oracle)** badge shows the same line in its tooltip.
+
+The line only moves after the server confirms a reply: the same check that lets a reply replace a panel's view
+(a complete Ok reply for this account). The sign-in reply counts as the first one. A pending, refused, timed-out or
+web-page reply leaves the line exactly as it was. Identity is always the login token (`Authorization: Bearer`).
+The line sends no request of its own.
+
+## Live server endpoints the shell uses
+
+All read-only except the two Research actions and guest creation. No new server code: these are routes
+`server/index.mjs` already serves. Every call except `/guest` carries the login token as `Authorization: Bearer`;
+the token decides the account, so no request body names one.
+
+| Route | Kind | Used by | On live (checked 2026-12-03) |
+| --- | --- | --- | --- |
+| `POST /guest?name=…` | creates a guest account, returns its token | Sign-in: **Play as guest** | in use since the sign-in screen shipped |
+| `GET /me` | read-only account check | Sign-in, saved sign-in, and Refresh on **Character, Combat, Skills, Guild, Quests, Events, Map, Settings** | answers JSON (401 without a token) |
+| `POST /api/research/fetch` | read-only stores + research | **Home** (Refresh stores), **Research** (Refresh research), **Inventory** (stores half) | answers JSON `{ wire: 1, status: "Ok", … }` |
+| `GET /auction` | read-only practice ledger | **Bank** (Refresh ledger), **Inventory** (vault half) | answers JSON (401 without a token; 403 for guest accounts, by design) |
+| `POST /api/research/start` | writes: starts a tech | **Research** card Start | same route family as fetch |
+| `POST /api/research/claim` | writes: claims a finished tech | **Research** card Claim | same route family as fetch |
+
+So every panel's Refresh has a live route that answers. Home, Research, Inventory (stores), Character, Combat,
+Skills, Guild, Quests, Events, Map and Settings confirm for any signed-in account. Bank and the Inventory vault
+confirm only for Discord-linked accounts; guests see a clear refusal. Guild, Quests, Events, Map, Combat and Skills
+have no game route of their own yet: their Refresh is a sign-in check through `GET /me`, and their cards are previews.
+
 ## Scenes
 
 | Scene | Script | What it is |

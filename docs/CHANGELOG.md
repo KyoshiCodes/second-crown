@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-03 — Godot shell multiplayer status line and live endpoint list
+
+- **Multiplayer line.** New `ServerLink` records the last confirmed reply (server address, route, server time). **Home** shows it in a `ServerLink` chip above the stores: **Live server (Oracle)** / **Local server (this PC)** / **Custom server** · address · **last confirmed reply HH:MM:SS** (green) or **waiting for the first confirmed reply** (dim). The tooltip explains what live vs local means for other players and names the last confirmed route. The top-bar `ServerBadge` tooltip carries the same line.
+- **Confirmation gate.** `AppShell` calls `ServerLink.Confirm` only on the Ok branch after `ServerView.Apply`, `LedgerView.Apply` or an `IAccountCheck.Apply` accepted the reply (research fetch/start/claim, ledger, both Inventory halves, every `GET /me` check). `ShellApp.SignedIn` seeds it from the sign-in reply only when `SettingsView.ApplySignIn` accepts it. Requests still carry the login token as the Bearer identity.
+- **Docs.** `godot/shell/README.md` gains **Multiplayer status line** and **Live server endpoints the shell uses** (route, kind, panels, live status). A token-less read-only probe of the live server confirmed `GET /me` (401 JSON), `GET /auction` (401 JSON) and `POST /api/research/fetch` (200 wire JSON).
+- **Checks.** `dotnet build` clean. Godot 4.7.2 `SHELL CHECK ok 991/991` against local Node on port 8799, including 5 new multiplayer-line checks (waiting text, ignored replies without a time, confirmed line names the server, an unavailable Refresh leaves the line unchanged). `npm test` passed (exit 0; web app 1,825 tests). No `packages/*`, `server/`, `godot/buildings/` or `godot/core/` code changed; the web client is untouched.
+
 ## 2026-12-03 — Godot shell server connection and error feedback polish
 
 - **Connection status.** `LoginScreen` highlights the active **Local** or **Live** preset (`StyleChoice` toggle) and previews the expanded Oracle URL when typing `live`. Inside the shell, the top bar adds `ServerBadge` (**Local**, **Live (Oracle)**, or **Custom** with full URL tooltip), **Home** prefixes its server line with the connection label, **Settings** adds a **Connection** row (`SettingsServerKind`), and **Log out** and footer status lines name which server is being checked or confirmed.

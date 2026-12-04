@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Multiplayer status line (Godot client)
+
+- **Home** now starts with a **Multiplayer** line. It tells you which server you are on: **Live server (Oracle)** is the shared playtest server that the web game and other players use; **Local server (this PC)** is a test server only you can see.
+- It also shows when the server last confirmed a reply. Before the first one it says **waiting for the first confirmed reply**. If the server cannot be reached, the line keeps the last confirmed time instead of guessing.
+- Hover the line (or the **Local** / **Live (Oracle)** badge in the top bar) for more detail.
+
 ## 2026-12-03 — Clearer Local vs Live server status (Godot client)
 
 - On the sign-in screen, **Local** or **Live** highlights to show which server is selected. Typing `live` shows the live Oracle address in the hint below without contacting the server yet.

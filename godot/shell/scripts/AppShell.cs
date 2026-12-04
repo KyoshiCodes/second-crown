@@ -22,6 +22,8 @@ public partial class AppShell : Control
     public ShellApp App { get; set; }
     public ServerView View { get; } = new();
     public LedgerView Ledger { get; } = new();
+    /// <summary>The multiplayer status line: the signed-in server and its last confirmed reply (Home and the top-bar badge).</summary>
+    public ServerLink Link { get; } = new();
     /// <summary>The last ledger read's outcome, displayed in Bank alongside the confirmed snapshot.</summary>
     public ApiResult LastLedgerRead { get; private set; }
     /// <summary>The Research desk read outcome, cleared when a later snapshot refreshes the shared view.</summary>
@@ -71,7 +73,7 @@ public partial class AppShell : Control
     private readonly Dictionary<string, Button> _nav = new();
     private readonly Dictionary<string, Label> _storeLabels = new();
     private Label _who, _status;
-    private PanelContainer _storeChipRow;
+    private PanelContainer _storeChipRow, _serverBadge;
     private Button _mode, _refresh, _primary;
     private Action _primaryAction;
     private PanelContainer _content, _detail;
@@ -156,14 +158,14 @@ public partial class AppShell : Control
         row.AddChild(who);
 
         string serverLabel = ShellServer.Label(App.Session.BaseUrl);
-        var serverBadge = new PanelContainer
+        var serverBadge = _serverBadge = new PanelContainer
         {
             Name = "ServerBadge",
             ThemeTypeVariation = "Chip",
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
             MouseFilter = MouseFilterEnum.Pass,
-            TooltipText = $"{serverLabel} server · {App.Session.BaseUrl}\nLog out to switch servers.",
         };
+        UpdateServerBadge();
         var serverRow = ShellTheme.RowBox(6);
         serverRow.MouseFilter = MouseFilterEnum.Ignore;
         serverBadge.AddChild(serverRow);
@@ -481,6 +483,7 @@ public partial class AppShell : Control
         switch (r.Outcome)
         {
             case ApiOutcome.Ok:
+                Confirmed("GET /auction", Ledger.ConfirmedAtMs);
                 SetStatus($"Ledger confirmed at {ShellTheme.Clock(Ledger.ConfirmedAtMs)} · {ServerTag()}", Tone.Good);
                 break;
             case ApiOutcome.Refused:
@@ -531,9 +534,11 @@ public partial class AppShell : Control
         {
             LastResearchRead = null;
             UpdateStores();
+            Confirmed("POST " + fetch, View.ConfirmedAtMs);
         }
         if (vault.IsOk && !Ledger.Apply(vault, App.Session.AccountId))
             vault = new ApiResult(ApiOutcome.Unavailable, vault.Http, null, "The server reply did not confirm a vault for this account.");
+        if (vault.IsOk) Confirmed("GET /auction", Ledger.ConfirmedAtMs);
         LastLedgerRead = vault;
         var read = new InventoryRead(stores, vault);
         LastInventoryRead = read;
@@ -614,6 +619,7 @@ public partial class AppShell : Control
         switch (r.Outcome)
         {
             case ApiOutcome.Ok:
+                Confirmed("GET /me", view.ConfirmedAtMs);
                 SetStatus($"{(profile ? "Profile" : "Sign-in")} confirmed at {ShellTheme.Clock(view.ConfirmedAtMs)} · {ServerTag()}", Tone.Good);
                 break;
             case ApiOutcome.Refused:
@@ -648,6 +654,7 @@ public partial class AppShell : Control
             case ApiOutcome.Ok:
                 LastResearchRead = null;
                 UpdateStores();
+                Confirmed("POST " + path, View.ConfirmedAtMs);
                 SetStatus(r.Message.Length > 0 ? r.Message : $"Synced with {ServerTarget()} at {ShellTheme.Clock(View.ConfirmedAtMs)}", Tone.Good);
                 break;
             case ApiOutcome.Refused:
@@ -659,6 +666,19 @@ public partial class AppShell : Control
         }
         foreach (var p in _panels.Values) p.OnViewChanged();
         return r;
+    }
+
+    /// <summary>Moves the multiplayer status line. Call only after a reply passed its view's confirmation check.</summary>
+    private void Confirmed(string route, long serverMs)
+    {
+        if (Link.Confirm(App.Api.BaseUrl, route, serverMs)) UpdateServerBadge();
+    }
+
+    private void UpdateServerBadge()
+    {
+        if (_serverBadge == null) return;
+        string url = App.Session.BaseUrl;
+        _serverBadge.TooltipText = $"{ShellServer.Label(url)} server · {url}\n{Link.Line(url)}\nLog out to switch servers.";
     }
 
     private void SetBusy(bool busy)
