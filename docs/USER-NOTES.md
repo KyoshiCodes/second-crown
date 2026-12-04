@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Pick your server (Godot client)
+
+- The sign-in screen has **Local** and **Live** buttons next to **Server address**. **Live** fills in the playtest server (`http://129.153.17.72:8787`); **Local** fills in a server on your own PC. Then sign in with your game token or play as a guest.
+- A line under the address says which server it is and where the address came from.
+- A brand-new install starts on **Local**. If you already signed in before, the shell remembers your server.
+- If the address is wrong and answers with a web page, you see **Server unavailable** with a hint to check the address.
+
 ## 2026-12-03 — Easier-to-read Map locations
 
 - Look for **Location features** on each of the six atlas cards. The icons move more gently, and Greyspire's ridge and Mirefen's lily pads are easier to see.

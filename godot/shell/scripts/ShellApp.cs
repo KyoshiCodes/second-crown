@@ -8,7 +8,8 @@ namespace SecondCrownShell;
 /// Root of the shell (scenes/app.tscn). Owns the session, the API client, the theme and the living backdrop, and swaps
 /// between the two screens: <see cref="LoginScreen"/> (scenes/login.tscn) and <see cref="AppShell"/> (scenes/shell.tscn).
 ///
-/// Launch flags (after <c>--</c>): <c>--server=URL</c> sets the server address; <c>--night</c> / <c>--day</c> pick the
+/// Launch flags (after <c>--</c>): <c>--server=URL</c> (or <c>live</c> / <c>local</c>) sets the server address, ahead of
+/// the <c>SC_SHELL_SERVER</c> environment variable and the saved sign-in (<see cref="ShellServer"/>); <c>--night</c> / <c>--day</c> pick the
 /// style; <c>--shell-check[=URL]</c> runs the windowed self-check (<see cref="ShellCheck"/>) and quits.
 /// </summary>
 public partial class ShellApp : Control
@@ -17,6 +18,9 @@ public partial class ShellApp : Control
     public ShellApi Api { get; private set; }
     public ShellMode Mode { get; private set; }
     public Control Screen { get; private set; }
+
+    /// <summary>Where the start address came from (launch flag, SC_SHELL_SERVER, saved sign-in or default).</summary>
+    public string ServerSource { get; private set; } = "default";
 
     /// <summary>The living background behind every screen; screens pick its scene with <see cref="SetScene"/>.</summary>
     public SceneBackdrop Backdrop { get; private set; }
@@ -29,13 +33,17 @@ public partial class ShellApp : Control
         var args = OS.GetCmdlineUserArgs();
         string check = args.FirstOrDefault(a => a == "--shell-check" || a.StartsWith("--shell-check="));
         Session = check != null ? new ShellSession { FilePath = "user://shell_check_session.json" } : ShellSession.Load();
-        string server = args.FirstOrDefault(a => a.StartsWith("--server="));
-        if (server != null)
-        {
-            string address = ShellApi.Normalize(server["--server=".Length..]);
-            if (address != ShellApi.Normalize(Session.BaseUrl)) Session.ForgetAccount();
-            Session.BaseUrl = address;
-        }
+        string flag = args.FirstOrDefault(a => a.StartsWith(ShellServer.FlagPrefix))?[ShellServer.FlagPrefix.Length..];
+        string env = OS.GetEnvironment(ShellServer.EnvVar);
+        var (address, source) = ShellServer.Resolve(flag, env, Session.SavedUrl);
+        if (flag != null && !ShellServer.IsUsable(flag))
+            GD.PushWarning($"Ignoring {ShellServer.FlagPrefix}{flag}: not an http(s) address, 'live' or 'local'.");
+        if (!string.IsNullOrWhiteSpace(env) && !ShellServer.IsUsable(env))
+            GD.PushWarning($"Ignoring {ShellServer.EnvVar}={env}: not an http(s) address, 'live' or 'local'.");
+        // A different server than the saved sign-in means the saved token belongs elsewhere: sign in again.
+        if (address != ShellApi.Normalize(Session.BaseUrl)) Session.ForgetAccount();
+        Session.BaseUrl = address;
+        ServerSource = source;
         if (args.Contains("--night")) Session.Night = true;
         if (args.Contains("--day")) Session.Night = false;
         Api = new ShellApi(Session.BaseUrl) { Token = Session.Token };

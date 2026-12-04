@@ -7,7 +7,8 @@ namespace SecondCrownShell;
 /// scenes/login.tscn: a centred WoW-style modal on the backdrop. Two ways in, both through routes the Node server has:
 ///   * Token: paste a game token, checked with GET /me (Bearer). 401 = wrong token.
 ///   * Guest: POST /guest?name=… makes a guest account and hands back its token.
-/// Either way the shell keeps only the token; the server decides who it is.
+/// Either way the shell keeps only the token; the server decides who it is. The address field has Local and Live
+/// presets (<see cref="ShellServer"/>) and a hint naming where the address came from.
 /// Errors name the cause: wrong token, server unavailable (no reply / timeout / 5xx / bad address), or a refusal
 /// such as the daily guest cap.
 /// </summary>
@@ -16,9 +17,9 @@ public partial class LoginScreen : Control
     public ShellApp App { get; set; }
 
     private LineEdit _server, _token, _guestName;
-    private Button _signIn, _guest, _mode, _reveal;
+    private Button _signIn, _guest, _mode, _reveal, _local, _live;
     private PanelContainer _errorBox;
-    private Label _errorTitle, _errorBody, _status;
+    private Label _errorTitle, _errorBody, _status, _serverHint;
     private bool _busy;
 
     /// <summary>Outcome of the last attempt (read by the self-check).</summary>
@@ -49,9 +50,25 @@ public partial class LoginScreen : Control
 
         var serverGroup = ShellTheme.Column(5);
         serverGroup.AddChild(ShellTheme.Text("Server address", "FieldLabel"));
-        _server = Field("LoginServer", App.Api.BaseUrl, "http://localhost:8787");
-        _server.TooltipText = "The Second Crown server address. Leave /api off.";
-        serverGroup.AddChild(_server);
+        var serverRow = ShellTheme.RowBox(6);
+        _server = Field("LoginServer", App.Api.BaseUrl, ShellServer.LocalUrl);
+        _server.TooltipText = "The Second Crown server address. Leave /api off. Type live or local as a shortcut.";
+        _server.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _server.TextChanged += _ => UpdateServerHint(null);
+        serverRow.AddChild(_server);
+        _local = ShellTheme.Btn("Local", () => PickServer(ShellServer.LocalUrl),
+            tooltip: $"Use a local test server ({ShellServer.LocalUrl})");
+        _local.Name = "LoginServerLocal";
+        serverRow.AddChild(_local);
+        _live = ShellTheme.Btn("Live", () => PickServer(ShellServer.LiveUrl),
+            tooltip: $"Use the live Oracle playtest server ({ShellServer.LiveUrl})");
+        _live.Name = "LoginServerLive";
+        serverRow.AddChild(_live);
+        serverGroup.AddChild(serverRow);
+        _serverHint = ShellTheme.Text("", "Dim", wrap: true);
+        _serverHint.Name = "LoginServerHint";
+        serverGroup.AddChild(_serverHint);
+        UpdateServerHint(App.ServerSource);
         col.AddChild(serverGroup);
 
         var signInGroup = ShellTheme.Column(5);
@@ -127,6 +144,23 @@ public partial class LoginScreen : Control
         if (_mode != null) _mode.Text = App.Mode == ShellMode.Day ? "Style: Day" : "Style: Snowy night";
     }
 
+    /// <summary>Fills the address field with a preset. Nothing is sent until Sign in or Play as guest.</summary>
+    private void PickServer(string url)
+    {
+        if (_busy) return;
+        _server.Text = url;
+        ClearError();
+        UpdateServerHint("chosen here");
+    }
+
+    /// <summary>"Live (Oracle) · from SC_SHELL_SERVER" under the address field. Null source = typed by hand.</summary>
+    private void UpdateServerHint(string source)
+    {
+        string url = ShellServer.Expand(_server.Text);
+        string kind = ShellApi.IsValidBase(url) ? ShellServer.Label(url) : "Not a valid address yet";
+        _serverHint.Text = source == null ? $"{kind} · typed here" : $"{kind} · {source}";
+    }
+
     private static LineEdit Field(string name, string text, string placeholder) => new()
     {
         Name = name,
@@ -143,6 +177,8 @@ public partial class LoginScreen : Control
         _signIn.Disabled = busy;
         _guest.Disabled = busy;
         _reveal.Disabled = busy;
+        _local.Disabled = busy;
+        _live.Disabled = busy;
         _server.Editable = !busy;
         _token.Editable = !busy;
         _guestName.Editable = !busy;
@@ -172,10 +208,11 @@ public partial class LoginScreen : Control
     /// <summary>Applies the typed server address. False (with an error shown) when it is not a URL.</summary>
     private bool UseServer()
     {
-        string url = ShellApi.Normalize(_server.Text);
+        string url = ShellServer.Expand(_server.Text);
         if (!ShellApi.IsValidBase(url))
         {
-            ShowError(ApiOutcome.Unavailable, "Enter a Second Crown server address such as http://localhost:8787.");
+            ShowError(ApiOutcome.Unavailable,
+                $"Enter a Second Crown server address such as {ShellServer.LocalUrl}, or press Local or Live.");
             return false;
         }
         _server.Text = url;

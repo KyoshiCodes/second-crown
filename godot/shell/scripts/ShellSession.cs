@@ -10,7 +10,8 @@ namespace SecondCrownShell;
 /// </summary>
 public sealed class ShellSession
 {
-    public const string DefaultUrl = "http://129.153.17.72:8787";
+    /// <summary>A fresh install starts on the local server; see <see cref="ShellServer"/> for the live address.</summary>
+    public const string DefaultUrl = ShellServer.LocalUrl;
     public const string DefaultPath = "user://shell_session.json";
 
     public string FilePath { get; init; } = DefaultPath;
@@ -20,6 +21,9 @@ public sealed class ShellSession
     public string Name { get; set; } = "";
     public string Kind { get; set; } = "";
     public bool Night { get; set; }
+
+    /// <summary>The address read from the session file, or null when there was no readable file.</summary>
+    public string SavedUrl { get; private set; }
 
     public bool HasToken => Token.Length > 0;
 
@@ -31,7 +35,8 @@ public sealed class ShellSession
         {
             using var f = FileAccess.Open(path, FileAccess.ModeFlags.Read);
             if (JsonNode.Parse(f.GetAsText()) is not JsonObject o) return s;
-            s.BaseUrl = ShellApi.Str(o, "baseUrl") ?? DefaultUrl;
+            s.SavedUrl = ShellApi.Str(o, "baseUrl");
+            s.BaseUrl = s.SavedUrl ?? DefaultUrl;
             s.Token = ShellApi.Str(o, "token") ?? "";
             s.AccountId = ShellApi.Str(o, "accountId") ?? "";
             s.Name = ShellApi.Str(o, "name") ?? "";

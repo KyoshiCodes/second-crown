@@ -1,3 +1,10 @@
+## 2026-12-03 — Shell server address setting
+
+- **Resolve.** `ShellServer.Resolve(flag, env, saved)` returns `(Url, Source)`: launch flag › `SC_SHELL_SERVER` › `ShellSession.SavedUrl` (null when no session file) › `LocalUrl`. `Expand` maps `live`/`oracle`/`local`/`localhost` and otherwise calls `ShellApi.Normalize`. `ShellApp._Ready` calls it, stores `ServerSource`, warns on unusable flag/env values and calls `Session.ForgetAccount()` when the address differs from the saved one (same rule as the old `--server` handling). `ShellSession.DefaultUrl` is now `ShellServer.LocalUrl`.
+- **Login.** `LoginServerLocal` / `LoginServerLive` buttons fill `LoginServer` and `LoginServerHint` shows `ShellServer.Label` (Live (Oracle) / Local / Custom) plus the source. `UseServer` uses `ShellServer.Expand`, so typing `live` works. Presets send no request and are disabled while busy.
+- **Replies.** `ShellApi.Send` checks `LooksLikePage` before the per-route branches: any non-JSON HTML reply (except 401) is `Unavailable` with a named message. Panels already treat `Unavailable` as "keep the last confirmed view", so the confirmation gate is unchanged.
+- **Check.** `ShellCheck.CheckServerSetting` runs on the login screen: default, resolve order, invalid overrides skipped, shorthand and normalization, labels, `LooksLikePage`, and the Live/Local presets filling the field with `RequestsStarted` unchanged and `Api.BaseUrl` still the loopback address. The check still refuses non-loopback addresses, so it never touches the live server.
+
 ## 2026-12-03 — Shell Map contrast and refresh feedback
 
 - `RegionFindsInset_<id>` uses the larger `FieldLabel` style for **Location features**. The Survey log renders **Account confirmed at** from `MapView.ConfirmedAtMs`. Refresh still calls read-only `GET /me` with the Bearer token and applies a dated reply for the same account via `MapView.Apply`.

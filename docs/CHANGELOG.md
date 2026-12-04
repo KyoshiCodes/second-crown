@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-03 — Godot shell server address setting
+
+- New `ShellServer` picks the start address: `--server=URL` › `SC_SHELL_SERVER` › saved sign-in › `http://localhost:8787`. `live` / `oracle` and `local` are shorthands for `http://129.153.17.72:8787` and `http://localhost:8787`. Invalid flag or environment values are skipped with a warning. Moving to a different server than the saved one clears the saved token.
+- A fresh session now defaults to the local server (it was the Oracle address). Existing saved sign-ins keep their address.
+- The sign-in screen has **Local** and **Live** buttons beside the address field and a hint such as **Live (Oracle) · SC_SHELL_SERVER**. The buttons only fill the field; nothing is sent until **Sign in** or **Play as guest**.
+- `ShellApi` names HTML replies (the live server answers unknown paths with the web game page) as **Server unavailable** with a check-the-address / older-server message. Such replies never confirm a change.
+- Verified read-only against the live server: `GET /me` and `POST /api/research/fetch` with a bad token answer 401 in the shapes the shell expects (**Wrong token** / sign in again), and an unknown `/api/*` path answers the HTML page. Godot 4.7.2 passed all windowed checks against local Node, including 11 new server-setting checks. No server, `packages/*`, `godot/buildings/` or `godot/core/` code changed.
+
 ## 2026-12-03 — Godot shell Map contrast and refresh feedback
 
 - The six atlas cards use a larger **Location features** heading. The mountain ridge and marsh lily pads have more contrast, and the water, mist and boat move more gently.

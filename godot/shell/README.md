@@ -23,14 +23,57 @@ dotnet build godot/shell/SecondCrownShell.csproj
 & "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe" --path godot/shell -- --server=http://localhost:8787 --night
 ```
 
-Launch flags (after `--`): `--server=URL`, `--day`, `--night`, `--shell-check[=URL]`.
+Launch flags (after `--`): `--server=URL` (or `--server=live` / `--server=local`), `--day`, `--night`,
+`--shell-check[=URL]`.
+
+## Choosing the server
+
+| Server | Address |
+| --- | --- |
+| **Local** test server (`node server/index.mjs` on your PC) | `http://localhost:8787` |
+| **Live** Oracle playtest server | `http://129.153.17.72:8787` |
+
+The shell picks its start address in this order (first match wins; `ShellServer.cs`):
+
+1. Launch flag `-- --server=URL`. `live` (or `oracle`) and `local` are shortcuts.
+2. Environment variable `SC_SHELL_SERVER` (same shortcuts).
+3. The address you last signed in with (saved in `user://shell_session.json`).
+4. Default: `http://localhost:8787`.
+
+The sign-in screen also has **Local** and **Live** buttons next to **Server address**. They only fill the field;
+nothing is sent until **Sign in** or **Play as guest**. The line under the field names the server (**Live (Oracle)**,
+**Local** or **Custom**) and where the address came from. You can also type `live` or `local` into the field.
+
+**Point the shell at the live server** (PowerShell, in the repo folder). Pick one:
+
+```powershell
+# a) launch flag
+& "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe" --path godot/shell -- --server=live
+
+# b) environment variable for this PowerShell window
+$env:SC_SHELL_SERVER = "live"
+& "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe" --path godot/shell
+
+# c) no setting: open the shell and press Live on the sign-in screen
+```
+
+Then paste your game token from the web game and press **Sign in** (or **Play as guest**, which creates a real guest
+account on the live server). To go back to local: `--server=local`, `Remove-Item Env:SC_SHELL_SERVER`, or press
+**Local** after logging out. Switching to a different server than the saved one asks you to sign in again, because a
+token belongs to one server.
+
+**Test it against live:** sign in, then press each panel's Refresh (Home, Research, Bank, Inventory, Character,
+Skills, Guild, Quests, Events, Map, Settings). Each panel changes only after the live server confirms a reply; an
+outage keeps the last confirmed values. If an address answers with a web page instead of the game API (wrong address,
+or a server older than the shell), the shell shows **Server unavailable** with a check-the-address message and changes
+nothing. The self-check only runs against a loopback address, so it never touches the live server.
 
 ## Scenes
 
 | Scene | Script | What it is |
 |---|---|---|
 | `scenes/app.tscn` (main) | `ShellApp.cs` | Root. Owns the session, API client, theme, living backdrop (`SceneBackdrop.cs`) and snow, and swaps the two screens below. |
-| `scenes/login.tscn` | `LoginScreen.cs` | Centred sign-in modal: server address, game token, or guest. |
+| `scenes/login.tscn` | `LoginScreen.cs` | Centred sign-in modal: server address (Local / Live presets), game token, or guest. |
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
 Panels (plain C# nodes inside the shell): `CharacterPanel` (hero card with a `HeroPortrait` living portrait and Account, Motto and Crest cards with `CharacterIcon` living icons, with `CharacterView`), `HomePanel` (resource cards with `ResourceIcon` living icons), `InventoryPanel` (item cards with short descriptions for stores and vault items, with `ResourceIcon` living icons), `ResearchPanel` (tech cards with `TechIcon` living icons), `BankPanel` (typed ledger cards with `LedgerIcon` living ledger icons, with `LedgerView`), `SettingsPanel` (account summary and style, with `SettingsView`), `CombatPanel` (account check, zone cards with `ZoneIcon` living icons and
@@ -287,11 +330,13 @@ The server has no `/api/auth` route. The shell uses the two sign-in routes the s
 Errors are named:
 
 - **Wrong token**: the server answered 401.
-- **Server unavailable**: no connection, an 8-second timeout, a 5xx, or a missing route.
+- **Server unavailable**: no connection, an 8-second timeout, a 5xx, a missing route, or a web page instead of a
+  game reply.
 - **Not signed in**: some other refusal, such as an empty token or the daily guest cap.
 
 A saved token is checked with `GET /me` at startup. If the server refuses it, the shell clears the saved token
-and shows sign-in. Launching with `--server=URL` for a different address opens sign-in for that address.
+and shows sign-in. Starting on a different address (launch flag, `SC_SHELL_SERVER`) opens sign-in for that
+address. See [Choosing the server](#choosing-the-server).
 
 The token is the identity. Every API call sends it as a Bearer header, and no body names an account.
 `user://shell_session.json` holds the server address, token, account name and id, and the Day/Night choice.
@@ -490,4 +535,4 @@ first PowerShell window to stop Node.
 - There is no Discord sign-in. Use a token from the web game or a guest.
 - There are no image assets. The crown and the backgrounds are drawn in code.
 - The Combat zone is a manual, visual-only choice until combat zones exist on the server.
-- Changing the server address requires logging out.
+- Changing the server address requires logging out (a token belongs to one server).

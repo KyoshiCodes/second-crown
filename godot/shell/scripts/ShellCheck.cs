@@ -12,7 +12,7 @@ namespace SecondCrownShell;
 /// Windowed self-check: <c>--path godot/shell --resolution 1280x720 -- --shell-check[=URL]</c> (default
 /// http://localhost:8787, a local <c>node server/index.mjs</c>). Uses its own session file, so a real sign-in on this
 /// PC is untouched. Walks the real screens against the real server:
-///   login (day + night) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
+///   login (day + night) · server address setting (resolve order, Local / Live presets) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
 ///   saved-token sign-in · Home resource cards with role lines, living icons and a confirmed-change glow (card Refresh waits for the server) · Inventory item
 ///   cards with living icons (one Refresh reads stores and vault; each card waits for its own confirmed source) · Research desk (Refresh research waits for the confirmed read) and typed research cards with living icons (book, scroll, lens…): card Start · early claim refused ·
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
@@ -97,6 +97,7 @@ public partial class ShellCheck : Node
         await Shot("login_day");
         ExpectReadable(login, "LoginCard", "sign-in (Day)");
         ExpectReadableButtons(login, "Day");
+        await CheckServerSetting(login);
         _app.ApplyMode(ShellMode.Night);
         await Shot("login_night");
         ExpectReadable(login, "LoginCard", "sign-in (Snowy night)");
@@ -2430,6 +2431,42 @@ public partial class ShellCheck : Node
     {
         while (shell.Busy) await Frames(1);
         await Frames();
+    }
+
+    /// <summary>The server address setting: resolve order, shorthands, labels, web-page replies, and the Local / Live
+    /// presets on the sign-in screen (which only fill the field: no request is sent until Sign in).</summary>
+    private async Task CheckServerSetting(LoginScreen login)
+    {
+        Expect(ShellSession.DefaultUrl == ShellServer.LocalUrl && new ShellSession().BaseUrl == ShellServer.LocalUrl,
+            "a fresh session defaults to the local server");
+        Expect(ShellServer.Resolve(null, null, null) == (ShellServer.LocalUrl, "default"), "no setting → local default");
+        Expect(ShellServer.Resolve(null, null, "http://example.test:9000/").Url == "http://example.test:9000",
+            "saved sign-in address is used when nothing overrides it");
+        Expect(ShellServer.Resolve(null, "live", "http://example.test:9000").Url == ShellServer.LiveUrl &&
+            ShellServer.Resolve(null, "live", null).Source == ShellServer.EnvVar, "SC_SHELL_SERVER=live beats the saved address");
+        Expect(ShellServer.Resolve("local", "live", null).Url == ShellServer.LocalUrl, "--server beats SC_SHELL_SERVER");
+        Expect(ShellServer.Resolve("ftp://nope", "  ", "http://example.test:9000").Url == "http://example.test:9000",
+            "invalid or blank overrides are skipped");
+        Expect(ShellServer.Expand("129.153.17.72:8787/api/") == ShellServer.LiveUrl, "typed live address normalizes");
+        Expect(ShellServer.Label(ShellServer.LiveUrl) == "Live (Oracle)" && ShellServer.Label(_url) == "Local" &&
+            ShellServer.Label("http://example.test") == "Custom", "server labels");
+        Expect(ShellApi.LooksLikePage("  <!DOCTYPE html><html>") && !ShellApi.LooksLikePage("{\"error\":\"x\"}"),
+            "web-page replies are recognised");
+
+        var field = login.FindChild("LoginServer", recursive: true, owned: false) as LineEdit;
+        var hint = login.FindChild("LoginServerHint", recursive: true, owned: false) as Label;
+        var live = login.FindChild("LoginServerLive", recursive: true, owned: false) as Button;
+        var local = login.FindChild("LoginServerLocal", recursive: true, owned: false) as Button;
+        int before = _app.Api.RequestsStarted;
+        live?.EmitSignal(Button.SignalName.Pressed);
+        await Frames();
+        Expect(field?.Text == ShellServer.LiveUrl && hint?.Text.StartsWith("Live (Oracle)") == true &&
+            _app.Api.RequestsStarted == before && _app.Api.BaseUrl == _url,
+            "Live fills the address and sends nothing");
+        local?.EmitSignal(Button.SignalName.Pressed);
+        await Frames();
+        Expect(field?.Text == ShellServer.LocalUrl && hint?.Text.StartsWith("Local") == true, "Local fills the local address");
+        if (field != null) field.Text = _url;
     }
 
     private static void Click(AppShell shell, string name)

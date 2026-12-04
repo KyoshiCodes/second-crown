@@ -119,6 +119,13 @@ public sealed class ShellApi : IDisposable
         JsonObject json = null;
         try { json = JsonNode.Parse(text) as JsonObject; } catch { /* not JSON */ }
 
+        // The live server answers unknown paths with the web game's page (HTTP 200 HTML). Name that instead of a
+        // generic "unreadable reply", so a wrong address or an older server is easy to spot. Nothing is confirmed.
+        if (json == null && LooksLikePage(text) && status != 401)
+            return new ApiResult(ApiOutcome.Unavailable, status, null,
+                $"{server} answered {path.Split('?')[0]} with a web page, not a game reply. Check the address " +
+                "(leave /api off), or the server may be running an older version without this route.");
+
         if (status == 401)
             return new ApiResult(ApiOutcome.SignIn, status, json, account
                 ? "That token was refused. Copy a fresh game token, or play as a guest."
@@ -167,6 +174,14 @@ public sealed class ShellApi : IDisposable
                 message.Length > 0 ? message : $"The server could not answer (HTTP {status}).");
         // "Refused" and any other rules answer (e.g. "NoGuild") are the server saying no.
         return new ApiResult(ApiOutcome.Refused, status, json, message.Length > 0 ? message : wireStatus);
+    }
+
+    /// <summary>True when a reply body is an HTML page rather than JSON.</summary>
+    public static bool LooksLikePage(string text)
+    {
+        string t = (text ?? "").TrimStart();
+        return t.StartsWith("<!DOCTYPE html", StringComparison.OrdinalIgnoreCase) ||
+            t.StartsWith("<html", StringComparison.OrdinalIgnoreCase);
     }
 
     public static string Str(JsonObject o, string key) =>
