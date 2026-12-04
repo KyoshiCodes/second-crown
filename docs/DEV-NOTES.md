@@ -1,3 +1,8 @@
+## 2026-12-04 — Shell: shared hold presence polish
+
+- **`HoldPresenceView.cs` / `HomePanel.cs` / `MapPanel.cs`.** Set `Prefix = "Hold presence: "`, `Alone = Prefix + "You are alone"`, `NotAvailable = Prefix + "Not available from the server yet"`, and updated `HomePanel` tooltip to interpolate `Shell.HoldPresenceLine` directly.
+- **`ShellApi.cs` / `AppShell.cs` / `ShellCheck.cs`.** Added friendly `RouteKind.HoldPresence` `3xx`/`5xx`/unexpected error copy and `"Could not check hold presence: "` footer prefix; updated `ShellCheck` tooltip and unit assertions. `npm run test:server` (30 files) and `SHELL CHECK ok 1064/1064` on port 8786 passed with 0 server errors.
+
 ## 2026-12-04 — Server + shell: shared hold presence
 
 - **Why a new route.** Nothing on the server reported who is looking at a hold: `GET /board` lists realms, `GET /me` / `GET /guild` report guild presence (`presence.json`, only refreshed by guild actions), and joinable holds (`server/join.mjs`) keep no viewer list. Counting "who is here now" needs the caller to be noted, so the route notes it in memory only and never persists it.

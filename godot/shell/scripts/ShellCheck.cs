@@ -1717,7 +1717,7 @@ public partial class ShellCheck : Node
             hold is { Text: HoldPresenceView.NotChecked } && hold.IsVisibleInTree() &&
             shell.FindChild("BoardPresenceInset", recursive: true, owned: false) is Control holdInset && holdInset.IsAncestorOf(hold) &&
             holdCheck is { Disabled: false, Text: "Who's here" } && holdCheck.IsVisibleInTree() &&
-            HomeLink()?.TooltipText.Contains("Shared hold: " + HoldPresenceView.NotChecked, StringComparison.Ordinal) == true,
+            HomeLink()?.TooltipText.Contains(HoldPresenceView.NotChecked, StringComparison.Ordinal) == true,
             "signed in: the shared hold presence line shows under the board count (Map and Home tooltip) and sends no read on its own");
         long boardBefore = shell.Board.ConfirmedAtMs;
         requests = _app.Api.RequestsStarted;
@@ -1731,7 +1731,7 @@ public partial class ShellCheck : Node
             _app.Api.RequestsStarted == requests + 1 && hold.Text == shell.HoldPresenceLine &&
             hold.Text.StartsWith(HoldPresenceView.Prefix, StringComparison.Ordinal) && hold.Text != HoldPresenceView.NotChecked &&
             (shell.HoldPresence.Others == 0 ? hold.Text == HoldPresenceView.Alone : hold.Text.EndsWith(" here", StringComparison.Ordinal)) &&
-            HomeLink()?.TooltipText.Contains("Shared hold: " + hold.Text, StringComparison.Ordinal) == true &&
+            HomeLink()?.TooltipText.Contains(hold.Text, StringComparison.Ordinal) == true &&
             shell.Board.ConfirmedAtMs == boardBefore && presence.Text == boardLine,
             $"a confirmed GET /hold/presence reply moves the shared hold presence line ({hold.Text}) and leaves Board presence alone");
         string holdLine = hold.Text;
@@ -1751,9 +1751,9 @@ public partial class ShellCheck : Node
             !hg.Apply(Hold(0, Others(2))) && !hg.Apply(Hold(bnow, null, ApiOutcome.Unavailable, 0)) &&
             !hg.Apply(Hold(bnow, null, ApiOutcome.Refused, 403)) && !hg.HasView,
             "signed out shows the sign-in prompt; undated, unavailable and refused replies never move hold presence");
-        Expect(hg.Apply(Hold(bnow, Others(0))) && hg.Line(true) == "Hold · you are alone" &&
-            hg.Apply(Hold(bnow + 1, Others(1))) && hg.Line(true) == "Hold · 1 other player here" &&
-            hg.Apply(Hold(bnow + 2, Others(3))) && hg.Line(true) == "Hold · 3 other players here" && hg.WindowSeconds == 60 &&
+        Expect(hg.Apply(Hold(bnow, Others(0))) && hg.Line(true) == "Hold presence: You are alone" &&
+            hg.Apply(Hold(bnow + 1, Others(1))) && hg.Line(true) == "Hold presence: 1 other player here" &&
+            hg.Apply(Hold(bnow + 2, Others(3))) && hg.Line(true) == "Hold presence: 3 other players here" && hg.WindowSeconds == 60 &&
             hg.Line(false) == HoldPresenceView.SignedOut,
             "hold presence reads alone, one other player and several, and still prompts sign-in without a token");
         Expect(hg.Apply(Hold(bnow + 3, new JsonObject { ["ok"] = true })) && hg.Line(true) == HoldPresenceView.NotAvailable &&

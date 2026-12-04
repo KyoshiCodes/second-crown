@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Clearer Hold presence wording (Godot client)
+
+- On **Map** and in **Home**'s **Multiplayer** tooltip, the shared hold line now reads **Hold presence: You are alone** or **Hold presence: 3 other players here** to match **Board presence** and **Guild presence**.
+- If a check fails, it shows a short, friendly message (*Could not check who is in the hold right now…*) and keeps your last confirmed line.
+
 ## 2026-12-04 — See who else is in the hold (Godot client)
 
 - On **Map**, under **Board count**, there is a new line such as **Hold · you are alone** or **Hold · 3 other players here**. Press **Who's here** to check.

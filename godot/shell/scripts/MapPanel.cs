@@ -24,8 +24,8 @@ namespace SecondCrownShell;
 ///
 /// Under the count, the shared hold presence line (<c>HoldPresence</c>, <see cref="AppShell.HoldPresenceLine"/>) has
 /// its own <b>Who's here</b> button (<c>HoldCheck</c>): one read-only <c>GET /hold/presence</c> with the login token
-/// (<see cref="AppShell.RefreshHoldPresence"/>, <see cref="HoldPresenceView"/>). It reads "Hold · you are alone" or
-/// "Hold · 3 other players here" after a dated reply, and "Sign in to see who else is here" without a login token.
+/// (<see cref="AppShell.RefreshHoldPresence"/>, <see cref="HoldPresenceView"/>). It reads "Hold presence: You are alone" or
+/// "Hold presence: 3 other players here" after a dated reply, and "Sign in to see who else is here" without a login token.
 /// </summary>
 public partial class MapPanel : ShellPanel
 {

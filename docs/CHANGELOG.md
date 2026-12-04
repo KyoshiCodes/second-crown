@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-04 — Shared hold presence line polish (Godot shell)
+
+- **Wording & tooltip consistency.** Aligned `HoldPresenceView.cs` with `Guild presence:` / `Board presence:` / `Board count:` (**Hold presence: not checked yet**, **Hold presence: You are alone**, **Hold presence: 1 other player here**, **Hold presence: N other players here**, **Hold presence: Not available from the server yet**), and dropped the redundant `Shared hold:` prefix in `HomePanel.cs`'s **Multiplayer** tooltip.
+- **Friendly error handling & checks.** Softened `RouteKind.HoldPresence` `3xx`/`5xx`/unexpected replies in `ShellApi.cs` (*Could not check who is in the hold right now…*) and `AppShell.cs` (*Could not check hold presence: …*) so no raw route or HTTP codes leak. `npm run test:server` (30 files) passed; `dotnet build` passed (0 warnings, 0 errors); Godot 4.7.2 `SHELL CHECK ok 1064/1064` passed on port 8786 (Day & Snowy night readability, signed-out prompt, outage retention, 0 server errors). `packages/*`, `godot/buildings/`, and `godot/core/` remain untouched.
+
 ## 2026-12-04 — Shared hold presence line (server + Godot shell)
 
 - **Route.** New `GET /hold/presence` (login token, `Authorization: Bearer`) → `{ "others": N, "windowSeconds": 60 }`. `others` counts the other signed-in accounts that asked this route within the last 60 s; the caller is never counted. Kept in a memory-only table (`server/holdpresence.mjs`, at most 1000 accounts, oldest dropped first): writes no file and reads or changes no save, board, guild or `presence.json`. `401` without a valid token; `Cache-Control: no-store`. No existing route reported who is looking at a hold, so this is the smallest read-only addition; it adds no game rule.

@@ -175,7 +175,8 @@ last confirmed board presence. A missing board never changes the rest of the pan
 
 Under **Board count**, the same `BoardPresenceInset` on **Map** has a **shared hold presence** line (label
 `HoldPresence`, text from `AppShell.HoldPresenceLine` / `HoldPresenceView.Line`) with its own **Who's here** button
-(`HoldCheck`). Home's **Multiplayer** chip tooltip repeats it as **Shared hold: …** under the Board count line.
+(`HoldCheck`). Home's **Multiplayer** chip tooltip repeats it directly under the Board count line (`Hold presence: …`,
+or **Sign in to see who else is here** when signed out).
 
 - **Route.** No existing route reported who is looking at a hold, so the server gained the smallest read-only one:
   `GET /hold/presence` with the login token (`Authorization: Bearer`) → `{ "others": N, "windowSeconds": 60 }`.
@@ -188,16 +189,17 @@ Under **Board count**, the same `BoardPresenceInset` on **Map** has a **shared h
 | Reply | Line |
 | --- | --- |
 | no login token (signed out) | **Sign in to see who else is here** (and the signed-out sign-in screen has no line at all) |
-| before any confirmed read | **Hold · not checked yet** |
-| `{ "others": 0 }` | **Hold · you are alone** |
-| `{ "others": 1 }` | **Hold · 1 other player here** |
-| `{ "others": 3 }` | **Hold · 3 other players here** |
-| no whole-number `others` ≥ 0, or a server answering `404` / a web page for `/hold/presence` | **Hold · not available from the server yet** |
+| before any confirmed read | **Hold presence: not checked yet** |
+| `{ "others": 0 }` | **Hold presence: You are alone** |
+| `{ "others": 1 }` | **Hold presence: 1 other player here** |
+| `{ "others": 3 }` | **Hold presence: 3 other players here** |
+| no whole-number `others` ≥ 0, or a server answering `404` / a web page for `/hold/presence` | **Hold presence: Not available from the server yet** |
 
 The line moves only after a dated server reply (HTTP `Date` required); HTTP `401` returns to sign-in. Timeouts,
-connection failures, 3xx and 5xx keep the last confirmed line, and the inset tooltip then says it is showing the last
-confirmed hold presence. The line uses the inset's `Dim` / default / `Good` (others here) colours, so it sits inside
-the `BoardPresenceInset` contrast check (`9.4:1` Day, `10.4:1` Snowy night).
+connection failures, 3xx and 5xx keep the last confirmed line, show a friendly *Could not check who is in the hold right
+now…* / *Could not check hold presence: …* message without raw route or HTTP codes, and note in the inset tooltip
+that it is showing the last confirmed hold presence. The line uses the inset's `Dim` / default / `Good` (others here)
+colours, so it sits inside the `BoardPresenceInset` contrast check (`9.4:1` Day, `10.4:1` Snowy night).
 
 ## New client banner
 

@@ -8,17 +8,17 @@ namespace SecondCrownShell;
 /// "windowSeconds": 60 }</c>: N counts other accounts that asked within the window, never the caller. It keeps that
 /// table in memory only and changes no save, board or guild data.
 ///   · not signed in → <see cref="SignedOut"/> (the shell shows the prompt instead of a count)
-///   · a dated reply with a whole-number <c>others</c> ≥ 0 → "Hold · you are alone" / "Hold · N other players here"
-///   · a dated reply without a readable count (or a server that answers 404 / a web page) → "Hold · not available …"
+///   · a dated reply with a whole-number <c>others</c> ≥ 0 → "Hold presence: You are alone" / "Hold presence: N other players here"
+///   · a dated reply without a readable count (or a server that answers 404 / a web page) → "Hold presence: Not available from the server yet"
 /// Undated replies, outages, 401 and 5xx never move it: the last confirmed line stays.
 /// </summary>
 public sealed class HoldPresenceView
 {
-    public const string Prefix = "Hold · ";
+    public const string Prefix = "Hold presence: ";
     public const string SignedOut = "Sign in to see who else is here";
     public const string NotChecked = Prefix + "not checked yet";
-    public const string NotAvailable = Prefix + "not available from the server yet";
-    public const string Alone = Prefix + "you are alone";
+    public const string NotAvailable = Prefix + "Not available from the server yet";
+    public const string Alone = Prefix + "You are alone";
 
     /// <summary>Server time (HTTP Date) of the last confirmed presence read (0 = never).</summary>
     public long ConfirmedAtMs { get; private set; }

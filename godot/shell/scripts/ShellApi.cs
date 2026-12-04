@@ -172,10 +172,16 @@ public sealed class ShellApi : IDisposable
             if (status == 503 && Str(json, "error") is string down && down.Length > 0)
                 return new ApiResult(ApiOutcome.Unavailable, status, null, down);
             if (status is >= 300 and < 400)
-                return new ApiResult(ApiOutcome.Unavailable, status, null, $"{targetCap} redirected {route} (HTTP {status}). Check the server address.");
+                return new ApiResult(ApiOutcome.Unavailable, status, null, kind == RouteKind.HoldPresence
+                    ? "Could not check who is in the hold right now. Check the server address or try again."
+                    : $"{targetCap} redirected {route} (HTTP {status}). Check the server address.");
             if (status >= 500)
-                return new ApiResult(ApiOutcome.Unavailable, status, null, $"{targetCap} had a temporary problem (HTTP {status}). Try again shortly.");
-            return new ApiResult(ApiOutcome.Unavailable, status, null, $"{targetCap} sent an unexpected reply for {route} (HTTP {status}).");
+                return new ApiResult(ApiOutcome.Unavailable, status, null, kind == RouteKind.HoldPresence
+                    ? "Could not check who is in the hold right now. Try again shortly."
+                    : $"{targetCap} had a temporary problem (HTTP {status}). Try again shortly.");
+            return new ApiResult(ApiOutcome.Unavailable, status, null, kind == RouteKind.HoldPresence
+                ? "Could not check who is in the hold right now. Check the server address or try again."
+                : $"{targetCap} sent an unexpected reply for {route} (HTTP {status}).");
         }
 
         // The live server answers unknown paths with the web game's page (HTTP 200 HTML). Name that instead of a

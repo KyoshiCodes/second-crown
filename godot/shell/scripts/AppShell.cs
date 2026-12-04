@@ -664,7 +664,7 @@ public partial class AppShell : Control
             Confirmed("GET /hold/presence", HoldPresence.ConfirmedAtMs);
             SetStatus($"{HoldPresenceLine} · {ServerTag()}", HoldPresence.Known ? Tone.Good : Tone.Neutral);
         }
-        else SetStatus("Hold presence unavailable: " + r.Message + retained, Tone.Bad);
+        else SetStatus("Could not check hold presence: " + r.Message + retained, Tone.Bad);
         foreach (var p in _panels.Values) p.OnViewChanged();
         return r;
     }
