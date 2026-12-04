@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Guild presence marked Ready (Godot client)
+
+- In **Settings**, the **Multiplayer readiness** card now shows **Guild presence indicator** as **Ready** (green). It reads **6 of 8 ready**.
+- On **Guild**, press **Check sign-in**: the **Guild presence** line shows your guild, or **Not in a guild**. Nothing else changed.
+
 ## 2026-12-04 — Guild presence fallback polish (Server / Godot client)
 
 - If the server's presence file cannot be loaded, `GET /me` now leaves out the online count instead of showing `0 online`, so the Godot client still shows your guild name and member count cleanly.

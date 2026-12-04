@@ -1102,11 +1102,15 @@ public partial class ShellCheck : Node
             ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Guild.AccountName == _app.Session.Name &&
             line.Text == $"Signed in as {shell.Guild.AccountName} · checked at {ShellTheme.Clock(reply.ServerDateMs)}" &&
             RosterUnchanged(), "the same-account reply confirms the account line and keeps all four role cards");
-        // The local server's GET /me sends no "guild" key yet, so the indicator names that plainly.
-        Expect(shell.Guild.HasView && !shell.Guild.PresenceKnown && presence.Text == "Guild presence: " + GuildView.NotAvailable &&
+        // A current server sends "guild" on GET /me (null or { name, members, online }); an older one, or one without
+        // guild.json, leaves it out. Either way the line follows the confirmed reply, and Home's tooltip repeats it.
+        bool replyHasGuild = shell.LastGuildRead?.Body?.ContainsKey("guild") == true;
+        string presenceText = "Guild presence: " + shell.Guild.PresenceLine;
+        Expect(shell.Guild.HasView && shell.Guild.PresenceKnown == replyHasGuild && presence.Text == presenceText &&
+            (replyHasGuild ? shell.Guild.PresenceLine != GuildView.NotAvailable : shell.Guild.PresenceLine == GuildView.NotAvailable) &&
             (shell.Panel("home").FindChild("ServerLink", recursive: true, owned: false) as Control)?.TooltipText
-                .Contains("Guild presence: " + GuildView.NotAvailable, StringComparison.Ordinal) == true,
-            "with no guild data in the reply, Guild presence and Home's tooltip say it is not available yet");
+                .Contains(presenceText, StringComparison.Ordinal) == true,
+            "Guild presence lights up from the confirmed GET /me guild data (or says it is not available), and Home's tooltip matches");
 
         long confirmed = shell.Guild.ConfirmedAtMs;
         string confirmedLine = line.Text;
@@ -1114,7 +1118,7 @@ public partial class ShellCheck : Node
         var down = await shell.RefreshGuild();
         _app.Api.SetBase(_url);
         Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Guild.ConfirmedAtMs == confirmed &&
-            line.Text == confirmedLine && RosterUnchanged() && presence.Text == "Guild presence: " + GuildView.NotAvailable &&
+            line.Text == confirmedLine && RosterUnchanged() && presence.Text == presenceText &&
             shell.FindChild("GuildReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
             status.Text.Contains("last confirmed sign-in time"), "outage preserves Guild's account check and explains why");
         Click(shell, "Refresh");
@@ -2548,7 +2552,7 @@ public partial class ShellCheck : Node
                 row.TooltipText.Contains(item.Detail, StringComparison.Ordinal);
         }
         bool Has(string id, bool ready) => MultiplayerReadiness.Items.Any(i => i.Id == id && i.Ready == ready);
-        Expect(rows && Has("server", true) && Has("status", true) && Has("guild", false) && Has("board", true) &&
+        Expect(rows && Has("server", true) && Has("status", true) && Has("guild", true) && Has("board", true) &&
             Has("banner", true) && Has("identity", true) &&
             card.FindChild("ReadinessSummary", recursive: true, owned: false) is Label { Text: var summary } &&
             summary == MultiplayerReadiness.Summary &&

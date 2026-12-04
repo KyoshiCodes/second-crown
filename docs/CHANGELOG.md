@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-04 — Godot shell: Guild presence row Ready
+
+- **Checklist.** `MultiplayerReadiness.Items` marks `guild` (**Guild presence indicator**) **Ready**; its tooltip now says `GET /me` includes guild data and the line lights up automatically. Summary **6 of 8 ready · 2 need a server change**. Every other row is unchanged. Still built from constants: no request, no game data.
+- **Guild panel.** The tooltip for a confirmed reply without guild data now reads "This server's /me reply has no guild data (an older server, or guild data not loaded)."
+- **Checks.** `ShellCheck` expects `guild` Ready, and after a confirmed `GET /me` it checks that the presence line follows the reply (`guild` present → real data or **Not in a guild**; absent → **Not available from the server yet**) and that Home's tooltip matches, before and after an outage. `dotnet build` 0 warnings / 0 errors; Godot 4.7.2 `SHELL CHECK ok 1036/1036` against a fresh local Node server on port 8799 (0 server errors).
+- **Safety.** Only `godot/shell/` and docs changed; identity stays the login token.
+
 ## 2026-12-04 — Server: guild data on `GET /me` polish
 
 - **Response shape.** `membershipOf(accountId)` in `server/guildservice.mjs` now trims `guild.name` (returning `undefined` if blank) and omits `online` when `presence.json` failed to load so the Godot shell displays `In {guild} · N members` instead of a misleading `0 online`. All legacy `/me` fields (`id`, `name`, `kind`, `watchCode`, `motto`, `crest`) remain unchanged.

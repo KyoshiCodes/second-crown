@@ -1,3 +1,9 @@
+## 2026-12-04 — Shell: Guild presence row Ready
+
+- **`MultiplayerReadiness.cs`.** `guild` item `Ready: true`; new `Detail` (GET /me now includes guild data; line lights up automatically; login token). `Summary` derives **6 of 8 ready · 2 need a server change**.
+- **`GuildPanel.cs`.** `!PresenceKnown` tooltip reworded for older servers / unloaded `guild.json`. No logic change.
+- **`ShellCheck.cs`.** `ExpectReadiness` requires `Has("guild", true)`. The Guild flow no longer assumes the local server omits `guild`: `PresenceKnown` must equal `LastGuildRead.Body.ContainsKey("guild")`, `GuildPresence` text and Home's `ServerLink` tooltip must equal `"Guild presence: " + PresenceLine`, and the outage step keeps that same text. `SHELL CHECK ok 1036/1036` on port 8799.
+
 ## 2026-12-04 — Server: guild on `GET /me` polish
 
 - **`server/guildservice.mjs`.** `membershipOf(accountId)` now trims `guild.name` (returning `undefined` if blank) and checks `presence.unavailableReason !== null` to omit `online` (`{ name, members }`) when `presence.json` failed to load.
@@ -8,7 +14,7 @@
 - **`server/guildservice.mjs`.** New export `ONLINE_WINDOW_MS` (5 min) and `api.membershipOf(accountId)`: `undefined` when `guild.json` is unavailable, `null` for no guild / blank id / non-member, else `{ name, members, online }` (`online` = members whose `presence.get(id).lastActiveUnixMs` is > 0 and within the window, clamped to `now`). Pure read: no `advance()`, no `touch()`, no `withNotices()`, no writes.
 - **`server/index.mjs`.** The `/me` handler spreads `guild` onto the unchanged reply only when `membershipOf` is not `undefined`. The account id is the token's `u.id`, the same id `/api/guild/*` uses as the actor for signed-in requests.
 - **Tests.** `server/guildservice.test.mjs` *membershipOf: GET /me guild summary is read-only* (counts, stale presence, no guild write past a due build, restart, unreadable file → `undefined`). `server/guild-http.test.mjs` pins the exact old `/me` object plus `guild: null`, `401` without a token, and a guest guild master's summary.
-- **Follow-up (shell slice, not done here).** Flip `guild` to `Ready` in `godot/shell/MultiplayerReadiness.cs` `Items` and update the readiness row in `godot/shell/README.md`.
+- **Follow-up (done in the next shell slice).** Flip `guild` to `Ready` in `godot/shell/MultiplayerReadiness.cs` `Items` and update the readiness row in `godot/shell/README.md`.
 
 ## 2026-12-04 — Shell Multiplayer readiness checklist & next-server-changes polish
 

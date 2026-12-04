@@ -234,11 +234,11 @@ used on the same account at the same time. Nothing in `packages/app`, `packages/
 | Multiplayer status line | **Ready** | Home's **Multiplayer** chip; moves only after a confirmed reply. |
 | Board presence + count | **Ready** | Map **Check board** reads the live `GET /board` and matches your row by the token-confirmed account id. |
 | New client banner | **Ready** | Fixed text and **Open old client** on sign-in and Home. |
-| Guild presence indicator | **Needs server change** (server shipped; flip pending) | The server now sends `guild` on `GET /me` (2026-12-04); the line lights up already. Flip `Ready` in `MultiplayerReadiness.Items` in a shell slice. |
+| Guild presence indicator | **Ready** | `GET /me` now includes `guild` (2026-12-04), so Guild's presence line lights up automatically after a confirmed reply (login token). |
 | Guild roster | **Needs server change** | Needs a safe read-only guild route (`POST /api/guild/fetch` has side effects). |
 | Discord sign-in | **Needs server change** | Needs a way for `/auth/discord` to hand a login token to the desktop client. |
 
-Under the list: **5 of 8 ready · 3 need a server change**. The checklist is a fixed view of this build: it is built
+Under the list: **6 of 8 ready · 2 need a server change**. The checklist is a fixed view of this build: it is built
 once from constants, never reads a server reply, never sends a request and never changes game data. The self-check
 asserts every row, status, colour and tooltip on open, after a confirmed `GET /me` and after an outage (unchanged each
 time), that opening Settings sends no request, and the card contrast (`7.6:1` Day / `8.3:1` Snowy night card,
