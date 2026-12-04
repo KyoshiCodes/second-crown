@@ -175,8 +175,10 @@ public sealed class ShellApi : IDisposable
         // generic "unreadable reply", so a wrong address or an older server is easy to spot. Nothing is confirmed.
         if (json == null && LooksLikePage(text) && status != 401)
             return new ApiResult(ApiOutcome.Unavailable, status, null,
-                $"{targetCap} returned a web page instead of a game reply for {route}. Check the address " +
-                "(leave /api off), or the server may not support this route yet.");
+                path == DiscordDesktopPath
+                    ? $"{targetCap} does not support desktop Discord sign-in yet. Copy a game token from the web game, or play as a guest."
+                    : $"{targetCap} returned a web page instead of a game reply for {route}. Check the address " +
+                      "(leave /api off), or the server may not support this route yet.");
 
         if (account)
         {
@@ -192,7 +194,9 @@ public sealed class ShellApi : IDisposable
             if (status is >= 300 and < 400) return new ApiResult(ApiOutcome.Unavailable, status, null,
                 $"{targetCap} redirected {route} (HTTP {status}). Check the server address.");
             if (status == 404) return new ApiResult(ApiOutcome.Unavailable, status, json,
-                $"{targetCap} does not have the {route} route. Check that this is a Second Crown server address.");
+                path == DiscordDesktopPath
+                    ? $"{targetCap} does not support desktop Discord sign-in yet. Copy a game token from the web game, or play as a guest."
+                    : $"{targetCap} does not have the {route} route. Check that this is a Second Crown server address.");
             if (status == 429) return new ApiResult(ApiOutcome.Refused, status, json,
                 error ?? "Too many new guests from this address today. Use a token instead.");
             if (status >= 500) return new ApiResult(ApiOutcome.Unavailable, status, json,

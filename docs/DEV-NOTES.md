@@ -1,3 +1,8 @@
+## 2026-12-04 — Server + shell: desktop Discord sign-in polish
+
+- **`server/index.mjs` / `ShellApi.cs`.** Softened `501` (`!DISCORD_CLIENT_ID`) and added `DiscordDesktopPath`-specific `404` / `LooksLikePage` guidance in `ShellApi.Send`.
+- **`LoginScreen.cs` / `ShellCheck.cs`.** `StartDiscord()` includes `ShellServer.Label(App.Api.BaseUrl)` in the hint; `PickServer()` clears/hides `_discordCodeRow`, `_discordHint`, and `_discordCode`; `SubmitDiscordCode()` focuses `_discordCode` on empty input. `ShellCheck` asserts `LastOutcome` and `LoginError.Visible` on a wrong code. `npm run test:server` (29 files) and `SHELL CHECK ok 1050/1050` on port 8789 passed with 0 server errors.
+
 ## 2026-12-04 — Server + shell: desktop Discord sign-in
 
 - **`server/desktoplogin.mjs` (new).** `createDesktopLogins({ now, randomBytes })`: `start()` (32-char base64url nonce, `NONCE_RE`-compatible, 10-minute TTL), `takeStart(state)` (true once), `issue({ discordId, name })` (8 symbols from `DESKTOP_CODE_ALPHABET`, 32 chars so `byte % 32` is unbiased, 5-minute TTL), `redeem(raw, address)` (`{ identity }` once; `{ error: BAD_CODE }`; `{ error: TOO_MANY_CODES, limited: true }` after `MAX_BAD_CODES` per address per `BAD_CODE_WINDOW_MS`). Tables capped at `MAX_PENDING` (expired entries pruned first, then refused). `desktopCodePage(code, name)` escapes the name. No file I/O.

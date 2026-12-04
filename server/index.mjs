@@ -367,7 +367,7 @@ const server = http.createServer(guardRoute(async (req, res) => {
   // Desktop Discord sign-in, step 1: the shell opens this in the player's browser. The server makes the nonce
   // (the browser has no game page to make one), keeps it in the same sc_login cookie, and sends it to Discord.
   if (req.method === "GET" && url.pathname === "/auth/discord/desktop") {
-    if (!DISCORD_CLIENT_ID) return text(res, 501, "Discord is not configured on this server.");
+    if (!DISCORD_CLIENT_ID) return text(res, 501, "Discord sign-in is not set up on this server. Switch to Live, paste a game token, or play as a guest.");
     const state = desktopLogins.start();
     if (!state) return text(res, 503, DESKTOP_BUSY);
     const qs = new URLSearchParams({
@@ -385,7 +385,7 @@ const server = http.createServer(guardRoute(async (req, res) => {
   // written only here, after a live one-time code; a wrong or old code changes nothing.
   if (url.pathname === "/auth/discord/desktop") {
     if (req.method !== "POST") return json(res, 405, { error: "method not allowed" }, { Allow: "GET, POST" });
-    if (!DISCORD_CLIENT_ID) return json(res, 501, { error: "Discord is not configured on this server." });
+    if (!DISCORD_CLIENT_ID) return json(res, 501, { error: "Discord sign-in is not set up on this server. Switch to Live, paste a game token, or play as a guest." });
     let body;
     try { body = JSON.parse(await readBody(req, 256)); } catch { return json(res, 400, { error: "Send the sign-in code from the Discord page." }); }
     const got = desktopLogins.redeem(body?.code, clientAddress(req));

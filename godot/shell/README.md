@@ -626,24 +626,30 @@ The login card has **Sign in with Discord** (`LoginDiscord`) between the token a
 
 1. **Sign in with Discord** opens `<server>/auth/discord/desktop` in your default browser (`OS.ShellOpen`). The
    shell sends no request itself. A **code** field (`LoginDiscordCode`) and **Use code** (`LoginDiscordSubmit`)
-   appear under the button with a hint (`LoginDiscordHint`). If no browser opens, the hint gives the address to open.
+   appear under the button with a server-labelled hint (`LoginDiscordHint`, naming Local / Live / Custom). If no
+   browser opens, the hint gives the address to open. Switching between **Local** and **Live** presets clears and
+   hides any open code field and hint so a code from one server is not submitted to another.
 2. The server makes a login nonce, stores it in the usual `sc_login` cookie and sends the browser to Discord with the
    **same** Discord application and redirect URI the web client uses (`DISCORD_CLIENT_ID`, `DISCORD_REDIRECT`). No
    new Discord application or redirect is needed.
 3. After you approve, Discord returns to `/auth/discord/callback`. For a login the desktop started, the page shows a
    one-time code such as `K7QF-2M9X` instead of sending you to the web game. **Nothing is written yet.**
-4. Type the code (any case; spaces and the dash are optional) and press **Use code** (or Enter). The shell sends
-   `POST /auth/discord/desktop` with `{ "code": "K7QF-2M9X" }`. The server writes (or refreshes) the `discord_<id>`
-   account and returns `{ id, token, name, kind: "discord" }`. An existing Discord account keeps its token, so the web
-   game and the desktop client share one account. From here the login token is the identity, as for any sign-in.
+4. Type the code (any case; spaces and the dash are optional) and press **Use code** (or Enter). Submitting an empty
+   code keeps focus in the code field. The shell sends `POST /auth/discord/desktop` with `{ "code": "K7QF-2M9X" }`.
+   The server writes (or refreshes) the `discord_<id>` account and returns `{ id, token, name, kind: "discord" }`.
+   An existing Discord account keeps its token, so the web game and the desktop client share one account. From here
+   the login token is the identity, as for any sign-in.
 
 Codes work once and expire after 5 minutes; a pending browser login expires after 10. A wrong, used or expired code is
 **Not signed in** with *That sign-in code is not valid or has expired…* (`400`); 10 wrong codes from one address in
-10 minutes get `429`. A server without the route is **Server unavailable** (*does not have the
-/auth/discord/desktop route*); one without Discord configured says *Discord is not configured on this server*.
-Pending logins and codes live in server memory only: a server restart means pressing **Sign in with Discord** again.
+10 minutes get `429`. An older server without the route (`404` or HTML web-page reply) is **Server unavailable**
+(*does not support desktop Discord sign-in yet. Copy a game token from the web game, or play as a guest.*); one without
+Discord configured (`501`) says *Discord sign-in is not set up on this server. Switch to Live, paste a game token, or
+play as a guest.* Pending logins and codes live in server memory only: a server restart means pressing **Sign in with
+Discord** again.
 
-The self-check confirms the button is there and that a wrong code does not sign in.
+The self-check confirms the button is there, that a wrong code shows the error panel and does not sign in, and that
+**Discord sign-in** is **Ready** (**All 8 ready**) in **Multiplayer readiness**.
 
 ## Test panels
 

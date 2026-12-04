@@ -125,7 +125,10 @@ public partial class ShellCheck : Node
         Expect(login.FindChild("LoginDiscord", recursive: true, owned: false) is Button { Disabled: false, Text: "Sign in with Discord" },
             "sign-in shows a Sign in with Discord button");
         var discordBad = await login.SubmitDiscordCode("ZZZZ-ZZZZ");
-        Expect(discordBad is { IsOk: false } && _app.Screen == login && _app.Api.Token.Length == 0,
+        Expect(discordBad is { IsOk: false } &&
+            login.LastOutcome is ApiOutcome.Refused or ApiOutcome.Unavailable &&
+            login.FindChild("LoginError", recursive: true, owned: false) is Control { Visible: true } &&
+            _app.Screen == login && _app.Api.Token.Length == 0,
             $"a wrong Discord code does not sign in ({discordBad?.Message})");
 
         // ---- guest sign-in

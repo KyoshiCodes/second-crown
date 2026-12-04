@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Sign in with Discord clarity polish (Godot client)
+
+- Clicking **Sign in with Discord** now names which server (**Local**, **Live (Oracle)**, or **Custom**) your browser is signing into, and switching between **Local** and **Live** clears any leftover code field.
+- If a server does not have Discord sign-in set up yet, the error message now points you to **Live**, a pasted web token, or **Play as guest**.
+
 ## 2026-12-04 — Sign in with Discord (Godot client)
 
 - The Godot client's sign-in screen has a **Sign in with Discord** button. It opens Discord in your browser.

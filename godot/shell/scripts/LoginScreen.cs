@@ -183,6 +183,9 @@ public partial class LoginScreen : Control
     {
         if (_busy) return;
         _server.Text = url;
+        _discordCodeRow.Visible = false;
+        _discordHint.Visible = false;
+        _discordCode.Text = "";
         ClearError();
         UpdateServerHint("chosen here");
     }
@@ -303,8 +306,8 @@ public partial class LoginScreen : Control
         string url = App.Api.DiscordStartUrl;
         var opened = OS.ShellOpen(url);
         ShowDiscordCode(opened == Error.Ok
-            ? "Discord opened in your browser. Approve Second Crown there, then type the code the page shows."
-            : $"Could not open a browser. Open {url} yourself, then type the code the page shows.");
+            ? $"Discord opened for {ShellServer.Label(App.Api.BaseUrl)} in your browser. Approve Second Crown there, then enter the 8-character code shown on the page."
+            : $"Could not open a browser. Open {url} yourself, then enter the 8-character code shown on the page.");
         return url;
     }
 
@@ -325,6 +328,7 @@ public partial class LoginScreen : Control
         if (code.Length == 0)
         {
             ShowError(ApiOutcome.Refused, "Type the code from the Discord page first, or press Sign in with Discord.");
+            if (_discordCodeRow.Visible) _discordCode.GrabFocus();
             return null;
         }
         if (!UseServer()) return null;

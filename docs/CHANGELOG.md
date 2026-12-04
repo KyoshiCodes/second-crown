@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-04 — Desktop Discord sign-in polish (server + Godot shell)
+
+- **Error handling & flow clarity.** Softened the `501` message in `server/index.mjs` (`Discord sign-in is not set up on this server. Switch to Live, paste a game token, or play as a guest.`) and added a friendly `404`/HTML fallback for `POST /auth/discord/desktop` in `ShellApi.cs` (`does not support desktop Discord sign-in yet. Copy a game token from the web game, or play as a guest.`). `LoginScreen.cs` now names the target server (`Local` / `Live (Oracle)` / `Custom`) in the browser-opened hint, keeps focus in the code box on an empty submit, and clears/hides the code row and hint when switching Local/Live presets.
+- **Safety & checks.** Preserved the no-write-until-redeem guarantee and unchanged web `/auth/discord` login. `ShellCheck.cs` now asserts `LoginError` visibility and `Refused`/`Unavailable` outcome on a wrong code and confirms **Discord sign-in** = **Ready** (**All 8 ready**). `npm run test:server` (29 test files) passed; `dotnet build` passed (0 warnings, 0 errors); Godot 4.7.2 `SHELL CHECK ok 1050/1050` passed on port 8789 (0 server errors). `packages/*`, `godot/buildings/`, and `godot/core/` remain untouched.
+
 ## 2026-12-04 — Desktop Discord sign-in (server + Godot shell)
 
 - **Routes.** New `GET /auth/discord/desktop`: makes a login nonce on the server (the browser has no game page to make one), keeps it in the existing `sc_login` cookie, and redirects to Discord with the existing `DISCORD_CLIENT_ID` / `DISCORD_REDIRECT` (`501` when Discord is not configured). New `POST /auth/discord/desktop`: `{ "code": "ABCD-EFGH" }` → `{ id, token, name, kind: "discord" }` with `Cache-Control: no-store`; `400` for a wrong, used or expired code, `429` after 10 wrong codes from one address in 10 minutes, `405` for other methods.
