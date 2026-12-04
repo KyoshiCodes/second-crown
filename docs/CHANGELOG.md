@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-04 — Godot shell Board presence indicator polish
+
+- **Wording & fallback.** `BoardView.NotAvailable` now reads **Not available from the server yet** (avoiding `"Board presence: Board presence…"`) and empty boards read **Not on the board yet · no realms listed yet**.
+- **Confirmation & safety.** `ShellApi.Send` now checks HTTP `401` before `RouteKind.Board` so an expired or refused token on `GET /board` returns `ApiOutcome.SignIn` (returning to sign-in instead of `Unavailable`). Preserved dated confirmation, outage retention, and login Bearer token identity; no `packages/*`, `server/`, `godot/buildings/`, or `godot/core/` code changed.
+- **Checks.** `dotnet build godot/shell/SecondCrownShell.csproj` passed (0 warnings, 0 errors). Godot 4.7.2 passed `SHELL CHECK ok 1016/1016` against a fresh local Node server on port 8796 with 0 unexpected errors in server logs, including `BoardPresenceInset` contrast (`9.4:1` Day, `10.4:1` Snowy night), empty-board wording, and loopback `401` / dated HTML `GET /board` checks. Live read-only checks (`--quit-after 30 -- --server=live`, `GET /board`, `GET /`, `GET /me`) and `npm run test:server` passed.
+
 ## 2026-12-04 — Godot shell Board presence indicator
 
 - **Indicator.** `MapPanel`'s **Survey log** card adds `BoardPresenceInset` (`Chip`) with `BoardPresenceDot` (neutral while waiting or unavailable, gold when unlisted, green when ranked), the `BoardPresence` line and a **Check board** button (`BoardCheck`). Home's **Multiplayer** tooltip adds a `Board presence:` line.

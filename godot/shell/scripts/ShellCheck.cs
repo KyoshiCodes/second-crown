@@ -1566,6 +1566,8 @@ public partial class ShellCheck : Node
             bg.PresenceLine == "Rank 2 of 3 on the board · 7 prestige", "a listed account shows its rank and prestige");
         Expect(bg.Apply(Board(bnow + 2, Rows(Row("a", 9))), bme) && bg.Known && !bg.OnBoard &&
             bg.PresenceLine == "Not on the board yet · 1 realm listed", "an unlisted account shows the board size");
+        Expect(bg.Apply(Board(bnow + 5, Rows()), bme) && bg.Known && !bg.OnBoard &&
+            bg.PresenceLine == "Not on the board yet · no realms listed yet", "an empty board says no realms listed yet");
         Expect(bg.Apply(Board(bnow + 3, Rows(Row(bme, 1), new JsonObject { ["name"] = "no id" })), bme) &&
             bg.PresenceLine == BoardView.NotAvailable &&
             bg.Apply(Board(bnow + 4, null, ApiOutcome.Refused, 404), bme) && bg.PresenceLine == BoardView.NotAvailable,
@@ -2717,6 +2719,21 @@ public partial class ShellCheck : Node
                 a => a.Me("tok"));
             Expect(badGateway.Outcome == ApiOutcome.Unavailable && badGateway.Message.Contains("temporary problem", StringComparison.Ordinal),
                 "502 plain text on GET /me becomes Server unavailable with a soft message");
+
+            var boardGate = new BoardView();
+            var board401 = await ServeOnce(HttpReply("401 Unauthorized", "application/json", "{\"error\":\"unauthorized\"}"),
+                a => a.Board());
+            Expect(board401.Outcome == ApiOutcome.SignIn && !boardGate.Apply(board401, "id-1") && !boardGate.HasView,
+                "401 on GET /board routes to SignIn and confirms nothing");
+
+            var boardHtml = await ServeOnce(
+                HttpReply("200 OK", "text/html; charset=utf-8", "<!DOCTYPE html><html><body>Web game</body></html>",
+                    "Date: Fri, 04 Dec 2026 00:00:00 GMT\r\n"),
+                a => a.Board());
+            Expect(boardHtml.Outcome == ApiOutcome.Refused && boardHtml.ServerDateMs > 0 &&
+                boardGate.Apply(boardHtml, "id-1") && boardGate.HasView && !boardGate.Known &&
+                boardGate.PresenceLine == BoardView.NotAvailable,
+                "dated HTML reply on GET /board confirms Not available from the server yet");
         }
         finally
         {

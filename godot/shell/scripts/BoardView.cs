@@ -15,7 +15,7 @@ namespace SecondCrownShell;
 /// </summary>
 public sealed class BoardView
 {
-    public const string NotAvailable = "Board presence not available yet";
+    public const string NotAvailable = "Not available from the server yet";
 
     /// <summary>Server time (HTTP Date) of the last confirmed board read (0 = never).</summary>
     public long ConfirmedAtMs { get; private set; }
@@ -72,5 +72,6 @@ public sealed class BoardView
         !HasView ? "not checked yet"
         : !Known ? NotAvailable
         : OnBoard ? $"Rank {Rank} of {Total} on the board" + (Prestige >= 0 ? $" · {Prestige} prestige" : "")
+        : Total == 0 ? "Not on the board yet · no realms listed yet"
         : $"Not on the board yet · {Total} {(Total == 1 ? "realm" : "realms")} listed";
 }

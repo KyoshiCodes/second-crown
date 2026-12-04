@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Clearer Board presence wording (Godot client)
+
+- When the server does not share board data yet, the **Board presence** line on **Map** now reads **Board presence: Not available from the server yet**.
+- If the standings board is empty, it reads **Not on the board yet · no realms listed yet**.
+- As before, it only updates after the server confirms a reply, and keeps the last confirmed line during an outage.
+
 ## 2026-12-04 — Board presence on the Map page (Godot client)
 
 - The **Map** page's **Survey log** now has a **Board presence** line with a **Check board** button. Press it to see where your realm stands on the server's standings board, for example **Rank 2 of 3 on the board · 7 prestige**, or **Not on the board yet** if your realm is not listed.

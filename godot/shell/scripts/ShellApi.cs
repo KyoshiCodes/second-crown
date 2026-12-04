@@ -131,6 +131,11 @@ public sealed class ShellApi : IDisposable
         JsonObject json = null;
         try { json = JsonNode.Parse(text) as JsonObject; } catch { /* not JSON */ }
 
+        if (status == 401)
+            return new ApiResult(ApiOutcome.SignIn, status, json, account
+                ? $"That token was not accepted by {target}. Copy a fresh game token from that server, or play as a guest."
+                : $"Your sign-in token is no longer accepted by {target}. Sign in again.");
+
         if (kind == RouteKind.Board)
         {
             if (status == 200 && json != null) return new ApiResult(ApiOutcome.Ok, status, json, "") { ServerDateMs = date };
@@ -149,11 +154,6 @@ public sealed class ShellApi : IDisposable
             return new ApiResult(ApiOutcome.Unavailable, status, null,
                 $"{targetCap} returned a web page instead of a game reply for {route}. Check the address " +
                 "(leave /api off), or the server may not support this route yet.");
-
-        if (status == 401)
-            return new ApiResult(ApiOutcome.SignIn, status, json, account
-                ? $"That token was not accepted by {target}. Copy a fresh game token from that server, or play as a guest."
-                : $"Your sign-in token is no longer accepted by {target}. Sign in again.");
 
         if (account)
         {

@@ -1,3 +1,9 @@
+## 2026-12-04 — Shell Board presence indicator polish
+
+- **`BoardView.cs`.** `NotAvailable` updated to `"Not available from the server yet"` and `PresenceLine` renders `"Not on the board yet · no realms listed yet"` when `Total == 0`.
+- **`ShellApi.cs`.** Moved `if (status == 401)` before `if (kind == RouteKind.Board)` in `Send` so a 401 on `GET /board` returns `ApiOutcome.SignIn` and routes through `AppShell.RefreshBoard`'s `App.SignOut` path.
+- **Check.** `ShellCheck` adds the empty-board assertion and two loopback `TcpListener` checks (`401` on `GET /board` → `ApiOutcome.SignIn`; dated `200` HTML on `GET /board` → `ApiOutcome.Refused` confirming `BoardView.NotAvailable`). `SHELL CHECK ok 1016/1016` against a fresh local Node server on port 8796 (0 unexpected errors in server logs); `BoardPresenceInset` contrast `9.4:1` Day / `10.4:1` Snowy night.
+
 ## 2026-12-04 — Shell Board presence indicator
 
 - **`ShellApi.cs`.** `Board()` → `GET /board` with the login token under a new `RouteKind.Board`. HTTP 200 JSON → `Ok` with the server `Date`; `404` or a 200 HTML page → `Refused` *with* the server `Date` ("does not share board data yet"), so the view can confirm "not available"; 3xx, 5xx and anything else → `Unavailable` (no date).

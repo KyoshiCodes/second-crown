@@ -143,11 +143,12 @@ holds `GuildPresenceInset` to at least 7:1 contrast in both **Day** and **Snowy 
 | --- | --- |
 | before any confirmed read | **Board presence: not checked yet** |
 | `{ "board": [ … ] }` with your id at place N of M | **Board presence: Rank N of M on the board · P prestige** |
-| `{ "board": [ … ] }` without your id (no save yet, or outside the top 50) | **Board presence: Not on the board yet · M realms listed** |
-| no `board` array, a row without an `id`, or a server answering `404` / a web page for `/board` | **Board presence: Board presence not available yet** |
+| `{ "board": [ … ] }` without your id (and M > 0) | **Board presence: Not on the board yet · M realms listed** |
+| `{ "board": [] }` | **Board presence: Not on the board yet · no realms listed yet** |
+| no `board` array, a row without an `id`, or a server answering `404` / a web page for `/board` | **Board presence: Not available from the server yet** |
 
 The dot is muted neutral before a read or when board data is unavailable, gold when confirmed **Not on the board yet**,
-and green when ranked. The line moves only after a dated server reply (HTTP `Date` required). Timeouts, connection
+and green when ranked. The line moves only after a dated server reply (HTTP `Date` required); HTTP `401` returns to sign-in. Timeouts, connection
 failures, 3xx and 5xx keep the last confirmed line; the inset tooltip then names the failure and that it is showing the
 last confirmed board presence. A missing board never changes the rest of the panel. The self-check holds
 `BoardPresenceInset` to at least 7:1 contrast (`9.4:1` Day, `10.4:1` Snowy night). On live (checked 2026-12-04)
@@ -584,7 +585,7 @@ dotnet build godot/shell/SecondCrownShell.csproj
 ```
 
 The windowed check captures every background in both styles after the scene fade settles. It checks panel, multiplayer-chip, and server-badge contrast
-of at least 7:1, enabled button labels of at least 4.5:1, and the motion redraw cap. It also checks preset toggles, shorthand preview, loopback HTML / 302 / plain-text / 502 error handling, wrong-token and
+of at least 7:1, enabled button labels of at least 4.5:1, and the motion redraw cap. It also checks preset toggles, shorthand preview, loopback HTML / 302 / plain-text / 502 / board `401` and dated HTML error handling, wrong-token and
 connection errors, guest and saved-token sign-in, and that the multiplayer status line updates only on confirmed replies (staying unchanged while pending or refused). For Home it checks pending reads, confirmed Stone gains and
 spending, rim clearing when Home is hidden, equal-timestamp replies, and a footer refresh outage. It measures the
 card, balance inset and icon contrast and the icon redraw cap in both styles.
@@ -617,7 +618,7 @@ the map destination in both styles, alongside the outage feedback and redraw cap
 It measures the six cards, timing insets, omen marks and details, outage feedback and redraw cap in both styles.
 For Map it checks the first view, both **Refresh map** controls, that **Refresh map** sends no board read, that
 **Check board** sends one `GET /board` and moves the **Board presence** line (and Home's tooltip) only after the reply,
-outage retention of the board line, the `BoardView` fallbacks (no board data, row without id, `404`), the
+outage retention of the board line, the `BoardView` fallbacks (no board data, empty board, row without id, `404`), the
 `BoardPresenceInset` contrast, retention during pending and failed reads, a
 style switch and navigation to Home during a retry, and other panel confirmations. It checks the sidebar and footer at 1280×720,
 brings each location card into view and measures the card, features inset, icon marks and accents, outage feedback
