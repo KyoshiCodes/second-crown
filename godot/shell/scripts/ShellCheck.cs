@@ -12,7 +12,8 @@ namespace SecondCrownShell;
 /// Windowed self-check: <c>--path godot/shell --resolution 1280x720 -- --shell-check[=URL]</c> (default
 /// http://localhost:8787, a local <c>node server/index.mjs</c>). Uses its own session file, so a real sign-in on this
 /// PC is untouched. Walks the real screens against the real server:
-///   login (day + night) · server address setting (resolve order, Local / Live presets) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
+///   first-run welcome (shown only with no saved server; Local / Live / Custom, bad custom address, readable in both styles, choice saved) ·
+///   login (day + night) · friendly error titles (bad address, can't reach, token not accepted, Discord unavailable or bad code, timeout) · server address setting (resolve order, Local / Live presets) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
 ///   saved-token sign-in · Home resource cards with role lines, living icons and a confirmed-change glow (card Refresh waits for the server) · Inventory item
 ///   cards with living icons (one Refresh reads stores and vault; each card waits for its own confirmed source) · Research desk (Refresh research waits for the confirmed read) and typed research cards with living icons (book, scroll, lens…): card Start · early claim refused ·
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
@@ -24,8 +25,8 @@ namespace SecondCrownShell;
 ///   a confirmed read) with six living omens · Map survey log (Refresh map waits for GET /me) and preview
 ///   location cards (title, type chip, description, found-here inset, status line that changes only after a
 ///   confirmed read) with six living region icons · Settings account
-///   summary, sign-in check, Style card active marker and confirmed status line (Refresh waits for GET /me) and
-///   confirmed log out.
+///   summary, sign-in check, Style card active marker and confirmed status line (Refresh waits for GET /me), the top-bar gear,
+///   the Discord status row, the Server card (Local / Live / Custom preview, then Switch and sign in) and confirmed sign out.
 /// A local Discord test token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN also checks confirmed reads and outage retention.
 /// It also checks contrast on every living background in both styles and measures decorative redraws.
 /// It reports test stores (POST /api/guild/stores) to the loopback server so a start can be paid.
@@ -91,6 +92,8 @@ public partial class ShellCheck : Node
         _app.Api.SetBase(_url);
         _app.ApplyMode(ShellMode.Day);
 
+        await Welcome();
+
         // ---- login, both styles
         var login = _app.ShowLogin();
         Expect(_app.Backdrop.Scene == BackdropScene.Login && _app.Backdrop.Mode == ShellMode.Day, "login shows the dusk login scene");
@@ -107,7 +110,9 @@ public partial class ShellCheck : Node
         ExpectReadableButtons(login, "Snowy night");
 
         var r = await login.SubmitToken("not-a-real-token");
-        Expect(r?.Outcome == ApiOutcome.SignIn && login.LastOutcome == ApiOutcome.SignIn, "wrong token shows 'Wrong token'");
+        Expect(r?.Outcome == ApiOutcome.SignIn && login.LastOutcome == ApiOutcome.SignIn && r.Problem == ApiProblem.TokenRejected &&
+            login.ErrorTitle == "Token not accepted" && r.Message.Contains("didn't accept that token", StringComparison.Ordinal),
+            $"wrong token shows 'Token not accepted' with a next step ({r?.Message})");
         await Shot("login_wrong_token_night");
 
         var serverField = login.FindChild("LoginServer", recursive: true, owned: false) as LineEdit;
@@ -117,8 +122,17 @@ public partial class ShellCheck : Node
             dead.Message.Contains("local server", StringComparison.Ordinal) &&
             dead.Message.Contains("node server/index.mjs", StringComparison.Ordinal),
             $"dead address is 'Server unavailable' ({dead?.Message})");
+        Expect(dead?.Problem == ApiProblem.Unreachable && login.ErrorTitle == "Can't reach the server" &&
+            dead.Message.StartsWith("Can't reach the local server", StringComparison.Ordinal),
+            "dead address shows 'Can't reach the server' and how to start the local server");
         _app.ApplyMode(ShellMode.Day);
         await Shot("login_unavailable_day");
+        int badAddressRequests = _app.Api.RequestsStarted;
+        serverField.Text = "ftp://nope";
+        var badAddress = await login.SubmitToken("not-a-real-token");
+        Expect(badAddress == null && login.ErrorTitle == "Check the server address" &&
+            _app.Api.RequestsStarted == badAddressRequests && _app.Screen == login,
+            "a bad server address shows 'Check the server address' and sends nothing");
         serverField.Text = _url;
 
         // ---- Discord sign-in: button + code-entry readability in Day and Snowy night, and a wrong code signs nobody in
@@ -146,6 +160,13 @@ public partial class ShellCheck : Node
             login.FindChild("LoginError", recursive: true, owned: false) is Control { Visible: true } &&
             _app.Screen == login && _app.Api.Token.Length == 0,
             $"a wrong Discord code does not sign in ({discordBad?.Message})");
+        Expect(discordBad?.Problem switch
+            {
+                ApiProblem.DiscordNotSetUp => login.ErrorTitle == "Discord isn't available here" &&
+                    discordBad.Message.Contains("isn't set up", StringComparison.Ordinal),
+                ApiProblem.DiscordBadCode => login.ErrorTitle == "Code didn't work" && discordBad.Message == ShellErrors.DiscordBadCode,
+                _ => false,
+            }, $"a wrong Discord code names the cause: Discord not set up here, or a bad code ({login.ErrorTitle})");
 
         // ---- guest sign-in
         r = await login.SubmitGuest("Shell Check");
@@ -454,6 +475,8 @@ public partial class ShellCheck : Node
             loggedOut.FindChild("HoldCheck", recursive: true, owned: false) == null &&
             again.HoldPresence.Line(_app.Session.HasToken) == HoldPresenceView.SignedOut,
             "signed out: the shared hold presence line is hidden and the view gives the sign-in prompt");
+
+        await SwitchServer(token);
 
         string bankToken = OS.GetEnvironment("SECOND_CROWN_SHELL_TEST_BANK_TOKEN");
         if (!string.IsNullOrWhiteSpace(bankToken)) await SignedInBank(bankToken);
@@ -1816,6 +1839,101 @@ public partial class ShellCheck : Node
             omen.Kind == n.Omen);
 
     /// <summary>
+    /// Settings' Discord row and Server card: the guest is told how to use Discord; Local / Live / Custom only preview a
+    /// switch (nothing sent, nothing saved, still signed in); a bad custom address is caught; Cancel goes back; the card
+    /// and its switch row read well in both styles.
+    /// </summary>
+    private async Task ServerCard(AppShell shell)
+    {
+        int requests = _app.Api.RequestsStarted;
+        var panel = (SettingsPanel)shell.Current;
+        var discord = (Label)shell.FindChild("SettingsDiscord", recursive: true, owned: false);
+        Expect(_app.Session.Kind == "guest" && discord.Text == SettingsPanel.DiscordStatus("guest") &&
+            discord.Text.Contains("Sign in with Discord", StringComparison.Ordinal) &&
+            SettingsPanel.DiscordStatus("discord") == "Signed in with Discord",
+            "the Discord row tells a guest how to use Discord (and says Signed in with Discord for a Discord account)");
+        var card = (Control)shell.FindChild("SettingsServerCard", recursive: true, owned: false);
+        var now = (Label)shell.FindChild("SettingsServerNow", recursive: true, owned: false);
+        var switchRow = (Control)shell.FindChild("SettingsServerSwitchRow", recursive: true, owned: false);
+        var switchButton = (Button)shell.FindChild("SettingsServerSwitch", recursive: true, owned: false);
+        var note = (Label)shell.FindChild("SettingsServerSwitchNote", recursive: true, owned: false);
+        Expect(now.Text == $"Connected to Local · {_url}" && panel.PendingKind == null && !switchRow.Visible &&
+            shell.FindChild("SettingsServerLocal", recursive: true, owned: false) is Button { ButtonPressed: true } &&
+            shell.FindChild("SettingsServerLive", recursive: true, owned: false) is Button { ButtonPressed: false } &&
+            shell.FindChild("SettingsServerCustomRow", recursive: true, owned: false) is Control { Visible: false },
+            "the Server card names the current server and marks Local");
+        var scroll = (ScrollContainer)shell.FindChild("SettingsScroll", recursive: true, owned: false);
+
+        Click(shell, "SettingsServerLive");
+        await Frames();
+        Expect(panel.PendingKind == "Live" && panel.PendingUrl == ShellServer.LiveUrl && switchRow.Visible && !switchButton.Disabled &&
+            note.Text.Contains("the live server", StringComparison.Ordinal) && note.Text.Contains("signs you out", StringComparison.Ordinal) &&
+            _app.Session.HasToken && _app.Session.BaseUrl == _url && ShellSession.Load(_app.Session.FilePath).BaseUrl == _url &&
+            _app.Api.RequestsStarted == requests && _app.Screen == shell,
+            "picking Live previews the switch and warns it signs out; nothing is sent or saved yet");
+        foreach (var mode in new[] { ShellMode.Day, ShellMode.Night })
+        {
+            _app.ApplyMode(mode);
+            scroll.EnsureControlVisible(card);
+            await Frames();
+            string style = mode == ShellMode.Day ? "day" : "night";
+            await Shot($"settings_server_{style}");
+            ExpectReadable(shell, "SettingsServerCard", $"Settings server card ({style})");
+            ExpectReadable(shell, "SettingsServerSwitchRow", $"Settings server switch row ({style})", inset: 5f);
+        }
+        _app.ApplyMode(ShellMode.Day);
+        Click(shell, "SettingsServerCancel");
+        await Frames();
+        Expect(panel.PendingKind == null && !switchRow.Visible &&
+            shell.FindChild("SettingsServerLocal", recursive: true, owned: false) is Button { ButtonPressed: true },
+            "Cancel goes back to the current server");
+
+        Click(shell, "SettingsServerCustom");
+        var customUrl = (LineEdit)shell.FindChild("SettingsServerCustomUrl", recursive: true, owned: false);
+        customUrl.Text = "ftp://nope";
+        customUrl.EmitSignal(LineEdit.SignalName.TextChanged, customUrl.Text);
+        await Frames();
+        Expect(customUrl.IsVisibleInTree() && switchButton.Disabled &&
+            shell.FindChild("SettingsServerError", recursive: true, owned: false) is Label { Visible: true } error &&
+            error.Text == ShellErrors.BadAddress && _app.Api.RequestsStarted == requests,
+            "a bad custom address in Settings is caught and Switch stays disabled");
+        Click(shell, "SettingsServerCancel");
+        scroll.ScrollVertical = 0;
+        await Frames();
+    }
+
+    /// <summary>Settings' "Switch and sign in": signs out here, saves the new address and opens sign-in on it, sending
+    /// nothing. Then puts the check's own server back.</summary>
+    private async Task SwitchServer(string token)
+    {
+        if (_app.Screen is not LoginScreen login) { Expect(false, "sign-in is shown before the server switch check"); return; }
+        var r = await login.SubmitToken(token);
+        if (r?.IsOk != true || _app.Screen is not AppShell shell) { Expect(false, $"sign back in for the server switch ({r?.Message})"); return; }
+        await WaitForIdle(shell);
+        Click(shell, "SettingsGear");
+        await Frames();
+        Click(shell, "SettingsServerCustom");
+        var customUrl = (LineEdit)shell.FindChild("SettingsServerCustomUrl", recursive: true, owned: false);
+        const string other = "http://127.0.0.1:9";
+        customUrl.Text = other;
+        customUrl.EmitSignal(LineEdit.SignalName.TextChanged, customUrl.Text);
+        await Frames();
+        int requests = _app.Api.RequestsStarted;
+        Click(shell, "SettingsServerSwitch");
+        await Frames();
+        var saved = ShellSession.Load(_app.Session.FilePath);
+        Expect(_app.Screen is LoginScreen next && !_app.Session.HasToken && _app.Api.Token == "" && _app.Api.BaseUrl == other &&
+            saved.ServerChosen && saved.BaseUrl == other && !saved.HasToken && _app.Api.RequestsStarted == requests &&
+            next.FindChild("LoginServer", recursive: true, owned: false) is LineEdit { Text: other } &&
+            next.FindChild("LoginServerHint", recursive: true, owned: false) is Label { Text: var hint } &&
+            hint.Contains("chosen in Settings", StringComparison.Ordinal),
+            "Switch and sign in signs out, saves the new server and opens sign-in on it without sending anything");
+        _app.ChooseServer(_url, "saved sign-in");
+        if (_app.Screen is LoginScreen back && back.FindChild("LoginServer", recursive: true, owned: false) is LineEdit field)
+            field.Text = _url;
+    }
+
+    /// <summary>
     /// Settings shows the account summary seeded from the sign-in reply, replaces it only after a confirmed GET /me,
     /// keeps it through an outage, and asks before Log out clears anything.
     /// </summary>
@@ -1831,8 +1949,12 @@ public partial class ShellCheck : Node
         long map = shell.Map.ConfirmedAtMs;
         int ledger = shell.Ledger.Revision;
         int requests = _app.Api.RequestsStarted;
-        Click(shell, "Navsettings");
+        Click(shell, "Navhome");
         await Frames();
+        Click(shell, "SettingsGear");
+        await Frames();
+        Expect(shell.Current is SettingsPanel && shell.FindChild("Navsettings", recursive: true, owned: false) is Button { ButtonPressed: true } &&
+            _app.Api.RequestsStarted == requests, "the top-bar gear opens Settings and sends nothing");
         var name = (Label)shell.FindChild("SettingsName", recursive: true, owned: false);
         var serverKind = (Label)shell.FindChild("SettingsServerKind", recursive: true, owned: false);
         var server = (Label)shell.FindChild("SettingsServer", recursive: true, owned: false);
@@ -1850,6 +1972,7 @@ public partial class ShellCheck : Node
             "the Style status line opens with the sign-in's confirmed check time");
         ExpectReadiness(shell, "on open");
         Expect(_app.Api.RequestsStarted == requests, "the Multiplayer readiness checklist sends no request");
+        await ServerCard(shell);
 
         string signedInStyle = styleLine.Text;
         long signedInAt = shell.Settings.ConfirmedAtMs;
@@ -2818,6 +2941,73 @@ public partial class ShellCheck : Node
         await Frames();
     }
 
+    /// <summary>
+    /// First run: the welcome screen shows only when no server is saved (no token, no launch flag, no SC_SHELL_SERVER),
+    /// starts on Live, catches a bad custom address before doing anything, reads well in both styles, sends nothing,
+    /// and saves the chosen server so the next start goes straight to sign-in.
+    /// </summary>
+    private async Task Welcome()
+    {
+        Expect(ShellApp.NeedsWelcome(new ShellSession(), "default") &&
+            !ShellApp.NeedsWelcome(new ShellSession { ServerChosen = true }, "default") &&
+            !ShellApp.NeedsWelcome(new ShellSession(), "launch flag --server") &&
+            !ShellApp.NeedsWelcome(new ShellSession(), ShellServer.EnvVar) &&
+            !ShellApp.NeedsWelcome(new ShellSession { Token = "t" }, "default"),
+            "the welcome screen is only for a first run: no saved server, token, launch flag or SC_SHELL_SERVER");
+        var fresh = new ShellSession { FilePath = "user://shell_check_welcome.json", Night = true };
+        fresh.Save();
+        var reread = ShellSession.Load(fresh.FilePath);
+        Expect(reread.SavedUrl == null && !reread.ServerChosen && reread.Night &&
+            ShellApp.NeedsWelcome(reread, ShellServer.Resolve(null, null, reread.SavedUrl).Source),
+            "saving only the style keeps the welcome screen for the next start");
+        DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(fresh.FilePath));
+
+        int requests = _app.Api.RequestsStarted;
+        _app.Session.ServerChosen = false;
+        var welcome = _app.ShowWelcome();
+        await Frames();
+        Expect(_app.Screen == welcome && _app.Backdrop.Scene == BackdropScene.Login && welcome.Selected == WelcomeScreen.Choice.Live &&
+            welcome.FindChild("WelcomeLive", recursive: true, owned: false) is Button { ButtonPressed: true } &&
+            welcome.FindChild("WelcomeCustomRow", recursive: true, owned: false) is Control { Visible: false } &&
+            welcome.FindChild("WelcomeContinue", recursive: true, owned: false) is Button { Disabled: false } &&
+            welcome.FindChild("WelcomeIntro", recursive: true, owned: false) is Control { Visible: true },
+            "welcome screen explains the shell and starts on Live (recommended)");
+        await Shot("welcome_day");
+        ExpectReadable(welcome, "WelcomeCard", "welcome (Day)");
+        ExpectReadableButtons(welcome, "welcome (Day)");
+
+        ((Button)welcome.FindChild("WelcomeLocal", recursive: true, owned: false)).EmitSignal(Button.SignalName.Pressed);
+        Expect(welcome.Selected == WelcomeScreen.Choice.Local && welcome.ChosenUrl == ShellServer.LocalUrl &&
+            welcome.FindChild("WelcomeHint", recursive: true, owned: false) is Label { Text: var localHint } &&
+            localHint.Contains("node server/index.mjs", StringComparison.Ordinal), "Local explains how to start the local server");
+        ((Button)welcome.FindChild("WelcomeCustom", recursive: true, owned: false)).EmitSignal(Button.SignalName.Pressed);
+        var custom = (LineEdit)welcome.FindChild("WelcomeCustomUrl", recursive: true, owned: false);
+        custom.Text = "ftp://nope";
+        custom.EmitSignal(LineEdit.SignalName.TextChanged, custom.Text);
+        Expect(welcome.Continue() == null && _app.Screen == welcome && welcome.ErrorTitle == "Check the server address" &&
+            !_app.Session.ServerChosen && _app.Api.RequestsStarted == requests,
+            "a bad custom address shows 'Check the server address', saves nothing and stays on the welcome screen");
+        _app.ApplyMode(ShellMode.Night);
+        await Shot("welcome_night");
+        ExpectReadable(welcome, "WelcomeCard", "welcome with an error (Snowy night)");
+        ExpectReadable(welcome, "WelcomeError", "welcome error box (Snowy night)", inset: 4f);
+        ExpectReadableButtons(welcome, "welcome (Snowy night)");
+        _app.ApplyMode(ShellMode.Day);
+
+        custom.Text = _url;
+        custom.EmitSignal(LineEdit.SignalName.TextChanged, custom.Text);
+        var next = welcome.Continue();
+        await Frames();
+        var saved = ShellSession.Load(_app.Session.FilePath);
+        Expect(next != null && _app.Screen == next && _app.Session.ServerChosen && _app.Api.BaseUrl == _url &&
+            saved.ServerChosen && saved.BaseUrl == _url && !saved.HasToken &&
+            !ShellApp.NeedsWelcome(saved, ShellServer.Resolve(null, null, saved.SavedUrl).Source) &&
+            next.FindChild("LoginServer", recursive: true, owned: false) is LineEdit { Text: var field } && field == _url &&
+            next.FindChild("LoginServerHint", recursive: true, owned: false) is Label { Text: var hint } &&
+            hint.Contains("welcome screen", StringComparison.Ordinal) && _app.Api.RequestsStarted == requests,
+            "Continue saves the chosen server, opens sign-in on it and sends nothing");
+    }
+
     /// <summary>The server address setting: resolve order, shorthands, labels, web-page and unexpected replies,
     /// and the Local / Live presets on the sign-in screen (which only fill the field: no request is sent until Sign in).</summary>
     private async Task CheckServerSetting(LoginScreen login)
@@ -2979,6 +3169,37 @@ public partial class ShellCheck : Node
                 a => a.Me("tok"));
             Expect(badGateway.Outcome == ApiOutcome.Unavailable && badGateway.Message.Contains("temporary problem", StringComparison.Ordinal),
                 "502 plain text on GET /me becomes Server unavailable with a soft message");
+
+            var discordOff = await ServeOnce(HttpReply("501 Not Implemented", "application/json",
+                "{\"error\":\"Discord sign-in is not set up on this server.\"}"), a => a.DiscordDesktop("ABCD-EFGH"));
+            Expect(discordOff.Outcome == ApiOutcome.Unavailable && discordOff.Problem == ApiProblem.DiscordNotSetUp &&
+                discordOff.Message.Contains("isn't set up", StringComparison.Ordinal) &&
+                ShellErrors.Title(discordOff.Outcome, discordOff.Problem) == "Discord isn't available here",
+                "501 on POST /auth/discord/desktop says Discord isn't set up on that server");
+            var discordCode = await ServeOnce(HttpReply("400 Bad Request", "application/json",
+                "{\"error\":\"That code is wrong or expired.\"}"), a => a.DiscordDesktop("ABCD-EFGH"));
+            Expect(discordCode.Outcome == ApiOutcome.Refused && discordCode.Problem == ApiProblem.DiscordBadCode &&
+                discordCode.Message == ShellErrors.DiscordBadCode && ShellErrors.Title(discordCode.Outcome, discordCode.Problem) == "Code didn't work",
+                "400 on POST /auth/discord/desktop says the code didn't work and how to get a new one");
+            var oldServer = await ServeOnce(HttpReply("404 Not Found", "text/plain", "not found"), a => a.DiscordDesktop("ABCD-EFGH"));
+            Expect(oldServer.Problem == ApiProblem.DiscordNotSetUp && oldServer.Message.Contains("doesn't support desktop Discord", StringComparison.Ordinal),
+                "404 on POST /auth/discord/desktop says the server doesn't support desktop Discord yet");
+            Expect(badGateway.Problem == ApiProblem.ServerError && ShellErrors.Title(badGateway.Outcome, badGateway.Problem) == "Server had a problem" &&
+                htmlMe.Problem == ApiProblem.NotGameServer && redirMe.Problem == ApiProblem.NotGameServer,
+                "5xx, web-page and redirect replies get their own friendly titles");
+
+            // A server that accepts the connection but never answers: the client gives up after its own timeout.
+            var stall = Task.Run(async () =>
+            {
+                using var tcp = await listener.AcceptTcpClientAsync().ConfigureAwait(false);
+                await Task.Delay(ShellApi.TimeoutMs + 2000).ConfigureAwait(false);
+            });
+            var slow = await api.Me("tok");
+            Expect(slow.Outcome == ApiOutcome.Unavailable && slow.Problem == ApiProblem.Timeout &&
+                slow.Message.Contains($"took longer than {ShellApi.TimeoutMs / 1000} s", StringComparison.Ordinal) &&
+                ShellErrors.Title(slow.Outcome, slow.Problem) == "Server is slow to answer" && !settingsGate.Apply(slow, "id-1"),
+                $"a silent server times out as 'Server is slow to answer' ({slow.Message})");
+            await stall;
 
             var boardGate = new BoardView();
             var board401 = await ServeOnce(HttpReply("401 Unauthorized", "application/json", "{\"error\":\"unauthorized\"}"),

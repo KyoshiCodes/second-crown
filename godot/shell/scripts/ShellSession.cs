@@ -6,7 +6,9 @@ namespace SecondCrownShell;
 /// <summary>
 /// What the shell remembers between runs, in <c>user://shell_session.json</c>: the server address, the login token
 /// and the account the server named for it, plus the Day / Night choice. Nothing here is game state: stores and
-/// research always come from the server.
+/// research always come from the server. The address is written only once the player chose a server (on the welcome
+/// screen, in Settings, by signing in, or by a launch flag / SC_SHELL_SERVER): until then the file has no
+/// <c>baseUrl</c> and the next start shows the welcome screen again (<see cref="ShellApp.NeedsWelcome"/>).
 /// </summary>
 public sealed class ShellSession
 {
@@ -25,6 +27,9 @@ public sealed class ShellSession
     /// <summary>The address read from the session file, or null when there was no readable file.</summary>
     public string SavedUrl { get; private set; }
 
+    /// <summary>True once a server was chosen: <see cref="Save"/> then writes <see cref="BaseUrl"/>.</summary>
+    public bool ServerChosen { get; set; }
+
     public bool HasToken => Token.Length > 0;
 
     public static ShellSession Load(string path = DefaultPath)
@@ -37,6 +42,7 @@ public sealed class ShellSession
             if (JsonNode.Parse(f.GetAsText()) is not JsonObject o) return s;
             s.SavedUrl = ShellApi.Str(o, "baseUrl");
             s.BaseUrl = s.SavedUrl ?? DefaultUrl;
+            s.ServerChosen = s.SavedUrl != null;
             s.Token = ShellApi.Str(o, "token") ?? "";
             s.AccountId = ShellApi.Str(o, "accountId") ?? "";
             s.Name = ShellApi.Str(o, "name") ?? "";
@@ -52,15 +58,13 @@ public sealed class ShellSession
 
     public bool Save()
     {
-        var o = new JsonObject
-        {
-            ["baseUrl"] = BaseUrl,
-            ["token"] = Token,
-            ["accountId"] = AccountId,
-            ["name"] = Name,
-            ["kind"] = Kind,
-            ["night"] = Night,
-        };
+        var o = new JsonObject();
+        if (ServerChosen) o["baseUrl"] = BaseUrl;
+        o["token"] = Token;
+        o["accountId"] = AccountId;
+        o["name"] = Name;
+        o["kind"] = Kind;
+        o["night"] = Night;
         using var f = FileAccess.Open(FilePath, FileAccess.ModeFlags.Write);
         return f != null && f.StoreString(o.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
     }

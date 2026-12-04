@@ -1,6 +1,6 @@
 # Second Crown — new app shell (`godot/shell/`)
 
-A fresh Godot 4.7.2 (.NET / C#) client shell. It has a sign-in screen, an idle-game style menu, and three test panels
+A fresh Godot 4.7.2 (.NET / C#) client shell. It has a first-run welcome screen, a sign-in screen, an idle-game style menu, and three test panels
 that talk to the existing Node server. It is a separate Godot project. It does not load or change `godot/buildings/`
 (the old prototype), `godot/core/`, `packages/*` or `server/`.
 
@@ -37,8 +37,9 @@ The shell picks its start address in this order (first match wins; `ShellServer.
 
 1. Launch flag `-- --server=URL`. `live` (or `oracle`) and `local` are shortcuts.
 2. Environment variable `SC_SHELL_SERVER` (same shortcuts).
-3. The address you last signed in with (saved in `user://shell_session.json`).
-4. Default: `http://localhost:8787`.
+3. The address you chose on the welcome screen or in Settings, or last signed in with (saved in `user://shell_session.json`).
+4. Default: `http://localhost:8787`. With no saved address, no token, no flag and no `SC_SHELL_SERVER`, the shell opens the
+   [welcome screen](#first-run-welcome) first instead.
 
 The sign-in screen also has **Local** and **Live** buttons next to **Server address** that highlight when active. They only fill the field;
 nothing is sent until **Sign in** or **Play as guest**. The line under the field names the server (**Live (Oracle)**,
@@ -66,16 +67,17 @@ $env:SC_SHELL_SERVER = "live"
 4. Check where you are connected: after sign-in, the top bar shows a **Local** or **Live (Oracle)** badge (hover for the
    full URL), **Settings** shows **Connection** and **Server**, and the footer names the server as requests run and confirm.
 
-To switch back to local: launch with `-- --server=local`, run `Remove-Item Env:SC_SHELL_SERVER`, or log out (**Log out**
-in the top bar or **Settings**) and press **Local** on the sign-in screen. Switching to a different server clears any
-saved token from the previous server, because each token belongs to one server.
+To switch back to local: launch with `-- --server=local`, run `Remove-Item Env:SC_SHELL_SERVER`, or open **Settings**
+(gear in the top bar) → **Server** → **Local** → **Switch and sign in**. You can also **Sign out** and press **Local** on the
+sign-in screen. Switching to a different server clears any saved token from the previous server, because each token
+belongs to one server.
 
 **Test it against live:** sign in, then press each panel's Refresh (Home, Research, Bank, Inventory, Character,
 Skills, Guild, Quests, Events, Map, Settings). Each panel updates only after the live server confirms a reply; an
-outage keeps the last confirmed values. If a local server is not running, the shell suggests starting `node server/index.mjs`
-or switching to **Live**. If an address redirects, returns non-JSON, or answers with a web page instead of the game API
-(wrong address, or a server older than the shell), the shell shows **Server unavailable** with a clear hint and changes
-nothing. The self-check only runs against a loopback address, so it never touches the live server.
+outage keeps the last confirmed values. If a local server is not running, the shell says **Can't reach the server** and suggests starting
+`node server/index.mjs` or picking **Live**. If an address redirects, returns non-JSON, or answers with a web page instead
+of the game API (wrong address, or a server older than the shell), sign-in shows **Not a Second Crown reply** (panels show
+**Server unavailable**) with a clear hint and changes nothing. See [Error messages](#error-messages). The self-check only runs against a loopback address, so it never touches the live server.
 
 ## Multiplayer status line
 
@@ -631,6 +633,25 @@ A tech ID that is not mapped in `TechIcon.MotifFor` shows an open book. Tech ico
 of each well in Snowy night, redraw at most 30 times per second and pause while Research is hidden. The main mark
 stays fully drawn through every loop, and the self-check holds it to 4.5:1 against the well in both styles.
 
+## First-run welcome
+
+On the very first start (no saved server address, no saved token, no `--server` flag and no `SC_SHELL_SERVER`;
+`ShellApp.NeedsWelcome`) the shell opens `WelcomeScreen.cs` instead of sign-in. It is a card on the dusk login scene:
+
+- **Welcome to Second Crown** · *The new desktop client*, then three short lines: your hold lives on a server and this
+  client shows it; pick a server, then sign in with Discord, a game token or as a guest; you can change it in Settings.
+- **Server**: **Live** (selected, *Recommended*, the shared playtest), **Local** (*Start it first with node server/index.mjs*)
+  and **Custom** (shows an address field, `WelcomeCustomUrl`). The line under the buttons explains the current choice.
+- **Continue to sign in** (`WelcomeContinue`) saves the address (`ShellApp.ChooseServer`) and opens sign-in on it. The
+  sign-in hint then says *chosen on the welcome screen*. A bad custom address shows **Check the server address** and
+  saves nothing.
+- **Style: Day / Snowy night** in the footer. *Nothing is sent until you sign in*: the screen makes no request.
+
+The session file writes `baseUrl` only once a server was chosen (`ShellSession.ServerChosen`: the welcome screen, Settings,
+a sign-in, or a launch flag / `SC_SHELL_SERVER`), so changing the style on the welcome screen does not skip it next time.
+To see the welcome screen again, delete `%APPDATA%\Godot\app_userdata\Second Crown Shell\shell_session.json` (or the
+`user://` folder Godot shows under **Project → Open User Data Folder**).
+
 ## Sign-in
 
 The server has no `/api/auth` route. The shell has three ways in:
@@ -639,11 +660,7 @@ The server has no `/api/auth` route. The shell has three ways in:
 - **Sign in with Discord** → browser + one-time code → `POST /auth/discord/desktop`. See [Discord sign-in](#discord-sign-in).
 - **Play as guest** → `POST /guest?name=…`, which creates a guest account and returns its token.
 
-Errors are named:
-
-- **Wrong token**: the server answered 401.
-- **Server unavailable**: no connection (with a hint for local vs live), an 8-second timeout, a 5xx, a redirect, a missing route, or a web page / non-JSON reply instead of a game reply.
-- **Not signed in**: some other refusal, such as an empty token or the daily guest cap.
+Errors have a short title and one line saying what to do next. See [Error messages](#error-messages).
 
 A saved token is checked with `GET /me` at startup. If the server refuses it, the shell clears the saved token
 and shows sign-in. Starting on a different address (launch flag, `SC_SHELL_SERVER`) opens sign-in for that
@@ -651,8 +668,28 @@ address. See [Choosing the server](#choosing-the-server).
 
 The token is the identity. Every API call sends it as a Bearer header, and no body names an account.
 `user://shell_session.json` holds the server address, token, account name and id, and the Day/Night choice.
-**Log out** in the top bar or Settings opens the same confirmation. **Stay signed in** is focused by default.
+**Sign out** in the top bar or Settings opens the same confirmation. **Stay signed in** is focused by default.
 Confirming clears the saved account and token and leaves the server address and style available next time.
+
+## Error messages
+
+Sign-in and the welcome screen show a friendly title above a one-line next step (`ShellErrors.cs`). The reply's cause is
+`ApiResult.Problem` (`ApiProblem`); it only picks the wording and never changes the outcome, a retry or the token.
+
+| Title | When | Message (short) |
+| --- | --- | --- |
+| **Check the server address** | the address is not http(s) | *That doesn't look like a server address. Try http://localhost:8787, or pick Local or Live.* Nothing is sent. |
+| **Can't reach the server** | no connection | Local: *…Start it with node server/index.mjs, or pick Live.* Others: *…Check your internet connection and try again.* |
+| **Server is slow to answer** | no reply in 8 s | *…took longer than 8 s to answer. It may be busy or restarting — try again in a moment.* |
+| **Token not accepted** | `401` on sign-in | *…didn't accept that token. Copy a fresh game token from that server, or play as a guest.* |
+| **Please sign in again** | a saved or in-use token stopped working | *Your saved sign-in has expired on … Sign in again to carry on.* |
+| **Discord isn't available here** | `501` (no Discord keys) or an older server without the desktop route | *Discord sign-in isn't set up on … Pick Live, paste a game token, or play as a guest.* |
+| **Code didn't work** | `400` from `POST /auth/discord/desktop` | *That code didn't work. Codes work once and expire quickly — press Sign in with Discord to get a new one.* |
+| **Server had a problem** | a `5xx` | the server's own error, or *…had a temporary problem (HTTP 5xx). Try again shortly.* |
+| **Not a Second Crown reply** | a redirect, missing route or web page | *…returned a web page instead of a game reply… Check the address (leave /api off).* |
+| **Not signed in** | another refusal (empty token, daily guest cap) | the server's or shell's reason |
+
+Panels inside the menu keep their **Server unavailable: …** status line, with the same friendlier wording after it.
 
 ## Discord sign-in
 
@@ -786,7 +823,14 @@ in **Multiplayer readiness**.
   Region travel and scouting are unavailable; live regions await a server map route. Below the log, the
   **Board presence** inset's **Check board** reads your place on the standings board through read-only `GET /board`
   (see [Board presence indicator](#board-presence-indicator)).
-- **Settings** shows the account name, type and ID, signed-in server address, and last account confirmation.
+- **Settings** (sidebar, or the gear `SettingsGear` in the top bar) shows the account name, type and ID, a **Discord** row
+  (**Signed in with Discord**, or *Not signed in with Discord · sign out, then choose Sign in with Discord*), the
+  signed-in server address and last account confirmation, with **Check sign-in** and **Sign out**. Under **Style**, the
+  **Server** card (`SettingsServerCard`) says *Connected to Local · http://…* and has **Local** / **Live** / **Custom**.
+  Picking another server only previews it: a row says *Switching to the live server signs you out here. Your account and
+  progress stay on the local server.* with **Switch and sign in** and **Cancel**. **Switch and sign in** signs out, saves
+  the new address and opens sign-in for it (`ShellApp.SwitchServer`); nothing is sent. A bad custom address is caught
+  under the field. Opening Settings sends no request.
   The time comes from sign-in or a later check. **Check sign-in** in either card or the footer sends the login
   Bearer token on read-only `GET /me`. An HTTP 200 reply for the same account ID with a name, type and server `Date`
   updates the summary. Pending, failed or incomplete reads keep the previous summary visible. A 401 returns to sign-in.
@@ -813,6 +857,16 @@ In a second PowerShell window in the repo, build and run the shell with your God
 dotnet build godot/shell/SecondCrownShell.csproj
 & "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe" --path godot/shell --resolution 1280x720 -- --shell-check=http://localhost:8799
 ```
+
+It starts with the [welcome screen](#first-run-welcome): that it shows only with no saved server, token, flag or
+`SC_SHELL_SERVER`; that saving only the style keeps it; Live is preselected; Local explains how to start the server; a bad
+custom address shows **Check the server address** and saves nothing; the card and error box read well in both styles;
+and **Continue to sign in** saves the server and opens sign-in on it without a request. It checks the friendly
+[error titles](#error-messages) for a bad address, a dead local server, a wrong token, a wrong Discord code (Discord not
+set up, or a bad code), loopback `501` / `400` / `404` Discord replies, a `5xx`, and a server that never answers (8 s
+timeout). In Settings it opens the panel from the top-bar gear, checks the guest's Discord row, previews Live and a bad
+Custom address in the Server card (nothing sent or saved, readable in both styles), and finally uses **Switch and sign
+in** to check that it signs out, saves the new server and opens sign-in on it.
 
 The windowed check captures every background in both styles after the scene fade settles. It checks panel, multiplayer-chip, and server-badge contrast
 of at least 7:1, enabled button labels of at least 4.5:1, and the motion redraw cap. It also checks preset toggles, shorthand preview, loopback HTML / 302 / plain-text / 502 / board `401` and dated HTML error handling, wrong-token and
@@ -891,7 +945,6 @@ first PowerShell window to stop Node.
 - Character stats (Level, Might, Guard, Renown) are placeholders until the server has a hero route.
 - Skills is a training preview. The XP bars are empty placeholders; levels and XP await a server skills route.
 - Bank is read-only: no enrol, list, buy or cancel yet. A guest account has no ledger.
-- There is no Discord sign-in. Use a token from the web game or a guest.
 - There are no image assets. The crown and the backgrounds are drawn in code.
 - The Combat zone is a manual, visual-only choice until combat zones exist on the server.
-- Changing the server address requires logging out (a token belongs to one server).
+- Changing the server address signs you out (a token belongs to one server). Settings → Server does it in one step.

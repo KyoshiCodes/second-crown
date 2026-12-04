@@ -49,8 +49,8 @@ public sealed class ServerLink
     /// <summary>What the line means for other players, in plain words.</summary>
     public static string Meaning(string url) =>
         ShellServer.IsLive(url) ? "Shared playtest server: the web game and other players use this same server and account."
-        : ShellServer.IsLocal(url) ? "Local test server on this PC only. Log out and pick Live on sign-in to join the shared playtest server."
-        : "Custom server address (not the live playtest server). Log out and pick Live on sign-in to join the shared playtest server.";
+        : ShellServer.IsLocal(url) ? "Local test server on this PC only. Pick Live in Settings → Server to join the shared playtest server."
+        : "Custom server address (not the live playtest server). Pick Live in Settings → Server to join the shared playtest server.";
 
     /// <summary>Shared tooltip for Home's multiplayer chip and the top-bar server badge.</summary>
     public string Tooltip(string signedInUrl)

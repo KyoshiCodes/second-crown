@@ -11,11 +11,17 @@ namespace SecondCrownShell;
 /// Unavailable = no answer, a timeout, a 5xx or a reply that could not be read.</summary>
 public enum ApiOutcome { Ok, Refused, SignIn, Unavailable }
 
+/// <summary>Why a call failed, for the friendly title above its message (<see cref="ShellErrors"/>). Only names the
+/// cause: it never changes the <see cref="ApiOutcome"/>, a retry or what happens to the token.</summary>
+public enum ApiProblem { None, BadAddress, Unreachable, Timeout, TokenRejected, DiscordNotSetUp, DiscordBadCode, ServerError, NotGameServer }
+
 public sealed record ApiResult(ApiOutcome Outcome, int Http, JsonObject Body, string Message)
 {
     public bool IsOk => Outcome == ApiOutcome.Ok;
     /// <summary>The server's own clock from the reply's HTTP <c>Date</c> header (Unix ms, 0 = none).</summary>
     public long ServerDateMs { get; init; }
+    /// <summary>The cause of a failure, when the client can name it (None for Ok and plain rules refusals).</summary>
+    public ApiProblem Problem { get; init; }
 }
 
 /// <summary>How a route answers: account routes (/me, /guest), wire routes (/api/*), the practice ledger (/auction),
@@ -124,7 +130,7 @@ public sealed class ShellApi : IDisposable
         bool account = kind == RouteKind.Account;
         string server = BaseUrl;
         if (!IsValidBase(server))
-            return new ApiResult(ApiOutcome.Unavailable, 0, null, "Enter a valid Second Crown server address, or pick Local or Live.");
+            return new ApiResult(ApiOutcome.Unavailable, 0, null, ShellErrors.BadAddress) { Problem = ApiProblem.BadAddress };
         string target = ShellServer.Describe(server);
         string targetCap = ShellServer.DescribeStart(server);
         string route = path.Split('?')[0];
@@ -144,15 +150,11 @@ public sealed class ShellApi : IDisposable
         }
         catch (TaskCanceledException)
         {
-            return new ApiResult(ApiOutcome.Unavailable, 0, null,
-                $"Timed out waiting for {target} ({TimeoutMs / 1000} s). It may be starting up or busy — try again in a moment.");
+            return new ApiResult(ApiOutcome.Unavailable, 0, null, ShellErrors.Timeout(server, TimeoutMs)) { Problem = ApiProblem.Timeout };
         }
         catch (Exception)
         {
-            string hint = ShellServer.IsLocal(server)
-                ? $"Could not reach {target}. Make sure the local server is running (node server/index.mjs), or switch to Live."
-                : $"Could not reach {target}. Check your internet connection or try again shortly.";
-            return new ApiResult(ApiOutcome.Unavailable, 0, null, hint);
+            return new ApiResult(ApiOutcome.Unavailable, 0, null, ShellErrors.Unreachable(server)) { Problem = ApiProblem.Unreachable };
         }
 
         JsonObject json = null;
@@ -160,8 +162,8 @@ public sealed class ShellApi : IDisposable
 
         if (status == 401)
             return new ApiResult(ApiOutcome.SignIn, status, json, account
-                ? $"That token was not accepted by {target}. Copy a fresh game token from that server, or play as a guest."
-                : $"Your sign-in token is no longer accepted by {target}. Sign in again.");
+                ? ShellErrors.TokenRejected(server)
+                : $"Your sign-in has expired on {target}. Sign in again to carry on.") { Problem = ApiProblem.TokenRejected };
 
         if (kind is RouteKind.Board or RouteKind.Roster or RouteKind.HoldPresence)
         {
@@ -187,11 +189,11 @@ public sealed class ShellApi : IDisposable
         // The live server answers unknown paths with the web game's page (HTTP 200 HTML). Name that instead of a
         // generic "unreadable reply", so a wrong address or an older server is easy to spot. Nothing is confirmed.
         if (json == null && LooksLikePage(text) && status != 401)
-            return new ApiResult(ApiOutcome.Unavailable, status, null,
-                path == DiscordDesktopPath
-                    ? $"{targetCap} does not support desktop Discord sign-in yet. Copy a game token from the web game, or play as a guest."
-                    : $"{targetCap} returned a web page instead of a game reply for {route}. Check the address " +
-                      "(leave /api off), or the server may not support this route yet.");
+            return path == DiscordDesktopPath
+                ? new ApiResult(ApiOutcome.Unavailable, status, null, ShellErrors.DiscordNotSupported(server)) { Problem = ApiProblem.DiscordNotSetUp }
+                : new ApiResult(ApiOutcome.Unavailable, status, null,
+                    $"{targetCap} returned a web page instead of a game reply for {route}. Check the address " +
+                    "(leave /api off), or the server may not support this route yet.") { Problem = ApiProblem.NotGameServer };
 
         if (account)
         {
@@ -202,18 +204,25 @@ public sealed class ShellApi : IDisposable
                     (path == "/me" || !string.IsNullOrWhiteSpace(Str(json, "token"))))
                     return new ApiResult(ApiOutcome.Ok, status, json, "") { ServerDateMs = date };
                 return new ApiResult(ApiOutcome.Unavailable, status, null,
-                    $"{targetCap} replied, but did not include an account confirmation. Check the server address and try again.");
+                    $"{targetCap} replied, but did not include an account confirmation. Check the server address and try again.")
+                    { Problem = ApiProblem.NotGameServer };
             }
             if (status is >= 300 and < 400) return new ApiResult(ApiOutcome.Unavailable, status, null,
-                $"{targetCap} redirected {route} (HTTP {status}). Check the server address.");
-            if (status == 404) return new ApiResult(ApiOutcome.Unavailable, status, json,
-                path == DiscordDesktopPath
-                    ? $"{targetCap} does not support desktop Discord sign-in yet. Copy a game token from the web game, or play as a guest."
-                    : $"{targetCap} does not have the {route} route. Check that this is a Second Crown server address.");
+                $"{targetCap} redirected {route} (HTTP {status}). Check the server address.") { Problem = ApiProblem.NotGameServer };
+            if (status == 404) return path == DiscordDesktopPath
+                ? new ApiResult(ApiOutcome.Unavailable, status, json, ShellErrors.DiscordNotSupported(server)) { Problem = ApiProblem.DiscordNotSetUp }
+                : new ApiResult(ApiOutcome.Unavailable, status, json,
+                    $"{targetCap} does not have the {route} route. Check that this is a Second Crown server address.") { Problem = ApiProblem.NotGameServer };
+            // 501 is how the server says Discord has no app keys there (server/index.mjs). Name it; send nothing more.
+            if (status == 501 && path == DiscordDesktopPath) return new ApiResult(ApiOutcome.Unavailable, status, json,
+                ShellErrors.DiscordNotSetUp(server)) { Problem = ApiProblem.DiscordNotSetUp };
+            // 400 from the code exchange: a wrong, used or expired one-time code. The server wrote nothing.
+            if (status == 400 && path == DiscordDesktopPath) return new ApiResult(ApiOutcome.Refused, status, json,
+                ShellErrors.DiscordBadCode) { Problem = ApiProblem.DiscordBadCode };
             if (status == 429) return new ApiResult(ApiOutcome.Refused, status, json,
                 error ?? "Too many new guests from this address today. Use a token instead.");
             if (status >= 500) return new ApiResult(ApiOutcome.Unavailable, status, json,
-                error ?? $"{targetCap} had a temporary problem (HTTP {status}). Try again shortly.");
+                error ?? $"{targetCap} had a temporary problem (HTTP {status}). Try again shortly.") { Problem = ApiProblem.ServerError };
             if (json == null && status < 400) return new ApiResult(ApiOutcome.Unavailable, status, null,
                 $"{targetCap} sent an unexpected reply for {route} (HTTP {status}).");
             return new ApiResult(ApiOutcome.Refused, status, json, error ?? $"{targetCap} refused that request (HTTP {status}).");

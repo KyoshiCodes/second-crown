@@ -3,17 +3,26 @@ using Godot;
 namespace SecondCrownShell;
 
 /// <summary>
-/// Settings: the Day / Snowy night style, and an account summary (name, server address, last confirmed sign-in) with
-/// Check sign-in and Log out. The summary comes from <see cref="SettingsView"/>: seeded from the sign-in reply and
-/// replaced only by a confirmed read-only <c>GET /me</c> with the login token. Log out asks before forgetting the token.
+/// Settings (sidebar, or the gear in the top bar): an account summary (name, Discord status, server address, last
+/// confirmed sign-in) with Check sign-in and Sign out; a Server card with Local / Live / Custom; and the Day / Snowy
+/// night style. The summary comes from <see cref="SettingsView"/>: seeded from the sign-in reply and replaced only by a
+/// confirmed read-only <c>GET /me</c> with the login token. Sign out asks before forgetting the token. Picking another
+/// server only previews it: "Switch and sign in" then signs out here and opens sign-in on the new server
+/// (<see cref="ShellApp.SwitchServer"/>), because a login token belongs to one server. Opening Settings sends nothing.
 /// The Style card marks the local selection on its button. Its account status displays only
 /// <see cref="SettingsView.ConfirmedAtMs"/>. Pending and failed reads are explained separately.
 /// Below them, a fixed Multiplayer readiness checklist (<see cref="MultiplayerReadiness"/>) that never reads a reply.
 /// </summary>
 public partial class SettingsPanel : ShellPanel
 {
-    private Button _day, _night, _refresh, _styleRefresh;
-    private Label _name, _kind, _serverKind, _server, _confirmed, _readStatus, _styleConfirmed, _styleStatus;
+    private Button _day, _night, _refresh, _styleRefresh, _pickLocal, _pickLive, _pickCustom, _switch;
+    private Label _name, _kind, _discord, _serverKind, _server, _confirmed, _readStatus, _styleConfirmed, _styleStatus;
+    private Label _serverNow, _switchNote, _serverError;
+    private LineEdit _customUrl;
+    private Control _customRow, _switchRow;
+
+    /// <summary>The server choice previewed in the Server card: null = the signed-in server, else Local / Live / Custom.</summary>
+    public string PendingKind { get; private set; }
 
     public override string Title => "Settings";
 
@@ -48,13 +57,14 @@ public partial class SettingsPanel : ShellPanel
         }
         _name = Field("Name", "SettingsName", "Subheading");
         _kind = Field("Type and ID", "SettingsKind");
+        _discord = Field("Discord", "SettingsDiscord");
         _serverKind = Field("Connection", "SettingsServerKind");
         _server = Field("Server", "SettingsServer");
         _confirmed = Field("Last account confirmation", "SettingsConfirmed");
         account.AddChild(grid);
 
         var foot = ShellTheme.RowBox(10);
-        var note = ShellTheme.Text("To switch between Local and Live, log out and pick a server on the sign-in screen.", "Dim", wrap: true);
+        var note = ShellTheme.Text("Sign out to use another account. Your server choice stays saved.", "Dim", wrap: true);
         note.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         note.VerticalAlignment = VerticalAlignment.Center;
         foot.AddChild(note);
@@ -64,7 +74,7 @@ public partial class SettingsPanel : ShellPanel
         _refresh.CustomMinimumSize = new Vector2(138f, 36f);
         _refresh.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         foot.AddChild(_refresh);
-        var logout = ShellTheme.Btn("Log out", null, "Danger", "Review the sign-out confirmation");
+        var logout = ShellTheme.Btn("Sign out", null, "Danger", "Review the sign-out confirmation");
         logout.Name = "SettingsLogout";
         logout.CustomMinimumSize = new Vector2(110f, 36f);
         logout.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -114,7 +124,133 @@ public partial class SettingsPanel : ShellPanel
         _styleStatus.Name = "StyleReadStatus";
         style.AddChild(_styleStatus);
 
+        BuildServer(page);
         BuildReadiness(page);
+    }
+
+    /// <summary>The Server card: where this client points, and Local / Live / Custom to switch. Picking only previews;
+    /// "Switch and sign in" is the one action that changes anything, and it sends no request itself.</summary>
+    private void BuildServer(Container page)
+    {
+        var (card, body) = Card("Server");
+        card.Name = "SettingsServerCard";
+        card.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        page.AddChild(card);
+        _serverNow = ShellTheme.Text("", "Subheading", wrap: true);
+        _serverNow.Name = "SettingsServerNow";
+        body.AddChild(_serverNow);
+
+        var row = ShellTheme.RowBox(8);
+        var group = new ButtonGroup { AllowUnpress = false };
+        Button Option(string name, string text, string kind, string tooltip)
+        {
+            var b = ShellTheme.Btn(text, () => PickServer(kind), "StyleChoice", tooltip);
+            b.Name = name;
+            b.ToggleMode = true;
+            b.ButtonGroup = group;
+            b.CustomMinimumSize = new Vector2(150f, 38f);
+            row.AddChild(b);
+            return b;
+        }
+        _pickLocal = Option("SettingsServerLocal", "Local", "Local", $"A test server on this PC ({ShellServer.LocalUrl})");
+        _pickLive = Option("SettingsServerLive", "Live", "Live", $"The shared playtest server ({ShellServer.LiveUrl})");
+        _pickCustom = Option("SettingsServerCustom", "Custom", "Custom", "Type another server address");
+        body.AddChild(row);
+
+        var customRow = ShellTheme.RowBox(6);
+        customRow.Name = "SettingsServerCustomRow";
+        _customRow = customRow;
+        _customUrl = new LineEdit
+        {
+            Name = "SettingsServerCustomUrl",
+            PlaceholderText = "http://your-server:8787",
+            CaretBlink = true,
+            SelectAllOnFocus = true,
+            CustomMinimumSize = new Vector2(0f, 36f),
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            TooltipText = "The Second Crown server address. Leave /api off.",
+        };
+        _customUrl.TextChanged += _ => UpdateServerCard();
+        customRow.AddChild(_customUrl);
+        body.AddChild(customRow);
+        _serverError = ShellTheme.Text("", "Bad", wrap: true);
+        _serverError.Name = "SettingsServerError";
+        body.AddChild(_serverError);
+
+        var switchPanel = new PanelContainer { Name = "SettingsServerSwitchRow", ThemeTypeVariation = "Row" };
+        _switchRow = switchPanel;
+        body.AddChild(switchPanel);
+        var switchRow = ShellTheme.RowBox(10);
+        switchPanel.AddChild(switchRow);
+        _switchNote = ShellTheme.Text("", null, wrap: true);
+        _switchNote.Name = "SettingsServerSwitchNote";
+        _switchNote.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _switchNote.VerticalAlignment = VerticalAlignment.Center;
+        switchRow.AddChild(_switchNote);
+        _switch = ShellTheme.Btn("Switch and sign in", () => SwitchServer(), "Primary",
+            "Signs out here, saves the new server and opens sign-in for it");
+        _switch.Name = "SettingsServerSwitch";
+        _switch.CustomMinimumSize = new Vector2(160f, 36f);
+        _switch.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        switchRow.AddChild(_switch);
+        var cancel = ShellTheme.Btn("Cancel", () => PickServer(null), tooltip: "Stay on the current server");
+        cancel.Name = "SettingsServerCancel";
+        cancel.CustomMinimumSize = new Vector2(90f, 36f);
+        cancel.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        switchRow.AddChild(cancel);
+    }
+
+    /// <summary>Previews a server choice (null = back to the signed-in server). Sends nothing.</summary>
+    public void PickServer(string kind)
+    {
+        string current = ServerLink.Kind(Shell.App.Session.BaseUrl);
+        PendingKind = kind == null || (kind == current && kind != "Custom") ? null : kind;
+        if (PendingKind == "Custom")
+            _customUrl.Text = current == "Custom" ? Shell.App.Session.BaseUrl : "";
+        UpdateServerCard();
+        if (PendingKind == "Custom") _customUrl.CallDeferred(Control.MethodName.GrabFocus);
+    }
+
+    /// <summary>The address the previewed choice stands for, or null when nothing usable is picked.</summary>
+    public string PendingUrl => PendingKind switch
+    {
+        "Local" => ShellServer.LocalUrl,
+        "Live" => ShellServer.LiveUrl,
+        "Custom" when ShellApi.IsValidBase(ShellServer.Expand(_customUrl.Text)) => ShellServer.Expand(_customUrl.Text),
+        _ => null,
+    };
+
+    private void SwitchServer()
+    {
+        string url = PendingUrl;
+        if (url == null || Shell.Busy) return;
+        Shell.App.SwitchServer(url);
+    }
+
+    private void UpdateServerCard()
+    {
+        var s = Shell.App.Session;
+        string current = ServerLink.Kind(s.BaseUrl);
+        string shown = PendingKind ?? current;
+        _pickLocal.SetPressedNoSignal(shown == "Local");
+        _pickLive.SetPressedNoSignal(shown == "Live");
+        _pickCustom.SetPressedNoSignal(shown == "Custom");
+        _serverNow.Text = $"Connected to {ShellServer.Label(s.BaseUrl)} · {s.BaseUrl}";
+        _serverNow.TooltipText = ServerLink.Meaning(s.BaseUrl);
+        _customRow.Visible = PendingKind == "Custom";
+
+        string url = PendingUrl;
+        bool same = url != null && url == ShellApi.Normalize(s.BaseUrl);
+        _serverError.Text = PendingKind == "Custom" && url == null && (_customUrl.Text ?? "").Trim().Length > 0
+            ? ShellErrors.BadAddress
+            : "";
+        _serverError.Visible = _serverError.Text.Length > 0;
+        _switchRow.Visible = PendingKind != null;
+        _switch.Disabled = url == null || same || Shell.Busy;
+        _switchNote.Text = PendingKind == null ? ""
+            : url == null ? "Type the server address you want to use."
+            : same ? "This is the server you are signed in to."
+            : $"Switching to {ShellServer.ShortName(url)} signs you out here. Your account and progress stay on {ShellServer.ShortName(s.BaseUrl)}.";
     }
 
     /// <summary>
@@ -183,11 +319,14 @@ public partial class SettingsPanel : ShellPanel
         _name.Text = DisplayName(v.HasView ? v.AccountName : s.Name);
         string kind = v.Kind.Length > 0 ? v.Kind : s.Kind;
         _kind.Text = $"{(kind.Length > 0 ? Capitalize(kind) : "Account")} · {s.AccountId}";
+        _discord.Text = DiscordStatus(kind);
+        _discord.ThemeTypeVariation = kind == "discord" ? "Good" : "";
         _serverKind.Text = ShellServer.Label(s.BaseUrl);
         _server.Text = s.BaseUrl;
         _confirmed.Text = !v.HasView ? "—"
             : $"{ShellTheme.Clock(v.ConfirmedAtMs)} · {(v.FromSignIn ? "at sign-in" : "after account check")}";
-        foreach (var l in new[] { _name, _kind, _server, _confirmed }) l.TooltipText = l.Text;
+        foreach (var l in new[] { _name, _kind, _discord, _server, _confirmed }) l.TooltipText = l.Text;
+        UpdateServerCard();
         _serverKind.TooltipText = $"{_serverKind.Text} · {s.BaseUrl}";
         var last = Shell.LastSettingsRead;
         _readStatus.ThemeTypeVariation = Shell.SettingsRefreshing ? "Dim" : "Bad";
@@ -204,6 +343,11 @@ public partial class SettingsPanel : ShellPanel
             : "";
         _styleStatus.Visible = _styleStatus.Text.Length > 0;
     }
+
+    /// <summary>The Discord row: signed in with Discord, or how to switch to it. Comes from the confirmed account kind.</summary>
+    public static string DiscordStatus(string kind) => kind == "discord"
+        ? "Signed in with Discord"
+        : "Not signed in with Discord · sign out, then choose Sign in with Discord";
 
     private static string DisplayName(string name) => string.IsNullOrWhiteSpace(name) ? "Guest" : name.Trim();
 

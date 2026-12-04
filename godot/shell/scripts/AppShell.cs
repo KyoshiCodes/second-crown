@@ -9,7 +9,7 @@ namespace SecondCrownShell;
 /// <summary>
 /// scenes/shell.tscn: the main menu after sign-in, laid out like an idle-game client.
 ///
-///   ┌ top bar: crown + name · character · Food Wood Stone Gold · Day/Night · Log out ┐
+///   ┌ top bar: crown + name · character · Food Wood Stone Gold · Day/Night · ⚙ · Sign out ┐
 ///   │ sidebar │ content (one ShellPanel)                         │ detail (optional)  │
 ///   └ bottom bar: status line ·························· primary action · Refresh   ┘
 ///
@@ -217,7 +217,11 @@ public partial class AppShell : Control
         _mode = ShellTheme.Btn("", () => App.ToggleMode(), tooltip: "Switch between the Day and Snowy night styles");
         _mode.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         row.AddChild(_mode);
-        var logout = ShellTheme.Btn("Log out", null, "Danger", "Review the sign-out confirmation");
+        var gear = new GearButton { Name = "SettingsGear", TooltipText = "Settings: server, Discord, sign out and style" };
+        gear.Pressed += () => Open("settings");
+        gear.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        row.AddChild(gear);
+        var logout = ShellTheme.Btn("Sign out", null, "Danger", "Review the sign-out confirmation");
         logout.Name = "Logout";
         logout.Pressed += () => AskLogout(logout);
         logout.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -230,8 +234,8 @@ public partial class AppShell : Control
         _confirmLogout = new ConfirmationDialog
         {
             Name = "LogoutConfirm",
-            Title = "Log out?",
-            OkButtonText = "Log out",
+            Title = "Sign out?",
+            OkButtonText = "Sign out",
             CancelButtonText = "Stay signed in",
             DialogAutowrap = true,
             DialogCloseOnEscape = true,
@@ -259,7 +263,7 @@ public partial class AppShell : Control
         if (_confirmLogout.Visible) return;
         _logoutOrigin = origin;
         string name = Settings.HasView ? Settings.AccountName : App.Session.Name;
-        _confirmLogout.DialogText = $"Log out of {name} on {ServerTarget()}?\n\nThis clears the saved sign-in on this device. You’ll need your game token to sign back in.";
+        _confirmLogout.DialogText = $"Sign out of {name} on {ServerTarget()}?\n\nThis clears the saved sign-in on this device. You’ll need your game token or Discord to sign back in.";
         _confirmLogout.PopupCentered(new Vector2I(460, 0));
         Callable.From(() =>
         {
@@ -791,7 +795,7 @@ public partial class AppShell : Control
     {
         if (_serverBadge == null) return;
         string url = App.Session.BaseUrl;
-        _serverBadge.TooltipText = $"{Link.Tooltip(url)}\nLog out to switch servers.";
+        _serverBadge.TooltipText = $"{Link.Tooltip(url)}\nSwitch servers in Settings (gear icon).";
     }
 
     private void SetBusy(bool busy)

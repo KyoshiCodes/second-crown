@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Welcome screen, easier server switching, clearer errors (Godot client)
+
+- **First start:** the desktop client now opens with a short welcome. Pick **Live** (the shared playtest, recommended), **Local** (a test server on your PC) or **Custom** (type an address), then press **Continue to sign in**. It remembers your choice.
+- **Settings** now has a gear button in the top bar. It shows whether you signed in with Discord, and a **Server** card where you can pick **Local**, **Live** or **Custom** and press **Switch and sign in**. Switching signs you out of the old server; your account and progress stay there.
+- **Log out** is now called **Sign out**.
+- Errors are shorter and say what to do: **Can't reach the server**, **Server is slow to answer**, **Token not accepted**, **Discord isn't available here**, **Code didn't work** and **Check the server address**.
+
 ## 2026-12-04 — The desktop client is the way forward
 
 - The new desktop (Godot) client is the direction of travel for Second Crown. The web game at http://129.153.17.72:8787/ still works and is not closing yet; you will get a date and a download link well in advance, and your account and saves carry over.

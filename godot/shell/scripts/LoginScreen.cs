@@ -11,8 +11,8 @@ namespace SecondCrownShell;
 ///   * Guest: POST /guest?name=… makes a guest account and hands back its token.
 /// Either way the shell keeps only the token; the server decides who it is. The address field has Local and Live
 /// presets (<see cref="ShellServer"/>) and a hint naming where the address came from.
-/// Errors name the cause: wrong token, server unavailable (no reply / timeout / 5xx / bad address), or a refusal
-/// such as the daily guest cap. A fixed <see cref="NewClientBanner"/> under the title says this is the new client and
+/// Errors carry a short friendly title from <see cref="ShellErrors"/> (Can't reach the server, Server is slow to answer,
+/// Token not accepted, Discord isn't available here, Code didn't work…) above a one-line next step. A fixed <see cref="NewClientBanner"/> under the title says this is the new client and
 /// how to reach the old web client.
 /// </summary>
 public partial class LoginScreen : Control
@@ -29,6 +29,9 @@ public partial class LoginScreen : Control
 
     /// <summary>Outcome of the last attempt (read by the self-check).</summary>
     public ApiOutcome? LastOutcome { get; private set; }
+
+    /// <summary>The heading of the error box as shown (read by the self-check).</summary>
+    public string ErrorTitle => _errorBox is { Visible: true } ? _errorTitle.Text : "";
 
     public override void _Ready()
     {
@@ -238,18 +241,16 @@ public partial class LoginScreen : Control
         _status.Visible = busy;
     }
 
-    public void ShowError(ApiOutcome outcome, string message)
+    public void ShowError(ApiOutcome outcome, string message, ApiProblem problem = ApiProblem.None)
     {
         LastOutcome = outcome;
-        _errorTitle.Text = outcome switch
-        {
-            ApiOutcome.SignIn => "Wrong token",
-            ApiOutcome.Unavailable => "Server unavailable",
-            _ => "Not signed in",
-        };
+        _errorTitle.Text = ShellErrors.Title(outcome, problem);
         _errorBody.Text = message;
         _errorBox.Visible = true;
     }
+
+    /// <summary>Shows a failed reply with the title its cause calls for.</summary>
+    public void ShowError(ApiResult result) => ShowError(result.Outcome, result.Message, result.Problem);
 
     private void ClearError()
     {
@@ -263,8 +264,7 @@ public partial class LoginScreen : Control
         string url = ShellServer.Expand(_server.Text);
         if (!ShellApi.IsValidBase(url))
         {
-            ShowError(ApiOutcome.Unavailable,
-                $"Enter a Second Crown server address such as {ShellServer.LocalUrl}, or press Local or Live.");
+            ShowError(ApiOutcome.Unavailable, ShellErrors.BadAddress, ApiProblem.BadAddress);
             return false;
         }
         _server.Text = url;
@@ -282,7 +282,7 @@ public partial class LoginScreen : Control
         token = (token ?? "").Trim();
         if (token.Length == 0)
         {
-            ShowError(ApiOutcome.Refused, "Paste a game token first, or play as a guest.");
+            ShowError(ApiOutcome.Refused, ShellErrors.NoToken);
             return null;
         }
         if (!UseServer()) return null;
@@ -292,7 +292,7 @@ public partial class LoginScreen : Control
         SetBusy(false, "");
         LastOutcome = r.Outcome;
         if (r.IsOk) App.SignedIn(token, r, null);
-        else ShowError(r.Outcome, r.Message);
+        else ShowError(r);
         return r;
     }
 
@@ -327,7 +327,7 @@ public partial class LoginScreen : Control
         code = (code ?? "").Trim();
         if (code.Length == 0)
         {
-            ShowError(ApiOutcome.Refused, "Type the code from the Discord page first, or press Sign in with Discord.");
+            ShowError(ApiOutcome.Refused, ShellErrors.NoCode);
             if (_discordCodeRow.Visible) _discordCode.GrabFocus();
             return null;
         }
@@ -338,7 +338,7 @@ public partial class LoginScreen : Control
         SetBusy(false, "");
         LastOutcome = r.Outcome;
         if (r.IsOk) App.SignedIn(ShellApi.Str(r.Body, "token"), r, "discord", "POST " + ShellApi.DiscordDesktopPath);
-        else ShowError(r.Outcome, r.Message);
+        else ShowError(r);
         return r;
     }
 
@@ -355,7 +355,7 @@ public partial class LoginScreen : Control
         SetBusy(false, "");
         LastOutcome = r.Outcome;
         if (r.IsOk) App.SignedIn(ShellApi.Str(r.Body, "token"), r, "guest");
-        else ShowError(r.Outcome, r.Message);
+        else ShowError(r);
         return r;
     }
 }

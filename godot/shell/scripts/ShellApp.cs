@@ -6,7 +6,8 @@ namespace SecondCrownShell;
 
 /// <summary>
 /// Root of the shell (scenes/app.tscn). Owns the session, the API client, the theme and the living backdrop, and swaps
-/// between the two screens: <see cref="LoginScreen"/> (scenes/login.tscn) and <see cref="AppShell"/> (scenes/shell.tscn).
+/// between the screens: <see cref="WelcomeScreen"/> (first run: no server chosen yet), <see cref="LoginScreen"/>
+/// (scenes/login.tscn) and <see cref="AppShell"/> (scenes/shell.tscn).
 ///
 /// Launch flags (after <c>--</c>): <c>--server=URL</c> (or <c>live</c> / <c>local</c>) sets the server address, ahead of
 /// the <c>SC_SHELL_SERVER</c> environment variable and the saved sign-in (<see cref="ShellServer"/>); <c>--night</c> / <c>--day</c> pick the
@@ -46,6 +47,7 @@ public partial class ShellApp : Control
         // A different server than the saved sign-in means the saved token belongs elsewhere: sign in again.
         if (address != ShellApi.Normalize(Session.BaseUrl)) Session.ForgetAccount();
         Session.BaseUrl = address;
+        if (source != "default") Session.ServerChosen = true;
         ServerSource = source;
         if (args.Contains("--night")) Session.Night = true;
         if (args.Contains("--day")) Session.Night = false;
@@ -68,7 +70,47 @@ public partial class ShellApp : Control
             return;
         }
         if (Session.HasToken) _ = Resume();
+        else if (NeedsWelcome(Session, source)) ShowWelcome();
         else ShowLogin();
+    }
+
+    /// <summary>First run: no saved server, no token, and no launch flag or SC_SHELL_SERVER picked one.</summary>
+    public static bool NeedsWelcome(ShellSession session, string source) =>
+        !session.HasToken && !session.ServerChosen && source == "default";
+
+    /// <summary>The first-run screen: explains the shell and asks Local / Live / Custom before sign-in. Sends nothing.</summary>
+    public WelcomeScreen ShowWelcome()
+    {
+        var welcome = new WelcomeScreen { Name = "WelcomeScreen", App = this };
+        SetScene(BackdropScene.Login);
+        SwapScreen(welcome);
+        return welcome;
+    }
+
+    /// <summary>Remembers a chosen server address (welcome screen or Settings). Sends nothing; false when the session
+    /// file could not be written. The caller decides what to show next.</summary>
+    public bool ChooseServer(string url, string source)
+    {
+        Session.BaseUrl = ShellApi.Normalize(url);
+        Session.ServerChosen = true;
+        Api.SetBase(Session.BaseUrl);
+        SetServerSource(source);
+        return Session.Save();
+    }
+
+    /// <summary>Settings' server switch. A login token belongs to one server, so a different address signs out here
+    /// (the account and its progress stay on the old server) and opens sign-in for the new one.</summary>
+    public LoginScreen SwitchServer(string url)
+    {
+        string next = ShellApi.Normalize(url);
+        if (!ShellApi.IsValidBase(next) || next == ShellApi.Normalize(Session.BaseUrl)) return null;
+        Session.ForgetAccount();
+        Api.Token = "";
+        bool saved = ChooseServer(next, "chosen in Settings");
+        var login = ShowLogin();
+        if (!saved)
+            login.ShowError(ApiOutcome.Refused, "The session file could not be updated. The new server is used for now but may not be remembered.");
+        return login;
     }
 
     /// <summary>Restyles every screen: theme, backdrop palette, snow on or off.</summary>
@@ -80,6 +122,7 @@ public partial class ShellApp : Control
         UpdateSnow();
         if (Screen is AppShell shell) shell.OnModeChanged();
         if (Screen is LoginScreen login) login.OnModeChanged();
+        if (Screen is WelcomeScreen welcome) welcome.OnModeChanged();
     }
 
     /// <summary>Switches the living background. Purely visual: it never touches the session or the server view.</summary>
@@ -113,9 +156,9 @@ public partial class ShellApp : Control
         login.SetBusy(false, "");
         if (r.Outcome == ApiOutcome.SignIn)
         {
-            SignOut($"Your saved token was not accepted by {ShellServer.Describe(Api.BaseUrl)}. Sign in again.");
+            SignOut(ShellErrors.SavedSignInExpired(Api.BaseUrl));
         }
-        else login.ShowError(r.Outcome, r.Message);
+        else login.ShowError(r);
     }
 
     public LoginScreen ShowLogin(ApiOutcome? why = null, string error = null)
@@ -133,6 +176,7 @@ public partial class ShellApp : Control
     {
         var account = reply.Body;
         Session.BaseUrl = Api.BaseUrl;
+        Session.ServerChosen = true;
         Session.Token = token;
         Session.AccountId = ShellApi.Str(account, "id") ?? "";
         Session.Name = ShellApi.Str(account, "name") ?? "Guest";
