@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Easier-to-read Map locations
+
+- Look for **Location features** on each of the six atlas cards. The icons move more gently, and Greyspire's ridge and Mirefen's lily pads are easier to see.
+- **Refresh map** checks your sign-in. If the check fails, the Survey log keeps the last confirmed account name and time. The atlas shows location previews. Travel and scouting are unavailable.
+
 ## 2026-12-03 — Map location cards and living map icons (Godot client)
 
 - **Map** now starts with a **Survey log**: when the server last confirmed your account and who is signed in.

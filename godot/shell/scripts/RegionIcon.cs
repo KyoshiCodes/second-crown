@@ -55,13 +55,13 @@ public partial class RegionIcon : Control
     private static readonly Color Rock = new(0.78f, 0.80f, 0.86f);
     private static readonly Color FarRock = new(0.46f, 0.50f, 0.58f);
     private static readonly Color Snow = new(0.98f, 0.99f, 1.00f);
-    private static readonly Color Ridge = new(0.28f, 0.29f, 0.35f);
+    private static readonly Color Ridge = new(0.24f, 0.25f, 0.32f);
     private static readonly Color Sea = new(0.50f, 0.80f, 0.92f);
     private static readonly Color Sand = new(0.92f, 0.82f, 0.60f);
     private static readonly Color Hull = new(0.34f, 0.22f, 0.14f);
     private static readonly Color Sail = new(0.96f, 0.93f, 0.85f);
     private static readonly Color Pool = new(0.62f, 0.80f, 0.72f);
-    private static readonly Color Pad = new(0.20f, 0.38f, 0.22f);
+    private static readonly Color Pad = new(0.14f, 0.29f, 0.17f);
     private static readonly Color Reed = new(0.56f, 0.74f, 0.40f);
     private static readonly Color Cattail = new(0.58f, 0.38f, 0.22f);
 
@@ -71,7 +71,7 @@ public partial class RegionIcon : Control
         RegionKind.Forest => Canopy, RegionKind.Hills => Sage, RegionKind.Mountain => Rock,
         RegionKind.Coast => Sea, RegionKind.Marsh => Pool, _ => Stone,
     };
-    /// <summary>The icon's accent (gold trim, trunk, trail, ridge line, boat hull or lily pads), held at 3:1 against
+    /// <summary>The icon's accent (gold trim, trunk, trail, ridge line, boat hull or lily pads), held at 4.5:1 against
     /// the colour it sits on (<see cref="AccentBackgroundColor"/>).</summary>
     public Color AccentColor => Kind switch
     {
@@ -103,7 +103,7 @@ public partial class RegionIcon : Control
         if (!IsVisibleInTree()) return;
         float dt = SceneBackdrop.MotionStep(ref _motionElapsed, delta);
         if (dt == 0f) return;
-        _time += dt;
+        _time += dt * 0.65f;
         QueueRedraw();
     }
 
@@ -281,17 +281,17 @@ public partial class RegionIcon : Control
         Poly(Rock, new(0.36f, 0.366f), new(0.39f, 0.33f), new(0.42f, 0.366f));
         Poly(Rock, new(0.44f, 0.366f), new(0.47f, 0.335f), new(0.50f, 0.366f));
 
-        // The ridge: a dark line down the face, always solid.
-        var ridge = new[] { U(0.425f, 0.36f), U(0.38f, 0.50f), U(0.43f, 0.64f), U(0.35f, 0.84f) };
-        DrawPolyline(ridge, Ridge, Mathf.Max(2f, 0.05f * S), true);
-
-        // Glint on the snow and a mist band drifting across the slopes (decorative, faded).
+        // Glint on the snow and a faint mist band under the ridge.
         float g = 0.5f + 0.5f * Mathf.Sin(_time * 1.3f);
-        DrawCircle(U(0.43f, 0.27f), Mathf.Max(0.8f, 0.024f * S), new Color(1f, 1f, 1f, 0.15f + 0.35f * g), antialiased: true);
+        DrawCircle(U(0.43f, 0.27f), Mathf.Max(0.8f, 0.024f * S), new Color(1f, 1f, 1f, 0.12f + 0.18f * g), antialiased: true);
         float m = Frac(_time * 0.05f);
-        var mist = new Color(0.94f, 0.95f, 0.98f, 0.16f * Mathf.Sin(m * Mathf.Pi));
+        var mist = new Color(0.94f, 0.95f, 0.98f, 0.09f * Mathf.Sin(m * Mathf.Pi));
         for (int i = 0; i < 3; i++)
             DrawCircle(U(0.08f + m * 0.70f + i * 0.08f, 0.66f + (i == 1 ? -0.02f : 0f)), 0.06f * S, mist, antialiased: true);
+
+        // Keep the dark ridge legible as the mist moves beneath it.
+        var ridge = new[] { U(0.425f, 0.36f), U(0.38f, 0.50f), U(0.43f, 0.64f), U(0.35f, 0.84f) };
+        DrawPolyline(ridge, Ridge, Mathf.Max(2f, 0.05f * S), true);
     }
 
     /// <summary>An aqua sea with rolling foam lines; a dark-hulled boat bobs under an ivory sail beside a sand spit.</summary>
@@ -308,7 +308,7 @@ public partial class RegionIcon : Control
         // The sea: always solid.
         Box(Sea, 0.10f, 0.50f, 0.80f, 0.36f);
 
-        // Foam lines roll sideways across the water and fade at the ends.
+        // Low-contrast foam lines roll sideways across the water.
         float lw = Mathf.Max(1f, 0.026f * S);
         for (int row = 0; row < 2; row++)
         {
@@ -317,9 +317,9 @@ public partial class RegionIcon : Control
             for (int i = 0; i < pts.Length; i++)
             {
                 float t = i / (float)(pts.Length - 1);
-                pts[i] = U(0.14f + t * 0.72f, y + Mathf.Sin(t * Mathf.Pi * 3f - _time * 1.4f + row * 1.7f) * 0.012f);
+                pts[i] = U(0.14f + t * 0.72f, y + Mathf.Sin(t * Mathf.Pi * 3f - _time * 1.4f + row * 1.7f) * 0.009f);
             }
-            DrawPolyline(pts, new Color(0.92f, 0.98f, 1f, 0.32f + 0.10f * Mathf.Sin(_time + row)), lw, true);
+            DrawPolyline(pts, new Color(0.92f, 0.98f, 1f, 0.22f), lw, true);
         }
 
         // Sand spit: a low dome along the lower left of the water.
@@ -333,7 +333,7 @@ public partial class RegionIcon : Control
         DrawColoredPolygon(sand, Sand);
 
         // The boat bobs as one: mast, ivory sail and a dark hull, always solid.
-        float bob = Mathf.Sin(_time * 1.2f) * 0.014f;
+        float bob = Mathf.Sin(_time * 1.2f) * 0.009f;
         DrawLine(U(0.64f, 0.58f + bob), U(0.64f, 0.26f + bob), Hull, Mathf.Max(1.5f, 0.03f * S), true);
         Poly(Sail, new(0.655f, 0.28f + bob), new(0.80f, 0.54f + bob), new(0.655f, 0.54f + bob));
         Poly(Sail, new(0.625f, 0.34f + bob), new(0.625f, 0.54f + bob), new(0.52f, 0.54f + bob));
@@ -353,20 +353,19 @@ public partial class RegionIcon : Control
         }
         DrawColoredPolygon(pool, Pool);
 
-        // A ripple ring widens and fades on the water.
+        // The ripple eases in and out, including at the start of the loop.
         float r = Frac(_time * 0.22f);
         DrawArc(U(0.36f, 0.72f), (0.03f + r * 0.08f) * S, 0f, Mathf.Tau, 18,
-            new Color(1f, 1f, 1f, 0.40f * (1f - r)), Mathf.Max(1f, 0.018f * S), true);
+            new Color(1f, 1f, 1f, 0.22f * Mathf.Sin(r * Mathf.Pi)), Mathf.Max(1f, 0.018f * S), true);
 
         // Lily pads: deep green discs with a pool-coloured notch, bobbing gently. Always solid.
-        (float x, float y, float rad, float phase)[] pads = { (0.58f, 0.66f, 0.075f, 0f), (0.70f, 0.75f, 0.06f, 1.7f), (0.46f, 0.78f, 0.055f, 3.1f) };
+        (float x, float y, float rad, float phase)[] pads = { (0.58f, 0.66f, 0.075f, 0f), (0.69f, 0.735f, 0.06f, 1.7f), (0.46f, 0.78f, 0.055f, 3.1f) };
         foreach (var (x, y, rad, phase) in pads)
         {
-            float dy = Mathf.Sin(_time * 0.9f + phase) * 0.008f;
+            float dy = Mathf.Sin(_time * 0.9f + phase) * 0.005f;
             DrawCircle(U(x, y + dy), rad * S, Pad, antialiased: true);
-            float n = phase + _time * 0.15f;
-            Poly(Pool, new(x, y + dy), new(x + Mathf.Cos(n) * rad * 1.2f, y + dy + Mathf.Sin(n) * rad * 1.2f),
-                new(x + Mathf.Cos(n + 0.6f) * rad * 1.2f, y + dy + Mathf.Sin(n + 0.6f) * rad * 1.2f));
+            Poly(Pool, new(x, y + dy), new(x + Mathf.Cos(phase) * rad * 1.2f, y + dy + Mathf.Sin(phase) * rad * 1.2f),
+                new(x + Mathf.Cos(phase + 0.6f) * rad * 1.2f, y + dy + Mathf.Sin(phase + 0.6f) * rad * 1.2f));
         }
 
         // Reeds on the left bank sway in the wind; their cattail heads move with them.
@@ -384,8 +383,8 @@ public partial class RegionIcon : Control
 
         // A soft marsh light drifts over the water and fades.
         float w = Frac(_time * 0.06f);
-        DrawCircle(U(0.40f + w * 0.36f, 0.42f + Mathf.Sin(_time * 1.1f) * 0.04f), Mathf.Max(1f, 0.03f * S),
-            new Color(0.86f, 0.96f, 0.62f, 0.30f * Mathf.Sin(w * Mathf.Pi)), antialiased: true);
+        DrawCircle(U(0.40f + w * 0.36f, 0.42f + Mathf.Sin(_time * 1.1f) * 0.025f), Mathf.Max(1f, 0.03f * S),
+            new Color(0.86f, 0.96f, 0.62f, 0.19f * Mathf.Sin(w * Mathf.Pi)), antialiased: true);
     }
 
     private void Dome(Color color, float x0, float x1, float baseY, float height)

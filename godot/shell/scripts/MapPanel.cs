@@ -7,13 +7,12 @@ namespace SecondCrownShell;
 /// <summary>
 /// Map: a Survey log card (last confirmed time, who is signed in and a green "Refresh map" button), then a realm atlas
 /// of location cards. Each card shows a living <see cref="RegionIcon"/> (hold, forest, hills, mountain, coast or
-/// marsh), a gold title with its location type chip, a short description, a "Found here" inset and a status line.
+/// marsh), a gold title with its location type chip, a short description, a location features inset and a status line.
 ///
 /// The server has no map route yet, so Refresh map (here and in the bottom bar) is the read-only <c>GET /me</c> with
-/// the login token (<see cref="AppShell.RefreshMap"/>, <see cref="MapView"/>). The log says it is waiting and nothing on
-/// the panel changes until the shell applies a confirmed reply for this account; a refused or failed read keeps the
-/// last confirmed check and says why. Titles, types, descriptions and finds are fixed preview text: none of it comes
-/// from or goes to the server, and the status line never claims a location is explored or owned.
+/// the login token (<see cref="AppShell.RefreshMap"/>, <see cref="MapView"/>). The log shows pending and failure
+/// feedback separately from the confirmed account check. Titles, types, descriptions and features are fixed preview
+/// text. The status line indicates whether the account was confirmed.
 /// </summary>
 public partial class MapPanel : ShellPanel
 {
@@ -50,7 +49,7 @@ public partial class MapPanel : ShellPanel
     private PanelContainer _readFeedback;
 
     public override string Title => "Map";
-    public override string Subtitle => "Preview the lands around your hold.";
+    public override string Subtitle => "Locations around your hold.";
 
     protected override void Build()
     {
@@ -94,7 +93,7 @@ public partial class MapPanel : ShellPanel
         board.Name = "MapBoard";
         board.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         page.AddChild(board);
-        boardBody.AddChild(ShellTheme.Text("Region travel and scouting are unavailable in the shell.", wrap: true));
+        boardBody.AddChild(ShellTheme.Text("Location previews. Travel and scouting are unavailable.", wrap: true));
         var grid = new GridContainer { Name = "MapGrid", Columns = Columns, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         grid.AddThemeConstantOverride("h_separation", 10);
         grid.AddThemeConstantOverride("v_separation", 10);
@@ -109,7 +108,7 @@ public partial class MapPanel : ShellPanel
         }
     }
 
-    /// <summary>One location card: a living icon, a gold title with its type chip, the description, a "found here"
+    /// <summary>One location card: a living icon, a gold title with its type chip, the description, a location features
     /// inset and the status line (which <see cref="OnViewChanged"/> fills from the confirmed check).</summary>
     public static Control RegionCard(RegionSlot r, string account, Func<ShellMode> mode)
     {
@@ -142,7 +141,7 @@ public partial class MapPanel : ShellPanel
         var findsInset = new PanelContainer { Name = "RegionFindsInset_" + r.Id, ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Ignore };
         var findsCol = ShellTheme.Column(0);
         findsCol.MouseFilter = MouseFilterEnum.Ignore;
-        var findsLabel = ShellTheme.Text("FOUND HERE", "Caption");
+        var findsLabel = ShellTheme.Text("Location features", "FieldLabel");
         findsLabel.MouseFilter = MouseFilterEnum.Ignore;
         findsCol.AddChild(findsLabel);
         var finds = ShellTheme.Text(r.Finds, "HudValue", wrap: true);
@@ -154,7 +153,7 @@ public partial class MapPanel : ShellPanel
         status.Name = "RegionStatus_" + r.Id;
         col.AddChild(status);
         foreach (var l in new Control[] { title, type, blurb, finds, status }) l.MouseFilter = MouseFilterEnum.Ignore;
-        card.TooltipText = $"{r.Title} · {r.Type}\n{r.Blurb}\nFound here · {r.Finds}";
+        card.TooltipText = $"{r.Title} · {r.Type}\n{r.Blurb}\nLocation features · {r.Finds}";
         return card;
     }
 
@@ -172,10 +171,10 @@ public partial class MapPanel : ShellPanel
         var v = Shell.Map;
         _refresh.Disabled = Shell.Busy;
         _refresh.Text = Shell.MapRefreshing ? "Refreshing…" : "Refresh map";
-        _confirmed.Text = v.HasView ? $"Last confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}" : "Awaiting server confirmation";
+        _confirmed.Text = v.HasView ? $"Account confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)}" : "Account awaiting confirmation";
         _summary.Text = v.HasView
             ? $"Signed in as {v.AccountName}"
-            : "Refresh to confirm which account is signed in.";
+            : "Refresh map checks your sign-in.";
         foreach (var label in _status.Values)
             label.Text = v.HasView ? StatusPreview : StatusUnconfirmed;
 

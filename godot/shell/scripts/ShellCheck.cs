@@ -1375,7 +1375,7 @@ public partial class ShellCheck : Node
         bool StatusLines(string text) => MapPanel.Regions.All(r =>
             shell.FindChild("RegionStatus_" + r.Id, recursive: true, owned: false) is Label { Text: var t } && t == text);
         Expect(_app.Backdrop.Scene == BackdropScene.Skills && !shell.Map.HasView && !shell.Busy &&
-            _app.Api.RequestsStarted == requests && line.Text == "Awaiting server confirmation" && CardsUnchanged() &&
+            _app.Api.RequestsStarted == requests && line.Text == "Account awaiting confirmation" && CardsUnchanged() &&
             StatusLines(MapPanel.StatusUnconfirmed) &&
             shell.FindChild("MapRefresh", recursive: true, owned: false) is Button { Text: "Refresh map" } &&
             shell.FindChild("Refresh", recursive: true, owned: false) is Button { Text: "Refresh map" },
@@ -1388,7 +1388,7 @@ public partial class ShellCheck : Node
 
         Click(shell, "MapRefresh");
         Expect(shell.MapRefreshing && !shell.Map.HasView && _app.Api.RequestsStarted == requests + 1 &&
-            line.Text == "Awaiting server confirmation" && CardsUnchanged() && StatusLines(MapPanel.StatusUnconfirmed) &&
+            line.Text == "Account awaiting confirmation" && CardsUnchanged() && StatusLines(MapPanel.StatusUnconfirmed) &&
             shell.FindChild("MapRefresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refreshing…" } &&
             shell.FindChild("MapReadStatus", recursive: true, owned: false) is Label { Text: "Checking your account…" } waiting &&
             waiting.IsVisibleInTree() &&
@@ -1397,7 +1397,7 @@ public partial class ShellCheck : Node
         await WaitForIdle(shell);
         Expect(shell.LastMapRead is { IsOk: true, ServerDateMs: > 0 } reply && shell.Map.HasView &&
             ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Map.AccountName == _app.Session.Name &&
-            line.Text == $"Last confirmed at {ShellTheme.Clock(reply.ServerDateMs)}" &&
+            line.Text == $"Account confirmed at {ShellTheme.Clock(reply.ServerDateMs)}" &&
             account.Text == $"Signed in as {shell.Map.AccountName}" && !feedback.IsVisibleInTree() &&
             CardsUnchanged() && StatusLines(MapPanel.StatusPreview),
             "the same-account reply updates the survey log and card status lines and keeps the location text");
@@ -1434,10 +1434,14 @@ public partial class ShellCheck : Node
             account.Text == confirmedAccount && CardsUnchanged() && StatusLines(MapPanel.StatusPreview) &&
             _app.Api.RequestsStarted == requests + 1,
             "changing style during the Map retry sends no request and keeps the last confirmation");
+        Click(shell, "Navhome");
         await WaitForIdle(shell);
         _app.ApplyMode(startingStyle);
+        Expect(shell.Current is HomePanel && shell.View.ConfirmedAtMs == research && _app.Api.RequestsStarted == requests + 1,
+            "the Map reply completes while Home is open without changing the Home snapshot or sending another read");
+        Click(shell, "Navmap");
         Expect(shell.LastMapRead is { IsOk: true } retry && shell.Map.ConfirmedAtMs > confirmed &&
-            shell.Map.ConfirmedAtMs == retry.ServerDateMs && line.Text == $"Last confirmed at {ShellTheme.Clock(retry.ServerDateMs)}" &&
+            shell.Map.ConfirmedAtMs == retry.ServerDateMs && line.Text == $"Account confirmed at {ShellTheme.Clock(retry.ServerDateMs)}" &&
             account.Text == confirmedAccount && CardsUnchanged() && StatusLines(MapPanel.StatusPreview) && !feedback.IsVisibleInTree(),
             "a confirmed footer retry advances the server time and clears the outage while reusing the location cards");
         string latestLine = line.Text;
@@ -1480,6 +1484,7 @@ public partial class ShellCheck : Node
             type.IsVisibleInTree() &&
             shell.FindChild("RegionBlurb_" + r.Id, recursive: true, owned: false) is Label blurb && blurb.Text == r.Blurb &&
             shell.FindChild("RegionFinds_" + r.Id, recursive: true, owned: false) is Label finds && finds.Text == r.Finds &&
+            finds.GetParent().GetChild(0) is Label { Text: "Location features" } &&
             shell.FindChild("RegionStatus_" + r.Id, recursive: true, owned: false) is Label line &&
             (line.Text == MapPanel.StatusUnconfirmed || line.Text == MapPanel.StatusPreview) &&
             shell.FindChild("RegionIcon_" + r.Id, recursive: true, owned: false) is RegionIcon icon && icon.IsVisibleInTree() &&
@@ -2162,12 +2167,12 @@ public partial class ShellCheck : Node
                         }
                         Expect(mapScroll.GetGlobalRect().Grow(1f).Encloses(regionCard.GetGlobalRect()), $"{r.Title} card is fully shown ({style})");
                         ExpectReadable(shell, "Region_" + r.Id, $"{r.Title} location card ({style})");
-                        ExpectReadable(shell, "RegionFindsInset_" + r.Id, $"{r.Title} found-here inset ({style})", inset: 4f);
+                        ExpectReadable(shell, "RegionFindsInset_" + r.Id, $"{r.Title} features inset ({style})", inset: 4f);
                         if (shell.FindChild("RegionIcon_" + r.Id, recursive: true, owned: false) is RegionIcon icon)
                         {
                             ExpectReadableMark(icon, icon.KeyColor, icon.WellColor, $"{r.Title} {r.Icon} icon ({style})");
                             string accent = icon.AccentOnKey ? $"{r.Title} accent against its key mark" : $"{r.Title} icon accent";
-                            ExpectReadableMark(icon, icon.AccentColor, icon.AccentBackgroundColor, $"{accent} ({style})", minimumContrast: 3f);
+                            ExpectReadableMark(icon, icon.AccentColor, icon.AccentBackgroundColor, $"{accent} ({style})", minimumContrast: 4.5f);
                         }
                         else Expect(false, $"{r.Title} region icon ({style}): nothing rendered to measure");
                     }

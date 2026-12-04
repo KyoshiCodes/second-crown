@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-03 — Godot shell Map contrast and refresh feedback
+
+- The six atlas cards use a larger **Location features** heading. The mountain ridge and marsh lily pads have more contrast, and the water, mist and boat move more gently.
+- The **Survey log** labels its timestamp **Account confirmed at**. Both **Refresh map** controls use the login Bearer token. Pending or failed reads retain the previous account confirmation, and a dated reply for the same account clears the failure. The locations stay fixed previews.
+- The windowed check covers a style switch and navigation to Home during a pending retry. It verifies that the Map reply updates the Survey log without publishing a new Home snapshot, and checks the six cards and icons in both styles.
+- Godot 4.7.2 passed all 991 windowed checks against local Node. Location features insets measured 9.4:1 in Day and 10.4:1 in Snowy night. The ridge measured 5.4:1 and the lily pads 4.8:1 in both styles. The legacy web entry returned HTTP 200, and the server logged zero unexpected errors.
+
 ## 2026-12-03 — Godot shell Map location cards and living map icons
 
 - **Survey log** (`godot/shell/scripts/MapPanel.cs`). The old **Account check** card is now a **Survey log**: **Last confirmed at**, **Signed in as …**, a green **Refresh map** button and a separate pending/error inset (**Checking your account…**, **Refresh unavailable. … Showing the last confirmed account and time.**). The footer button reads **Refresh map** on this panel. The panel now scrolls.

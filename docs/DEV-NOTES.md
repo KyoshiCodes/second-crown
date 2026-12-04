@@ -1,3 +1,9 @@
+## 2026-12-03 — Shell Map contrast and refresh feedback
+
+- `RegionFindsInset_<id>` uses the larger `FieldLabel` style for **Location features**. The Survey log renders **Account confirmed at** from `MapView.ConfirmedAtMs`. Refresh still calls read-only `GET /me` with the Bearer token and applies a dated reply for the same account via `MapView.Apply`.
+- `RegionIcon` slows the loops while keeping the redraw cap. Mist sits beneath the darker ridge line. Coast foam and boat motion are subtler. Marsh ripples ease in and out and the darker lily pads keep a fixed notch direction.
+- `ShellCheck.Map` verifies a confirmed retry after switching styles and leaving Map for Home. The style pass measures card and inset contrast, plus every icon's main mark and accent at 4.5:1 against the relevant background.
+
 ## 2026-12-03 — Shell Map location cards and living map icons
 
 - **Panel.** `MapPanel` mirrors `EventsPanel`: `MapScroll` > page column, `MapStatus` (**Survey log**) with `MapConfirmed` (`HudValue`), `MapSummary`, `MapRefresh` (`Primary`, **Refreshing…** while pending) and `MapReadFeedback` (`Chip` pending, `ErrorBox` failure) > `MapReadStatus`; `MapBoard` (**Realm atlas**) > `MapGrid` (3 columns). `RegionSlot` is now `(Id, Title, Type, Blurb, Finds, RegionKind Icon)`, six fixed slots. Card nodes: `Region_<id>`, `RegionIcon_<id>`, `RegionTitle_<id>`, `RegionTypeChip_<id>` > `RegionType_<id>`, `RegionBlurb_<id>`, `RegionFindsInset_<id>` > `RegionFinds_<id>`, `RegionStatus_<id>` (`StatusUnconfirmed` / `StatusPreview`, driven by `MapView.HasView`). Note `RegionStatus_<id>` used to hold the fixed description; that text is now `RegionBlurb_<id>`.

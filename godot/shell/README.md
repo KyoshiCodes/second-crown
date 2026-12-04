@@ -211,15 +211,15 @@ pale marks, and the harvest tie at 3:1 against the wheat, in both styles.
 | Hold | Pale stone keep with a gate, a framed gold window and a gold pennant | The pennant moves gently and faint smoke rises behind the left tower |
 | Forest | Broad green tree on a light wooden trunk | The canopy sways slightly while a dim gold leaf drifts down |
 | Hills | Two sage hills with a dark trail across the front hill | Grass tufts sway while a faint cloud and a gliding bird drift across the sky |
-| Mountain | Pale rock peak with a snowcap and a dark ridge line before a far slate peak | Mist drifts across the slopes, a glint pulses on the snow and a faint bird circles |
-| Coast | Aqua sea beside a sand spit, with a dark-hulled boat under an ivory sail | Foam lines roll across the water, the boat bobs and a faint gull glides |
-| Marsh | Pale green pool with deep green lily pads and cattail reeds | The pads bob, a ripple widens, the reeds sway and a soft marsh light drifts |
+| Mountain | Pale rock peak with a snowcap and a dark ridge line before a far slate peak | Faint mist drifts beneath the ridge while a bird circles |
+| Coast | Aqua sea beside a sand spit, with a dark-hulled boat under an ivory sail | Dim foam moves across the water and the boat barely bobs |
+| Marsh | Pale green pool with dark, notched lily pads and cattail reeds | The ripple eases in and out, the reeds sway and a faint marsh light drifts |
 
 The main mark (stone, canopy, front hill, peak rock, sea or pool) and the accent (pennant and window, trunk, trail,
 ridge, hull or lily pads) stay opaque in both styles. Smoke, leaf, cloud, birds, mist, foam, ripple and marsh light
 fade. Each icon's loop is staggered by the signed-in account ID (from the login token) plus the location ID. Snowy
 night adds one faint flake near the well's edge. Icons redraw at most 30 times per second, pause while Map is hidden
-and send no requests. The self-check holds the main mark to 4.5:1 against the well and accents to 3:1 against what
+and send no requests. The self-check holds the main mark to 4.5:1 against the well and accents to 4.5:1 against what
 they sit on: the well for Hold and Forest, the key mark for Hills, Mountain, Coast and Marsh.
 
 ## Living skill icons
@@ -385,9 +385,9 @@ Confirming clears the saved account and token and leaves the server address and 
   Live events are unavailable, and the cards show fixed timing examples.
 - **Map** under **Realm** (forest backdrop) opens with a **Survey log** above a **Realm atlas** of six preview
   location cards (**The Hold**, **Greenwood**, **Barrow Hills**, **Greyspire**, **Saltmere Coast**, **Mirefen**),
-  each with a living map icon, a gold title and type chip above a description, a **Found here** inset and a status
+  each with a living map icon, a gold title and type chip above a description, a **Location features** inset and a status
   line. **Refresh map** in the log or footer sends the login Bearer token on read-only `GET /me`. HTTP 200 with the
-  same account ID, a nonblank name and the server's HTTP `Date` confirms the log and moves each status line from
+  same account ID, a nonblank name and the server's HTTP `Date` updates **Account confirmed at** and moves each status line from
   **Account unconfirmed** to **Preview only**. The pending status reads **Checking your account…**. Pending and failed
   reads retain the last confirmed name and time. A confirmed retry clears the feedback, and a 401 returns to sign-in.
   Region travel and scouting are unavailable; live regions await a server map route.
@@ -451,8 +451,8 @@ the map destination in both styles, alongside the outage feedback and redraw cap
 **Refresh events** controls, retention during pending and failed reads, and a style switch during a confirmed retry.
 It measures the six cards, timing insets, omen marks and details, outage feedback and redraw cap in both styles.
 For Map it checks the first view, both **Refresh map** controls, retention during pending and failed reads, a
-style switch during a confirmed retry, and other panel confirmations. It checks the sidebar and footer at 1280×720,
-brings each location card into view and measures the card, found-here inset, icon marks and accents, outage feedback
+style switch and navigation to Home during a retry, and other panel confirmations. It checks the sidebar and footer at 1280×720,
+brings each location card into view and measures the card, features inset, icon marks and accents, outage feedback
 and redraw cap in both styles. For Settings it checks the initial
 summary, confirmed refresh, outage retention and recovery, and a locally saved style switch during a pending check.
 It measures the active-style controls and confirmation row in both styles and covers both Log out entry points,
