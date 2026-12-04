@@ -239,8 +239,8 @@ used on the same account at the same time. Nothing in `packages/app`, `packages/
 | Reply | What Guild roster shows |
 | --- | --- |
 | before any confirmed read | **Roster not loaded yet. Press Load roster to read your guild's members.** |
-| `"guild": null` | **You are not in a guild yet, so there is no roster to show.** |
-| a roster that lists your account | **Aster · 3 members · 1 online · confirmed at HH:MM:SS**, then one row per member: name (**(you)** on yours), rank (**Guild Master**, **Officer**, **Member**), and a dot + **Online** / **Away** when `online` was sent |
+| `"guild": null` | **You are not in a guild yet. Join or found a guild, then press Load roster to see your guildmates here.** |
+| a roster that lists your account | **Aster · 3 members · 1 online · confirmed at HH:MM:SS**, then one row per member: wrapped name (**(you)** on yours), rank (**Guild Master**, **Officer**, **Member**), and a dot + right-aligned **Online** / **Away** (`Dim` contrast-verified) when `online` was sent |
 | `404` / web page (older server), no `guild` key, a row without `id` or `name`, a blank guild name, or a roster without your account | **Guild roster not available from this server yet.** |
 | outage, timeout, `5xx` (including `503`) | the last confirmed list stays, with the reason in red underneath |
 

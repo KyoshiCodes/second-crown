@@ -1,3 +1,8 @@
+## 2026-12-04 — Server + shell: read-only guild roster polish
+
+- **`GuildPanel.cs` / `ShellCheck.cs`.** Softened the `guild: null` message in `ShowRoster()`, enabled `wrap: true` on `RosterMemberName_*`, and switched `Away` in `MemberRow` from `Caption` to `Dim` with `HorizontalAlignment.Right`. `ShellCheck.GuildRoster` asserts the updated prompt, autowrap, and `Good`/`Dim` status variation. `SHELL CHECK ok 1048/1048` on port 8790 (0 server errors).
+- **`server/guildservice.test.mjs`.** `rosterOf` test also asserts defensive copying of `members` and zero `svc.notices()` side effects. `npm run test:server`: 224 passed, 1 skipped.
+
 ## 2026-12-04 — Server + shell: read-only guild roster (`GET /guild`)
 
 - **`server/guildservice.mjs`.** New private `ownGuild(accountId)` (`undefined` when `guild.json` is unavailable or the name is blank, `null` for no guild / blank id / non-member, else `{ name }`) and `seenRecently(id, now)` (presence within `ONLINE_WINDOW_MS`). `membershipOf` now uses both (same results as before). New `api.rosterOf(accountId)` → `{ name, members: [{ id, name, rank, online }] }`, `online` omitted from every row when `presence.unavailableReason` is set. Pure read: no `advance()`, `touch()`, `withNotices()` or store write.

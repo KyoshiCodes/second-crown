@@ -400,6 +400,10 @@ test("rosterOf: GET /guild roster is read-only", () => {
   assert.equal(guildStore.writes, writes);
   assert.equal(presenceStore.writes, presenceWrites);
   assert.equal(svc.rosterOf("me").members.length, svc.membershipOf("me").members, "roster length matches the /me count");
+  const copy = svc.rosterOf("me");
+  copy.members.pop();
+  assert.equal(svc.rosterOf("me").members.length, 3, "rosterOf returns a fresh copy");
+  assert.deepEqual(svc.notices(), [], "rosterOf marks or creates no notices");
   assert.equal(make().rosterOf("me").members.length, 3, "survives a restart");
   assert.equal(setup({ guildText: "not json" }).svc.rosterOf("me"), undefined, "unreadable guild.json: unavailable");
   const badPresence = setup({ guildText: guildStore.text, presenceText: "not json" }).svc;

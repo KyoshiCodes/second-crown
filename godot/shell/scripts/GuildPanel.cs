@@ -238,7 +238,7 @@ public partial class GuildPanel : ShellPanel
         _loadRoster.Text = Shell.RosterRefreshing ? "Loading…" : "Load roster";
         _rosterLine.Text = !r.HasView ? "Roster not loaded yet. Press Load roster to read your guild's members."
             : !r.Known ? RosterView.NotAvailable + "."
-            : !r.InGuild ? "You are not in a guild yet, so there is no roster to show."
+            : !r.InGuild ? "You are not in a guild yet. Join or found a guild, then press Load roster to see your guildmates here."
             : $"{r.Line} · confirmed at {ShellTheme.Clock(r.ConfirmedAtMs)}";
         _rosterLine.ThemeTypeVariation = r.HasView && r.InGuild ? "" : "Dim";
         _rosterLine.TooltipText = r.HasView
@@ -278,7 +278,7 @@ public partial class GuildPanel : ShellPanel
             dot.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             line.AddChild(dot);
         }
-        var name = ShellTheme.Text(m.IsYou ? m.Name + " (you)" : m.Name, "Subheading");
+        var name = ShellTheme.Text(m.IsYou ? m.Name + " (you)" : m.Name, "Subheading", wrap: true);
         name.Name = "RosterMemberName_" + index;
         name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         line.AddChild(name);
@@ -287,9 +287,10 @@ public partial class GuildPanel : ShellPanel
         line.AddChild(rank);
         if (m.Online is bool seen)
         {
-            var status = ShellTheme.Text(seen ? "Online" : "Away", seen ? "Good" : "Caption");
+            var status = ShellTheme.Text(seen ? "Online" : "Away", seen ? "Good" : "Dim");
             status.Name = "RosterMemberStatus_" + index;
             status.CustomMinimumSize = new Vector2(56f, 0f);
+            status.HorizontalAlignment = HorizontalAlignment.Right;
             line.AddChild(status);
         }
         foreach (var c in line.GetChildren()) if (c is Control ctl) ctl.MouseFilter = MouseFilterEnum.Ignore;

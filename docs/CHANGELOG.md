@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-04 — Read-only guild roster polish (`GET /guild` + Guild roster list)
+
+- **Roster readability & fallback.** `GuildPanel.cs` now shows **You are not in a guild yet. Join or found a guild, then press Load roster to see your guildmates here.** for `"guild": null`, enables `wrap: true` on `RosterMemberName_*` for long names, and renders **Away** with contrast-verified `Dim` and right alignment in both **Day** and **Snowy night**.
+- **Route safety & checks.** Added defensive-copy and zero-notices assertions to `rosterOf` in `server/guildservice.test.mjs`, and added `RosterMemberName_*` autowrap and `RosterMemberStatus_*` variation checks in `ShellCheck.cs`. Confirmed **Guild roster** = **Ready** (`7 of 8 ready · 1 need a server change`). `npm run test:server` passed (224 passed, 1 skipped); `dotnet build` passed (0 warnings, 0 errors); Godot 4.7.2 `SHELL CHECK ok 1048/1048` passed against local Node on port 8790 (0 server errors). `packages/*`, `godot/buildings/`, and `godot/core/` remain untouched.
+
 ## 2026-12-04 — Read-only guild roster: `GET /guild` + Guild roster list (server + Godot shell)
 
 - **Route.** New `GET /guild` (login token, `Authorization: Bearer`) returns `{ "guild": null }` when the token's account is in no guild, else `{ "guild": { "name", "members": [ { "id", "name", "rank", "online" } ] } }` in guild order. `online` is true when guild presence saw that member in the last 5 minutes (`ONLINE_WINDOW_MS`, the same window as `GET /me`) and is left out of every row when `presence.json` failed to load. `401` without a valid token; `503 { error }` when `guild.json` is not loaded. Sent with `Cache-Control: no-store` and the usual HTTP `Date`.

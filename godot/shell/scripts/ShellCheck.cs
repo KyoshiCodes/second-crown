@@ -1213,8 +1213,13 @@ public partial class ShellCheck : Node
         Expect(shell.LastRosterRead is { ServerDateMs: > 0 } reply && r.HasView && r.ConfirmedAtMs == reply.ServerDateMs &&
             _app.Api.RequestsStarted == requests + 1 && shell.Guild.ConfirmedAtMs == guild && shell.Link.Route == "GET /guild" &&
             list.GetChildCount() == r.Members.Count && load is { Disabled: false, Text: "Load roster" } &&
-            (r.InGuild ? line.Text.StartsWith(r.Line, StringComparison.Ordinal) && r.Members.Count(m => m.IsYou) == 1
-                : r.Known ? line.Text.StartsWith("You are not in a guild yet", StringComparison.Ordinal)
+            (r.InGuild ? line.Text.StartsWith(r.Line, StringComparison.Ordinal) && r.Members.Count(m => m.IsYou) == 1 &&
+                Enumerable.Range(0, r.Members.Count).All(i =>
+                    list.FindChild("RosterMemberName_" + i, recursive: true, owned: false) is Label { AutowrapMode: not TextServer.AutowrapMode.Off } &&
+                    (r.Members[i].Online is not bool ||
+                        (list.FindChild("RosterMemberStatus_" + i, recursive: true, owned: false) is Label st &&
+                         (st.ThemeTypeVariation == "Good" || st.ThemeTypeVariation == "Dim"))))
+                : r.Known ? line.Text.StartsWith("You are not in a guild yet.", StringComparison.Ordinal)
                 : line.Text == RosterView.NotAvailable + "."),
             "a confirmed GET /guild reply fills the roster (or says not in a guild / not available) and leaves the sign-in check alone");
         bool replyHasGuild = shell.LastRosterRead?.Body?.ContainsKey("guild") == true;

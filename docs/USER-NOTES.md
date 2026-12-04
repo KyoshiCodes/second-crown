@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Guild roster readability polish (Godot client)
+
+- When you are not in a guild yet, **Guild roster** now gives a friendlier prompt to join or found a guild and press **Load roster**.
+- Member names wrap cleanly and **Online** / **Away** labels align neatly in both **Day** and **Snowy night**.
+
 ## 2026-12-04 — Guild roster (Godot client)
 
 - On **Guild**, press **Load roster** in the new **Guild roster** card to see your guild's members: name, rank, and whether each one was active in the last 5 minutes (**Online** / **Away**). You are marked **(you)**.
