@@ -221,6 +221,33 @@ used on the same account at the same time. Nothing in `packages/app`, `packages/
 6. **A switch-over plan.** Announce a date, keep the old web client reachable for a grace period, then retire it in a
    separate, owner-approved change. Until then the banner keeps pointing players to it.
 
+## Guild roster list
+
+**Guild**'s second card, **Guild roster** (`GuildRosterCard`), lists the members of your guild. Text comes from
+`RosterView.cs`; rows are `RosterMember_{i}` inside `GuildRosterList`.
+
+- **Route:** new read-only `GET /guild`, sent with the login token (`Authorization: Bearer`) when you press
+  **Load roster** (`GuildRosterLoad`). **Check sign-in** never sends it. The server reads the roster with
+  `rosterOf` in `server/guildservice.mjs`: it settles no build or raid, does not touch presence ("last seen"), marks no
+  notice read and writes nothing. `POST /api/guild/fetch` is still not used.
+- **Reply:** `{ "guild": null }` (not in a guild) or
+  `{ "guild": { "name": "Aster", "members": [ { "id", "name", "rank", "online" } ] } }`, members in guild order.
+  `online` is true when guild presence saw that member in the last 5 minutes (same window as `GET /me`) and is left
+  out of every row if the server could not load `presence.json`. `401` without a valid token (the shell returns to
+  sign-in); `503 { "error" }` when `guild.json` is not loaded.
+
+| Reply | What Guild roster shows |
+| --- | --- |
+| before any confirmed read | **Roster not loaded yet. Press Load roster to read your guild's members.** |
+| `"guild": null` | **You are not in a guild yet, so there is no roster to show.** |
+| a roster that lists your account | **Aster · 3 members · 1 online · confirmed at HH:MM:SS**, then one row per member: name (**(you)** on yours), rank (**Guild Master**, **Officer**, **Member**), and a dot + **Online** / **Away** when `online` was sent |
+| `404` / web page (older server), no `guild` key, a row without `id` or `name`, a blank guild name, or a roster without your account | **Guild roster not available from this server yet.** |
+| outage, timeout, `5xx` (including `503`) | the last confirmed list stays, with the reason in red underneath |
+
+The list moves only after a dated server reply (HTTP `Date`), checked against the token-confirmed account id. Pending
+reads keep the list and show **Loading the guild roster from the server…**. The role cards below (**Roster preview**)
+stay fixed and are labelled as previews.
+
 ## Multiplayer readiness checklist
 
 **Settings** ends with a **Multiplayer readiness** card (`MultiplayerReadiness` card, `ReadinessInset` dark chip; rows
@@ -236,10 +263,10 @@ used on the same account at the same time. Nothing in `packages/app`, `packages/
 | Board presence + count | **Ready** | Map **Check board** reads the live `GET /board` and matches your row by the token-confirmed account id. |
 | New client banner | **Ready** | Fixed text and **Open old client** on sign-in and Home. |
 | Guild presence indicator | **Ready** | `GET /me` now includes `guild` (2026-12-04), so Guild's presence line lights up automatically after a confirmed reply (login token). |
-| Guild roster | **Needs server change** | Needs a safe read-only guild route (`POST /api/guild/fetch` has side effects). |
+| Guild roster | **Ready** | Guild **Load roster** reads the members from read-only `GET /guild` (2026-12-04) after a confirmed reply (login token). |
 | Discord sign-in | **Needs server change** | Needs a way for `/auth/discord` to hand a login token to the desktop client. |
 
-Under the list: **6 of 8 ready · 2 need a server change**. The checklist is a fixed view of this build: it is built
+Under the list: **7 of 8 ready · 1 need a server change**. The checklist is a fixed view of this build: it is built
 once from constants, never reads a server reply, never sends a request and never changes game data. The self-check
 asserts every row, status, colour and tooltip on open, after a confirmed `GET /me` and after an outage (unchanged each
 time), that opening Settings sends no request, and the card contrast (`7.6:1` Day / `8.3:1` Snowy night card,
@@ -254,7 +281,7 @@ and 5 then need a small shell slice of their own.
 1. **Done (2026-12-04).** **Add `guild` to `GET /me`** (`server/index.mjs`, the `/me` handler). Read the caller's guild from the guild store
    without settling anything and add `"guild": null` (not in a guild) or `"guild": { "name", "members", "online" }`.
    `online` must be ≤ `members`. The shell's `GuildView` already parses exactly this shape; no shell change needed.
-2. **A safe read-only guild route** for the roster, for example `GET /guild` with `Authorization: Bearer`, returning
+2. **Done (2026-12-04): `GET /guild` and the Guild roster list.** **A safe read-only guild route** for the roster, for example `GET /guild` with `Authorization: Bearer`, returning
    `{ name, members: [{ id, name, rank, online }] }` for the token's guild. It must not call the code paths
    `POST /api/guild/fetch` uses to settle builds, settle raids or mark notices read. `401` without a valid token.
    The shell then replaces Guild's roster preview (a small shell slice).
@@ -293,6 +320,7 @@ the token decides the account, so no request body names one.
 | `POST /guest?name=…` | creates a guest account, returns its token | Sign-in: **Play as guest** | in use since the sign-in screen shipped |
 | `GET /me` | read-only account check + optional `guild` summary | Sign-in, saved sign-in, Refresh on **Character, Combat, Skills, Guild, Quests, Events, Map, Settings**, and the **Guild presence** line | answers JSON (`401` without a token; includes `guild` when `guild.json` is loaded) |
 | `POST /api/research/fetch` | read-only stores + research | **Home** (Refresh stores), **Research** (Refresh research), **Inventory** (stores half) | answers JSON (`401` with an invalid token; `{ wire: 1, status: "Ok", … }`) |
+| `GET /guild` | read-only guild roster for the token's account | **Guild** (**Load roster**): **Guild roster** list | new 2026-12-04 (`{ guild: null }` or `{ guild: { name, members } }`; `401` without a token; `503` if `guild.json` is not loaded) |
 | `GET /board` | read-only standings board (top 50) | **Map** (**Check board**): **Board presence** + **Board count** | answers JSON with `{ board: [...] }` (checked 2026-12-04; no token needed, the shell sends it anyway) |
 | `GET /auction` | read-only practice ledger | **Bank** (Refresh ledger), **Inventory** (vault half) | answers JSON (`401` without a token; `403` for guest accounts, by design) |
 | `POST /api/research/start` | writes: starts a tech | **Research** card Start | same route family as fetch |
@@ -307,11 +335,11 @@ have no game route of their own yet: their Refresh is a sign-in check through `G
 
 - `GET /health`: returns `{"ok":true,"discord":true}` on live (server health + Discord config status).
 - `GET /api`: lists all 13 wire-1 `POST` routes on the Node server:
-  - Guild: `/api/guild/fetch`, `/api/guild/found`, `/api/guild/donate`, `/api/guild/build`, `/api/guild/tier`, `/api/guild/presence`, `/api/guild/stores` (note `/api/guild/fetch` can settle raids and mark defender notices read, so **Guild** stays on `GET /me` for now).
+  - Guild: `/api/guild/fetch`, `/api/guild/found`, `/api/guild/donate`, `/api/guild/build`, `/api/guild/tier`, `/api/guild/presence`, `/api/guild/stores` (note `/api/guild/fetch` can settle raids and mark defender notices read, so **Guild** uses `GET /me` and `GET /guild` instead).
   - Raids: `/api/raids/fetch`, `/api/raids/declare`, `/api/raids/claim`.
   - Research: `/api/research/fetch`, `/api/research/start`, `/api/research/claim`.
 - Web / account / cloud-save routes: `GET /` (web client), `PUT /profile` (motto/crest updates), `GET /save` / `POST /save`, `/join`, `/watch`, and `/auth/discord`.
-- **Not on the server yet:** dedicated read-only routes for skills XP, quests, events, map regions, hero combat stats, or a read-only guild roster.
+- **Not on the server yet:** dedicated read-only routes for skills XP, quests, events, map regions or hero combat stats.
 - **Auth note:** `serveGuildApi` accepts unsigned requests as `account?.id ?? null`, whereas the shell always sends `Authorization: Bearer <token>` on every API call so identity comes strictly from the login token.
 
 ## Scenes
@@ -650,12 +678,12 @@ Confirming clears the saved account and token and leaves the server address and 
   **Check sign-in** in the panel or footer sends the login Bearer token on read-only `GET /me`. A dated HTTP 200
   reply for the same account updates **Last confirmed sign-in**. Pending or failed reads keep that time visible,
   and a 401 returns to sign-in. The skill previews stay fixed until the server provides progress.
-- **Guild** opens with **Account check**, followed by a **Roster preview** of Leader, Officer, Member and Recruit.
+- **Guild** opens with **Account check**, then **Guild roster** (see [Guild roster list](#guild-roster-list)), followed by a **Roster preview** of Leader, Officer, Member and Recruit.
   Each role has a living icon and a short description in a dark inset. **Check sign-in** in the panel or footer sends
   the login Bearer token on read-only `GET /me`. HTTP 200 with the same account ID, a nonblank name and the server's
   HTTP `Date` confirms the account line. Pending reads and outages preserve the previous confirmation, and a 401
-  returns to sign-in. Treasury and Halls remain planned. Member lists are unavailable pending a read-only roster
-  endpoint. `/api/guild/fetch` can settle raids and mark defender notices read.
+  returns to sign-in. Treasury and Halls remain planned. **Load roster** reads the member list from read-only
+  `GET /guild`; `/api/guild/fetch` is not used because it can settle raids and mark defender notices read.
 - **Quests** under **Realm** opens with a **Quest log**: **Last confirmed at**, **Signed in as …** and a green
   **Refresh quests** button. Below it the **Quest board** shows six preview cards (**First Steps**, **Daily Muster**,
   **Supply Cache**, **Wolf Bounty**, **The Old Roads**, **The Second Crown**), each with a living quest icon, a gold

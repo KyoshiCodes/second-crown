@@ -32,7 +32,7 @@ export const RAIDS_PER_REPLY = 8;
 export const MAX_SNAPSHOT_TARGETS = 200;
 const MAX_TARGET_ID = 64, MAX_TARGET_TEXT = 48;
 
-/** A member counts as "online" in GET /me when presence saw them within this window (server wall clock). */
+/** A member counts as "online" in GET /me and GET /guild when presence saw them within this window (server wall clock). */
 export const ONLINE_WINDOW_MS = 5 * 60 * 1000;
 export const SAVE_FAILED_GUILD = "The guild server could not save that change, so nothing changed. Try again.";
 export const SAVE_FAILED_RAID = "The raid server could not save that raid, so it was not declared. Try again.";
@@ -341,6 +341,23 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
     return copy ? { ...reply, stores: copy } : reply;
   };
 
+  // ---------------------------------------------------------------- read-only views (GET /me, GET /guild)
+
+  /** { name } when accountId is a member of a loaded, named guild; null when not a member; undefined when not loaded. */
+  function ownGuild(accountId) {
+    if (unavailableReason !== null) return undefined;
+    const id = R.accountIdText(accountId);
+    if (!guild || id === "" || !G.member(guild, id)) return null;
+    const name = typeof guild.name === "string" ? guild.name.trim() : "";
+    return name ? { name } : undefined;
+  }
+
+  /** True when presence saw this member within ONLINE_WINDOW_MS of now. Reads only. */
+  function seenRecently(id, now) {
+    const p = presence.get(id);
+    return p !== undefined && p.lastActiveUnixMs > 0 && now - Math.min(p.lastActiveUnixMs, now) < ONLINE_WINDOW_MS;
+  }
+
   // ---------------------------------------------------------------- the contract (IGuildService)
 
   const api = {
@@ -360,18 +377,28 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
      * ONLINE_WINDOW_MS. Settles no build or raid, touches no presence, marks no notice read.
      */
     membershipOf(accountId) {
-      if (unavailableReason !== null) return undefined;
-      const id = R.accountIdText(accountId);
-      if (!guild || id === "" || !G.member(guild, id)) return null;
-      const name = typeof guild.name === "string" ? guild.name.trim() : "";
-      if (!name) return undefined;
-      if (presence.unavailableReason !== null) return { name, members: guild.members.length };
+      const own = ownGuild(accountId);
+      if (!own) return own;
+      if (presence.unavailableReason !== null) return { name: own.name, members: guild.members.length };
       const now = clock();
-      const online = guild.members.filter((m) => {
-        const p = presence.get(m.id);
-        return p !== undefined && p.lastActiveUnixMs > 0 && now - Math.min(p.lastActiveUnixMs, now) < ONLINE_WINDOW_MS;
-      }).length;
-      return { name, members: guild.members.length, online };
+      const online = guild.members.filter((m) => seenRecently(m.id, now)).length;
+      return { name: own.name, members: guild.members.length, online };
+    },
+    /**
+     * Read-only guild roster for GET /guild: { name, members: [{ id, name, rank, online }] } when accountId is a
+     * member (members in guild order; online is left out of every row when presence.json failed to load), null when
+     * it is not (or there is no guild), undefined when guild.json is not loaded or has a blank name (the caller then
+     * answers 503). Same rules as membershipOf: settles no build or raid, touches no presence, marks no notice read,
+     * writes nothing.
+     */
+    rosterOf(accountId) {
+      const own = ownGuild(accountId);
+      if (!own) return own;
+      const known = presence.unavailableReason === null;
+      const now = clock();
+      const members = guild.members.map((m) => ({ id: m.id, name: m.name, rank: m.rank,
+        ...(known ? { online: seenRecently(m.id, now) } : {}) }));
+      return { name: own.name, members };
     },
     /** Records activity from another service (research.mjs: "researching Field Drills") for a guild member. */
     noteActivity(actorId, action) { touch(actorId, action, clock()); },

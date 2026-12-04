@@ -17,7 +17,7 @@ namespace SecondCrownShell;
 ///   cards with living icons (one Refresh reads stores and vault; each card waits for its own confirmed source) · Research desk (Refresh research waits for the confirmed read) and typed research cards with living icons (book, scroll, lens…): card Start · early claim refused ·
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
 ///   (guest refusal and fixture replies through the confirmation gate; typed ledger cards with living ledger icons) · Combat zone cards and sword/shield/banner fight cards with living icons (Select sends nothing;
-///   Check sign-in waits for GET /me) · Character hero card and Account, Motto and Crest cards (GET /me) with a living portrait and living icons · Skills cards with living icons including Fishing and an XP preview · Guild role cards with living icons and a sign-in check · Quests
+///   Check sign-in waits for GET /me) · Character hero card and Account, Motto and Crest cards (GET /me) with a living portrait and living icons · Skills cards with living icons including Fishing and an XP preview · Guild role cards with living icons, a sign-in check and the Guild roster list (Load roster waits for GET /guild) · Quests
 ///   log (Refresh quests waits for GET /me) and preview quest cards (title, type chip, description, goal inset, status
 ///   line that changes only after a confirmed read) with six living quest icons · Events log (Refresh events waits for
 ///   GET /me) and preview event cards (title, type chip, description, time inset, status line that changes only after
@@ -1182,7 +1182,86 @@ public partial class ShellCheck : Node
             pg.Apply(WithGuild(me, now + 9, G("Aster", 2, 5)), me) && pg.PresenceLine == GuildView.NotAvailable &&
             pg.Apply(WithGuild(me, now + 10, JsonValue.Create(5)), me) && pg.PresenceLine == GuildView.NotAvailable,
             "unreadable guild data falls back to not available without blocking the account check");
+
+        await GuildRoster(shell);
         Click(shell, "Navhome");
+    }
+
+    /// <summary>
+    /// Guild roster: Load roster sends one read-only GET /guild with the login token. Only a dated server reply moves
+    /// the list; pending reads and outages keep the last confirmed list, and the Guild sign-in check is never touched.
+    /// </summary>
+    private async Task GuildRoster(AppShell shell)
+    {
+        var line = (Label)shell.FindChild("GuildRosterLine", recursive: true, owned: false);
+        var list = (VBoxContainer)shell.FindChild("GuildRosterList", recursive: true, owned: false);
+        var load = (Button)shell.FindChild("GuildRosterLoad", recursive: true, owned: false);
+        long guild = shell.Guild.ConfirmedAtMs;
+        int requests = _app.Api.RequestsStarted;
+        Expect(!shell.Roster.HasView && shell.LastRosterRead == null && line.Text.StartsWith("Roster not loaded yet", StringComparison.Ordinal) &&
+            list.GetChildCount() == 0 && load is { Disabled: false, Text: "Load roster" } && _app.Api.RequestsStarted == requests,
+            "Guild roster starts unloaded and Check sign-in never sends GET /guild");
+
+        Click(shell, "GuildRosterLoad");
+        Expect(shell.RosterRefreshing && !shell.Roster.HasView && _app.Api.RequestsStarted == requests + 1 &&
+            load is { Disabled: true, Text: "Loading…" } && line.Text.StartsWith("Roster not loaded yet", StringComparison.Ordinal) &&
+            shell.FindChild("GuildRosterStatus", recursive: true, owned: false) is Label { Visible: true, Text: "Loading the guild roster from the server…" },
+            "Load roster sends one read and keeps the list until the server replies");
+        await WaitForIdle(shell);
+        await Frames();
+        var r = shell.Roster;
+        Expect(shell.LastRosterRead is { ServerDateMs: > 0 } reply && r.HasView && r.ConfirmedAtMs == reply.ServerDateMs &&
+            _app.Api.RequestsStarted == requests + 1 && shell.Guild.ConfirmedAtMs == guild && shell.Link.Route == "GET /guild" &&
+            list.GetChildCount() == r.Members.Count && load is { Disabled: false, Text: "Load roster" } &&
+            (r.InGuild ? line.Text.StartsWith(r.Line, StringComparison.Ordinal) && r.Members.Count(m => m.IsYou) == 1
+                : r.Known ? line.Text.StartsWith("You are not in a guild yet", StringComparison.Ordinal)
+                : line.Text == RosterView.NotAvailable + "."),
+            "a confirmed GET /guild reply fills the roster (or says not in a guild / not available) and leaves the sign-in check alone");
+        bool replyHasGuild = shell.LastRosterRead?.Body?.ContainsKey("guild") == true;
+        Expect(r.Known == replyHasGuild, "the roster follows the reply's guild key");
+
+        long confirmed = r.ConfirmedAtMs;
+        string kept = line.Text;
+        int rows = list.GetChildCount();
+        _app.Api.SetBase("http://127.0.0.1:9");
+        var down = await shell.RefreshRoster();
+        _app.Api.SetBase(_url);
+        await Frames();
+        Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Roster.ConfirmedAtMs == confirmed && line.Text == kept &&
+            list.GetChildCount() == rows &&
+            shell.FindChild("GuildRosterStatus", recursive: true, owned: false) is Label { Visible: true } status &&
+            status.Text.Contains("Showing the last confirmed roster", StringComparison.Ordinal),
+            "an outage keeps the last confirmed roster and says why");
+
+        // RosterView gate: only dated replies move it; unreadable rosters fall back to not available.
+        var g = new RosterView();
+        string me = _app.Session.AccountId;
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        ApiResult Reply(long at, JsonObject body, ApiOutcome outcome = ApiOutcome.Ok, int http = 200) =>
+            new(outcome, http, body, "") { ServerDateMs = at };
+        JsonObject Row(string id, string name, string rank = "Member", bool? online = null)
+        {
+            var o = new JsonObject { ["id"] = id, ["name"] = name, ["rank"] = rank };
+            if (online is bool b) o["online"] = b;
+            return o;
+        }
+        JsonObject Roster(string name, params JsonNode[] rows) => new() { ["guild"] = new JsonObject { ["name"] = name, ["members"] = new JsonArray(rows) } };
+        Expect(g.Line == "not loaded yet" && !g.Apply(Reply(0, Roster("Aster", Row(me, "Me"))), me) &&
+            !g.Apply(Reply(now, null, ApiOutcome.Unavailable, 503), me) && !g.Apply(Reply(now, null, ApiOutcome.Refused, 403), me) &&
+            !g.HasView, "undated, unavailable and refused roster replies never move the list");
+        Expect(g.Apply(Reply(now, new JsonObject { ["guild"] = null }), me) && g.Known && !g.InGuild && g.Line == RosterView.NotInGuild,
+            "\"guild\": null reads as not in a guild");
+        Expect(g.Apply(Reply(now + 1, Roster(" Aster ", Row("a", "Ada", "GuildMaster", true), Row(me, " Me ", "Officer", false))), me) &&
+            g.InGuild && g.Members.Count == 2 && g.Members[0].RankTitle == "Guild Master" && g.Members[1] is { IsYou: true, Name: "Me", Online: false } &&
+            g.Line == "Aster · 2 members · 1 online", "a roster lists each member with rank, online and the signed-in account marked");
+        Expect(g.Apply(Reply(now + 2, Roster("Aster", Row(me, "Me"))), me) && g.Members[0].Online == null && g.Line == "Aster · 1 member",
+            "online flags are optional");
+        Expect(g.Apply(Reply(now + 3, Roster("Aster", Row("a", "Ada"))), me) && g.Line == RosterView.NotAvailable &&
+            g.Apply(Reply(now + 4, Roster("Aster", Row(me, "Me"), new JsonObject { ["name"] = "no id" })), me) && g.Line == RosterView.NotAvailable &&
+            g.Apply(Reply(now + 5, Roster(" ", Row(me, "Me"))), me) && g.Line == RosterView.NotAvailable &&
+            g.Apply(Reply(now + 6, new JsonObject { ["ok"] = true }), me) && g.Line == RosterView.NotAvailable &&
+            g.Apply(Reply(now + 7, null, ApiOutcome.Refused, 404), me) && g.Line == RosterView.NotAvailable && g.Members.Count == 0,
+            "a roster without this account, a row without an id, a blank name, no guild key or a server without /guild reads as not available");
     }
 
     /// <summary>
@@ -1806,7 +1885,7 @@ public partial class ShellCheck : Node
     /// <summary>Every roster card shows its fixed title, its role line and a living role icon, whatever the server
     /// confirmed.</summary>
     private static bool GuildRosterShown(AppShell shell) =>
-        shell.FindChild("GuildRosterAvailability", recursive: true, owned: false) is Label { Text: "Member lists are unavailable in the shell." } &&
+        shell.FindChild("GuildRosterAvailability", recursive: true, owned: false) is Label { Text: GuildPanel.RolePreviewNote } &&
         shell.FindChild("GuildRoster", recursive: true, owned: false) is GridContainer { Columns: GuildPanel.Columns } grid &&
         grid.GetChildCount() == GuildPanel.Roster.Length && GuildPanel.Roster.All(r =>
             shell.FindChild("RosterTitle_" + r.Id, recursive: true, owned: false) is Label title && title.Text == r.Title &&
@@ -2205,7 +2284,10 @@ public partial class ShellCheck : Node
                 {
                     ExpectReadable(shell, "GuildStatus", $"Guild status card ({style})");
                     ExpectReadable(shell, "GuildPresenceInset", $"Guild presence inset ({style})", inset: 4f);
-                    ExpectReadable(shell, "GuildMembers", $"Guild roster ({style})");
+                    // The Guild roster list sits above the role previews, so clip the previews card to the scroll view.
+                    var guildScroll = (ScrollContainer)shell.FindChild("GuildScroll", recursive: true, owned: false);
+                    ExpectReadable(shell, "GuildRosterCard", $"Guild roster list ({style})", clip: guildScroll.GetGlobalRect());
+                    ExpectReadable(shell, "GuildMembers", $"Guild roster ({style})", clip: guildScroll.GetGlobalRect());
                     ExpectReadableButtons(shell, $"Guild ({style})");
                     Expect(GuildRosterShown(shell), $"Guild roster cards ({style})");
                     foreach (var r in GuildPanel.Roster)
@@ -2554,7 +2636,7 @@ public partial class ShellCheck : Node
                 row.TooltipText.Contains(item.Detail, StringComparison.Ordinal);
         }
         bool Has(string id, bool ready) => MultiplayerReadiness.Items.Any(i => i.Id == id && i.Ready == ready);
-        Expect(rows && Has("server", true) && Has("status", true) && Has("guild", true) && Has("board", true) &&
+        Expect(rows && Has("server", true) && Has("status", true) && Has("guild", true) && Has("roster", true) && Has("board", true) &&
             Has("banner", true) && Has("identity", true) &&
             card.FindChild("ReadinessSummary", recursive: true, owned: false) is Label { Text: var summary } &&
             summary == MultiplayerReadiness.Summary &&

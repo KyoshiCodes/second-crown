@@ -70,6 +70,13 @@ test("guild + raid endpoints on the live server", async (t) => {
   assert.deepEqual(await me.json(), { id: "discord_a", name: "Alice", kind: "discord", watchCode: null, motto: "", crest: "sun", guild: null });
   assert.equal((await fetch(base + "/me")).status, 401);
   assert.equal((await fetch(base + "/me", { headers: { Authorization: "Bearer not-a-token" } })).status, 401);
+  // GET /guild: the read-only roster for the login token's account; null until it is in a guild
+  const roster = await fetch(base + "/guild", { headers: { Authorization: "Bearer alice" } });
+  assert.equal(roster.status, 200);
+  assert.ok(Date.parse(roster.headers.get("date")) > 0, "GET /guild includes HTTP Date");
+  assert.deepEqual(await roster.json(), { guild: null });
+  assert.equal((await fetch(base + "/guild")).status, 401);
+  assert.equal((await fetch(base + "/guild", { headers: { Authorization: "Bearer not-a-token" } })).status, 401);
   const nonce = "m6cvGsDFwnzrpxi-UF_CPA";
   const login = await fetch(base + "/auth/discord?state=" + nonce, { redirect: "manual" });
   assert.equal(login.status, 302);
@@ -230,6 +237,15 @@ test("a signed-in donation spends the token owner's stores and keeps the shortfa
   const outsider = await (await fetch(base + "/guest?name=Outsider", { method: "POST" })).json();
   const meOutsider = await (await fetch(base + "/me", { headers: { Authorization: `Bearer ${outsider.token}` } })).json();
   assert.deepEqual(meOutsider, { id: outsider.id, name: "Outsider", kind: "guest", watchCode: null, motto: "", crest: "sun", guild: null });
+  const rosterReply = await fetch(base + "/guild", { headers: { Authorization: `Bearer ${guest.token}` } });
+  assert.equal(rosterReply.headers.get("cache-control"), "no-store");
+  const { guild: roster } = await rosterReply.json();
+  assert.equal(roster.name, "Test Hold");
+  assert.deepEqual(roster.members.map((m) => m.id), founded.view.guild.members.map((m) => m.id));
+  assert.deepEqual(roster.members[0], { id: guest.id, name: "Donor", rank: "GuildMaster", online: true });
+  assert.deepEqual(await (await fetch(base + "/guild", { headers: { Authorization: `Bearer ${outsider.token}` } })).json(), { guild: null });
+  const posted = await fetch(base + "/guild", { method: "POST", headers: { Authorization: `Bearer ${guest.token}` } });
+  assert.ok(!(await posted.text()).includes("Test Hold"), "only GET answers the roster");
   await post("stores", { stores: { Food: 0, Wood: 900, Stone: 0, Gold: 0 } }, false);
   await post("stores", { stores: { Food: 0, Wood: 30, Stone: 0, Gold: 0 } });
   const paid = await post("donate", { store: "Wood", amount: 25 });

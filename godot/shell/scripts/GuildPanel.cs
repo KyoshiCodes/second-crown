@@ -5,12 +5,15 @@ namespace SecondCrownShell;
 /// <summary>
 /// Guild, top to bottom:
 ///   · Account check — the confirmed account and time, a Check sign-in button, and the Guild presence indicator.
+///   · Guild roster — a Load roster button and one row per member of your guild from read-only <c>GET /guild</c>.
 ///   · Roster preview — one card per role with a living <see cref="RosterIcon"/> and an inset role description.
 ///   · Planned guild features.
 /// Check sign-in sends read-only <c>GET /me</c> with the login token. A confirmed same-account reply updates
 /// <see cref="GuildView"/>, including the presence line read from that same reply (the server's optional <c>guild</c>
 /// key; until it sends one the line says "Guild data not available yet"). Pending or failed reads preserve the account
-/// check and the presence line. The role previews stay fixed.
+/// check and the presence line. Load roster sends read-only <c>GET /guild</c> with the login token; only a confirmed
+/// server reply replaces <see cref="RosterView"/> and the member rows, and a pending or failed read keeps the last
+/// list. Not in a guild, or a server without the route, shows a plain fallback line. The role previews stay fixed.
 /// </summary>
 public partial class GuildPanel : ShellPanel
 {
@@ -28,16 +31,22 @@ public partial class GuildPanel : ShellPanel
         new("recruit", RosterRole.Recruit, "Recruit", "New arrivals serving their trial."),
     };
 
+    public const string RolePreviewNote = "Role previews. Your guild's real members are listed under Guild roster.";
+
     private Button _refresh;
     private Label _confirmed, _presence, _readStatus;
     private PanelContainer _presenceInset;
     private ColorRect _presenceDot;
+    private Button _loadRoster;
+    private Label _rosterLine, _rosterStatus;
+    private VBoxContainer _rosterList;
+    private long _rosterShownAtMs = -1;
 
     public override string Title => "Guild";
 
     protected override void Build()
     {
-        var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        var scroll = new ScrollContainer { Name = "GuildScroll", SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         AddChild(scroll);
         var page = ShellTheme.Column(12);
         page.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -85,12 +94,38 @@ public partial class GuildPanel : ShellPanel
         _readStatus.Name = "GuildReadStatus";
         statusBody.AddChild(_readStatus);
 
+        // ---- guild roster: the live member list from read-only GET /guild
+        var (list, listBody) = Card("Guild roster");
+        list.Name = "GuildRosterCard";
+        list.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        page.AddChild(list);
+        var listFoot = ShellTheme.RowBox(10);
+        _rosterLine = ShellTheme.Text("", "Dim", wrap: true);
+        _rosterLine.Name = "GuildRosterLine";
+        _rosterLine.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _rosterLine.VerticalAlignment = VerticalAlignment.Center;
+        listFoot.AddChild(_rosterLine);
+        _loadRoster = ShellTheme.Btn("Load roster", () => _ = Shell.RefreshRoster(), null,
+            "Read your guild's members from the server (read-only GET /guild, login token)");
+        _loadRoster.Name = "GuildRosterLoad";
+        _loadRoster.CustomMinimumSize = new Vector2(150f, 36f);
+        _loadRoster.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        listFoot.AddChild(_loadRoster);
+        listBody.AddChild(listFoot);
+        _rosterList = ShellTheme.Column(6);
+        _rosterList.Name = "GuildRosterList";
+        _rosterList.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        listBody.AddChild(_rosterList);
+        _rosterStatus = ShellTheme.Text("", "Bad", wrap: true);
+        _rosterStatus.Name = "GuildRosterStatus";
+        listBody.AddChild(_rosterStatus);
+
         // ---- roster cards
         var (members, membersBody) = Card("Roster preview");
         members.Name = "GuildMembers";
         members.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         page.AddChild(members);
-        var availability = ShellTheme.Text("Member lists are unavailable in the shell.", "Dim", wrap: true);
+        var availability = ShellTheme.Text(RolePreviewNote, "Dim", wrap: true);
         availability.Name = "GuildRosterAvailability";
         membersBody.AddChild(availability);
         var roster = new GridContainer { Name = "GuildRoster", Columns = Columns, SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -191,5 +226,73 @@ public partial class GuildPanel : ShellPanel
             : last is { IsOk: false } ? last.Message + (v.HasView ? " Showing the last confirmed sign-in time." : "")
             : "";
         _readStatus.Visible = _readStatus.Text.Length > 0;
+        ShowRoster();
+    }
+
+    /// <summary>The Guild roster card: the summary line always follows <see cref="RosterView"/>; the member rows are
+    /// rebuilt only when a newer confirmed reply replaced it.</summary>
+    private void ShowRoster()
+    {
+        var r = Shell.Roster;
+        _loadRoster.Disabled = Shell.Busy;
+        _loadRoster.Text = Shell.RosterRefreshing ? "Loading…" : "Load roster";
+        _rosterLine.Text = !r.HasView ? "Roster not loaded yet. Press Load roster to read your guild's members."
+            : !r.Known ? RosterView.NotAvailable + "."
+            : !r.InGuild ? "You are not in a guild yet, so there is no roster to show."
+            : $"{r.Line} · confirmed at {ShellTheme.Clock(r.ConfirmedAtMs)}";
+        _rosterLine.ThemeTypeVariation = r.HasView && r.InGuild ? "" : "Dim";
+        _rosterLine.TooltipText = r.HasView
+            ? $"Confirmed at {ShellTheme.Clock(r.ConfirmedAtMs)} via read-only GET /guild (login token). Updates only after the server confirms a reply."
+            : "Load roster reads your guild's members via read-only GET /guild (login token). It changes nothing on the server.";
+        var last = Shell.LastRosterRead;
+        _rosterStatus.ThemeTypeVariation = Shell.RosterRefreshing ? "Dim" : "Bad";
+        _rosterStatus.Text = Shell.RosterRefreshing ? "Loading the guild roster from the server…"
+            : last is { IsOk: false } && !(r.HasView && r.ConfirmedAtMs == last.ServerDateMs && !r.Known)
+                ? last.Message + (r.HasView ? " Showing the last confirmed roster." : "")
+            : "";
+        _rosterStatus.Visible = _rosterStatus.Text.Length > 0;
+        if (_rosterShownAtMs == r.ConfirmedAtMs) return;
+        _rosterShownAtMs = r.ConfirmedAtMs;
+        foreach (var child in _rosterList.GetChildren()) { _rosterList.RemoveChild(child); child.QueueFree(); }
+        for (int i = 0; i < r.Members.Count; i++) _rosterList.AddChild(MemberRow(r.Members[i], i));
+        _rosterList.Visible = r.Members.Count > 0;
+    }
+
+    /// <summary>One member row: online dot (when the server sent one), name (marked "you"), rank and status.</summary>
+    private static Control MemberRow(RosterView.Member m, int index)
+    {
+        var row = new PanelContainer
+        {
+            Name = "RosterMember_" + index,
+            ThemeTypeVariation = "Row",
+            MouseFilter = MouseFilterEnum.Pass,
+            TooltipText = $"{m.Name} · {m.RankTitle}" + (m.Online is bool on ? (on ? " · online now" : " · not seen in the last 5 minutes") : ""),
+        };
+        var line = ShellTheme.RowBox(10);
+        line.MouseFilter = MouseFilterEnum.Ignore;
+        row.AddChild(line);
+        if (m.Online is bool online)
+        {
+            var dot = ShellTheme.Swatch(online ? ShellTheme.Good : new Color(0.55f, 0.55f, 0.58f), 8f);
+            dot.Name = "RosterMemberDot_" + index;
+            dot.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            line.AddChild(dot);
+        }
+        var name = ShellTheme.Text(m.IsYou ? m.Name + " (you)" : m.Name, "Subheading");
+        name.Name = "RosterMemberName_" + index;
+        name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        line.AddChild(name);
+        var rank = ShellTheme.Text(m.RankTitle, "Dim");
+        rank.Name = "RosterMemberRank_" + index;
+        line.AddChild(rank);
+        if (m.Online is bool seen)
+        {
+            var status = ShellTheme.Text(seen ? "Online" : "Away", seen ? "Good" : "Caption");
+            status.Name = "RosterMemberStatus_" + index;
+            status.CustomMinimumSize = new Vector2(56f, 0f);
+            line.AddChild(status);
+        }
+        foreach (var c in line.GetChildren()) if (c is Control ctl) ctl.MouseFilter = MouseFilterEnum.Ignore;
+        return row;
     }
 }

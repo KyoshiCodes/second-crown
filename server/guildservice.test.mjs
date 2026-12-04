@@ -376,3 +376,32 @@ test("membershipOf: GET /me guild summary is read-only", () => {
   const badPresence = setup({ guildText: guildStore.text, presenceText: "not json" }).svc;
   assert.deepEqual(badPresence.membershipOf("me"), { name: "The Second Crown", members: 3 }, "unreadable presence.json: omits online");
 });
+
+test("rosterOf: GET /guild roster is read-only", () => {
+  const { svc, clock, guildStore, presenceStore, make } = setup();
+  assert.equal(svc.rosterOf("me"), null, "no guild yet");
+  svc.found("me", "Aster", "The Second Crown");
+  const roster = svc.rosterOf("me");
+  assert.equal(roster.name, "The Second Crown");
+  assert.deepEqual(roster.members.map((m) => [m.id, m.rank, m.online]),
+    svc.fetch("me").view.guild.members.map((m) => [m.id, m.rank, m.id === "me"]), "guild order, the founder is online");
+  assert.ok(roster.members.every((m) => typeof m.name === "string" && Object.keys(m).length === 4));
+  assert.equal(svc.rosterOf("stranger"), null);
+  assert.equal(svc.rosterOf(""), null);
+  assert.equal(svc.rosterOf(undefined), null);
+  assert.deepEqual(svc.rosterOf("local-member"), svc.rosterOf("me"), "any member sees the same roster");
+  // a build that comes due is not settled, presence is not touched and nothing is written by the read
+  fund(svc, "me");
+  svc.startBuild("me", "war_hall");
+  const writes = guildStore.writes, presenceWrites = presenceStore.writes;
+  clock.now += BUILD_MS_PER_TIER + ONLINE_WINDOW_MS;
+  assert.ok(svc.rosterOf("me").members.every((m) => m.online === false), "presence goes stale");
+  assert.ok(svc.rosterOf("local-member").members.every((m) => m.online === false), "reading the roster does not mark anyone online");
+  assert.equal(guildStore.writes, writes);
+  assert.equal(presenceStore.writes, presenceWrites);
+  assert.equal(svc.rosterOf("me").members.length, svc.membershipOf("me").members, "roster length matches the /me count");
+  assert.equal(make().rosterOf("me").members.length, 3, "survives a restart");
+  assert.equal(setup({ guildText: "not json" }).svc.rosterOf("me"), undefined, "unreadable guild.json: unavailable");
+  const badPresence = setup({ guildText: guildStore.text, presenceText: "not json" }).svc;
+  assert.ok(badPresence.rosterOf("me").members.every((m) => !("online" in m)), "unreadable presence.json: omits online");
+});

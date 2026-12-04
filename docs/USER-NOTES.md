@@ -2,6 +2,14 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Guild roster (Godot client)
+
+- On **Guild**, press **Load roster** in the new **Guild roster** card to see your guild's members: name, rank, and whether each one was active in the last 5 minutes (**Online** / **Away**). You are marked **(you)**.
+- If you are not in a guild, it says so. On an older server it says the roster is not available yet.
+- The list only changes after the server answers. Loading it changes nothing on the server.
+- In **Settings**, **Multiplayer readiness** now shows **Guild roster** as **Ready** (**7 of 8 ready**).
+- Nothing changes in the web client.
+
 ## 2026-12-04 — Guild presence Ready tooltip polish (Godot client)
 
 - The **Guild presence** box on **Guild** now includes the last confirmed check time in its hover tooltip, matching **Map**'s Board presence box, and the **Multiplayer readiness** hover note explains what it reads from `GET /me`.

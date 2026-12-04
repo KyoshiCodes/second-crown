@@ -116,7 +116,10 @@ The HTTP 4xx cases carry a wire `Refused` body and the 500 case carries `Unavail
   3. **Without a token**, the server uses the body's `accountId` when present and `actor` for older clients.
      Reading a signed-in account's notices still requires its token.
 - **Godot sign-in** uses two existing routes. `POST /guest?name=Aster` returns `{ id, token, name }`, and the route is
-  rate-limited per address. `GET /me` with the bearer token returns `{ id, name, kind }`, or 401. Godot keeps the
+  rate-limited per address. `GET /me` with the bearer token returns `{ id, name, kind, … }` (plus `guild`), or 401.
+  `GET /guild` with the bearer token returns the read-only roster of that account's guild:
+  `{ guild: null }` or `{ guild: { name, members: [{ id, name, rank, online }] } }` (401 without a token, 503 when
+  `guild.json` is not loaded). It settles nothing, touches no presence and marks no notice read. Godot keeps the
   token in `user://game_session.json` and binds it to the normalized base URL including any path prefix. The Godot
   client pauses guild and raid calls after a 401 and keeps the last confirmed views. Check a token locally:
 

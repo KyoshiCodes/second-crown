@@ -18,9 +18,9 @@ public sealed record ApiResult(ApiOutcome Outcome, int Http, JsonObject Body, st
     public long ServerDateMs { get; init; }
 }
 
-/// <summary>How a route answers: account routes (/me, /guest), wire routes (/api/*), the practice ledger (/auction)
-/// or the public standings board (/board).</summary>
-internal enum RouteKind { Account, Wire, Ledger, Board }
+/// <summary>How a route answers: account routes (/me, /guest), wire routes (/api/*), the practice ledger (/auction),
+/// the public standings board (/board) or the read-only guild roster (/guild).</summary>
+internal enum RouteKind { Account, Wire, Ledger, Board, Roster }
 
 /// <summary>
 /// The shell's only network code. It speaks the routes the Node server (server/index.mjs) already has:
@@ -29,6 +29,7 @@ internal enum RouteKind { Account, Wire, Ledger, Board }
 ///   POST /api/research/fetch|start|claim  (Bearer)  { "wire": 1, "tech": "…" }  → ResearchWire
 ///   GET  /auction (Bearer)  → { mode: "practice", userId, account, listings }   the practice ledger, read-only
 ///   GET  /board   (Bearer)  → { board: [ { id, name, prestige, wins, … } ] }   the standings board, read-only
+///   GET  /guild   (Bearer)  → { guild: null | { name, members: [ { id, name, rank, online } ] } }   the guild roster, read-only
 /// Every API call carries the login token as <c>Authorization: Bearer</c>; the token decides identity, so no body
 /// names an account. No request carries a time: server replies stamp their own.
 /// Calls never throw. The request runs off the main thread; a caller's <c>await</c> resumes on Godot's main thread.
@@ -83,6 +84,12 @@ public sealed class ShellApi : IDisposable
     /// server's <c>Date</c>, so <see cref="BoardView"/> can say board data is not available yet.</summary>
     public Task<ApiResult> Board() => Send(HttpMethod.Get, "/board", null, Token, RouteKind.Board);
 
+    /// <summary>GET /guild with the login token: the roster of the token account's guild. Read-only (the server
+    /// settles nothing, touches no presence and marks no notice read). A 404 or a web page (a server without the route)
+    /// comes back Refused with the server's <c>Date</c>, so <see cref="RosterView"/> can say the roster is not available
+    /// yet. A 503 (guild data not loaded) is Unavailable and keeps the last confirmed roster.</summary>
+    public Task<ApiResult> Roster() => Send(HttpMethod.Get, "/guild", null, Token, RouteKind.Roster);
+
     /// <summary>POSTs <c>{ "wire": 1, …extra }</c> to a guild / raid / research route with the login token.</summary>
     public Task<ApiResult> Call(string path, JsonObject extra = null)
     {
@@ -136,11 +143,14 @@ public sealed class ShellApi : IDisposable
                 ? $"That token was not accepted by {target}. Copy a fresh game token from that server, or play as a guest."
                 : $"Your sign-in token is no longer accepted by {target}. Sign in again.");
 
-        if (kind == RouteKind.Board)
+        if (kind is RouteKind.Board or RouteKind.Roster)
         {
+            string what = kind == RouteKind.Board ? "board data" : "a guild roster";
             if (status == 200 && json != null) return new ApiResult(ApiOutcome.Ok, status, json, "") { ServerDateMs = date };
             if (status == 404 || (status == 200 && LooksLikePage(text)))
-                return new ApiResult(ApiOutcome.Refused, status, null, $"{targetCap} does not share board data yet.") { ServerDateMs = date };
+                return new ApiResult(ApiOutcome.Refused, status, null, $"{targetCap} does not share {what} yet.") { ServerDateMs = date };
+            if (status == 503 && Str(json, "error") is string down && down.Length > 0)
+                return new ApiResult(ApiOutcome.Unavailable, status, null, down);
             if (status is >= 300 and < 400)
                 return new ApiResult(ApiOutcome.Unavailable, status, null, $"{targetCap} redirected {route} (HTTP {status}). Check the server address.");
             if (status >= 500)

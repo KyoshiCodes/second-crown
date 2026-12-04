@@ -42,6 +42,10 @@ public partial class AppShell : Control
     public GuildView Guild { get; } = new();
     public ApiResult LastGuildRead { get; private set; }
     public bool GuildRefreshing { get; private set; }
+    /// <summary>The Guild roster list: the last confirmed read-only GET /guild.</summary>
+    public RosterView Roster { get; } = new();
+    public ApiResult LastRosterRead { get; private set; }
+    public bool RosterRefreshing { get; private set; }
     /// <summary>The last confirmed account check from the Quests panel (GET /me; no quest route yet).</summary>
     public QuestsView Quests { get; } = new();
     public ApiResult LastQuestsRead { get; private set; }
@@ -622,6 +626,39 @@ public partial class AppShell : Control
             SetStatus($"Board presence: {Board.PresenceLine} · {ServerTag()}", Board.Known ? Tone.Good : Tone.Neutral);
         }
         else SetStatus("Board unavailable: " + r.Message + retained, Tone.Bad);
+        foreach (var p in _panels.Values) p.OnViewChanged();
+        return r;
+    }
+
+    /// <summary>Load roster: one read-only GET /guild with the login token. Only a dated server reply moves the Guild
+    /// roster list (a roster, not in a guild, or a server without the route → "not available yet"); outages and a 503
+    /// keep the last confirmed list. It never touches the Guild sign-in check, so Check sign-in stays a single GET /me.</summary>
+    public async Task<ApiResult> RefreshRoster()
+    {
+        if (Busy) return null;
+        RosterRefreshing = true;
+        SetBusy(true);
+        SetStatus($"Loading the guild roster from {ServerTarget()}…");
+        var r = await App.Api.Roster();
+        if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
+        RosterRefreshing = false;
+        SetBusy(false);
+        if (r.Outcome == ApiOutcome.SignIn)
+        {
+            App.SignOut(r.Message);
+            return r;
+        }
+        bool applied = Roster.Apply(r, App.Session.AccountId);
+        if (r.IsOk && !applied)
+            r = new ApiResult(ApiOutcome.Unavailable, r.Http, null, "The server reply did not confirm a guild roster.");
+        LastRosterRead = r;
+        string retained = Roster.HasView ? "\nShowing the last confirmed roster." : "";
+        if (applied)
+        {
+            Confirmed("GET /guild", Roster.ConfirmedAtMs);
+            SetStatus($"Guild roster: {Roster.Line} · {ServerTag()}", Roster.InGuild ? Tone.Good : Tone.Neutral);
+        }
+        else SetStatus("Guild roster unavailable: " + r.Message + retained, Tone.Bad);
         foreach (var p in _panels.Values) p.OnViewChanged();
         return r;
     }

@@ -385,6 +385,17 @@ const server = http.createServer(guardRoute(async (req, res) => {
       ...(guild !== undefined ? { guild } : {}) });
   }
 
+  if (req.method === "GET" && url.pathname === "/guild") {
+    // Read-only guild roster for the login token's account: { guild: null } (not in a guild) or
+    // { guild: { name, members: [{ id, name, rank, online }] } }. 503 when guild.json is not loaded.
+    // Settles no build or raid, touches no presence, marks no notice read, writes nothing.
+    const u = userFromToken(bearer(req));
+    if (!u) return json(res, 401, { error: "unauthorized" });
+    const guild = guilds.rosterOf(u.id);
+    if (guild === undefined) return json(res, 503, { error: "Guild data is not loaded on this server." });
+    return json(res, 200, { guild }, { "Cache-Control": "no-store" });
+  }
+
   if (req.method === "POST" && url.pathname === "/watch") {
     const u = userFromToken(bearer(req));
     if (!u) return json(res, 401, { error: "unauthorized" });
