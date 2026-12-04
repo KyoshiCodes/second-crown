@@ -198,7 +198,7 @@ public partial class HomePanel : ShellPanel
             _research.Text = $"{v.Completed.Count} of {ResearchTree.Techs.Count} techs complete.\n{active}";
         }
         var s = Shell.App.Session;
-        _account.Text = $"{s.Name}\n{(s.Kind.Length > 0 ? s.Kind : "account")} · {s.AccountId}\nServer: {s.BaseUrl}";
+        _account.Text = $"{s.Name}\n{(s.Kind.Length > 0 ? s.Kind : "account")} · {s.AccountId}\n{ShellServer.Label(s.BaseUrl)} · Server: {s.BaseUrl}";
     }
 
     private double _tick;

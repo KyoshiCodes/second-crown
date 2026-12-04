@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Clearer Local vs Live server status (Godot client)
+
+- On the sign-in screen, **Local** or **Live** highlights to show which server is selected. Typing `live` shows the live Oracle address in the hint below without contacting the server yet.
+- After signing in, a small badge in the top bar (**Local** or **Live (Oracle)**) shows which server you are on. Hover it to see the full address. **Home**, **Settings ▸ Connection**, **Log out**, and the bottom status line also name whether you are talking to the local or live server.
+- If a server cannot be reached, times out, or sends back a web page or unexpected reply, you get a clearer **Server unavailable** message (such as checking that your local server is running or switching to **Live**), and your last confirmed balances and progress stay untouched on screen.
+
 ## 2026-12-03 — Pick your server (Godot client)
 
 - The sign-in screen has **Local** and **Live** buttons next to **Server address**. **Live** fills in the playtest server (`http://129.153.17.72:8787`); **Local** fills in a server on your own PC. Then sign in with your game token or play as a guest.

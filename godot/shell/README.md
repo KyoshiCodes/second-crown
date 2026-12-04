@@ -40,11 +40,15 @@ The shell picks its start address in this order (first match wins; `ShellServer.
 3. The address you last signed in with (saved in `user://shell_session.json`).
 4. Default: `http://localhost:8787`.
 
-The sign-in screen also has **Local** and **Live** buttons next to **Server address**. They only fill the field;
+The sign-in screen also has **Local** and **Live** buttons next to **Server address** that highlight when active. They only fill the field;
 nothing is sent until **Sign in** or **Play as guest**. The line under the field names the server (**Live (Oracle)**,
-**Local** or **Custom**) and where the address came from. You can also type `live` or `local` into the field.
+**Local** or **Custom**) and where the address came from. You can also type `live` or `local` into the field to preview
+the full address before signing in.
 
-**Point the shell at the live server** (PowerShell, in the repo folder). Pick one:
+**Point the shell at the live server** (PowerShell, in the repo folder):
+
+1. Build if you changed C# scripts: `dotnet build godot/shell/SecondCrownShell.csproj`.
+2. Choose one way to pick the live Oracle server (`http://129.153.17.72:8787`):
 
 ```powershell
 # a) launch flag
@@ -54,18 +58,23 @@ nothing is sent until **Sign in** or **Play as guest**. The line under the field
 $env:SC_SHELL_SERVER = "live"
 & "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe" --path godot/shell
 
-# c) no setting: open the shell and press Live on the sign-in screen
+# c) in the UI: open the shell, press Live on the sign-in screen (or type live)
 ```
 
-Then paste your game token from the web game and press **Sign in** (or **Play as guest**, which creates a real guest
-account on the live server). To go back to local: `--server=local`, `Remove-Item Env:SC_SHELL_SERVER`, or press
-**Local** after logging out. Switching to a different server than the saved one asks you to sign in again, because a
-token belongs to one server.
+3. Paste your game token from the web game and press **Sign in** (or press **Play as guest**, which creates a real guest
+   account on the live server).
+4. Check where you are connected: after sign-in, the top bar shows a **Local** or **Live (Oracle)** badge (hover for the
+   full URL), **Settings** shows **Connection** and **Server**, and the footer names the server as requests run and confirm.
+
+To switch back to local: launch with `-- --server=local`, run `Remove-Item Env:SC_SHELL_SERVER`, or log out (**Log out**
+in the top bar or **Settings**) and press **Local** on the sign-in screen. Switching to a different server clears any
+saved token from the previous server, because each token belongs to one server.
 
 **Test it against live:** sign in, then press each panel's Refresh (Home, Research, Bank, Inventory, Character,
-Skills, Guild, Quests, Events, Map, Settings). Each panel changes only after the live server confirms a reply; an
-outage keeps the last confirmed values. If an address answers with a web page instead of the game API (wrong address,
-or a server older than the shell), the shell shows **Server unavailable** with a check-the-address message and changes
+Skills, Guild, Quests, Events, Map, Settings). Each panel updates only after the live server confirms a reply; an
+outage keeps the last confirmed values. If a local server is not running, the shell suggests starting `node server/index.mjs`
+or switching to **Live**. If an address redirects, returns non-JSON, or answers with a web page instead of the game API
+(wrong address, or a server older than the shell), the shell shows **Server unavailable** with a clear hint and changes
 nothing. The self-check only runs against a loopback address, so it never touches the live server.
 
 ## Scenes
@@ -330,8 +339,7 @@ The server has no `/api/auth` route. The shell uses the two sign-in routes the s
 Errors are named:
 
 - **Wrong token**: the server answered 401.
-- **Server unavailable**: no connection, an 8-second timeout, a 5xx, a missing route, or a web page instead of a
-  game reply.
+- **Server unavailable**: no connection (with a hint for local vs live), an 8-second timeout, a 5xx, a redirect, a missing route, or a web page / non-JSON reply instead of a game reply.
 - **Not signed in**: some other refusal, such as an empty token or the daily guest cap.
 
 A saved token is checked with `GET /me` at startup. If the server refuses it, the shell clears the saved token
@@ -464,9 +472,9 @@ dotnet build godot/shell/SecondCrownShell.csproj
 & "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe" --path godot/shell --resolution 1280x720 -- --shell-check=http://localhost:8799
 ```
 
-The windowed check captures every background in both styles after the scene fade settles. It checks panel contrast
-of at least 7:1, enabled button labels of at least 4.5:1, and the motion redraw cap. It also checks wrong-token and
-connection errors and guest and saved-token sign-in. For Home it checks pending reads, confirmed Stone gains and
+The windowed check captures every background in both styles after the scene fade settles. It checks panel and server-badge contrast
+of at least 7:1, enabled button labels of at least 4.5:1, and the motion redraw cap. It also checks preset toggles, shorthand preview, loopback HTML / 302 / plain-text / 502 error handling, wrong-token and
+connection errors, and guest and saved-token sign-in. For Home it checks pending reads, confirmed Stone gains and
 spending, rim clearing when Home is hidden, equal-timestamp replies, and a footer refresh outage. It measures the
 card, balance inset and icon contrast and the icon redraw cap in both styles.
 For Inventory it checks that the shared Gold balance waits through both requests, then updates even if the guest

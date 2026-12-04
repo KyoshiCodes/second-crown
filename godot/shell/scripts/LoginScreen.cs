@@ -20,6 +20,7 @@ public partial class LoginScreen : Control
     private Button _signIn, _guest, _mode, _reveal, _local, _live;
     private PanelContainer _errorBox;
     private Label _errorTitle, _errorBody, _status, _serverHint;
+    private string _hintSource;
     private bool _busy;
 
     /// <summary>Outcome of the last attempt (read by the self-check).</summary>
@@ -56,13 +57,15 @@ public partial class LoginScreen : Control
         _server.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _server.TextChanged += _ => UpdateServerHint(null);
         serverRow.AddChild(_server);
-        _local = ShellTheme.Btn("Local", () => PickServer(ShellServer.LocalUrl),
+        _local = ShellTheme.Btn("Local", () => PickServer(ShellServer.LocalUrl), "StyleChoice",
             tooltip: $"Use a local test server ({ShellServer.LocalUrl})");
         _local.Name = "LoginServerLocal";
+        _local.ToggleMode = true;
         serverRow.AddChild(_local);
-        _live = ShellTheme.Btn("Live", () => PickServer(ShellServer.LiveUrl),
+        _live = ShellTheme.Btn("Live", () => PickServer(ShellServer.LiveUrl), "StyleChoice",
             tooltip: $"Use the live Oracle playtest server ({ShellServer.LiveUrl})");
         _live.Name = "LoginServerLive";
+        _live.ToggleMode = true;
         serverRow.AddChild(_live);
         serverGroup.AddChild(serverRow);
         _serverHint = ShellTheme.Text("", "Dim", wrap: true);
@@ -156,9 +159,21 @@ public partial class LoginScreen : Control
     /// <summary>"Live (Oracle) · from SC_SHELL_SERVER" under the address field. Null source = typed by hand.</summary>
     private void UpdateServerHint(string source)
     {
-        string url = ShellServer.Expand(_server.Text);
-        string kind = ShellApi.IsValidBase(url) ? ShellServer.Label(url) : "Not a valid address yet";
-        _serverHint.Text = source == null ? $"{kind} · typed here" : $"{kind} · {source}";
+        _hintSource = source;
+        string raw = (_server.Text ?? "").Trim();
+        string url = ShellServer.Expand(raw);
+        bool valid = ShellApi.IsValidBase(url);
+        string kind = valid ? ShellServer.Label(url) : "";
+        _local?.SetPressedNoSignal(valid && kind == "Local");
+        _live?.SetPressedNoSignal(valid && kind == "Live (Oracle)");
+        if (!valid)
+        {
+            _serverHint.Text = "Enter an http(s) address, or press Local or Live";
+            return;
+        }
+        string origin = source ?? "typed here";
+        bool expanded = !raw.TrimEnd('/').Equals(url, System.StringComparison.OrdinalIgnoreCase);
+        _serverHint.Text = expanded ? $"{kind} ({url}) · {origin}" : $"{kind} · {origin}";
     }
 
     private static LineEdit Field(string name, string text, string placeholder) => new()
@@ -217,6 +232,9 @@ public partial class LoginScreen : Control
         }
         _server.Text = url;
         App.Api.SetBase(url);
+        if (_hintSource == null || _hintSource == "chosen here")
+            App.SetServerSource(_hintSource ?? "typed here");
+        UpdateServerHint(_hintSource ?? App.ServerSource);
         return true;
     }
 
@@ -231,7 +249,7 @@ public partial class LoginScreen : Control
             return null;
         }
         if (!UseServer()) return null;
-        SetBusy(true, $"Checking the token with {App.Api.BaseUrl}…");
+        SetBusy(true, $"Checking your token on {ShellServer.Describe(App.Api.BaseUrl)}…");
         var r = await App.Api.Me(token);
         if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
         SetBusy(false, "");
@@ -248,7 +266,7 @@ public partial class LoginScreen : Control
         if (!UseServer()) return null;
         name = (name ?? "").Trim();
         if (name.Length == 0) name = "Guest";
-        SetBusy(true, $"Asking {App.Api.BaseUrl} for a guest account…");
+        SetBusy(true, $"Asking {ShellServer.Describe(App.Api.BaseUrl)} for a guest account…");
         var r = await App.Api.Guest(name);
         if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
         SetBusy(false, "");

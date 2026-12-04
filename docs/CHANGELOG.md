@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-03 — Godot shell server connection and error feedback polish
+
+- **Connection status.** `LoginScreen` highlights the active **Local** or **Live** preset (`StyleChoice` toggle) and previews the expanded Oracle URL when typing `live`. Inside the shell, the top bar adds `ServerBadge` (**Local**, **Live (Oracle)**, or **Custom** with full URL tooltip), **Home** prefixes its server line with the connection label, **Settings** adds a **Connection** row (`SettingsServerKind`), and **Log out** and footer status lines name which server is being checked or confirmed.
+- **Softer error messages & unexpected replies.** `ShellServer` adds `IsLive`, `IsLocal`, `ShortName`, `Describe`, and `DescribeStart`. `ShellApi` uses them for clearer 401, timeout, and unreachable messages (suggesting `node server/index.mjs` or switching to Live when a local server is down), classifies 3xx redirects and non-JSON 200 replies as `Unavailable`, extends `LooksLikePage` to `<head`, and never confirms a view on unexpected replies.
+- **Confirmation & safety.** `AppShell.Refresh*` and `StartResearch`/`ClaimResearch` still send the login Bearer token and update views only after a validated server reply; `SignOut` updates `ServerSource` to `saved sign-in`.
+- **Checks.** `dotnet build godot/shell/SecondCrownShell.csproj` passed (0 warnings, 0 errors). Godot 4.7.2 passed `SHELL CHECK ok 986/986` against local Node on port 8799 with 0 unexpected errors in server logs, including new `ServerBadge` contrast (`9.4:1` Day, `10.4:1` Snowy night) and loopback `TcpListener` tests for HTML, 302 redirect, plain-text 200, and 502 replies. Read-only live checks (`--quit-after 30 -- --server=live`, `GET /`, `GET /me`, `POST /api/research/fetch`, `GET /auction`) succeeded as expected. `npm test`: sim 1,103 passed, web app 1,825 passed, server 222 passed (1 existing Windows symlink skip). No `packages/*`, `server/`, `godot/buildings/`, or `godot/core/` code changed.
+
 ## 2026-12-03 — Godot shell server address setting
 
 - New `ShellServer` picks the start address: `--server=URL` › `SC_SHELL_SERVER` › saved sign-in › `http://localhost:8787`. `live` / `oracle` and `local` are shorthands for `http://129.153.17.72:8787` and `http://localhost:8787`. Invalid flag or environment values are skipped with a warning. Moving to a different server than the saved one clears the saved token.

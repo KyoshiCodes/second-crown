@@ -40,13 +40,46 @@ public static class ShellServer
         return (LocalUrl, "default");
     }
 
-    /// <summary>"Live (Oracle)", "Local" or "Custom", for the address hint on the sign-in screen.</summary>
+    /// <summary>True when <paramref name="url"/> normalizes to the live Oracle playtest server.</summary>
+    public static bool IsLive(string url) => ShellApi.Normalize(url) == ShellApi.Normalize(LiveUrl);
+
+    /// <summary>True when <paramref name="url"/> normalizes to a loopback address on this PC.</summary>
+    public static bool IsLocal(string url) =>
+        Uri.TryCreate(ShellApi.Normalize(url), UriKind.Absolute, out var a) && a.IsLoopback;
+
+    /// <summary>"Live (Oracle)", "Local" or "Custom", for badges and the address hint on the sign-in screen.</summary>
     public static string Label(string url)
     {
-        string u = ShellApi.Normalize(url);
-        if (u == ShellApi.Normalize(LiveUrl)) return "Live (Oracle)";
-        if (Uri.TryCreate(u, UriKind.Absolute, out var a) && a.IsLoopback) return "Local";
+        if (IsLive(url)) return "Live (Oracle)";
+        if (IsLocal(url)) return "Local";
         return "Custom";
+    }
+
+    /// <summary>"the live server", "the local server" or the custom URL, for short sentences.</summary>
+    public static string ShortName(string url)
+    {
+        string u = ShellApi.Normalize(url);
+        if (IsLive(u)) return "the live server";
+        if (IsLocal(u)) return "the local server";
+        return u.Length > 0 ? u : "the server";
+    }
+
+    /// <summary>"the live server (http://…)", "the local server (http://…)" or the custom URL, for error bodies.</summary>
+    public static string Describe(string url)
+    {
+        string u = ShellApi.Normalize(url);
+        if (IsLive(u)) return $"the live server ({u})";
+        if (IsLocal(u)) return $"the local server ({u})";
+        return u.Length > 0 ? u : "the server";
+    }
+
+    /// <summary>Sentence-start variant of <see cref="Describe"/> without capitalizing a custom <c>http://</c> URL.</summary>
+    public static string DescribeStart(string url)
+    {
+        string u = ShellApi.Normalize(url);
+        if (IsLive(u)) return $"The live server ({u})";
+        if (IsLocal(u)) return $"The local server ({u})";
+        return u.Length > 0 ? u : "The server";
     }
 
     public static bool IsUsable(string value) => Usable(value, out _);

@@ -90,7 +90,10 @@ public sealed class ShellApi : IDisposable
         bool account = kind == RouteKind.Account;
         string server = BaseUrl;
         if (!IsValidBase(server))
-            return new ApiResult(ApiOutcome.Unavailable, 0, null, "Enter a valid Second Crown server address.");
+            return new ApiResult(ApiOutcome.Unavailable, 0, null, "Enter a valid Second Crown server address, or pick Local or Live.");
+        string target = ShellServer.Describe(server);
+        string targetCap = ShellServer.DescribeStart(server);
+        string route = path.Split('?')[0];
         int status;
         string text;
         long date = 0;
@@ -108,12 +111,14 @@ public sealed class ShellApi : IDisposable
         catch (TaskCanceledException)
         {
             return new ApiResult(ApiOutcome.Unavailable, 0, null,
-                $"No reply from {server} within {TimeoutMs / 1000} s. The server may be down or busy.");
+                $"Timed out waiting for {target} ({TimeoutMs / 1000} s). It may be starting up or busy — try again in a moment.");
         }
         catch (Exception)
         {
-            return new ApiResult(ApiOutcome.Unavailable, 0, null,
-                $"Cannot reach {server}. Check the address, or try again when the server is back.");
+            string hint = ShellServer.IsLocal(server)
+                ? $"Could not reach {target}. Make sure the local server is running (node server/index.mjs), or switch to Live."
+                : $"Could not reach {target}. Check your internet connection or try again shortly.";
+            return new ApiResult(ApiOutcome.Unavailable, 0, null, hint);
         }
 
         JsonObject json = null;
@@ -123,13 +128,13 @@ public sealed class ShellApi : IDisposable
         // generic "unreadable reply", so a wrong address or an older server is easy to spot. Nothing is confirmed.
         if (json == null && LooksLikePage(text) && status != 401)
             return new ApiResult(ApiOutcome.Unavailable, status, null,
-                $"{server} answered {path.Split('?')[0]} with a web page, not a game reply. Check the address " +
-                "(leave /api off), or the server may be running an older version without this route.");
+                $"{targetCap} returned a web page instead of a game reply for {route}. Check the address " +
+                "(leave /api off), or the server may not support this route yet.");
 
         if (status == 401)
             return new ApiResult(ApiOutcome.SignIn, status, json, account
-                ? "That token was refused. Copy a fresh game token, or play as a guest."
-                : "The server no longer accepts your token. Sign in again.");
+                ? $"That token was not accepted by {target}. Copy a fresh game token from that server, or play as a guest."
+                : $"Your sign-in token is no longer accepted by {target}. Sign in again.");
 
         if (account)
         {
@@ -139,39 +144,55 @@ public sealed class ShellApi : IDisposable
                 if (!string.IsNullOrWhiteSpace(Str(json, "id")) &&
                     (path == "/me" || !string.IsNullOrWhiteSpace(Str(json, "token"))))
                     return new ApiResult(ApiOutcome.Ok, status, json, "") { ServerDateMs = date };
-                return new ApiResult(ApiOutcome.Unavailable, status, null, "The server did not confirm an account. Check the server address and try again.");
+                return new ApiResult(ApiOutcome.Unavailable, status, null,
+                    $"{targetCap} replied, but did not include an account confirmation. Check the server address and try again.");
             }
+            if (status is >= 300 and < 400) return new ApiResult(ApiOutcome.Unavailable, status, null,
+                $"{targetCap} redirected {route} (HTTP {status}). Check the server address.");
             if (status == 404) return new ApiResult(ApiOutcome.Unavailable, status, json,
-                $"{server} has no {path.Split('?')[0]} route. Is this the Second Crown server?");
+                $"{targetCap} does not have the {route} route. Check that this is a Second Crown server address.");
             if (status == 429) return new ApiResult(ApiOutcome.Refused, status, json,
                 error ?? "Too many new guests from this address today. Use a token instead.");
             if (status >= 500) return new ApiResult(ApiOutcome.Unavailable, status, json,
-                error ?? $"The server had a problem (HTTP {status}). Try again shortly.");
-            return new ApiResult(ApiOutcome.Refused, status, json, error ?? $"The server refused that (HTTP {status}).");
+                error ?? $"{targetCap} had a temporary problem (HTTP {status}). Try again shortly.");
+            if (json == null && status < 400) return new ApiResult(ApiOutcome.Unavailable, status, null,
+                $"{targetCap} sent an unexpected reply for {route} (HTTP {status}).");
+            return new ApiResult(ApiOutcome.Refused, status, json, error ?? $"{targetCap} refused that request (HTTP {status}).");
         }
 
         if (kind == RouteKind.Ledger)
         {
             string error = Str(json, "error");
             if (status == 200 && json != null) return new ApiResult(ApiOutcome.Ok, status, json, "") { ServerDateMs = date };
+            if (status is >= 300 and < 400)
+                return new ApiResult(ApiOutcome.Unavailable, status, null, $"{targetCap} redirected the ledger route (HTTP {status}). Check the server address.");
             if (status == 404)
-                return new ApiResult(ApiOutcome.Unavailable, status, null, $"{server} has no ledger route (HTTP {status}).");
+                return new ApiResult(ApiOutcome.Unavailable, status, null, $"{targetCap} does not have a ledger route (HTTP 404).");
             if (status >= 500) return new ApiResult(ApiOutcome.Unavailable, status, json,
-                error ?? $"The ledger could not answer (HTTP {status}).");
+                error ?? $"{targetCap} could not load the ledger right now (HTTP {status}). Try again shortly.");
             if (json == null || status < 400)
-                return new ApiResult(ApiOutcome.Unavailable, status, null, $"The ledger reply could not be read (HTTP {status}).");
-            return new ApiResult(ApiOutcome.Refused, status, json, error ?? $"The ledger refused that (HTTP {status}).");
+                return new ApiResult(ApiOutcome.Unavailable, status, null, $"{targetCap} sent an unexpected ledger reply (HTTP {status}).");
+            return new ApiResult(ApiOutcome.Refused, status, json, error ?? $"The ledger refused that request (HTTP {status}).");
         }
 
         if (json == null)
-            return new ApiResult(ApiOutcome.Unavailable, status, null,
-                status == 404 ? $"{server} has no {path} route (HTTP 404)." : $"Unreadable reply (HTTP {status}).");
+        {
+            string msg = status == 404 ? $"{targetCap} does not have the {route} route (HTTP 404)."
+                : status is >= 300 and < 400 ? $"{targetCap} redirected {route} (HTTP {status}). Check the server address."
+                : status >= 500 ? $"{targetCap} had a temporary problem (HTTP {status}). Try again shortly."
+                : $"{targetCap} sent an unexpected reply for {route} (HTTP {status}).";
+            return new ApiResult(ApiOutcome.Unavailable, status, null, msg);
+        }
         string wireStatus = Str(json, "status");
         string message = Str(json, "message") ?? "";
         if (status == 200 && wireStatus == "Ok") return new ApiResult(ApiOutcome.Ok, status, json, message);
         if (wireStatus == "Unavailable" || status >= 500 || wireStatus == null)
-            return new ApiResult(ApiOutcome.Unavailable, status, json,
-                message.Length > 0 ? message : $"The server could not answer (HTTP {status}).");
+        {
+            string msg = message.Length > 0 ? message
+                : wireStatus == null && status < 500 ? $"{targetCap} sent an unexpected reply for {route} (HTTP {status})."
+                : $"{targetCap} could not complete that right now (HTTP {status}). Try again shortly.";
+            return new ApiResult(ApiOutcome.Unavailable, status, json, msg);
+        }
         // "Refused" and any other rules answer (e.g. "NoGuild") are the server saying no.
         return new ApiResult(ApiOutcome.Refused, status, json, message.Length > 0 ? message : wireStatus);
     }
@@ -181,7 +202,8 @@ public sealed class ShellApi : IDisposable
     {
         string t = (text ?? "").TrimStart();
         return t.StartsWith("<!DOCTYPE html", StringComparison.OrdinalIgnoreCase) ||
-            t.StartsWith("<html", StringComparison.OrdinalIgnoreCase);
+            t.StartsWith("<html", StringComparison.OrdinalIgnoreCase) ||
+            t.StartsWith("<head", StringComparison.OrdinalIgnoreCase);
     }
 
     public static string Str(JsonObject o, string key) =>

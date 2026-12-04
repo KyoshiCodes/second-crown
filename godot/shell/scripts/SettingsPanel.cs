@@ -12,7 +12,7 @@ namespace SecondCrownShell;
 public partial class SettingsPanel : ShellPanel
 {
     private Button _day, _night, _refresh, _styleRefresh;
-    private Label _name, _kind, _server, _confirmed, _readStatus, _styleConfirmed, _styleStatus;
+    private Label _name, _kind, _serverKind, _server, _confirmed, _readStatus, _styleConfirmed, _styleStatus;
 
     public override string Title => "Settings";
 
@@ -41,12 +41,13 @@ public partial class SettingsPanel : ShellPanel
         }
         _name = Field("Name", "SettingsName", "Subheading");
         _kind = Field("Type and ID", "SettingsKind");
+        _serverKind = Field("Connection", "SettingsServerKind");
         _server = Field("Server", "SettingsServer");
         _confirmed = Field("Last account confirmation", "SettingsConfirmed");
         account.AddChild(grid);
 
         var foot = ShellTheme.RowBox(10);
-        var note = ShellTheme.Text("To change server, log out and type a new address on the sign-in screen.", "Dim", wrap: true);
+        var note = ShellTheme.Text("To switch between Local and Live, log out and pick a server on the sign-in screen.", "Dim", wrap: true);
         note.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         note.VerticalAlignment = VerticalAlignment.Center;
         foot.AddChild(note);
@@ -123,10 +124,12 @@ public partial class SettingsPanel : ShellPanel
         _name.Text = DisplayName(v.HasView ? v.AccountName : s.Name);
         string kind = v.Kind.Length > 0 ? v.Kind : s.Kind;
         _kind.Text = $"{(kind.Length > 0 ? Capitalize(kind) : "Account")} · {s.AccountId}";
+        _serverKind.Text = ShellServer.Label(s.BaseUrl);
         _server.Text = s.BaseUrl;
         _confirmed.Text = !v.HasView ? "—"
             : $"{ShellTheme.Clock(v.ConfirmedAtMs)} · {(v.FromSignIn ? "at sign-in" : "after account check")}";
         foreach (var l in new[] { _name, _kind, _server, _confirmed }) l.TooltipText = l.Text;
+        _serverKind.TooltipText = $"{_serverKind.Text} · {s.BaseUrl}";
         var last = Shell.LastSettingsRead;
         _readStatus.ThemeTypeVariation = Shell.SettingsRefreshing ? "Dim" : "Bad";
         _readStatus.Text = Shell.SettingsRefreshing ? "Checking sign-in…"

@@ -110,7 +110,9 @@ public partial class ShellCheck : Node
         var serverField = login.FindChild("LoginServer", recursive: true, owned: false) as LineEdit;
         serverField.Text = "http://127.0.0.1:9";
         var dead = await login.SubmitToken("not-a-real-token");
-        Expect(dead?.Outcome == ApiOutcome.Unavailable && login.LastOutcome == ApiOutcome.Unavailable,
+        Expect(dead?.Outcome == ApiOutcome.Unavailable && login.LastOutcome == ApiOutcome.Unavailable &&
+            dead.Message.Contains("local server", StringComparison.Ordinal) &&
+            dead.Message.Contains("node server/index.mjs", StringComparison.Ordinal),
             $"dead address is 'Server unavailable' ({dead?.Message})");
         _app.ApplyMode(ShellMode.Day);
         await Shot("login_unavailable_day");
@@ -199,6 +201,7 @@ public partial class ShellCheck : Node
             "only the confirmed Stone change lights its icon (amber for spending)");
         await Shot("home_day");
         ExpectReadable(shell, "Content", "Home (Day)");
+        ExpectReadable(shell, "ServerBadge", "server badge (Day)", inset: 4f);
         ExpectReadableResources(shell, "Day");
         ExpectReadableButtons(shell, "Home (Day)");
         await ExpectIconCadence(ServerView.StoreNames.Select(s => shell.FindChild("ResourceIcon_" + s, recursive: true, owned: false) as Control).ToArray(),
@@ -206,6 +209,7 @@ public partial class ShellCheck : Node
         _app.ApplyMode(ShellMode.Night);
         await Shot("home_night");
         ExpectReadable(shell, "Content", "Home (Snowy night)");
+        ExpectReadable(shell, "ServerBadge", "server badge (Snowy night)", inset: 4f);
         ExpectReadableResources(shell, "Snowy night");
         ExpectReadableButtons(shell, "Home (Snowy night)");
         await ExpectIconCadence(ServerView.StoreNames.Select(s => shell.FindChild("ResourceIcon_" + s, recursive: true, owned: false) as Control).ToArray(),
@@ -217,10 +221,15 @@ public partial class ShellCheck : Node
         _app.Api.SetBase(_url);
         var unavailableStatus = shell.FindChild("Status", recursive: true, owned: false) as Label;
         var account = shell.FindChild("HomeAccountSummary", recursive: true, owned: false) as Label;
+        var badge = shell.FindChild("ServerBadge", recursive: true, owned: false) as Control;
+        var badgeLabel = shell.FindChild("ServerBadgeLabel", recursive: true, owned: false) as Label;
         Expect(unavailableStatus?.Text.StartsWith("Server unavailable", StringComparison.Ordinal) == true &&
             shell.View.ConfirmedAtMs == homeAt && HomeAmount(shell, "Stone") == "60" &&
             HomeStatus(shell, "Stone") == "−10 since last update" &&
-            account?.Text.EndsWith($"Server: {_url}", StringComparison.Ordinal) == true &&
+            badge?.IsVisibleInTree() == true && badgeLabel?.Text == "Local" &&
+            badge.TooltipText.Contains(_url, StringComparison.Ordinal) &&
+            account?.Text.Contains($"Local · Server: {_url}", StringComparison.Ordinal) == true &&
+            account.Text.EndsWith($"Server: {_url}", StringComparison.Ordinal) &&
             shell.FindChild("HomeRefresh", recursive: true, owned: false) is Button { Disabled: false } &&
             ServerView.StoreNames.All(s => !HomeIcon(shell, s).Pulsing),
             "an unavailable footer Refresh keeps the balance, change, and signed-in server visible and lights no icon");
@@ -1527,11 +1536,13 @@ public partial class ShellCheck : Node
         Click(shell, "Navsettings");
         await Frames();
         var name = (Label)shell.FindChild("SettingsName", recursive: true, owned: false);
+        var serverKind = (Label)shell.FindChild("SettingsServerKind", recursive: true, owned: false);
         var server = (Label)shell.FindChild("SettingsServer", recursive: true, owned: false);
         var line = (Label)shell.FindChild("SettingsConfirmed", recursive: true, owned: false);
         Expect(_app.Backdrop.Scene == BackdropScene.Settings && !shell.Busy && _app.Api.RequestsStarted == requests &&
             shell.Settings.HasView && shell.Settings.FromSignIn && shell.Settings.AccountName == _app.Session.Name &&
-            name.Text == _app.Session.Name && server.Text == _url && line.Text.EndsWith(" · at sign-in", StringComparison.Ordinal),
+            name.Text == _app.Session.Name && serverKind.Text == "Local" && server.Text == _url &&
+            line.Text.EndsWith(" · at sign-in", StringComparison.Ordinal),
             "Settings opens with the sign-in's confirmed account summary and sends no request");
         var styleLine = (Label)shell.FindChild("StyleConfirmed", recursive: true, owned: false);
         var styleRefresh = (Button)shell.FindChild("StyleRefresh", recursive: true, owned: false);
@@ -2433,8 +2444,8 @@ public partial class ShellCheck : Node
         await Frames();
     }
 
-    /// <summary>The server address setting: resolve order, shorthands, labels, web-page replies, and the Local / Live
-    /// presets on the sign-in screen (which only fill the field: no request is sent until Sign in).</summary>
+    /// <summary>The server address setting: resolve order, shorthands, labels, web-page and unexpected replies,
+    /// and the Local / Live presets on the sign-in screen (which only fill the field: no request is sent until Sign in).</summary>
     private async Task CheckServerSetting(LoginScreen login)
     {
         Expect(ShellSession.DefaultUrl == ShellServer.LocalUrl && new ShellSession().BaseUrl == ShellServer.LocalUrl,
@@ -2450,8 +2461,17 @@ public partial class ShellCheck : Node
         Expect(ShellServer.Expand("129.153.17.72:8787/api/") == ShellServer.LiveUrl, "typed live address normalizes");
         Expect(ShellServer.Label(ShellServer.LiveUrl) == "Live (Oracle)" && ShellServer.Label(_url) == "Local" &&
             ShellServer.Label("http://example.test") == "Custom", "server labels");
-        Expect(ShellApi.LooksLikePage("  <!DOCTYPE html><html>") && !ShellApi.LooksLikePage("{\"error\":\"x\"}"),
-            "web-page replies are recognised");
+        Expect(ShellServer.IsLive(ShellServer.LiveUrl) && !ShellServer.IsLive(_url) &&
+            ShellServer.IsLocal(_url) && !ShellServer.IsLocal(ShellServer.LiveUrl) &&
+            ShellServer.ShortName(ShellServer.LiveUrl) == "the live server" &&
+            ShellServer.ShortName(_url) == "the local server" &&
+            ShellServer.ShortName("http://example.test") == "http://example.test" &&
+            ShellServer.Describe(ShellServer.LiveUrl) == $"the live server ({ShellServer.LiveUrl})" &&
+            ShellServer.DescribeStart(ShellServer.LocalUrl) == $"The local server ({ShellServer.LocalUrl})" &&
+            ShellServer.DescribeStart("http://example.test") == "http://example.test",
+            "server descriptions name live vs local clearly without mangling custom URLs");
+        Expect(ShellApi.LooksLikePage("  <!DOCTYPE html><html>") && ShellApi.LooksLikePage("<head><title>x</title>") &&
+            !ShellApi.LooksLikePage("{\"error\":\"x\"}"), "web-page replies are recognised");
 
         var field = login.FindChild("LoginServer", recursive: true, owned: false) as LineEdit;
         var hint = login.FindChild("LoginServerHint", recursive: true, owned: false) as Label;
@@ -2461,12 +2481,120 @@ public partial class ShellCheck : Node
         live?.EmitSignal(Button.SignalName.Pressed);
         await Frames();
         Expect(field?.Text == ShellServer.LiveUrl && hint?.Text.StartsWith("Live (Oracle)") == true &&
+            live?.ButtonPressed == true && local?.ButtonPressed == false &&
             _app.Api.RequestsStarted == before && _app.Api.BaseUrl == _url,
-            "Live fills the address and sends nothing");
+            "Live highlights itself, fills the address, and sends nothing");
         local?.EmitSignal(Button.SignalName.Pressed);
         await Frames();
-        Expect(field?.Text == ShellServer.LocalUrl && hint?.Text.StartsWith("Local") == true, "Local fills the local address");
-        if (field != null) field.Text = _url;
+        Expect(field?.Text == ShellServer.LocalUrl && hint?.Text.StartsWith("Local") == true &&
+            local?.ButtonPressed == true && live?.ButtonPressed == false,
+            "Local highlights itself and fills the local address");
+        if (field != null)
+        {
+            field.Text = "http://example.test:9000";
+            field.EmitSignal(LineEdit.SignalName.TextChanged, field.Text);
+            await Frames();
+            Expect(hint?.Text.StartsWith("Custom") == true && local?.ButtonPressed == false && live?.ButtonPressed == false,
+                "a custom address leaves both Local and Live presets unpressed");
+            field.Text = "live";
+            field.EmitSignal(LineEdit.SignalName.TextChanged, field.Text);
+            await Frames();
+            Expect(hint?.Text.StartsWith($"Live (Oracle) ({ShellServer.LiveUrl})") == true &&
+                live?.ButtonPressed == true && local?.ButtonPressed == false && _app.Api.RequestsStarted == before,
+                "typing 'live' previews the Oracle URL and sends nothing");
+            field.Text = _url;
+            field.EmitSignal(LineEdit.SignalName.TextChanged, field.Text);
+            await Frames();
+        }
+        await CheckUnexpectedReplies();
+    }
+
+    /// <summary>Uses a disposable loopback TCP socket to verify HTML, redirect, non-JSON and 5xx replies become
+    /// clear Server unavailable messages and never confirm an account or store view.</summary>
+    private async Task CheckUnexpectedReplies()
+    {
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+            using var api = new ShellApi($"http://127.0.0.1:{port}");
+            var settingsGate = new SettingsView();
+            var serverGate = new ServerView();
+
+            async Task<ApiResult> ServeOnce(string rawResponse, Func<ShellApi, Task<ApiResult>> call)
+            {
+                var acceptTask = Task.Run(async () =>
+                {
+                    using var tcp = await listener.AcceptTcpClientAsync().ConfigureAwait(false);
+                    using var stream = tcp.GetStream();
+                    var buf = new byte[4096];
+                    int read = 0;
+                    var sb = new System.Text.StringBuilder();
+                    while (read < buf.Length)
+                    {
+                        int n = await stream.ReadAsync(buf, read, buf.Length - read).ConfigureAwait(false);
+                        if (n <= 0) break;
+                        sb.Append(System.Text.Encoding.ASCII.GetString(buf, read, n));
+                        read += n;
+                        if (sb.ToString().Contains("\r\n\r\n", StringComparison.Ordinal)) break;
+                    }
+                    var bytes = System.Text.Encoding.UTF8.GetBytes(rawResponse);
+                    await stream.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
+                    await stream.FlushAsync().ConfigureAwait(false);
+                });
+                var res = await call(api);
+                await acceptTask;
+                return res;
+            }
+
+            static string HttpReply(string statusLine, string contentType, string body, string extraHeaders = "") =>
+                $"HTTP/1.1 {statusLine}\r\nContent-Type: {contentType}\r\n{extraHeaders}Content-Length: {System.Text.Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n{body}";
+
+            var htmlMe = await ServeOnce(HttpReply("200 OK", "text/html; charset=utf-8", "<!DOCTYPE html><html><body>Web game</body></html>"),
+                a => a.Me("tok"));
+            Expect(htmlMe.Outcome == ApiOutcome.Unavailable && htmlMe.Message.Contains("web page", StringComparison.Ordinal) &&
+                !settingsGate.Apply(htmlMe, "id-1") && !settingsGate.HasView,
+                "HTML reply on GET /me becomes Server unavailable and confirms nothing");
+
+            var htmlFetch = await ServeOnce(HttpReply("200 OK", "text/html; charset=utf-8", "<html><body>Web game</body></html>"),
+                a => a.Call("/api/research/fetch"));
+            Expect(htmlFetch.Outcome == ApiOutcome.Unavailable && htmlFetch.Message.Contains("web page", StringComparison.Ordinal) &&
+                !serverGate.Apply(htmlFetch, "/api/research/fetch", null) && !serverGate.HasView,
+                "HTML reply on POST /api/research/fetch becomes Server unavailable and confirms nothing");
+
+            var redirMe = await ServeOnce(HttpReply("302 Found", "text/plain", "", "Location: /login\r\n"),
+                a => a.Me("tok"));
+            Expect(redirMe.Outcome == ApiOutcome.Unavailable && redirMe.Message.Contains("redirected", StringComparison.Ordinal) &&
+                !settingsGate.Apply(redirMe, "id-1"),
+                "302 redirect on GET /me becomes Server unavailable");
+
+            var redirFetch = await ServeOnce(HttpReply("302 Found", "text/plain", "", "Location: /login\r\n"),
+                a => a.Call("/api/research/fetch"));
+            Expect(redirFetch.Outcome == ApiOutcome.Unavailable && redirFetch.Message.Contains("redirected", StringComparison.Ordinal) &&
+                !serverGate.Apply(redirFetch, "/api/research/fetch", null),
+                "302 redirect on POST /api/research/fetch becomes Server unavailable");
+
+            var plainFetch = await ServeOnce(HttpReply("200 OK", "text/plain", "not-json"),
+                a => a.Call("/api/research/fetch"));
+            Expect(plainFetch.Outcome == ApiOutcome.Unavailable && plainFetch.Message.Contains("unexpected", StringComparison.Ordinal) &&
+                !serverGate.Apply(plainFetch, "/api/research/fetch", null),
+                "non-JSON 200 on POST /api/research/fetch becomes Server unavailable");
+
+            var plainLedger = await ServeOnce(HttpReply("200 OK", "text/plain", "not-json"),
+                a => a.Ledger());
+            Expect(plainLedger.Outcome == ApiOutcome.Unavailable && plainLedger.Message.Contains("unexpected", StringComparison.Ordinal),
+                "non-JSON 200 on GET /auction becomes Server unavailable");
+
+            var badGateway = await ServeOnce(HttpReply("502 Bad Gateway", "text/plain", "proxy error"),
+                a => a.Me("tok"));
+            Expect(badGateway.Outcome == ApiOutcome.Unavailable && badGateway.Message.Contains("temporary problem", StringComparison.Ordinal),
+                "502 plain text on GET /me becomes Server unavailable with a soft message");
+        }
+        finally
+        {
+            listener.Stop();
+        }
     }
 
     private static void Click(AppShell shell, string name)

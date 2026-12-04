@@ -155,6 +155,29 @@ public partial class AppShell : Control
         who.AddChild(idLine);
         row.AddChild(who);
 
+        string serverLabel = ShellServer.Label(App.Session.BaseUrl);
+        var serverBadge = new PanelContainer
+        {
+            Name = "ServerBadge",
+            ThemeTypeVariation = "Chip",
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            MouseFilter = MouseFilterEnum.Pass,
+            TooltipText = $"{serverLabel} server · {App.Session.BaseUrl}\nLog out to switch servers.",
+        };
+        var serverRow = ShellTheme.RowBox(6);
+        serverRow.MouseFilter = MouseFilterEnum.Ignore;
+        serverBadge.AddChild(serverRow);
+        var dotColor = ShellServer.IsLive(App.Session.BaseUrl) ? ShellTheme.Good
+            : ShellServer.IsLocal(App.Session.BaseUrl) ? ShellTheme.DeepGold : ShellTheme.Warn;
+        var serverDot = ShellTheme.Swatch(dotColor, 8f);
+        serverDot.Name = "ServerBadgeDot";
+        serverRow.AddChild(serverDot);
+        var serverText = ShellTheme.Text(serverLabel, "Dim");
+        serverText.Name = "ServerBadgeLabel";
+        serverText.MouseFilter = MouseFilterEnum.Ignore;
+        serverRow.AddChild(serverText);
+        row.AddChild(serverBadge);
+
         row.AddChild(ShellTheme.Spacer());
 
         _storeChipRow = new PanelContainer { ThemeTypeVariation = "Chip", SizeFlagsVertical = SizeFlags.ShrinkCenter };
@@ -220,7 +243,7 @@ public partial class AppShell : Control
         if (_confirmLogout.Visible) return;
         _logoutOrigin = origin;
         string name = Settings.HasView ? Settings.AccountName : App.Session.Name;
-        _confirmLogout.DialogText = $"Log out of {name}?\n\nThis clears the saved sign-in on this device. You’ll need your game token to sign back in.";
+        _confirmLogout.DialogText = $"Log out of {name} on {ServerTarget()}?\n\nThis clears the saved sign-in on this device. You’ll need your game token to sign back in.";
         _confirmLogout.PopupCentered(new Vector2I(460, 0));
         Callable.From(() =>
         {
@@ -406,8 +429,11 @@ public partial class AppShell : Control
 
     // ------------------------------------------------------------------ server calls
 
+    private string ServerTarget() => ShellServer.ShortName(App.Session.BaseUrl);
+    private string ServerTag() => ShellServer.Label(App.Session.BaseUrl);
+
     /// <summary>POST /api/research/fetch: read-only; returns the confirmed stores and research.</summary>
-    public Task<ApiResult> Refresh() => Run("/api/research/fetch", null, "Asking the server for your stores and research…");
+    public Task<ApiResult> Refresh() => Run("/api/research/fetch", null, $"Asking {ServerTarget()} for your stores and research…");
 
     /// <summary>The Research desk's Refresh: the same read-only POST /api/research/fetch with the login token, tracked so
     /// the panel can say it is waiting and why a read failed. The cards change only when <see cref="ServerView.Apply"/>
@@ -416,11 +442,11 @@ public partial class AppShell : Control
     {
         if (Busy) return null;
         ResearchRefreshing = true;
-        var r = await Run("/api/research/fetch", null, "Asking the server for your research…");
+        var r = await Run("/api/research/fetch", null, $"Asking {ServerTarget()} for your research…");
         if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
         ResearchRefreshing = false;
         LastResearchRead = r;
-        if (r?.Outcome == ApiOutcome.Ok) SetStatus($"Research confirmed at {ShellTheme.Clock(View.ConfirmedAtMs)}", Tone.Good);
+        if (r?.Outcome == ApiOutcome.Ok) SetStatus($"Research confirmed at {ShellTheme.Clock(View.ConfirmedAtMs)} · {ServerTag()}", Tone.Good);
         Current?.OnViewChanged();
         return r;
     }
@@ -438,7 +464,7 @@ public partial class AppShell : Control
         if (Busy) return null;
         LedgerRefreshing = true;
         SetBusy(true);
-        SetStatus("Asking the server for your ledger…");
+        SetStatus($"Asking {ServerTarget()} for your ledger…");
         var r = await App.Api.Ledger();
         if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
         LedgerRefreshing = false;
@@ -455,7 +481,7 @@ public partial class AppShell : Control
         switch (r.Outcome)
         {
             case ApiOutcome.Ok:
-                SetStatus($"Ledger confirmed at {ShellTheme.Clock(Ledger.ConfirmedAtMs)}", Tone.Good);
+                SetStatus($"Ledger confirmed at {ShellTheme.Clock(Ledger.ConfirmedAtMs)} · {ServerTag()}", Tone.Good);
                 break;
             case ApiOutcome.Refused:
                 SetStatus("Refused: " + r.Message + retained, Tone.Bad);
@@ -479,7 +505,7 @@ public partial class AppShell : Control
         if (Busy) return null;
         InventoryRefreshing = true;
         SetBusy(true);
-        SetStatus("Asking the server for your stores and vault…");
+        SetStatus($"Asking {ServerTarget()} for your stores and vault…");
         const string fetch = "/api/research/fetch";
         var stores = await App.Api.Call(fetch, null);
         if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return null;
@@ -570,7 +596,7 @@ public partial class AppShell : Control
         bool profile = view == Character;
         refreshing(true);
         SetBusy(true);
-        SetStatus(profile ? "Checking your profile with the server…" : "Checking sign-in with the server…");
+        SetStatus(profile ? $"Checking your profile with {ServerTarget()}…" : $"Checking sign-in with {ServerTarget()}…");
         var r = await App.Api.Me(App.Api.Token);
         if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
         refreshing(false);
@@ -588,7 +614,7 @@ public partial class AppShell : Control
         switch (r.Outcome)
         {
             case ApiOutcome.Ok:
-                SetStatus($"{(profile ? "Profile" : "Sign-in")} confirmed at {ShellTheme.Clock(view.ConfirmedAtMs)}", Tone.Good);
+                SetStatus($"{(profile ? "Profile" : "Sign-in")} confirmed at {ShellTheme.Clock(view.ConfirmedAtMs)} · {ServerTag()}", Tone.Good);
                 break;
             case ApiOutcome.Refused:
                 SetStatus("Refused: " + r.Message + retained, Tone.Bad);
@@ -622,7 +648,7 @@ public partial class AppShell : Control
             case ApiOutcome.Ok:
                 LastResearchRead = null;
                 UpdateStores();
-                SetStatus(r.Message.Length > 0 ? r.Message : $"Synced at {ShellTheme.Clock(View.ConfirmedAtMs)}", Tone.Good);
+                SetStatus(r.Message.Length > 0 ? r.Message : $"Synced with {ServerTarget()} at {ShellTheme.Clock(View.ConfirmedAtMs)}", Tone.Good);
                 break;
             case ApiOutcome.Refused:
                 SetStatus("Refused: " + r.Message + retained, Tone.Bad);

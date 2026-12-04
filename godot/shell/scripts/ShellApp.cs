@@ -22,6 +22,9 @@ public partial class ShellApp : Control
     /// <summary>Where the start address came from (launch flag, SC_SHELL_SERVER, saved sign-in or default).</summary>
     public string ServerSource { get; private set; } = "default";
 
+    public void SetServerSource(string source) =>
+        ServerSource = string.IsNullOrWhiteSpace(source) ? "default" : source;
+
     /// <summary>The living background behind every screen; screens pick its scene with <see cref="SetScene"/>.</summary>
     public SceneBackdrop Backdrop { get; private set; }
 
@@ -102,7 +105,7 @@ public partial class ShellApp : Control
     public async Task Resume()
     {
         var login = ShowLogin();
-        login.SetBusy(true, "Checking your saved sign-in…");
+        login.SetBusy(true, $"Checking your saved sign-in on {ShellServer.Describe(Api.BaseUrl)}…");
         string token = Session.Token;
         var r = await Api.Me(token);
         if (!GodotObject.IsInstanceValid(login) || !login.IsInsideTree() || Screen != login) return;
@@ -110,7 +113,7 @@ public partial class ShellApp : Control
         login.SetBusy(false, "");
         if (r.Outcome == ApiOutcome.SignIn)
         {
-            SignOut("Your saved token was refused by the server. Sign in again.");
+            SignOut($"Your saved token was not accepted by {ShellServer.Describe(Api.BaseUrl)}. Sign in again.");
         }
         else login.ShowError(r.Outcome, r.Message);
     }
@@ -147,6 +150,7 @@ public partial class ShellApp : Control
         Session.ForgetAccount();
         Api.Token = "";
         bool saved = Session.Save();
+        ServerSource = "saved sign-in";
         var login = ShowLogin(reason == null ? null : ApiOutcome.SignIn, reason);
         if (!saved)
         {
