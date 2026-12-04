@@ -4,6 +4,15 @@ Plan for retiring the old web client (`packages/app`, served at `/` on the live 
 
 Last updated 2026-12-04.
 
+## At a glance
+
+| Phase | `web` in `server/clientnotice.mjs` | Trigger | Owner approval needed |
+| --- | --- | --- | --- |
+| **1. Pre-grace (now)** | `"open"` | Shell still missing hold loop, saves & build | No (nothing switched off) |
+| **2. Grace period** | `"grace"` | First public early-access build can play a hold (45 days, 30–60 fine) | Yes, to announce end date |
+| **3. Web client closed** | `"closed"` | End of grace period; `/` points to "moved" page | Yes (separate change) |
+| **4. Repo cleanup** | `"closed"` | ~90 days after close | Yes (only if owner asks) |
+
 ## Where things stand
 
 - **The web client still works** and is still the full game: it runs `packages/sim` in the browser and saves with `PUT /save`. Players can keep using it.
@@ -21,6 +30,7 @@ Last updated 2026-12-04.
 - **Discord login.** Both paths: web `GET /auth/discord` → redirect to the web game, and desktop `GET /auth/discord/desktop` → code page → `POST /auth/discord/desktop`. They share `GET /auth/discord/callback`, so do not change that route.
 - **Account data.** `accounts.json`, login tokens, guest accounts, `GET /me`, `PUT /profile`, guilds, the board and the Bank ledger. The same token must work in both clients.
 - **Existing saves.** `GET /save` / `PUT /save` and every file under `DATA_DIR/saves/`. Never migrate or rewrite a save in place during the grace period; a save written by either client must load in the other.
+- **Read-only multiplayer routes.** `GET /board`, `GET /guild`, `GET /hold/presence`, `GET /health`, and `GET /client/notice`.
 - **The web game itself** at `http://129.153.17.72:8787/`, built and deployed as today.
 
 ## Steps
@@ -34,12 +44,12 @@ Last updated 2026-12-04.
 **2. Start the grace period.**
 
 - Publish the early-access download and a short page or Discord post: where to download, that accounts and saves carry over, and the date the web game closes.
-- On the server, edit `server/clientnotice.mjs`: `web: "grace"`, `downloadUrl` = the download page, `sunsetDate` = the end date. `GET /client/notice` then reports it (see below).
+- On the server, edit `server/clientnotice.mjs`: `web: "grace"`, `downloadUrl` = the download page, `sunsetDate` = the end date. Verify with `npm run test:server` and `curl http://129.153.17.72:8787/client/notice` after deploy.
 - Remind players in Discord at the halfway point and again 7 days and 1 day before the end.
 
 **3. End of the grace period (a separate, owner-approved change).**
 
-- **Turn off:** serving the web game at `/`. Point `APP_DIST` at a folder holding a single `index.html` that says the web game has moved and links the download page. Drop `npm run build -w @second-crown/app` from the deploy command.
+- **Turn off:** serving the web game at `/`. Point `APP_DIST` at a folder holding a single `index.html` that says the web game has moved and links the download page. Deploy with `cd ~/second-crown && git pull && npm test && pm2 restart sc-cloud` (dropping `npm run build -w @second-crown/app`).
 - **Turn off:** the web Discord start route (`GET /auth/discord`), or make it show the same "moved" page.
 - **Keep:** `GET /auth/discord/callback`, `/auth/discord/desktop`, `GET /me`, `POST /guest`, `GET /save` / `PUT /save`, `/api/*`, `GET /board`, `GET /guild`, `GET /auction`, `GET /hold/presence`, `GET /health` and `GET /client/notice` (set `web: "closed"`).
 - Take another `DATA_DIR` backup the same day.
@@ -52,7 +62,7 @@ Last updated 2026-12-04.
 
 ## Rollback
 
-During the grace period nothing is removed, so rollback is just setting `web` back to `"open"` in `server/clientnotice.mjs`. After the close: restore `APP_DIST`, rebuild the app, restart `sc-cloud`.
+During the grace period nothing is removed, so rollback is just setting `web` back to `"open"` in `server/clientnotice.mjs`, restarting (`pm2 restart sc-cloud`), and checking `GET /client/notice`. After the close: restore `APP_DIST`, rebuild (`npm run build -w @second-crown/app`), restart `sc-cloud`, and verify `GET /` and `GET /client/notice`.
 
 ## Server notice route
 

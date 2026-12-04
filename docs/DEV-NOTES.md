@@ -1,3 +1,8 @@
+## 2026-12-04 — Docs: old client sunset plan polish
+
+- **`docs/obsidian/09 Old client sunset.md`.** Added the 4-phase **At a glance** table, read-only multiplayer routes list, and exact grace/post-sunset/rollback commands.
+- **`godot/shell/README.md` / `docs/obsidian/08 Godot prototype.md`.** Marked Discord sign-in and Guild roster shipped in *Replacing the old client* and listed `GET /client/notice` under other live routes. `npm run test:server` (31 files) passed; no code changed.
+
 ## 2026-12-04 — Docs + server: old client sunset plan
 
 - **Plan lives in `docs/obsidian/09 Old client sunset.md`.** Grace clock starts only when the shell's *Before the old web client can be removed* list (`godot/shell/README.md`) is done and a public download can play a hold. Do not start retiring `packages/app` from an agent session: the close is a separate, owner-approved change.

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-04 — Old client sunset plan polish (docs)
+
+- **Sunset plan (`docs/obsidian/09 Old client sunset.md`).** Added an **At a glance** 4-phase table (`web` state in `server/clientnotice.mjs`, triggers, owner approval), listed read-only multiplayer routes under *What must keep working*, and added exact grace/post-sunset deploy, verification (`npm run test:server`, `curl .../client/notice`), and rollback commands.
+- **Consistency.** Synced *Replacing the old client* prerequisites (marking Discord sign-in and Guild roster shipped) and added `GET /client/notice` under *Other existing live routes* in `godot/shell/README.md` and `docs/obsidian/08 Godot prototype.md`; confirmed `HANDOFF.md` and `USER-NOTES.md` pointers. `npm run test:server` (31 files) passed with 0 errors; no code changed.
+
 ## 2026-12-04 — Old client sunset plan (docs + server)
 
 - **Plan.** New `docs/obsidian/09 Old client sunset.md`: the web client still works, the Godot shell is the future client. Grace period 45 days (30–60 fine) from the first public early-access download that can play a hold; what must keep working (Discord login on both paths, accounts/tokens, `GET`/`PUT /save` and save files); retire steps (replace `/` via `APP_DIST`, drop the app build from deploy, turn off web `GET /auth/discord`, keep every API route and `/auth/discord/callback`); keep `packages/app` and `DATA_DIR` backups ~90 days; rollback. Pointers in `HANDOFF.md`, `obsidian/00 Home.md`, `obsidian/08 Godot prototype.md`, `godot/shell/README.md`; one line in `USER-NOTES.md`.

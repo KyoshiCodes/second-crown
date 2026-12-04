@@ -242,10 +242,10 @@ used on the same account at the same time. Nothing in `packages/app`, `packages/
 1. **The game loop.** The shell has no hold simulation: buildings, workers, production ticks, offline progress and
    prestige still exist only in the web client (`packages/sim`). The shell needs that loop (a C# port kept in step
    with `packages/sim`, or another agreed approach) and must save in a format the server and the web client accept.
-2. **Discord sign-in.** The shell supports token and guest only. Discord-linked players need a way in that does not
-   involve copying a token from the web client.
-3. **Server routes for the preview panels.** Map, Events, Quests, Guild roster, Character stats, Skills and Combat
-   show previews until the server has read routes for them (see [Not done yet](#not-done-yet)).
+2. **Done (2026-12-04): Discord sign-in.** **Sign in with Discord** opens `GET /auth/discord/desktop` and exchanges the
+   one-time code via `POST /auth/discord/desktop`.
+3. **Server routes for the preview panels.** Map, Events, Quests, Character stats, Skills and Combat show previews until
+   the server has read routes for them (see [Not done yet](#not-done-yet)).
 4. **Write actions.** Bank (enrol, list, buy, cancel), guild and raid actions are read-only or missing in the shell.
 5. **Distribution.** Players need a downloadable build (or a web export) and a page that says where to get it.
 6. **A switch-over plan.** Announce a date, keep the old web client reachable for a grace period, then retire it in a
@@ -370,6 +370,7 @@ have no game route of their own yet: their Refresh is a sign-in check through `G
 **Other existing live routes (not called by the shell yet):**
 
 - `GET /health`: returns `{"ok":true,"discord":true}` on live (server health + Discord config status).
+- `GET /client/notice`: returns `server/clientnotice.mjs` (`preferred`, `web`, `downloadUrl`, `sunsetDate`, `message`; public, read-only, `no-store`) for the old-client sunset notice.
 - `GET /api`: lists all 13 wire-1 `POST` routes on the Node server:
   - Guild: `/api/guild/fetch`, `/api/guild/found`, `/api/guild/donate`, `/api/guild/build`, `/api/guild/tier`, `/api/guild/presence`, `/api/guild/stores` (note `/api/guild/fetch` can settle raids and mark defender notices read, so **Guild** uses `GET /me` and `GET /guild` instead).
   - Raids: `/api/raids/fetch`, `/api/raids/declare`, `/api/raids/claim`.
