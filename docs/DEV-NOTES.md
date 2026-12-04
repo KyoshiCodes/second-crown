@@ -1,3 +1,11 @@
+## 2026-12-04 — Docs + server: old client sunset plan
+
+- **Plan lives in `docs/obsidian/09 Old client sunset.md`.** Grace clock starts only when the shell's *Before the old web client can be removed* list (`godot/shell/README.md`) is done and a public download can play a hold. Do not start retiring `packages/app` from an agent session: the close is a separate, owner-approved change.
+- **Footgun: the callback is shared.** Web and desktop Discord sign-in both land on `GET /auth/discord/callback` (`DISCORD_REDIRECT`); the web branch redirects to `PUBLIC_APP`. Retiring the web client means turning off `GET /auth/discord` and the static app, never the callback.
+- **Footgun: the static app is just `APP_DIST`.** `createStaticServer({ dist: DIST })` serves whatever `APP_DIST` points at (default `packages/app/dist`). The close swaps that for a one-page "moved" folder; restoring is pointing it back and rebuilding.
+- **`server/clientnotice.mjs` (new).** Frozen `CLIENT_NOTICE` (`preferred`, `web: "open"|"grace"|"closed"`, `downloadUrl`, `sunsetDate`, `message`), edited by hand. `GET /client/notice` sits right after `GET /health` in `index.mjs`, needs no token, sends `Cache-Control: no-store` and writes nothing. `/health` was deliberately left alone (`guild-http.test.mjs` deep-equals its body). The shell does not call the route yet; a later `NewClientBanner` slice can read it.
+- **`server/clientnotice.test.mjs` (new).** Shape check plus a spawned live server (temp `DATA_DIR`, empty `DISCORD_CLIENT_ID`): 200 without token, `no-store`, body equals `CLIENT_NOTICE`, `/health` unchanged, POST not 200, `DATA_DIR` listing unchanged.
+
 ## 2026-12-04 — Shell: shared hold presence polish
 
 - **`HoldPresenceView.cs` / `HomePanel.cs` / `MapPanel.cs`.** Set `Prefix = "Hold presence: "`, `Alone = Prefix + "You are alone"`, `NotAvailable = Prefix + "Not available from the server yet"`, and updated `HomePanel` tooltip to interpolate `Shell.HoldPresenceLine` directly.

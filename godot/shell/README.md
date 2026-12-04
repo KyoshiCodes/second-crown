@@ -249,7 +249,9 @@ used on the same account at the same time. Nothing in `packages/app`, `packages/
 4. **Write actions.** Bank (enrol, list, buy, cancel), guild and raid actions are read-only or missing in the shell.
 5. **Distribution.** Players need a downloadable build (or a web export) and a page that says where to get it.
 6. **A switch-over plan.** Announce a date, keep the old web client reachable for a grace period, then retire it in a
-   separate, owner-approved change. Until then the banner keeps pointing players to it.
+   separate, owner-approved change. Until then the banner keeps pointing players to it. The plan is written up in
+   [`docs/obsidian/09 Old client sunset.md`](../../docs/obsidian/09%20Old%20client%20sunset.md); `GET /client/notice`
+   (read-only, no token) reports its state for a later banner update.
 
 ## Guild roster list
 

@@ -20,6 +20,7 @@ import { createTextFileStore, monotonicClock } from "./guildstore.mjs";
 import { createPlayerStores } from "./playerstores.mjs";
 import { createResearchService } from "./research.mjs";
 import { createHoldPresence, HOLD_PRESENCE_WINDOW_MS } from "./holdpresence.mjs";
+import { CLIENT_NOTICE } from "./clientnotice.mjs";
 import { createDesktopLogins, desktopCodePage, DESKTOP_BUSY, DESKTOP_START_EXPIRED } from "./desktoplogin.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -300,6 +301,11 @@ const server = http.createServer(guardRoute(async (req, res) => {
 
   if (req.method === "GET" && url.pathname === "/health") {
     return json(res, 200, { ok: true, discord: Boolean(DISCORD_CLIENT_ID) });
+  }
+
+  if (req.method === "GET" && url.pathname === "/client/notice") {
+    // Old-client sunset notice (server/clientnotice.mjs): public, read-only, no token, writes nothing.
+    return json(res, 200, CLIENT_NOTICE, { "Cache-Control": "no-store" });
   }
 
   if (isGuildApiPath(url.pathname)) return serveGuildApi(req, res, url.pathname);

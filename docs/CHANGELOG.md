@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-04 — Old client sunset plan (docs + server)
+
+- **Plan.** New `docs/obsidian/09 Old client sunset.md`: the web client still works, the Godot shell is the future client. Grace period 45 days (30–60 fine) from the first public early-access download that can play a hold; what must keep working (Discord login on both paths, accounts/tokens, `GET`/`PUT /save` and save files); retire steps (replace `/` via `APP_DIST`, drop the app build from deploy, turn off web `GET /auth/discord`, keep every API route and `/auth/discord/callback`); keep `packages/app` and `DATA_DIR` backups ~90 days; rollback. Pointers in `HANDOFF.md`, `obsidian/00 Home.md`, `obsidian/08 Godot prototype.md`, `godot/shell/README.md`; one line in `USER-NOTES.md`.
+- **Server.** New read-only `GET /client/notice` → `server/clientnotice.mjs` (`{ preferred: "desktop", web: "open", downloadUrl: null, sunsetDate: null, message }`), no token, `Cache-Control: no-store`, writes nothing. New `server/clientnotice.test.mjs` (shape; live server: 200 without token, `no-store`, `/health` unchanged, POST not answered 200, no file written). No existing route changed; the web client and the shell do not call it yet. `packages/*`, `godot/buildings/` and `godot/core/` untouched.
+
 ## 2026-12-04 — Shared hold presence line polish (Godot shell)
 
 - **Wording & tooltip consistency.** Aligned `HoldPresenceView.cs` with `Guild presence:` / `Board presence:` / `Board count:` (**Hold presence: not checked yet**, **Hold presence: You are alone**, **Hold presence: 1 other player here**, **Hold presence: N other players here**, **Hold presence: Not available from the server yet**), and dropped the redundant `Shared hold:` prefix in `HomePanel.cs`'s **Multiplayer** tooltip.

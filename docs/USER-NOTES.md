@@ -2,6 +2,10 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — The desktop client is the way forward
+
+- The new desktop (Godot) client is the direction of travel for Second Crown. The web game at http://129.153.17.72:8787/ still works and is not closing yet; you will get a date and a download link well in advance, and your account and saves carry over.
+
 ## 2026-12-04 — Clearer Hold presence wording (Godot client)
 
 - On **Map** and in **Home**'s **Multiplayer** tooltip, the shared hold line now reads **Hold presence: You are alone** or **Hold presence: 3 other players here** to match **Board presence** and **Guild presence**.
