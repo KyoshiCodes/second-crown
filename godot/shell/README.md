@@ -100,6 +100,28 @@ the first one. A pending, refused, timed-out or web-page reply leaves the line e
 the login token (`Authorization: Bearer`). The line sends no request of its own, and the self-check holds its chip to
 at least 7:1 contrast in both **Day** and **Snowy night**.
 
+## Guild presence indicator
+
+**Guild**'s **Account check** card shows a **Guild presence** line (`GuildPresence`, text from `GuildView.PresenceLine`).
+Home's **Multiplayer** chip tooltip repeats it.
+
+- **Route:** the existing read-only `GET /me`, sent with the login token (`Authorization: Bearer`) when you press
+  **Check sign-in** (or the footer button) on Guild. No new request and no new server code.
+  `POST /api/guild/fetch` is not used: it settles finished builds and marks raid notices read.
+- **What it reads:** an optional `guild` key on the `/me` reply.
+
+| `/me` reply | Line |
+| --- | --- |
+| before any confirmed check | **Guild presence: not checked yet** |
+| no `guild` key (today's server) | **Guild presence: Guild data not available yet** |
+| `"guild": null` | **Guild presence: Not in a guild** |
+| `"guild": { "name": "Aster", "members": 4, "online": 2 }` | **Guild presence: In Aster · 4 members · 2 online** (counts optional) |
+| anything else under `guild` (blank name, negative count, not an object) | **Guild data not available yet** |
+
+The line moves only when a confirmed same-account reply replaces the Guild check: the same gate as the sign-in time
+(account id matches the token's account, a server `Date`, a non-blank name). Pending, refused, failed or other-account
+replies keep it. Missing guild data never blocks the account check or changes the rest of the panel.
+
 ## Live server endpoints the shell uses
 
 All read-only except the two Research actions and guest creation. No new server code: these are routes
@@ -109,7 +131,7 @@ the token decides the account, so no request body names one.
 | Route | Kind | Used by | On live (checked 2026-12-03) |
 | --- | --- | --- | --- |
 | `POST /guest?name=…` | creates a guest account, returns its token | Sign-in: **Play as guest** | in use since the sign-in screen shipped |
-| `GET /me` | read-only account check | Sign-in, saved sign-in, and Refresh on **Character, Combat, Skills, Guild, Quests, Events, Map, Settings** | answers JSON (`401` without a token) |
+| `GET /me` | read-only account check | Sign-in, saved sign-in, Refresh on **Character, Combat, Skills, Guild, Quests, Events, Map, Settings**, and the **Guild presence** line | answers JSON (`401` without a token) |
 | `POST /api/research/fetch` | read-only stores + research | **Home** (Refresh stores), **Research** (Refresh research), **Inventory** (stores half) | answers JSON (`401` with an invalid token; `{ wire: 1, status: "Ok", … }`) |
 | `GET /auction` | read-only practice ledger | **Bank** (Refresh ledger), **Inventory** (vault half) | answers JSON (`401` without a token; `403` for guest accounts, by design) |
 | `POST /api/research/start` | writes: starts a tech | **Research** card Start | same route family as fetch |

@@ -1073,11 +1073,12 @@ public partial class ShellCheck : Node
         await Frames();
         var line = (Label)shell.FindChild("GuildConfirmed", recursive: true, owned: false);
         var roster = (GridContainer)shell.FindChild("GuildRoster", recursive: true, owned: false);
+        var presence = (Label)shell.FindChild("GuildPresence", recursive: true, owned: false);
         var cards = roster.GetChildren().ToArray();
         bool RosterUnchanged() => GuildRosterShown(shell) && roster.GetChildren().SequenceEqual(cards);
         Expect(_app.Backdrop.Scene == BackdropScene.Guild && !shell.Guild.HasView && !shell.Busy &&
             _app.Api.RequestsStarted == requests && line.Text == "Sign-in not checked yet" && RosterUnchanged() &&
-            GuildPanel.Roster.Length == 4,
+            presence.Text == "Guild presence: not checked yet" && GuildPanel.Roster.Length == 4,
             "Guild opens four role previews without a request");
         Expect(GuildPanel.Roster.All(r => shell.FindChild("Roster_" + r.Id, recursive: true, owned: false) is Control c &&
                 c.FindChildren("*", "Button", true, false).Count == 0),
@@ -1085,7 +1086,7 @@ public partial class ShellCheck : Node
 
         Click(shell, "GuildRefresh");
         Expect(shell.GuildRefreshing && !shell.Guild.HasView && _app.Api.RequestsStarted == requests + 1 &&
-            line.Text == "Sign-in not checked yet" && RosterUnchanged() &&
+            line.Text == "Sign-in not checked yet" && RosterUnchanged() && presence.Text == "Guild presence: not checked yet" &&
             shell.FindChild("GuildReadStatus", recursive: true, owned: false) is Label { Visible: true, Text: "Checking sign-in with the server…" } &&
             shell.FindChild("GuildRefresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Check sign-in" } &&
             shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Check sign-in" },
@@ -1095,6 +1096,9 @@ public partial class ShellCheck : Node
             ShellApi.Str(reply.Body, "id") == _app.Session.AccountId && shell.Guild.AccountName == _app.Session.Name &&
             line.Text == $"Signed in as {shell.Guild.AccountName} · checked at {ShellTheme.Clock(reply.ServerDateMs)}" &&
             RosterUnchanged(), "the same-account reply confirms the account line and keeps all four role cards");
+        // The local server's GET /me sends no "guild" key yet, so the indicator names that plainly.
+        Expect(shell.Guild.HasView && !shell.Guild.PresenceKnown && presence.Text == "Guild presence: " + GuildView.NotAvailable,
+            "with no guild data in the reply, Guild presence says it is not available yet");
 
         long confirmed = shell.Guild.ConfirmedAtMs;
         string confirmedLine = line.Text;
@@ -1102,7 +1106,7 @@ public partial class ShellCheck : Node
         var down = await shell.RefreshGuild();
         _app.Api.SetBase(_url);
         Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Guild.ConfirmedAtMs == confirmed &&
-            line.Text == confirmedLine && RosterUnchanged() &&
+            line.Text == confirmedLine && RosterUnchanged() && presence.Text == "Guild presence: " + GuildView.NotAvailable &&
             shell.FindChild("GuildReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
             status.Text.Contains("last confirmed sign-in time"), "outage preserves Guild's account check and explains why");
         Click(shell, "Refresh");
@@ -1136,6 +1140,33 @@ public partial class ShellCheck : Node
             !gate.Apply(Reply("someone-else", now + 1000), me) && !gate.Apply(Reply(me, now + 2000, name: " "), me) &&
             gate.ConfirmedAtMs == now && gate.AccountName == "Shell Check",
             "a complete account reply confirms Guild and invalid identity or blank name preserves it");
+
+        // Guild presence: read from an optional "guild" key on the same confirmed reply, never from a refused one.
+        var pg = new GuildView();
+        ApiResult WithGuild(string id, long at, JsonNode guild, ApiOutcome outcome = ApiOutcome.Ok) =>
+            new(outcome, 200, new JsonObject { ["id"] = id, ["name"] = "Shell Check", ["guild"] = guild }, "") { ServerDateMs = at };
+        JsonObject G(string name, long? members = null, long? online = null)
+        {
+            var o = new JsonObject { ["name"] = name };
+            if (members is long m) o["members"] = m;
+            if (online is long n) o["online"] = n;
+            return o;
+        }
+        Expect(pg.PresenceLine == "not checked yet" && pg.Apply(Reply(me, now), me) && !pg.PresenceKnown &&
+            pg.PresenceLine == GuildView.NotAvailable, "a reply with no guild key leaves Guild presence not available");
+        Expect(pg.Apply(WithGuild(me, now + 1, null), me) && pg.PresenceKnown && !pg.InGuild && pg.PresenceLine == "Not in a guild",
+            "\"guild\": null reads as not in a guild");
+        Expect(pg.Apply(WithGuild(me, now + 2, G(" The Second Crown ", 4, 2)), me) && pg.InGuild &&
+            pg.PresenceLine == "In The Second Crown · 4 members · 2 online", "a guild with counts shows name, members and online");
+        Expect(pg.Apply(WithGuild(me, now + 3, G("Aster", 1)), me) && pg.PresenceLine == "In Aster · 1 member" &&
+            pg.Apply(WithGuild(me, now + 4, G("Aster")), me) && pg.PresenceLine == "In Aster", "member and online counts are optional");
+        Expect(!pg.Apply(WithGuild("someone-else", now + 5, G("Other", 9, 9)), me) &&
+            !pg.Apply(WithGuild(me, now + 6, G("Other", 9, 9), ApiOutcome.Refused), me) && pg.PresenceLine == "In Aster",
+            "other accounts and refused replies never move Guild presence");
+        Expect(pg.Apply(WithGuild(me, now + 7, G(" ")), me) && pg.PresenceLine == GuildView.NotAvailable &&
+            pg.Apply(WithGuild(me, now + 8, G("Aster", -1)), me) && pg.PresenceLine == GuildView.NotAvailable &&
+            pg.Apply(WithGuild(me, now + 9, JsonValue.Create(5)), me) && pg.PresenceLine == GuildView.NotAvailable,
+            "unreadable guild data falls back to not available without blocking the account check");
         Click(shell, "Navhome");
     }
 

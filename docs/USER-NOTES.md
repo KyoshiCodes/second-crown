@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Guild presence line (Godot client)
+
+- **Guild** now shows a **Guild presence** line under your sign-in check. Press **Check sign-in** and it tells you whether you are in a guild, and how many members are in it and online, once the server shares that.
+- The server does not send guild details to the new client yet, so for now the line reads **Guild data not available yet**. Everything else on the Guild page works as before.
+- Hover the **Multiplayer** bar on **Home** to see the same line.
+- Like every other panel, it only changes after the server confirms a reply; a failed check keeps what you saw last.
+
 ## 2026-12-03 — Clearer Multiplayer status line (Godot client)
 
 - The **Multiplayer** bar at the top of **Home** now has a small status dot beside it: neutral while waiting for the first reply, green on the **Live (Oracle)** server, and gold on a **Local** server.

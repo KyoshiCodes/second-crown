@@ -1,3 +1,10 @@
+## 2026-12-04 — Shell Guild presence indicator
+
+- **`GuildView.cs`.** New `PresenceKnown`, `InGuild`, `GuildName`, `Members` / `Online` (-1 = not sent) and `PresenceLine`. `Apply` calls `ReadPresence(body)` only after `CombatView.ConfirmedTime` and the name check pass, so presence shares the account check's gate. Expected wire shape on `GET /me`: optional `"guild": null | { "name": string, "members"?: int >= 0, "online"?: int >= 0 }`. Key missing or malformed → `PresenceKnown = false` → `GuildView.NotAvailable` ("Guild data not available yet"); the account check still confirms.
+- **UI.** `GuildPanel` adds the `GuildPresence` label under the account footer (`Good` when guild data is known, `Dim` otherwise). `HomePanel` appends `Guild presence: …` to the `ServerLink` chip tooltip. The top-bar `ServerBadge` tooltip is unchanged.
+- **Route choice.** `GET /me` (already used by Guild's **Check sign-in**). `/api/guild/fetch` stays unused: `service.fetch` runs `advance(now)` (settles finished builds) and `withNotices` (marks defender notices read). A future server slice can add `guild` to `/me` (name, member count, presence count from `presence.mjs`) and the shell will show it with no client change.
+- **Check.** `ShellCheck.Guild` asserts the pre-check line, the `NotAvailable` line after a real local `/me`, outage retention, and `GuildView` parsing for `null`, full, partial and malformed `guild` values plus other-account / refused gating. `SHELL CHECK ok 1000/1000` against a fresh local Node server on port 8799.
+
 ## 2026-12-03 — Shell multiplayer status line polish
 
 - **`ServerLink.cs`.** `Confirm` now checks `ShellApi.IsValidBase(ShellApi.Normalize(url))` in addition to a positive server timestamp. `Meaning` wording is softened for Local/Custom servers, and new `Tooltip(signedInUrl)` builds the shared multi-line tooltip (`Line` + `Meaning` + `Last confirmed route`).

@@ -4,11 +4,13 @@ namespace SecondCrownShell;
 
 /// <summary>
 /// Guild, top to bottom:
-///   · Account check — the confirmed account and time, and a Check sign-in button.
+///   · Account check — the confirmed account and time, a Check sign-in button, and the Guild presence indicator.
 ///   · Roster preview — one card per role with a living <see cref="RosterIcon"/> and an inset role description.
 ///   · Planned guild features.
 /// Check sign-in sends read-only <c>GET /me</c> with the login token. A confirmed same-account reply updates
-/// <see cref="GuildView"/>. Pending or failed reads preserve the account check. The role previews stay fixed.
+/// <see cref="GuildView"/>, including the presence line read from that same reply (the server's optional <c>guild</c>
+/// key; until it sends one the line says "Guild data not available yet"). Pending or failed reads preserve the account
+/// check and the presence line. The role previews stay fixed.
 /// </summary>
 public partial class GuildPanel : ShellPanel
 {
@@ -27,7 +29,7 @@ public partial class GuildPanel : ShellPanel
     };
 
     private Button _refresh;
-    private Label _confirmed, _readStatus;
+    private Label _confirmed, _presence, _readStatus;
 
     public override string Title => "Guild";
 
@@ -57,6 +59,10 @@ public partial class GuildPanel : ShellPanel
         _refresh.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         foot.AddChild(_refresh);
         statusBody.AddChild(foot);
+        // Guild presence: moves only when a confirmed GET /me reply replaced GuildView.
+        _presence = ShellTheme.Text("", "Dim", wrap: true);
+        _presence.Name = "GuildPresence";
+        statusBody.AddChild(_presence);
         _readStatus = ShellTheme.Text("", "Bad", wrap: true);
         _readStatus.Name = "GuildReadStatus";
         statusBody.AddChild(_readStatus);
@@ -150,6 +156,9 @@ public partial class GuildPanel : ShellPanel
         _confirmed.Text = v.HasView
             ? $"Signed in as {v.AccountName} · checked at {ShellTheme.Clock(v.ConfirmedAtMs)}"
             : "Sign-in not checked yet";
+        _presence.Text = "Guild presence: " + v.PresenceLine;
+        _presence.ThemeTypeVariation = v.HasView && v.PresenceKnown ? "Good" : "Dim";
+        _presence.TooltipText = "From GET /me with your login token. Updates only after the server confirms a reply.";
         var last = Shell.LastGuildRead;
         _readStatus.ThemeTypeVariation = Shell.GuildRefreshing ? "Dim" : "Bad";
         _readStatus.Text = Shell.GuildRefreshing ? "Checking sign-in with the server…"

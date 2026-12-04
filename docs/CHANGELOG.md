@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-04 — Godot shell Guild presence indicator
+
+- **Indicator.** `GuildPanel`'s **Account check** card adds `GuildPresence`: **Guild presence: not checked yet** → after a confirmed reply, **Guild data not available yet**, **Not in a guild**, or **In {name} · N members · N online** (counts optional). `HomePanel` appends the same line to the **Multiplayer** chip tooltip.
+- **Route.** Existing read-only `GET /me` with the login token, already sent by Guild's **Check sign-in**. `GuildView.Apply` reads an optional `guild` key only after the account id, server time and name pass the existing checks. Today's `/me` has no `guild` key, so the live and local servers show **Guild data not available yet**. `POST /api/guild/fetch` was skipped because it advances builds and marks defender notices read.
+- **Safety.** Unreadable guild data (blank name, negative count, non-object) falls back to **not available** without blocking the account check. Other accounts, undated, refused and failed replies never move the line. No new server code; `packages/*`, `server/`, `godot/buildings/` and `godot/core/` are unchanged, so the web client and the Godot prototype are unaffected.
+- **Checks.** `dotnet build godot/shell/SecondCrownShell.csproj` passed (0 warnings, 0 errors). Godot 4.7.2 passed `SHELL CHECK ok 1000/1000` against a fresh local Node server (new checks: pre-check line, missing-key fallback after a real `/me`, outage retention, `null` / full / partial / malformed `guild` parsing, other-account and refused gating).
+
 ## 2026-12-03 — Godot shell multiplayer status line polish and live endpoint notes
 
 - **Readability & wording.** `HomePanel` adds `ServerLinkDot` beside the **Multiplayer** caption (neutral while waiting, green on **Live**, gold on **Local**, amber on **Custom**) and vertically centers the caption. `ServerLink` softens **Local** / **Custom** `Meaning` text and adds `Tooltip(signedInUrl)`, reused by `AppShell.UpdateServerBadge` to avoid duplicate header lines.
