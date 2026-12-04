@@ -17,7 +17,9 @@ namespace SecondCrownShell;
 /// Below the log, the Board presence indicator (<c>BoardPresenceInset</c>) has its own <b>Check board</b> button: one
 /// read-only <c>GET /board</c> with the login token (<see cref="AppShell.RefreshBoard"/>, <see cref="BoardView"/>). It
 /// moves only after a dated server reply; a server with no board data shows "Board presence not available yet" and the
-/// rest of the panel is untouched. Refresh map never calls /board.
+/// rest of the panel is untouched. Refresh map never calls /board. Under the presence line, the shared board presence
+/// count (<c>BoardCount</c>, <see cref="BoardView.CountLine"/>) reads the same confirmed reply: "7 realms on the board",
+/// or "No realms listed yet" when the list is missing or empty. It sends no request of its own.
 /// </summary>
 public partial class MapPanel : ShellPanel
 {
@@ -53,7 +55,7 @@ public partial class MapPanel : ShellPanel
     private Label _confirmed, _summary, _readStatus;
     private PanelContainer _readFeedback, _boardInset;
     private ColorRect _boardDot;
-    private Label _board;
+    private Label _board, _boardCount;
     private Button _boardCheck;
     private static readonly Color Waiting = new(0.55f, 0.55f, 0.58f);
 
@@ -99,9 +101,12 @@ public partial class MapPanel : ShellPanel
 
         // ---- Board presence: moves only when a dated GET /board reply replaced BoardView.
         _boardInset = new PanelContainer { Name = "BoardPresenceInset", ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Pass };
+        var boardCol = ShellTheme.Column(4);
+        boardCol.MouseFilter = MouseFilterEnum.Pass;
+        _boardInset.AddChild(boardCol);
         var boardRow = ShellTheme.RowBox(8);
         boardRow.MouseFilter = MouseFilterEnum.Pass;
-        _boardInset.AddChild(boardRow);
+        boardCol.AddChild(boardRow);
         _boardDot = ShellTheme.Swatch(Waiting, 8f);
         _boardDot.Name = "BoardPresenceDot";
         _boardDot.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -117,6 +122,11 @@ public partial class MapPanel : ShellPanel
         _boardCheck.Name = "BoardCheck";
         _boardCheck.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         boardRow.AddChild(_boardCheck);
+        // Shared board presence count: the same confirmed GET /board reply, no request of its own.
+        _boardCount = ShellTheme.Text("", "Dim", wrap: true);
+        _boardCount.Name = "BoardCount";
+        _boardCount.MouseFilter = MouseFilterEnum.Ignore;
+        boardCol.AddChild(_boardCount);
         statusBody.AddChild(_boardInset);
 
         // ---- the atlas
@@ -223,6 +233,8 @@ public partial class MapPanel : ShellPanel
         _boardCheck.Text = Shell.BoardRefreshing ? "Checking…" : "Check board";
         _board.Text = "Board presence: " + b.PresenceLine;
         _board.ThemeTypeVariation = !b.HasView || !b.Known ? "Dim" : b.OnBoard ? "Good" : "";
+        _boardCount.Text = "Board count: " + b.CountLine;
+        _boardCount.ThemeTypeVariation = b.HasView && b.Known && b.Total > 0 ? "" : "Dim";
         _boardDot.Color = !b.HasView || !b.Known ? Waiting : b.OnBoard ? ShellTheme.Good : ShellTheme.DeepGold;
         var lastBoard = Shell.LastBoardRead;
         string tip = Shell.BoardRefreshing ? "Checking the board with the server…"

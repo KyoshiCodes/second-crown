@@ -74,4 +74,14 @@ public sealed class BoardView
         : OnBoard ? $"Rank {Rank} of {Total} on the board" + (Prestige >= 0 ? $" · {Prestige} prestige" : "")
         : Total == 0 ? "Not on the board yet · no realms listed yet"
         : $"Not on the board yet · {Total} {(Total == 1 ? "realm" : "realms")} listed";
+
+    public const string NoRealms = "No realms listed yet";
+
+    /// <summary>The shared board presence count, from the same confirmed GET /board read as <see cref="PresenceLine"/>
+    /// (no extra request): "7 realms on the board", or <see cref="NoRealms"/> when the reply carried no board list or
+    /// an empty one. Like the presence line it moves only when <see cref="Apply"/> accepted a dated server reply.</summary>
+    public string CountLine =>
+        !HasView ? "not checked yet"
+        : !Known || Total == 0 ? NoRealms
+        : $"{Total} {(Total == 1 ? "realm" : "realms")} on the board";
 }

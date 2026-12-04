@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Board count on the Map page (Godot client)
+
+- Under **Board presence** on **Map** there is now a **Board count** line, for example **Board count: 7 realms on the board**. It also appears when you hover the **Multiplayer** chip on **Home**.
+- It fills in when you press **Check board**; it does not send anything extra.
+- If the board has no realms yet, it reads **No realms listed yet**. During an outage it keeps the last confirmed count.
+
 ## 2026-12-04 — Welcoming "New client" banner polish (Godot client)
 
 - The banner on the sign-in screen and **Home** now greets playtesters with **Welcome to the new Second Crown client** and explains clearly that your account and progress stay shared while the desktop client grows to replace the web game.

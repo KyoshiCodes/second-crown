@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-04 — Godot shell shared board presence count
+
+- **Count.** Map's `BoardPresenceInset` gains a second line, `BoardCount` (`BoardView.CountLine`): **Board count: 7 realms on the board** (singular **1 realm**). A missing or empty board list reads **Board count: No realms listed yet** (`BoardView.NoRealms`); before any read, **not checked yet**. Home's **Multiplayer** tooltip adds a `Board count:` line under `Board presence:`.
+- **Route.** Reuses the existing read-only `GET /board` that **Check board** already sends (login token); no new request, no new route. The count comes from the same `BoardView.Apply` that moves the presence line, so it moves only after a dated server reply; outages keep the last count.
+- **Safety.** No `server/`, `packages/*`, `godot/buildings/` or `godot/core/` code changed; the web client is untouched.
+- **Checks.** `dotnet build godot/shell/SecondCrownShell.csproj` (0 warnings, 0 errors). Godot 4.7.2 `SHELL CHECK ok 1024/1024` against a fresh local Node server on port 8799, including count text before/while pending/after a confirmed read, outage retention, `CountLine` for ranked / unlisted / empty / no-board / dated HTML replies, and `BoardPresenceInset` contrast (`9.4:1` Day, `10.4:1` Snowy night).
+
 ## 2026-12-04 — Godot shell New client banner & transition notes polish
 
 - **Banner.** Polished `NewClientBanner` (`Chip` inset) on sign-in and Home with welcoming copy (**Welcome to the new Second Crown client** · *You're trying the new desktop client as it grows to replace the web game. Your account and progress stay shared.* · *The web game is still open for full play at http://129.153.17.72:8787/ whenever you need it.*), enabled `wrap: true` on `NewClientHeadline` for the compact sign-in card, and clarified the **Open old client** button tooltip so it notes the login token is not sent from the app.

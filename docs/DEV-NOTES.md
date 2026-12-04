@@ -1,3 +1,10 @@
+## 2026-12-04 — Shell shared board presence count
+
+- **`BoardView.cs`.** New `CountLine` (and `NoRealms` constant): `!HasView` → `"not checked yet"`; `!Known || Total == 0` → `"No realms listed yet"`; else `"{Total} realm(s) on the board"`. Derived from the state `Apply` already sets, so it shares the presence line's dated-reply gate.
+- **`MapPanel.cs`.** `BoardPresenceInset` now holds a `Column(4)`: the existing presence row, then a `BoardCount` label (`Dim` until a non-empty board is confirmed). Filled in `OnViewChanged` next to `BoardPresence`. No new request; `RefreshBoard` unchanged.
+- **`HomePanel.cs`.** `ServerLink` tooltip appends `Board count: {Board.CountLine}`.
+- **Check.** `ShellCheck` asserts the count label and Home tooltip before a read, while pending, after a confirmed read and after an outage, plus `CountLine` for every `BoardView` gate (no board key, ranked, unlisted, empty, dated HTML). `SHELL CHECK ok 1024/1024` on port 8799.
+
 ## 2026-12-04 — Shell New client banner & transition notes polish
 
 - **`NewClientBanner.cs`.** Polished `Headline`, `Body`, `OldClientNote`, `TooltipText`, and the **Open old client** button tooltip for welcoming, non-technical wording; enabled `wrap: true` on `NewClientHeadline` so it wraps cleanly on the compact sign-in card. Banner still holds zero references to `ServerView`, `ServerLink`, or `ShellApi`.

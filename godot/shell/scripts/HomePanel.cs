@@ -234,7 +234,7 @@ public partial class HomePanel : ShellPanel
             : ShellServer.IsLocal(link.Url) ? ShellTheme.DeepGold : ShellTheme.Warn;
         _link.Text = link.Line(s.BaseUrl);
         _link.ThemeTypeVariation = link.HasReply ? "Good" : "Dim";
-        _linkBox.TooltipText = $"{link.Tooltip(s.BaseUrl)}\nGuild presence: {Shell.Guild.PresenceLine}\nBoard presence: {Shell.Board.PresenceLine}";
+        _linkBox.TooltipText = $"{link.Tooltip(s.BaseUrl)}\nGuild presence: {Shell.Guild.PresenceLine}\nBoard presence: {Shell.Board.PresenceLine}\nBoard count: {Shell.Board.CountLine}";
         _account.Text = $"{s.Name}\n{(s.Kind.Length > 0 ? s.Kind : "account")} · {s.AccountId}\n{ShellServer.Label(s.BaseUrl)} · Server: {s.BaseUrl}";
     }
 

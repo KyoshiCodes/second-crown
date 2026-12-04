@@ -1529,13 +1529,16 @@ public partial class ShellCheck : Node
         Control HomeLink() => shell.Panel("home").FindChild("ServerLink", recursive: true, owned: false) as Control;
         Expect(!shell.Board.HasView && shell.LastBoardRead == null && presence.Text == "Board presence: not checked yet" &&
             boardCheck is { Disabled: false, Text: "Check board" } &&
-            HomeLink()?.TooltipText.Contains("Board presence: not checked yet", StringComparison.Ordinal) == true,
-            "Refresh map leaves Board presence unchecked and sends no board read");
+            HomeLink()?.TooltipText.Contains("Board presence: not checked yet", StringComparison.Ordinal) == true &&
+            shell.FindChild("BoardCount", recursive: true, owned: false) is Label { Text: "Board count: not checked yet" } &&
+            HomeLink()?.TooltipText.Contains("Board count: not checked yet", StringComparison.Ordinal) == true,
+            "Refresh map leaves Board presence and the board count unchecked and sends no board read");
         long mapConfirmed = shell.Map.ConfirmedAtMs;
         requests = _app.Api.RequestsStarted;
         Click(shell, "BoardCheck");
         Expect(shell.BoardRefreshing && !shell.Board.HasView && _app.Api.RequestsStarted == requests + 1 &&
             presence.Text == "Board presence: not checked yet" && boardCheck is { Disabled: true, Text: "Checking…" } &&
+            shell.FindChild("BoardCount", recursive: true, owned: false) is Label { Text: "Board count: not checked yet" } &&
             shell.FindChild("MapRefresh", recursive: true, owned: false) is Button { Disabled: true },
             "Check board sends one read and keeps the indicator until the server replies");
         await WaitForIdle(shell);
@@ -1543,15 +1546,20 @@ public partial class ShellCheck : Node
             shell.Board.ConfirmedAtMs == boardReply.ServerDateMs && _app.Api.RequestsStarted == requests + 1 &&
             presence.Text == "Board presence: " + shell.Board.PresenceLine && presence.Text != "Board presence: not checked yet" &&
             HomeLink()?.TooltipText.Contains("Board presence: " + shell.Board.PresenceLine, StringComparison.Ordinal) == true &&
+            shell.FindChild("BoardCount", recursive: true, owned: false) is Label boardCount &&
+            boardCount.Text == "Board count: " + shell.Board.CountLine && boardCount.Text != "Board count: not checked yet" &&
+            HomeLink()?.TooltipText.Contains("Board count: " + shell.Board.CountLine, StringComparison.Ordinal) == true &&
             shell.Map.ConfirmedAtMs == mapConfirmed && line.Text == latestLine && CardsUnchanged() && StatusLines(MapPanel.StatusPreview),
             "a confirmed GET /board reply moves Board presence (Map and Home tooltip) and leaves the Map check alone");
         long boardConfirmed = shell.Board.ConfirmedAtMs;
         string boardLine = presence.Text;
+        string countLine = ((Label)shell.FindChild("BoardCount", recursive: true, owned: false)).Text;
         _app.Api.SetBase("http://127.0.0.1:9");
         var boardDown = await shell.RefreshBoard();
         _app.Api.SetBase(_url);
         Expect(boardDown?.Outcome == ApiOutcome.Unavailable && shell.Board.ConfirmedAtMs == boardConfirmed &&
-            presence.Text == boardLine && shell.Map.ConfirmedAtMs == mapConfirmed && line.Text == latestLine && CardsUnchanged() &&
+            presence.Text == boardLine && shell.FindChild("BoardCount", recursive: true, owned: false) is Label { Text: var keptCount } &&
+            keptCount == countLine && shell.Map.ConfirmedAtMs == mapConfirmed && line.Text == latestLine && CardsUnchanged() &&
             shell.FindChild("BoardPresenceInset", recursive: true, owned: false) is Control { TooltipText: var boardTip } &&
             boardTip.Contains("Showing the last confirmed board presence", StringComparison.Ordinal),
             "an outage keeps the last confirmed Board presence and says why");
@@ -1563,17 +1571,17 @@ public partial class ShellCheck : Node
         ApiResult Board(long at, JsonObject body, ApiOutcome outcome = ApiOutcome.Ok, int http = 200) =>
             new(outcome, http, body, "") { ServerDateMs = at };
         JsonObject Rows(params JsonNode[] rows) => new() { ["board"] = new JsonArray(rows) };
-        Expect(bg.PresenceLine == "not checked yet" && !bg.Apply(Board(0, Rows(Row(bme, 3))), bme) &&
+        Expect(bg.PresenceLine == "not checked yet" && bg.CountLine == "not checked yet" && !bg.Apply(Board(0, Rows(Row(bme, 3))), bme) &&
             !bg.Apply(Board(bnow, null, ApiOutcome.Unavailable, 0), bme) && !bg.Apply(Board(bnow, null, ApiOutcome.Refused, 403), bme) &&
             !bg.HasView, "undated, unavailable and refused board replies never move Board presence");
         Expect(bg.Apply(Board(bnow, new JsonObject { ["ok"] = true }), bme) && bg.HasView && !bg.Known &&
-            bg.PresenceLine == BoardView.NotAvailable, "a reply with no board data shows Board presence not available yet");
+            bg.PresenceLine == BoardView.NotAvailable && bg.CountLine == BoardView.NoRealms, "a reply with no board data shows Board presence not available yet");
         Expect(bg.Apply(Board(bnow + 1, Rows(Row("a", 9), Row(bme, 7), Row("c", 1))), bme) && bg.OnBoard &&
-            bg.PresenceLine == "Rank 2 of 3 on the board · 7 prestige", "a listed account shows its rank and prestige");
+            bg.PresenceLine == "Rank 2 of 3 on the board · 7 prestige" && bg.CountLine == "3 realms on the board", "a listed account shows its rank and prestige");
         Expect(bg.Apply(Board(bnow + 2, Rows(Row("a", 9))), bme) && bg.Known && !bg.OnBoard &&
-            bg.PresenceLine == "Not on the board yet · 1 realm listed", "an unlisted account shows the board size");
+            bg.PresenceLine == "Not on the board yet · 1 realm listed" && bg.CountLine == "1 realm on the board", "an unlisted account shows the board size");
         Expect(bg.Apply(Board(bnow + 5, Rows()), bme) && bg.Known && !bg.OnBoard &&
-            bg.PresenceLine == "Not on the board yet · no realms listed yet", "an empty board says no realms listed yet");
+            bg.PresenceLine == "Not on the board yet · no realms listed yet" && bg.CountLine == BoardView.NoRealms, "an empty board says no realms listed yet");
         Expect(bg.Apply(Board(bnow + 3, Rows(Row(bme, 1), new JsonObject { ["name"] = "no id" })), bme) &&
             bg.PresenceLine == BoardView.NotAvailable &&
             bg.Apply(Board(bnow + 4, null, ApiOutcome.Refused, 404), bme) && bg.PresenceLine == BoardView.NotAvailable,
@@ -2756,7 +2764,7 @@ public partial class ShellCheck : Node
                 a => a.Board());
             Expect(boardHtml.Outcome == ApiOutcome.Refused && boardHtml.ServerDateMs > 0 &&
                 boardGate.Apply(boardHtml, "id-1") && boardGate.HasView && !boardGate.Known &&
-                boardGate.PresenceLine == BoardView.NotAvailable,
+                boardGate.PresenceLine == BoardView.NotAvailable && boardGate.CountLine == BoardView.NoRealms,
                 "dated HTML reply on GET /board confirms Not available from the server yet");
         }
         finally
