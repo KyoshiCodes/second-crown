@@ -1,3 +1,10 @@
+## 2026-12-04 — Server: desktop Discord callback without the nonce cookie
+
+- **Why.** The shell opens `<server>/auth/discord/desktop` (often `http://129.153.17.72:8787`), which sets `sc_login` for that host; Discord returns to `DISCORD_REDIRECT`, which may be another host, so the cookie never arrives and `stateMatches` failed with `BAD_STATE` in the very browser that started it. Private windows and blocked cookies did the same.
+- **`server/desktoplogin.mjs`.** New `claimStart(state)` → `"live" | "expired" | "none"`; a claimed state moves to a `spent` map (capped by `MAX_PENDING`, kept until its original expiry) so a replay is `"expired"`, not `"none"`. `takeStart` is now `claimStart(state) === "live"`. New `DESKTOP_START_EXPIRED`.
+- **`server/index.mjs` callback.** `started = isNonce(state) ? claimStart(state) : "none"`; `"expired"` → `400 DESKTOP_START_EXPIRED` (cookie cleared); `"live"` → desktop code page with no cookie check; otherwise `!stateMatches(state, req.headers.cookie)` → `400 BAD_STATE` as before. `GET /auth/discord/desktop` still sets `sc_login` (harmless; cleared on the code page).
+- **Security notes.** A desktop state is 24 random bytes made by the server, single-use, 10-minute TTL, and only leads to a page showing a code to whoever approved on Discord; the account is still written only on `POST /auth/discord/desktop`. The web path (`/auth/discord`, cookie + `cloud_nonce` in `sessionStorage`) is untouched, and the existing `cap`/`guard`/`nonce` source checks for `stateMatches(state, req.headers.cookie)` still pass.
+
 ## 2026-12-04 — Server + shell: desktop Discord sign-in polish
 
 - **`server/index.mjs` / `ShellApi.cs`.** Softened `501` (`!DISCORD_CLIENT_ID`) and added `DiscordDesktopPath`-specific `404` / `LooksLikePage` guidance in `ShellApi.Send`.

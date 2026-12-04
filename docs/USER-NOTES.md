@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Sign in with Discord works in any browser window (Godot client)
+
+- **Sign in with Discord** no longer stops with *Login refused: this browser did not start it.* You can approve on Discord in whatever browser window opens, and the page shows your code.
+- The code still works once and expires after 5 minutes. If you reuse an old sign-in page, it says the link is too old or already used: press **Sign in with Discord** again.
+- Discord login in the web game works exactly as before.
+
 ## 2026-12-04 — Sign in with Discord clarity polish (Godot client)
 
 - Clicking **Sign in with Discord** now names which server (**Local**, **Live (Oracle)**, or **Custom**) your browser is signing into, and switching between **Local** and **Live** clears any leftover code field.

@@ -19,7 +19,7 @@ import { guildApiError, handleGuildApi, isGuildApiPath, MAX_GUILD_BODY } from ".
 import { createTextFileStore, monotonicClock } from "./guildstore.mjs";
 import { createPlayerStores } from "./playerstores.mjs";
 import { createResearchService } from "./research.mjs";
-import { createDesktopLogins, desktopCodePage, DESKTOP_BUSY } from "./desktoplogin.mjs";
+import { createDesktopLogins, desktopCodePage, DESKTOP_BUSY, DESKTOP_START_EXPIRED } from "./desktoplogin.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -365,7 +365,8 @@ const server = http.createServer(guardRoute(async (req, res) => {
   }
 
   // Desktop Discord sign-in, step 1: the shell opens this in the player's browser. The server makes the nonce
-  // (the browser has no game page to make one), keeps it in the same sc_login cookie, and sends it to Discord.
+  // (the browser has no game page to make one) and sends it to Discord. The sc_login cookie is still set, but the
+  // callback does not require it for a desktop state.
   if (req.method === "GET" && url.pathname === "/auth/discord/desktop") {
     if (!DISCORD_CLIENT_ID) return text(res, 501, "Discord sign-in is not set up on this server. Switch to Live, paste a game token, or play as a guest.");
     const state = desktopLogins.start();
@@ -397,15 +398,22 @@ const server = http.createServer(guardRoute(async (req, res) => {
 
   if (req.method === "GET" && url.pathname === "/auth/discord/callback") {
     try {
-      // Refuse a callback whose state is not the nonce this browser stored. Drop the nonce either way.
       const state = url.searchParams.get("state");
-      if (!stateMatches(state, req.headers.cookie)) {
+      // A desktop state is one the server made itself (GET /auth/discord/desktop): single-use, short-lived, and it
+      // ends on a code page, not a token. It needs no cookie, so any browser window that reaches here can finish.
+      const started = isNonce(state) ? desktopLogins.claimStart(state) : "none";
+      if (started === "expired") {
+        res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8", "Set-Cookie": clearNonceCookie() });
+        return res.end(DESKTOP_START_EXPIRED);
+      }
+      const desktop = started === "live";
+      // Web login: refuse a callback whose state is not the nonce this browser stored. Drop the nonce either way.
+      if (!desktop && !stateMatches(state, req.headers.cookie)) {
         res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8", "Set-Cookie": clearNonceCookie() });
         return res.end(BAD_STATE);
       }
       const code = url.searchParams.get("code");
       if (!code) return text(res, 400, "missing code");
-      const desktop = desktopLogins.takeStart(state);
       const tok = await discordToken(code);
       const me = await discordMe(tok.access_token);
       const name = me.global_name || me.username;

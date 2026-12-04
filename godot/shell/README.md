@@ -629,9 +629,12 @@ The login card has **Sign in with Discord** (`LoginDiscord`) between the token a
    appear under the button with a server-labelled hint (`LoginDiscordHint`, naming Local / Live / Custom). If no
    browser opens, the hint gives the address to open. Switching between **Local** and **Live** presets clears and
    hides any open code field and hint so a code from one server is not submitted to another.
-2. The server makes a login nonce, stores it in the usual `sc_login` cookie and sends the browser to Discord with the
-   **same** Discord application and redirect URI the web client uses (`DISCORD_CLIENT_ID`, `DISCORD_REDIRECT`). No
-   new Discord application or redirect is needed.
+2. The server makes a login nonce and sends the browser to Discord with the **same** Discord application and
+   redirect URI the web client uses (`DISCORD_CLIENT_ID`, `DISCORD_REDIRECT`). No new Discord application or redirect
+   is needed. The flow does **not** need the exact browser session that started it (since 2026-12-04): the callback
+   accepts a server-made desktop nonce without the `sc_login` cookie, so it works when the shell opens the server on
+   one address and Discord returns on another, or in a private window. The nonce still works once and expires after
+   10 minutes; a used or old one shows *This Discord sign-in link is too old or was already used…*.
 3. After you approve, Discord returns to `/auth/discord/callback`. For a login the desktop started, the page shows a
    one-time code such as `K7QF-2M9X` instead of sending you to the web game. **Nothing is written yet.**
 4. Type the code (any case; spaces and the dash are optional) and press **Use code** (or Enter). Submitting an empty

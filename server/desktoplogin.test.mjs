@@ -11,8 +11,9 @@ import { fileURLToPath } from "node:url";
 import {
   createDesktopLogins, normalizeCode, formatCode, desktopCodePage, DESKTOP_CODE_ALPHABET, DESKTOP_CODE_LENGTH,
   DESKTOP_CODE_TTL_MS, DESKTOP_START_TTL_MS, MAX_BAD_CODES, BAD_CODE_WINDOW_MS, BAD_CODE, TOO_MANY_CODES,
+  DESKTOP_START_EXPIRED,
 } from "./desktoplogin.mjs";
-import { isNonce, NONCE_COOKIE } from "./nonce.mjs";
+import { isNonce, NONCE_COOKIE, BAD_STATE } from "./nonce.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const clockAt = (start = 1_000_000) => { const c = { t: start, now: () => c.t }; return c; };
@@ -43,6 +44,21 @@ test("a desktop start is a login nonce that works once and expires", () => {
   const old = logins.start();
   c.t += DESKTOP_START_TTL_MS;
   assert.ok(!logins.takeStart(old), "an old start is refused");
+});
+
+test("claimStart tells a live desktop start from an expired one, once each", () => {
+  const c = clockAt();
+  const logins = createDesktopLogins({ now: c.now });
+  const live = logins.start();
+  assert.equal(logins.claimStart(live), "live");
+  assert.equal(logins.claimStart(live), "expired", "a claimed start is refused as used, never treated as a web nonce");
+  const old = logins.start();
+  c.t += DESKTOP_START_TTL_MS;
+  assert.equal(logins.claimStart(old), "expired");
+  assert.equal(logins.claimStart(old), "none");
+  assert.equal(logins.claimStart(live), "none", "a used start is forgotten once its time is up");
+  assert.equal(logins.claimStart("m6cvGsDFwnzrpxi-UF_CPA"), "none", "a web nonce is never a desktop start");
+  assert.equal(logins.claimStart(undefined), "none");
 });
 
 test("a code redeems once, for the identity it was issued to, and not after it expires", () => {
@@ -176,6 +192,41 @@ test("live server: desktop Discord sign-in hands a login token only for a live o
   // The same start cannot be replayed through the callback.
   const replay = await fetch(`${base}/auth/discord/callback?state=${state}&code=discord-code`);
   assert.equal(replay.status, 400);
+});
+
+test("live server: desktop sign-in finishes in a browser that does not have the login cookie", async (t) => {
+  const { base, users } = await startServer(t, await fakeDiscord(t));
+  const before = users();
+  const start = await fetch(base + "/auth/discord/desktop", { redirect: "manual" });
+  const state = new URL(start.headers.get("location")).searchParams.get("state");
+
+  // No Cookie header: the shell opened one address and Discord came back on another, or cookies were blocked.
+  const page = await fetch(`${base}/auth/discord/callback?state=${state}&code=discord-code`);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.doesNotMatch(html, /did not start it/);
+  const code = /id="code">([A-Z0-9]{4}-[A-Z0-9]{4})</.exec(html)?.[1];
+  assert.ok(code, "the page shows a code");
+  assert.deepEqual(users(), before, "still nothing written before the code is redeemed");
+
+  // The start is still single-use, with or without the cookie.
+  const again = await fetch(`${base}/auth/discord/callback?state=${state}&code=discord-code`, { headers: { Cookie: cookieOf(start) } });
+  assert.equal(again.status, 400);
+  assert.equal(await again.text(), DESKTOP_START_EXPIRED, "a replay never falls through to the web login");
+
+  const redeem = (c) => fetch(base + "/auth/discord/desktop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: c }) });
+  assert.equal((await redeem(code)).status, 200);
+  const used = await redeem(code);
+  assert.equal(used.status, 400);
+  assert.equal((await used.json()).error, BAD_CODE, "a used code keeps its clear message");
+});
+
+test("expired desktop start gets its own message, not the web cookie refusal", () => {
+  assert.notEqual(DESKTOP_START_EXPIRED, BAD_STATE);
+  assert.match(DESKTOP_START_EXPIRED, /Sign in with Discord/);
+  const src = fs.readFileSync(path.join(here, "index.mjs"), "utf8");
+  assert.match(src, /started === "expired"[\s\S]*DESKTOP_START_EXPIRED/);
+  assert.match(src, /!desktop && !stateMatches\(state, req\.headers\.cookie\)/, "the web branch still needs the cookie");
 });
 
 test("live server: the web client's Discord login still redirects to the game with the token", async (t) => {

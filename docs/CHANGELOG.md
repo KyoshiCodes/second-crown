@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-04 — Desktop Discord sign-in no longer needs the starting browser's cookie (server)
+
+- **Browser-start check.** `/auth/discord/callback` now asks `desktopLogins.claimStart(state)` first. A state the server issued in `GET /auth/discord/desktop` (`"live"`) goes to the code page without `stateMatches`, so a missing `sc_login` cookie no longer gives *Login refused: this browser did not start it.* Every other state still needs the cookie (`!desktop && !stateMatches(...)` → `BAD_STATE`), so the web client's login is unchanged.
+- **Still single-use and short-lived.** A desktop state is claimed once and remembered as used until its 10 minutes would have run out, so a replay (with or without the cookie) gets the new `DESKTOP_START_EXPIRED` message (*This Discord sign-in link is too old or was already used. Press Sign in with Discord in the desktop client to start again.*) and never falls through to the web redirect. One-time codes, their 5-minute expiry, `BAD_CODE`, the 10-wrong-codes limit and the `501` not-configured message are unchanged.
+- **Checks.** `server/desktoplogin.test.mjs`: `claimStart` live / used / expired / web-nonce cases; live server: desktop flow finishes with no `Cookie` header, the replay is refused, a used code keeps `BAD_CODE`; source check that the web branch still calls `stateMatches`. `npm run test:server` 235 passed, 1 skipped. Only `server/`, `godot/shell/README.md` and docs changed.
+
 ## 2026-12-04 — Desktop Discord sign-in polish (server + Godot shell)
 
 - **Error handling & flow clarity.** Softened the `501` message in `server/index.mjs` (`Discord sign-in is not set up on this server. Switch to Live, paste a game token, or play as a guest.`) and added a friendly `404`/HTML fallback for `POST /auth/discord/desktop` in `ShellApi.cs` (`does not support desktop Discord sign-in yet. Copy a game token from the web game, or play as a guest.`). `LoginScreen.cs` now names the target server (`Local` / `Live (Oracle)` / `Custom`) in the browser-opened hint, keeps focus in the code box on an empty submit, and clears/hides the code row and hint when switching Local/Live presets.

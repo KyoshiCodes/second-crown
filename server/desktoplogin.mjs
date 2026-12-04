@@ -3,8 +3,11 @@
 //   1. The shell opens GET /auth/discord/desktop in the player's browser. The server makes the login nonce itself
 //      (start), stores it here and in the usual sc_login cookie, and sends the browser to Discord.
 //   2. Discord returns to the same /auth/discord/callback the web client uses. A state this module issued
-//      (takeStart) gets a page with a short one-time code instead of the web redirect. Nothing is written yet:
-//      the code holds only the Discord identity.
+//      (claimStart) gets a page with a short one-time code instead of the web redirect. Nothing is written yet:
+//      the code holds only the Discord identity. The callback does not ask for the sc_login cookie here: the
+//      server made this state itself, it works once and expires, and the code page only shows the code to
+//      whoever approved on Discord. A browser that lost the cookie (the shell opened the server on one address,
+//      Discord came back on another; a private window; strict cookie settings) can still finish.
 //   3. The shell posts the code to POST /auth/discord/desktop (redeem). Only then is the account written and its
 //      login token handed back. A code works once and expires after DESKTOP_CODE_TTL_MS.
 //
@@ -27,6 +30,7 @@ export const BAD_CODE_WINDOW_MS = 10 * 60 * 1000;
 
 export const BAD_CODE = "That sign-in code is not valid or has expired. Press Sign in with Discord to get a new one.";
 export const TOO_MANY_CODES = "Too many wrong sign-in codes from this address. Wait a few minutes, then start again.";
+export const DESKTOP_START_EXPIRED = "This Discord sign-in link is too old or was already used. Press Sign in with Discord in the desktop client to start again.";
 export const DESKTOP_BUSY = "Too many Discord sign-ins are waiting on this server. Try again in a few minutes.";
 
 /** Uppercase, spaces and dashes dropped. "" when it cannot be a code. */
@@ -45,6 +49,7 @@ export function formatCode(code) {
 
 export function createDesktopLogins({ now = Date.now, randomBytes = crypto.randomBytes } = {}) {
   const starts = new Map(); // state -> expiresAt
+  const spent = new Map(); // claimed state -> when it would have expired, so a replay never falls through to the web login
   const codes = new Map(); // code -> { identity, expiresAt }
   const misses = new Map(); // address -> { start, n }
 
@@ -62,6 +67,18 @@ export function createDesktopLogins({ now = Date.now, randomBytes = crypto.rando
     return out;
   }
 
+  function claimStart(state) {
+    if (typeof state !== "string") return "none";
+    const at = now();
+    if (spent.has(state)) return spent.get(state) > at ? "expired" : "none";
+    const exp = starts.get(state);
+    if (exp === undefined) return "none";
+    starts.delete(state);
+    if (exp <= at) return "expired";
+    if (room(spent, at)) spent.set(state, exp);
+    return "live";
+  }
+
   return {
     /** A new login nonce for the desktop flow, or null when the table is full. */
     start() {
@@ -71,13 +88,14 @@ export function createDesktopLogins({ now = Date.now, randomBytes = crypto.rando
       starts.set(state, at + DESKTOP_START_TTL_MS);
       return state;
     },
-    /** True once for a state start() issued and that has not expired. Web nonces are never here. */
+    /**
+     * "live" once for a state start() issued that has not expired; "expired" for one that has, or that was already
+     * claimed (until its time would have run out); "none" for anything else (web nonces are never here).
+     */
+    claimStart,
+    /** True once for a state start() issued and that has not expired. */
     takeStart(state) {
-      if (typeof state !== "string") return false;
-      const exp = starts.get(state);
-      if (exp === undefined) return false;
-      starts.delete(state);
-      return exp > now();
+      return claimStart(state) === "live";
     },
     /** A one-time code for this Discord identity ({ discordId, name }), or null when the table is full. */
     issue(identity) {
