@@ -64,7 +64,7 @@ test("the server wires the nonce into both Discord routes", () => {
   const src = fs.readFileSync(path.join(here, "index.mjs"), "utf8");
   assert.match(src, /isNonce\(state\)/);
   assert.match(src, /stateMatches\(state, req\.headers\.cookie\)/);
-  assert.match(src, /callbackHash\(token, users\[id\]\.name, state\)/);
+  assert.match(src, /callbackHash\(rec\.token, rec\.name, state\)/);
   assert.doesNotMatch(src, /back\.hash = `cloud_token=/);
 });
 

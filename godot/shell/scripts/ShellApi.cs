@@ -26,6 +26,8 @@ internal enum RouteKind { Account, Wire, Ledger, Board, Roster }
 /// The shell's only network code. It speaks the routes the Node server (server/index.mjs) already has:
 ///   POST /guest?name=…      → { id, token, name }      a new guest account and its token
 ///   GET  /me  (Bearer)      → { id, name, kind, … }     verifies the account for a login token
+///   POST /auth/discord/desktop  { "code": "ABCD-EFGH" }  → { id, token, name, kind }   Discord sign-in: the one-time
+///                           code from the page GET /auth/discord/desktop ends on, swapped for the account's login token
 ///   POST /api/research/fetch|start|claim  (Bearer)  { "wire": 1, "tech": "…" }  → ResearchWire
 ///   GET  /auction (Bearer)  → { mode: "practice", userId, account, listings }   the practice ledger, read-only
 ///   GET  /board   (Bearer)  → { board: [ { id, name, prestige, wins, … } ] }   the standings board, read-only
@@ -74,6 +76,17 @@ public sealed class ShellApi : IDisposable
 
     public Task<ApiResult> Guest(string name) =>
         Send(HttpMethod.Post, "/guest?name=" + Uri.EscapeDataString(name), "", null, RouteKind.Account);
+
+    /// <summary>Opened in the player's browser (not sent from here): Discord login, ending on a one-time code page.</summary>
+    public const string DiscordDesktopPath = "/auth/discord/desktop";
+
+    /// <summary>The browser address that starts Discord sign-in on the current server.</summary>
+    public string DiscordStartUrl => BaseUrl + DiscordDesktopPath;
+
+    /// <summary>POST /auth/discord/desktop: swaps the one-time code from the Discord page for the account's login token.
+    /// Sends no token. A wrong or expired code is Refused and the server writes nothing.</summary>
+    public Task<ApiResult> DiscordDesktop(string code) =>
+        Send(HttpMethod.Post, DiscordDesktopPath, new JsonObject { ["code"] = code }.ToJsonString(), null, RouteKind.Account);
 
     /// <summary>GET /auction with the login token: the server's practice ledger for this account. Read-only (a GET
     /// never writes there). The server answers 403 for accounts that did not sign in with Discord.</summary>

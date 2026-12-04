@@ -121,6 +121,13 @@ public partial class ShellCheck : Node
         await Shot("login_unavailable_day");
         serverField.Text = _url;
 
+        // ---- Discord sign-in: the button is there, and a wrong one-time code signs nobody in
+        Expect(login.FindChild("LoginDiscord", recursive: true, owned: false) is Button { Disabled: false, Text: "Sign in with Discord" },
+            "sign-in shows a Sign in with Discord button");
+        var discordBad = await login.SubmitDiscordCode("ZZZZ-ZZZZ");
+        Expect(discordBad is { IsOk: false } && _app.Screen == login && _app.Api.Token.Length == 0,
+            $"a wrong Discord code does not sign in ({discordBad?.Message})");
+
         // ---- guest sign-in
         r = await login.SubmitGuest("Shell Check");
         Expect(r?.IsOk == true, $"guest sign-in ({r?.Message})");
@@ -2642,7 +2649,7 @@ public partial class ShellCheck : Node
         }
         bool Has(string id, bool ready) => MultiplayerReadiness.Items.Any(i => i.Id == id && i.Ready == ready);
         Expect(rows && Has("server", true) && Has("status", true) && Has("guild", true) && Has("roster", true) && Has("board", true) &&
-            Has("banner", true) && Has("identity", true) &&
+            Has("banner", true) && Has("identity", true) && Has("discord", true) &&
             card.FindChild("ReadinessSummary", recursive: true, owned: false) is Label { Text: var summary } &&
             summary == MultiplayerReadiness.Summary &&
             card.FindChild("ReadinessNote", recursive: true, owned: false) is Label { Text: MultiplayerReadiness.Note },

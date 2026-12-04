@@ -128,8 +128,8 @@ public partial class ShellApp : Control
         return login;
     }
 
-    /// <summary>Called by the login screen once the server accepted a token (from /me or /guest).</summary>
-    public void SignedIn(string token, ApiResult reply, string fallbackKind)
+    /// <summary>Called by the login screen once the server accepted a token (from /me, /guest or /auth/discord/desktop).</summary>
+    public void SignedIn(string token, ApiResult reply, string fallbackKind, string route = null)
     {
         var account = reply.Body;
         Session.BaseUrl = Api.BaseUrl;
@@ -143,7 +143,7 @@ public partial class ShellApp : Control
         shell.App = this;
         // The sign-in reply is the first confirmed reply: it seeds the multiplayer status line, through the same check.
         if (shell.Settings.ApplySignIn(reply, Session.AccountId))
-            shell.Link.Confirm(Api.BaseUrl, ShellApi.Str(account, "token") != null ? "POST /guest" : "GET /me", shell.Settings.ConfirmedAtMs);
+            shell.Link.Confirm(Api.BaseUrl, route ?? (ShellApi.Str(account, "token") != null ? "POST /guest" : "GET /me"), shell.Settings.ConfirmedAtMs);
         SwapScreen(shell);
     }
 

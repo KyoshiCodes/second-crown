@@ -19,6 +19,7 @@ import { guildApiError, handleGuildApi, isGuildApiPath, MAX_GUILD_BODY } from ".
 import { createTextFileStore, monotonicClock } from "./guildstore.mjs";
 import { createPlayerStores } from "./playerstores.mjs";
 import { createResearchService } from "./research.mjs";
+import { createDesktopLogins, desktopCodePage, DESKTOP_BUSY } from "./desktoplogin.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -27,6 +28,8 @@ const ORIGIN = process.env.CORS_ORIGIN || "*";
 const DISCORD_CLIENT_ID = process.env.DISCORD_CLIENT_ID || "";
 const DISCORD_CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET || "";
 const DISCORD_REDIRECT = process.env.DISCORD_REDIRECT || `http://localhost:${PORT}/auth/discord/callback`;
+// Discord's API base. Only tests point it elsewhere (a fake Discord on localhost).
+const DISCORD_API = (process.env.DISCORD_API_BASE || "https://discord.com/api").replace(/\/+$/, "");
 const PUBLIC_APP = process.env.PUBLIC_APP_URL || `http://localhost:${PORT}`;
 const DIST = process.env.APP_DIST || path.join(__dirname, "../packages/app/dist");
 
@@ -157,7 +160,7 @@ async function discordToken(code) {
     code,
     redirect_uri: DISCORD_REDIRECT,
   });
-  const res = await fetch("https://discord.com/api/oauth2/token", {
+  const res = await fetch(`${DISCORD_API}/oauth2/token`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
@@ -166,12 +169,31 @@ async function discordToken(code) {
   return res.json();
 }
 async function discordMe(access) {
-  const res = await fetch("https://discord.com/api/users/@me", {
+  const res = await fetch(`${DISCORD_API}/users/@me`, {
     headers: { Authorization: `Bearer ${access}` },
   });
   if (!res.ok) throw new Error("discord me failed");
   return res.json();
 }
+/** Writes (or refreshes) the Discord account and returns its record. The token is kept if the account had one. */
+function saveDiscordUser(discordId, name) {
+  const users = readUsers();
+  const id = `discord_${discordId}`;
+  const token = users[id]?.token || newToken();
+  users[id] = {
+    ...users[id],
+    id,
+    name,
+    token,
+    kind: "discord",
+    discordId,
+    watchCode: users[id]?.watchCode,
+  };
+  writeUsers(users);
+  return users[id];
+}
+// Desktop (Godot shell) Discord sign-in: pending logins and one-time codes, memory only. See desktoplogin.mjs.
+const desktopLogins = createDesktopLogins();
 
 const handleLedger = createLedgerHandler(DATA, {
   findUser: (id) => Object.values(readUsers()).find((u) => u.id === id),
@@ -342,6 +364,37 @@ const server = http.createServer(guardRoute(async (req, res) => {
     return res.end();
   }
 
+  // Desktop Discord sign-in, step 1: the shell opens this in the player's browser. The server makes the nonce
+  // (the browser has no game page to make one), keeps it in the same sc_login cookie, and sends it to Discord.
+  if (req.method === "GET" && url.pathname === "/auth/discord/desktop") {
+    if (!DISCORD_CLIENT_ID) return text(res, 501, "Discord is not configured on this server.");
+    const state = desktopLogins.start();
+    if (!state) return text(res, 503, DESKTOP_BUSY);
+    const qs = new URLSearchParams({
+      client_id: DISCORD_CLIENT_ID,
+      redirect_uri: DISCORD_REDIRECT,
+      response_type: "code",
+      scope: "identify",
+      state,
+    });
+    res.writeHead(302, { Location: `https://discord.com/oauth2/authorize?${qs}`, "Set-Cookie": nonceCookie(state) });
+    return res.end();
+  }
+
+  // Desktop Discord sign-in, step 3: { code } from the callback page -> { id, token, name, kind }. The account is
+  // written only here, after a live one-time code; a wrong or old code changes nothing.
+  if (url.pathname === "/auth/discord/desktop") {
+    if (req.method !== "POST") return json(res, 405, { error: "method not allowed" }, { Allow: "GET, POST" });
+    if (!DISCORD_CLIENT_ID) return json(res, 501, { error: "Discord is not configured on this server." });
+    let body;
+    try { body = JSON.parse(await readBody(req, 256)); } catch { return json(res, 400, { error: "Send the sign-in code from the Discord page." }); }
+    const got = desktopLogins.redeem(body?.code, clientAddress(req));
+    if (got.limited) return json(res, 429, { error: got.error });
+    if (got.error) return json(res, 400, { error: got.error });
+    const rec = saveDiscordUser(got.identity.discordId, got.identity.name);
+    return json(res, 200, { id: rec.id, token: rec.token, name: rec.name, kind: rec.kind }, { "Cache-Control": "no-store" });
+  }
+
   if (req.method === "GET" && url.pathname === "/auth/discord/callback") {
     try {
       // Refuse a callback whose state is not the nonce this browser stored. Drop the nonce either way.
@@ -352,23 +405,20 @@ const server = http.createServer(guardRoute(async (req, res) => {
       }
       const code = url.searchParams.get("code");
       if (!code) return text(res, 400, "missing code");
+      const desktop = desktopLogins.takeStart(state);
       const tok = await discordToken(code);
       const me = await discordMe(tok.access_token);
-      const users = readUsers();
-      const id = `discord_${me.id}`;
-      const token = users[id]?.token || newToken();
-      users[id] = {
-        ...users[id],
-        id,
-        name: me.global_name || me.username,
-        token,
-        kind: "discord",
-        discordId: me.id,
-        watchCode: users[id]?.watchCode,
-      };
-      writeUsers(users);
+      const name = me.global_name || me.username;
+      if (desktop) {
+        // Desktop sign-in, step 2: show a one-time code. Nothing is written until the shell redeems it.
+        const oneTime = desktopLogins.issue({ discordId: me.id, name });
+        if (!oneTime) return text(res, 503, DESKTOP_BUSY);
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": clearNonceCookie() });
+        return res.end(desktopCodePage(oneTime, name));
+      }
+      const rec = saveDiscordUser(me.id, name);
       const back = new URL(PUBLIC_APP);
-      back.hash = callbackHash(token, users[id].name, state);
+      back.hash = callbackHash(rec.token, rec.name, state);
       res.writeHead(302, { Location: back.toString(), "Set-Cookie": clearNonceCookie() });
       return res.end();
     } catch (e) {

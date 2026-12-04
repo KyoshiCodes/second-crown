@@ -264,9 +264,10 @@ stay fixed and are labelled as previews.
 | New client banner | **Ready** | Fixed text and **Open old client** on sign-in and Home. |
 | Guild presence indicator | **Ready** | `GET /me` now includes `guild` (2026-12-04), so Guild's presence line lights up automatically after a confirmed reply (login token). |
 | Guild roster | **Ready** | Guild **Load roster** reads the members from read-only `GET /guild` (2026-12-04) after a confirmed reply (login token). |
-| Discord sign-in | **Needs server change** | Needs a way for `/auth/discord` to hand a login token to the desktop client. |
+| Discord sign-in | **Ready** | **Sign in with Discord** opens `GET /auth/discord/desktop` in the browser; the page shows a one-time code that `POST /auth/discord/desktop` swaps for the login token (2026-12-04). See [Discord sign-in](#discord-sign-in). |
 
-Under the list: **7 of 8 ready · 1 need a server change**. The checklist is a fixed view of this build: it is built
+Under the list: **All 8 ready** (the summary falls back to **N of 8 ready · M need a server change** if a row is ever
+added that waits on the server). The checklist is a fixed view of this build: it is built
 once from constants, never reads a server reply, never sends a request and never changes game data. The self-check
 asserts every row, status, colour and tooltip on open, after a confirmed `GET /me` and after an outage (unchanged each
 time), that opening Settings sends no request, and the card contrast (`7.6:1` Day / `8.3:1` Snowy night card,
@@ -285,9 +286,9 @@ and 5 then need a small shell slice of their own.
    `{ name, members: [{ id, name, rank, online }] }` for the token's guild. It must not call the code paths
    `POST /api/guild/fetch` uses to settle builds, settle raids or mark notices read. `401` without a valid token.
    The shell then replaces Guild's roster preview (a small shell slice).
-3. **Desktop Discord sign-in.** Let `/auth/discord` finish with a login token the desktop client can collect, for
-   example a short-lived one-time code shown on the callback page that the shell exchanges at a new `POST /auth/code`.
-   The shell then adds a **Sign in with Discord** button (shell slice).
+3. **Done (2026-12-04): desktop Discord sign-in.** The Discord callback shows a short one-time code for a login the
+   desktop started, and the shell exchanges it at `POST /auth/discord/desktop` (the route name used instead of
+   `POST /auth/code`). The shell has a **Sign in with Discord** button. See [Discord sign-in](#discord-sign-in).
 4. **Done (2026-12-04), with item 1:** a 5-minute window (`ONLINE_WINDOW_MS`). **Online counts from presence.** Derive `online` for item 1 from the existing `presence.json` (`/api/guild/presence`
    reports) with a fixed freshness window, so the number means the same thing on web and Godot.
 5. **Your own rank past the top 50** (optional). `GET /board` lists only the top 50; adding a `you: { rank, prestige }`
@@ -318,6 +319,8 @@ the token decides the account, so no request body names one.
 | Route | Kind | Used by | On live (checked 2026-12-03) |
 | --- | --- | --- | --- |
 | `POST /guest?name=…` | creates a guest account, returns its token | Sign-in: **Play as guest** | in use since the sign-in screen shipped |
+| `GET /auth/discord/desktop` | opened in the **browser**, not by the shell: Discord login ending on a one-time code page | Sign-in: **Sign in with Discord** | new 2026-12-04 (`501` text when Discord is not configured) |
+| `POST /auth/discord/desktop` | `{ "code" }` → `{ id, token, name, kind: "discord" }`; writes the Discord account only for a live code | Sign-in: **Use code** | new 2026-12-04 (`400` wrong / used / expired code, `429` too many wrong codes, `501` no Discord) |
 | `GET /me` | read-only account check + optional `guild` summary | Sign-in, saved sign-in, Refresh on **Character, Combat, Skills, Guild, Quests, Events, Map, Settings**, and the **Guild presence** line | answers JSON (`401` without a token; includes `guild` when `guild.json` is loaded) |
 | `POST /api/research/fetch` | read-only stores + research | **Home** (Refresh stores), **Research** (Refresh research), **Inventory** (stores half) | answers JSON (`401` with an invalid token; `{ wire: 1, status: "Ok", … }`) |
 | `GET /guild` | read-only guild roster for the token's account | **Guild** (**Load roster**): **Guild roster** list | new 2026-12-04 (`{ guild: null }` or `{ guild: { name, members } }`; `401` without a token; `503` if `guild.json` is not loaded) |
@@ -338,7 +341,7 @@ have no game route of their own yet: their Refresh is a sign-in check through `G
   - Guild: `/api/guild/fetch`, `/api/guild/found`, `/api/guild/donate`, `/api/guild/build`, `/api/guild/tier`, `/api/guild/presence`, `/api/guild/stores` (note `/api/guild/fetch` can settle raids and mark defender notices read, so **Guild** uses `GET /me` and `GET /guild` instead).
   - Raids: `/api/raids/fetch`, `/api/raids/declare`, `/api/raids/claim`.
   - Research: `/api/research/fetch`, `/api/research/start`, `/api/research/claim`.
-- Web / account / cloud-save routes: `GET /` (web client), `PUT /profile` (motto/crest updates), `GET /save` / `POST /save`, `/join`, `/watch`, and `/auth/discord`.
+- Web / account / cloud-save routes: `GET /` (web client), `PUT /profile` (motto/crest updates), `GET /save` / `POST /save`, `/join`, `/watch`, and `/auth/discord` (the web client's Discord login; unchanged).
 - **Not on the server yet:** dedicated read-only routes for skills XP, quests, events, map regions or hero combat stats.
 - **Auth note:** `serveGuildApi` accepts unsigned requests as `account?.id ?? null`, whereas the shell always sends `Authorization: Bearer <token>` on every API call so identity comes strictly from the login token.
 
@@ -596,9 +599,10 @@ stays fully drawn through every loop, and the self-check holds it to 4.5:1 again
 
 ## Sign-in
 
-The server has no `/api/auth` route. The shell uses the two sign-in routes the server already has:
+The server has no `/api/auth` route. The shell has three ways in:
 
 - **Sign in** with a pasted game token → `GET /me` with `Authorization: Bearer <token>`.
+- **Sign in with Discord** → browser + one-time code → `POST /auth/discord/desktop`. See [Discord sign-in](#discord-sign-in).
 - **Play as guest** → `POST /guest?name=…`, which creates a guest account and returns its token.
 
 Errors are named:
@@ -615,6 +619,31 @@ The token is the identity. Every API call sends it as a Bearer header, and no bo
 `user://shell_session.json` holds the server address, token, account name and id, and the Day/Night choice.
 **Log out** in the top bar or Settings opens the same confirmation. **Stay signed in** is focused by default.
 Confirming clears the saved account and token and leaves the server address and style available next time.
+
+## Discord sign-in
+
+The login card has **Sign in with Discord** (`LoginDiscord`) between the token and guest rows. The flow:
+
+1. **Sign in with Discord** opens `<server>/auth/discord/desktop` in your default browser (`OS.ShellOpen`). The
+   shell sends no request itself. A **code** field (`LoginDiscordCode`) and **Use code** (`LoginDiscordSubmit`)
+   appear under the button with a hint (`LoginDiscordHint`). If no browser opens, the hint gives the address to open.
+2. The server makes a login nonce, stores it in the usual `sc_login` cookie and sends the browser to Discord with the
+   **same** Discord application and redirect URI the web client uses (`DISCORD_CLIENT_ID`, `DISCORD_REDIRECT`). No
+   new Discord application or redirect is needed.
+3. After you approve, Discord returns to `/auth/discord/callback`. For a login the desktop started, the page shows a
+   one-time code such as `K7QF-2M9X` instead of sending you to the web game. **Nothing is written yet.**
+4. Type the code (any case; spaces and the dash are optional) and press **Use code** (or Enter). The shell sends
+   `POST /auth/discord/desktop` with `{ "code": "K7QF-2M9X" }`. The server writes (or refreshes) the `discord_<id>`
+   account and returns `{ id, token, name, kind: "discord" }`. An existing Discord account keeps its token, so the web
+   game and the desktop client share one account. From here the login token is the identity, as for any sign-in.
+
+Codes work once and expire after 5 minutes; a pending browser login expires after 10. A wrong, used or expired code is
+**Not signed in** with *That sign-in code is not valid or has expired…* (`400`); 10 wrong codes from one address in
+10 minutes get `429`. A server without the route is **Server unavailable** (*does not have the
+/auth/discord/desktop route*); one without Discord configured says *Discord is not configured on this server*.
+Pending logins and codes live in server memory only: a server restart means pressing **Sign in with Discord** again.
+
+The self-check confirms the button is there and that a wrong code does not sign in.
 
 ## Test panels
 

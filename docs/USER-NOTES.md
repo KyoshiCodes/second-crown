@@ -2,6 +2,14 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Sign in with Discord (Godot client)
+
+- The Godot client's sign-in screen has a **Sign in with Discord** button. It opens Discord in your browser.
+- After you approve, the page shows a short code such as `K7QF-2M9X`. Type it into the client and press **Use code**. The code works once and expires after 5 minutes.
+- It is the same account as your Discord login in the web game, with the same progress.
+- In **Settings**, **Multiplayer readiness** now shows **Discord sign-in** as **Ready** (**All 8 ready**).
+- Discord login in the web game works exactly as before.
+
 ## 2026-12-04 — Guild roster readability polish (Godot client)
 
 - When you are not in a guild yet, **Guild roster** now gives a friendlier prompt to join or found a guild and press **Load roster**.

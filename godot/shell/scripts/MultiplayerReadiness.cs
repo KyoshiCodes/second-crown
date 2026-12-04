@@ -35,8 +35,8 @@ public static class MultiplayerReadiness
             "Reads your guild from GET /me (guild name, member and active counts, or Not in a guild) after a confirmed sign-in check. Read-only, decided by your login token."),
         new("roster", "Guild roster", true,
             "Guild's Load roster lists your guild's members (name, rank, online) from read-only GET /guild after the server confirms a reply. Decided by your login token; it settles nothing and marks nothing read."),
-        new("discord", "Discord sign-in", false,
-            "Waiting for /auth/discord to hand a login token to the desktop client. Until then, Discord players can paste their token from the web game."),
+        new("discord", "Discord sign-in", true,
+            "Sign in with Discord opens Discord in your browser; the page then shows a one-time code. Type it on sign-in and POST /auth/discord/desktop hands back your login token."),
     };
 
     public static int ReadyCount
@@ -49,5 +49,7 @@ public static class MultiplayerReadiness
         }
     }
 
-    public static string Summary => $"{ReadyCount} of {Items.Length} ready · {Items.Length - ReadyCount} need a server change";
+    public static string Summary => ReadyCount == Items.Length
+        ? $"All {Items.Length} ready"
+        : $"{ReadyCount} of {Items.Length} ready · {Items.Length - ReadyCount} need a server change";
 }

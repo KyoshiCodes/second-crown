@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-04 — Desktop Discord sign-in (server + Godot shell)
+
+- **Routes.** New `GET /auth/discord/desktop`: makes a login nonce on the server (the browser has no game page to make one), keeps it in the existing `sc_login` cookie, and redirects to Discord with the existing `DISCORD_CLIENT_ID` / `DISCORD_REDIRECT` (`501` when Discord is not configured). New `POST /auth/discord/desktop`: `{ "code": "ABCD-EFGH" }` → `{ id, token, name, kind: "discord" }` with `Cache-Control: no-store`; `400` for a wrong, used or expired code, `429` after 10 wrong codes from one address in 10 minutes, `405` for other methods.
+- **Callback.** `/auth/discord/callback` still checks the nonce cookie first. For a state the desktop route issued, it shows a one-time code page (8 symbols without 0/O/1/I, works once, 5 minutes) and writes nothing. Any other state follows the unchanged web path (write account, redirect to `PUBLIC_APP_URL#cloud_token=…&cloud_name=…&cloud_nonce=…`).
+- **No data before a token.** The Discord account is written only when a live code is redeemed; an existing `discord_<id>` account keeps its token and watch code, so web and desktop share one account. Pending logins and codes are memory only (`server/desktoplogin.mjs`); a restart forgets them.
+- **Godot shell.** Sign-in has **Sign in with Discord**: it opens the browser, then shows a code field and **Use code** (`POST /auth/discord/desktop`). The returned login token is used for every later request. **Multiplayer readiness** marks **Discord sign-in** **Ready**; summary **All 8 ready**.
+- **Checks.** New `server/desktoplogin.test.mjs` (unit tests + two live-server tests against a fake Discord: the full desktop flow, and the web login still redirecting with `cloud_token`). `nonce.test.mjs` source check updated for the shared `saveDiscordUser` helper. `npm test` green; `dotnet build` 0 warnings / 0 errors; `SHELL CHECK ok 1050/1050` (new: Discord button present, wrong code does not sign in).
+- **Safety.** Only `server/`, `godot/shell/` and docs changed. `DISCORD_API_BASE` (default `https://discord.com/api`) exists only so tests can use a fake Discord; production needs no new env var.
+
 ## 2026-12-04 — Read-only guild roster polish (`GET /guild` + Guild roster list)
 
 - **Roster readability & fallback.** `GuildPanel.cs` now shows **You are not in a guild yet. Join or found a guild, then press Load roster to see your guildmates here.** for `"guild": null`, enables `wrap: true` on `RosterMemberName_*` for long names, and renders **Away** with contrast-verified `Dim` and right alignment in both **Day** and **Snowy night**.

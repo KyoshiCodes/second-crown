@@ -4,8 +4,10 @@ using Godot;
 namespace SecondCrownShell;
 
 /// <summary>
-/// scenes/login.tscn: a centred WoW-style modal on the backdrop. Two ways in, both through routes the Node server has:
+/// scenes/login.tscn: a centred WoW-style modal on the backdrop. Three ways in, all through routes the Node server has:
 ///   * Token: paste a game token, checked with GET /me (Bearer). 401 = wrong token.
+///   * Discord: "Sign in with Discord" opens GET /auth/discord/desktop in the browser. After Discord, that page shows a
+///     one-time code; typed here, POST /auth/discord/desktop swaps it for the account's login token.
 ///   * Guest: POST /guest?name=… makes a guest account and hands back its token.
 /// Either way the shell keeps only the token; the server decides who it is. The address field has Local and Live
 /// presets (<see cref="ShellServer"/>) and a hint naming where the address came from.
@@ -17,10 +19,11 @@ public partial class LoginScreen : Control
 {
     public ShellApp App { get; set; }
 
-    private LineEdit _server, _token, _guestName;
-    private Button _signIn, _guest, _mode, _reveal, _local, _live;
+    private LineEdit _server, _token, _guestName, _discordCode;
+    private Button _signIn, _guest, _mode, _reveal, _local, _live, _discord, _discordUse;
     private PanelContainer _errorBox;
-    private Label _errorTitle, _errorBody, _status, _serverHint;
+    private Label _errorTitle, _errorBody, _status, _serverHint, _discordHint;
+    private Control _discordCodeRow;
     private string _hintSource;
     private bool _busy;
 
@@ -103,6 +106,32 @@ public partial class LoginScreen : Control
         or.AddChild(ShellTheme.Text("or", "Dim"));
         or.AddChild(new HSeparator { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter });
         col.AddChild(or);
+
+        var discordGroup = ShellTheme.Column(5);
+        _discord = ShellTheme.Btn("Sign in with Discord", () => StartDiscord(), tooltip:
+            "Opens Discord in your browser (GET /auth/discord/desktop). The page then shows a one-time code to type here.");
+        _discord.Name = "LoginDiscord";
+        _discord.CustomMinimumSize = new Vector2(0f, 38f);
+        discordGroup.AddChild(_discord);
+        var codeRow = ShellTheme.RowBox(6);
+        codeRow.Name = "LoginDiscordCodeRow";
+        codeRow.Visible = false;
+        _discordCodeRow = codeRow;
+        _discordCode = Field("LoginDiscordCode", "", "Code from the Discord page (ABCD-EFGH)");
+        _discordCode.MaxLength = 12;
+        _discordCode.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _discordCode.TextSubmitted += text => _ = SubmitDiscordCode(text);
+        codeRow.AddChild(_discordCode);
+        _discordUse = ShellTheme.Btn("Use code", () => _ = SubmitDiscordCode(_discordCode.Text), "Primary",
+            "Swaps the code for your login token (POST /auth/discord/desktop)");
+        _discordUse.Name = "LoginDiscordSubmit";
+        codeRow.AddChild(_discordUse);
+        discordGroup.AddChild(codeRow);
+        _discordHint = ShellTheme.Text("", "Dim", wrap: true);
+        _discordHint.Name = "LoginDiscordHint";
+        _discordHint.Visible = false;
+        discordGroup.AddChild(_discordHint);
+        col.AddChild(discordGroup);
 
         var guestRow = ShellTheme.RowBox(6);
         _guestName = Field("GuestName", "", "Guest name (optional)");
@@ -193,6 +222,9 @@ public partial class LoginScreen : Control
         _busy = busy;
         _signIn.Disabled = busy;
         _guest.Disabled = busy;
+        _discord.Disabled = busy;
+        _discordUse.Disabled = busy;
+        _discordCode.Editable = !busy;
         _reveal.Disabled = busy;
         _local.Disabled = busy;
         _live.Disabled = busy;
@@ -257,6 +289,51 @@ public partial class LoginScreen : Control
         SetBusy(false, "");
         LastOutcome = r.Outcome;
         if (r.IsOk) App.SignedIn(token, r, null);
+        else ShowError(r.Outcome, r.Message);
+        return r;
+    }
+
+    /// <summary>Opens Discord sign-in for the typed server in the browser and shows the code field. Sends nothing
+    /// from the shell. Returns the address opened, or null when the server address is not valid.</summary>
+    public string StartDiscord()
+    {
+        if (_busy) return null;
+        ClearError();
+        if (!UseServer()) return null;
+        string url = App.Api.DiscordStartUrl;
+        var opened = OS.ShellOpen(url);
+        ShowDiscordCode(opened == Error.Ok
+            ? "Discord opened in your browser. Approve Second Crown there, then type the code the page shows."
+            : $"Could not open a browser. Open {url} yourself, then type the code the page shows.");
+        return url;
+    }
+
+    private void ShowDiscordCode(string hint)
+    {
+        _discordCodeRow.Visible = true;
+        _discordHint.Text = hint;
+        _discordHint.Visible = true;
+        _discordCode.CallDeferred(Control.MethodName.GrabFocus);
+    }
+
+    /// <summary>Swaps the one-time code from the Discord page for a login token (POST /auth/discord/desktop).</summary>
+    public async Task<ApiResult> SubmitDiscordCode(string code)
+    {
+        if (_busy) return null;
+        ClearError();
+        code = (code ?? "").Trim();
+        if (code.Length == 0)
+        {
+            ShowError(ApiOutcome.Refused, "Type the code from the Discord page first, or press Sign in with Discord.");
+            return null;
+        }
+        if (!UseServer()) return null;
+        SetBusy(true, $"Checking your Discord code with {ShellServer.Describe(App.Api.BaseUrl)}…");
+        var r = await App.Api.DiscordDesktop(code);
+        if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
+        SetBusy(false, "");
+        LastOutcome = r.Outcome;
+        if (r.IsOk) App.SignedIn(ShellApi.Str(r.Body, "token"), r, "discord", "POST " + ShellApi.DiscordDesktopPath);
         else ShowError(r.Outcome, r.Message);
         return r;
     }
