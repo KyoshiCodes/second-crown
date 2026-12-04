@@ -18,8 +18,9 @@ public sealed record ApiResult(ApiOutcome Outcome, int Http, JsonObject Body, st
     public long ServerDateMs { get; init; }
 }
 
-/// <summary>How a route answers: account routes (/me, /guest), wire routes (/api/*) or the practice ledger (/auction).</summary>
-internal enum RouteKind { Account, Wire, Ledger }
+/// <summary>How a route answers: account routes (/me, /guest), wire routes (/api/*), the practice ledger (/auction)
+/// or the public standings board (/board).</summary>
+internal enum RouteKind { Account, Wire, Ledger, Board }
 
 /// <summary>
 /// The shell's only network code. It speaks the routes the Node server (server/index.mjs) already has:
@@ -27,6 +28,7 @@ internal enum RouteKind { Account, Wire, Ledger }
 ///   GET  /me  (Bearer)      → { id, name, kind, … }     verifies the account for a login token
 ///   POST /api/research/fetch|start|claim  (Bearer)  { "wire": 1, "tech": "…" }  → ResearchWire
 ///   GET  /auction (Bearer)  → { mode: "practice", userId, account, listings }   the practice ledger, read-only
+///   GET  /board   (Bearer)  → { board: [ { id, name, prestige, wins, … } ] }   the standings board, read-only
 /// Every API call carries the login token as <c>Authorization: Bearer</c>; the token decides identity, so no body
 /// names an account. No request carries a time: server replies stamp their own.
 /// Calls never throw. The request runs off the main thread; a caller's <c>await</c> resumes on Godot's main thread.
@@ -76,6 +78,11 @@ public sealed class ShellApi : IDisposable
     /// never writes there). The server answers 403 for accounts that did not sign in with Discord.</summary>
     public Task<ApiResult> Ledger() => Send(HttpMethod.Get, "/auction", null, Token, RouteKind.Ledger);
 
+    /// <summary>GET /board with the login token: the server's standings board (top 50). Read-only; the server builds
+    /// it from saves and changes nothing. A 404 or a web page (a server without the route) comes back Refused with the
+    /// server's <c>Date</c>, so <see cref="BoardView"/> can say board data is not available yet.</summary>
+    public Task<ApiResult> Board() => Send(HttpMethod.Get, "/board", null, Token, RouteKind.Board);
+
     /// <summary>POSTs <c>{ "wire": 1, …extra }</c> to a guild / raid / research route with the login token.</summary>
     public Task<ApiResult> Call(string path, JsonObject extra = null)
     {
@@ -123,6 +130,18 @@ public sealed class ShellApi : IDisposable
 
         JsonObject json = null;
         try { json = JsonNode.Parse(text) as JsonObject; } catch { /* not JSON */ }
+
+        if (kind == RouteKind.Board)
+        {
+            if (status == 200 && json != null) return new ApiResult(ApiOutcome.Ok, status, json, "") { ServerDateMs = date };
+            if (status == 404 || (status == 200 && LooksLikePage(text)))
+                return new ApiResult(ApiOutcome.Refused, status, null, $"{targetCap} does not share board data yet.") { ServerDateMs = date };
+            if (status is >= 300 and < 400)
+                return new ApiResult(ApiOutcome.Unavailable, status, null, $"{targetCap} redirected {route} (HTTP {status}). Check the server address.");
+            if (status >= 500)
+                return new ApiResult(ApiOutcome.Unavailable, status, null, $"{targetCap} had a temporary problem (HTTP {status}). Try again shortly.");
+            return new ApiResult(ApiOutcome.Unavailable, status, null, $"{targetCap} sent an unexpected reply for {route} (HTTP {status}).");
+        }
 
         // The live server answers unknown paths with the web game's page (HTTP 200 HTML). Name that instead of a
         // generic "unreadable reply", so a wrong address or an older server is easy to spot. Nothing is confirmed.

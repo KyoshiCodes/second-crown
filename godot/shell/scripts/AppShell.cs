@@ -54,6 +54,10 @@ public partial class AppShell : Control
     public MapView Map { get; } = new();
     public ApiResult LastMapRead { get; private set; }
     public bool MapRefreshing { get; private set; }
+    /// <summary>The Board presence indicator (Map, Home tooltip): the last confirmed GET /board read.</summary>
+    public BoardView Board { get; } = new();
+    public ApiResult LastBoardRead { get; private set; }
+    public bool BoardRefreshing { get; private set; }
     /// <summary>The Character hero summary: empty until a confirmed GET /me, refreshed only by one.</summary>
     public CharacterView Character { get; } = new();
     public ApiResult LastCharacterRead { get; private set; }
@@ -588,6 +592,39 @@ public partial class AppShell : Control
     /// confirmed same-account reply moves the Survey log and card status lines; the location cards are fixed previews.</summary>
     public Task<ApiResult> RefreshMap() =>
         CheckAccount(Map, on => MapRefreshing = on, r => LastMapRead = r);
+
+    /// <summary>Check board: one read-only GET /board with the login token. Only a dated server reply moves the Board
+    /// presence line (a board, or a server without the route → "not available yet"); outages keep the last line.
+    /// It never touches the Map account check, so Refresh map stays a single GET /me.</summary>
+    public async Task<ApiResult> RefreshBoard()
+    {
+        if (Busy) return null;
+        BoardRefreshing = true;
+        SetBusy(true);
+        SetStatus($"Checking the board on {ServerTarget()}…");
+        var r = await App.Api.Board();
+        if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
+        BoardRefreshing = false;
+        SetBusy(false);
+        if (r.Outcome == ApiOutcome.SignIn)
+        {
+            App.SignOut(r.Message);
+            return r;
+        }
+        bool applied = Board.Apply(r, App.Session.AccountId);
+        if (r.IsOk && !applied)
+            r = new ApiResult(ApiOutcome.Unavailable, r.Http, null, "The server reply did not confirm the board.");
+        LastBoardRead = r;
+        string retained = Board.HasView ? "\nShowing the last confirmed board presence." : "";
+        if (applied)
+        {
+            Confirmed("GET /board", Board.ConfirmedAtMs);
+            SetStatus($"Board presence: {Board.PresenceLine} · {ServerTag()}", Board.Known ? Tone.Good : Tone.Neutral);
+        }
+        else SetStatus("Board unavailable: " + r.Message + retained, Tone.Bad);
+        foreach (var p in _panels.Values) p.OnViewChanged();
+        return r;
+    }
 
     /// <summary>Refreshes the Settings account summary through GET /me with the login token.</summary>
     public Task<ApiResult> RefreshSettings() =>

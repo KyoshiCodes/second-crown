@@ -1,3 +1,11 @@
+## 2026-12-04 — Shell Board presence indicator
+
+- **`ShellApi.cs`.** `Board()` → `GET /board` with the login token under a new `RouteKind.Board`. HTTP 200 JSON → `Ok` with the server `Date`; `404` or a 200 HTML page → `Refused` *with* the server `Date` ("does not share board data yet"), so the view can confirm "not available"; 3xx, 5xx and anything else → `Unavailable` (no date).
+- **`BoardView.cs` (new).** `Apply` requires a positive `ServerDateMs` and a non-blank session account id; accepts `Ok` or `Refused` with HTTP 404/200 only. Reads `board` as an array of objects with non-blank `id`; any malformed row → `Known = false` (`NotAvailable`). Rank is the 1-based index of the session account id; `Prestige` from that row (-1 if absent).
+- **`AppShell.RefreshBoard`.** Separate from `RefreshMap` (so existing Map request counts and the `GET /me` gate stay unchanged). Same busy/401/`Confirmed` pattern as `CheckAccount`; footer reads `Board presence: …` on success and `Board unavailable: …` with the retained note on failure.
+- **`MapPanel.cs` / `HomePanel.cs`.** `BoardPresenceInset` below `MapReadFeedback`; Home's `ServerLink` tooltip appends `Board presence: {Board.PresenceLine}`.
+- **Check.** `ShellCheck.Map` adds Refresh-map-sends-no-board-read, pending Check board, confirmed reply (Map and Home tooltip), outage retention, and `BoardView` unit gates (undated / unavailable / 403 ignored, no board key, ranked, unlisted, row without id, 404). Contrast loop adds `BoardPresenceInset`. `SHELL CHECK ok 1013/1013` on port 8799.
+
 ## 2026-12-04 — Shell Guild presence indicator polish
 
 - **`GuildView.cs`.** `NotAvailable` updated to `"Not available from the server yet"`. `ReadPresence` also rejects impossible counts where `members >= 0 && online > members` without blocking the account check.

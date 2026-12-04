@@ -126,6 +126,34 @@ The line moves only when a confirmed same-account reply replaces the Guild check
 replies keep it. Missing guild data never blocks the account check or changes the rest of the panel, and the self-check
 holds `GuildPresenceInset` to at least 7:1 contrast in both **Day** and **Snowy night**.
 
+## Board presence indicator
+
+**Map**'s **Survey log** card ends with a **Board presence** inset (`BoardPresenceInset` dark chip with status dot
+`BoardPresenceDot`, label `BoardPresence` and its own **Check board** button `BoardCheck`; text from
+`BoardView.PresenceLine`). Home's **Multiplayer** chip tooltip repeats it under the Guild presence line.
+
+- **Route:** the existing read-only `GET /board`, sent with the login token (`Authorization: Bearer`) when you press
+  **Check board** (`AppShell.RefreshBoard`). The server builds the top-50 standings from saves and changes nothing.
+  No new server code. **Refresh map** stays a single `GET /me` and never calls `/board`; the board read never touches
+  the Map account check, the location cards or any other panel.
+- **Identity:** the board is public, so the shell finds you by matching each row's `id` against the token-confirmed
+  session account id, never by name.
+
+| `GET /board` reply | Line |
+| --- | --- |
+| before any confirmed read | **Board presence: not checked yet** |
+| `{ "board": [ … ] }` with your id at place N of M | **Board presence: Rank N of M on the board · P prestige** |
+| `{ "board": [ … ] }` without your id (no save yet, or outside the top 50) | **Board presence: Not on the board yet · M realms listed** |
+| no `board` array, a row without an `id`, or a server answering `404` / a web page for `/board` | **Board presence: Board presence not available yet** |
+
+The dot is muted neutral before a read or when board data is unavailable, gold when confirmed **Not on the board yet**,
+and green when ranked. The line moves only after a dated server reply (HTTP `Date` required). Timeouts, connection
+failures, 3xx and 5xx keep the last confirmed line; the inset tooltip then names the failure and that it is showing the
+last confirmed board presence. A missing board never changes the rest of the panel. The self-check holds
+`BoardPresenceInset` to at least 7:1 contrast (`9.4:1` Day, `10.4:1` Snowy night). On live (checked 2026-12-04)
+`GET /board` answers HTTP 200 JSON with a `Date` header and `board` rows of
+`id, name, kind, motto, crest, prestige, wins, tick, buildings`.
+
 ## Live server endpoints the shell uses
 
 All read-only except the two Research actions and guest creation. No new server code: these are routes
@@ -137,6 +165,7 @@ the token decides the account, so no request body names one.
 | `POST /guest?name=…` | creates a guest account, returns its token | Sign-in: **Play as guest** | in use since the sign-in screen shipped |
 | `GET /me` | read-only account check | Sign-in, saved sign-in, Refresh on **Character, Combat, Skills, Guild, Quests, Events, Map, Settings**, and the **Guild presence** line | answers JSON (`401` without a token) |
 | `POST /api/research/fetch` | read-only stores + research | **Home** (Refresh stores), **Research** (Refresh research), **Inventory** (stores half) | answers JSON (`401` with an invalid token; `{ wire: 1, status: "Ok", … }`) |
+| `GET /board` | read-only standings board (top 50) | **Map** (**Check board**): the **Board presence** line | answers JSON with `{ board: [...] }` (checked 2026-12-04; no token needed, the shell sends it anyway) |
 | `GET /auction` | read-only practice ledger | **Bank** (Refresh ledger), **Inventory** (vault half) | answers JSON (`401` without a token; `403` for guest accounts, by design) |
 | `POST /api/research/start` | writes: starts a tech | **Research** card Start | same route family as fetch |
 | `POST /api/research/claim` | writes: claims a finished tech | **Research** card Claim | same route family as fetch |
@@ -153,7 +182,7 @@ have no game route of their own yet: their Refresh is a sign-in check through `G
   - Guild: `/api/guild/fetch`, `/api/guild/found`, `/api/guild/donate`, `/api/guild/build`, `/api/guild/tier`, `/api/guild/presence`, `/api/guild/stores` (note `/api/guild/fetch` can settle raids and mark defender notices read, so **Guild** stays on `GET /me` for now).
   - Raids: `/api/raids/fetch`, `/api/raids/declare`, `/api/raids/claim`.
   - Research: `/api/research/fetch`, `/api/research/start`, `/api/research/claim`.
-- Web / account / cloud-save routes: `GET /` (web client), `PUT /profile` (motto/crest updates), `GET /board`, `GET /save` / `POST /save`, `/join`, `/watch`, and `/auth/discord`.
+- Web / account / cloud-save routes: `GET /` (web client), `PUT /profile` (motto/crest updates), `GET /save` / `POST /save`, `/join`, `/watch`, and `/auth/discord`.
 - **Not on the server yet:** dedicated read-only routes for skills XP, quests, events, map regions, hero combat stats, or a read-only guild roster.
 - **Auth note:** `serveGuildApi` accepts unsigned requests as `account?.id ?? null`, whereas the shell always sends `Authorization: Bearer <token>` on every API call so identity comes strictly from the login token.
 
@@ -523,7 +552,9 @@ Confirming clears the saved account and token and leaves the server address and 
   same account ID, a nonblank name and the server's HTTP `Date` updates **Account confirmed at** and moves each status line from
   **Account unconfirmed** to **Preview only**. The pending status reads **Checking your account…**. Pending and failed
   reads retain the last confirmed name and time. A confirmed retry clears the feedback, and a 401 returns to sign-in.
-  Region travel and scouting are unavailable; live regions await a server map route.
+  Region travel and scouting are unavailable; live regions await a server map route. Below the log, the
+  **Board presence** inset's **Check board** reads your place on the standings board through read-only `GET /board`
+  (see [Board presence indicator](#board-presence-indicator)).
 - **Settings** shows the account name, type and ID, signed-in server address, and last account confirmation.
   The time comes from sign-in or a later check. **Check sign-in** in either card or the footer sends the login
   Bearer token on read-only `GET /me`. An HTTP 200 reply for the same account ID with a name, type and server `Date`
@@ -584,7 +615,10 @@ server time and clears the error. It brings each card into view and measures the
 the map destination in both styles, alongside the outage feedback and redraw cap. For Events it checks both
 **Refresh events** controls, retention during pending and failed reads, and a style switch during a confirmed retry.
 It measures the six cards, timing insets, omen marks and details, outage feedback and redraw cap in both styles.
-For Map it checks the first view, both **Refresh map** controls, retention during pending and failed reads, a
+For Map it checks the first view, both **Refresh map** controls, that **Refresh map** sends no board read, that
+**Check board** sends one `GET /board` and moves the **Board presence** line (and Home's tooltip) only after the reply,
+outage retention of the board line, the `BoardView` fallbacks (no board data, row without id, `404`), the
+`BoardPresenceInset` contrast, retention during pending and failed reads, a
 style switch and navigation to Home during a retry, and other panel confirmations. It checks the sidebar and footer at 1280×720,
 brings each location card into view and measures the card, features inset, icon marks and accents, outage feedback
 and redraw cap in both styles. For Settings it checks the initial

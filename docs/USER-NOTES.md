@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Board presence on the Map page (Godot client)
+
+- The **Map** page's **Survey log** now has a **Board presence** line with a **Check board** button. Press it to see where your realm stands on the server's standings board, for example **Rank 2 of 3 on the board · 7 prestige**, or **Not on the board yet** if your realm is not listed.
+- If the server does not share board data, it says **Board presence not available yet** and the rest of the page stays the same.
+- It only changes after the server replies. If the server cannot be reached, the last confirmed line stays. Hover the Multiplayer line on **Home** to see it too.
+
 ## 2026-12-04 — Clearer Guild presence line (Godot client)
 
 - The **Guild presence** line on the **Guild** page now sits in a dark box with a small status dot so it stays easy to read in both **Day** and **Snowy night**.

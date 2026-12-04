@@ -13,6 +13,11 @@ namespace SecondCrownShell;
 /// the login token (<see cref="AppShell.RefreshMap"/>, <see cref="MapView"/>). The log shows pending and failure
 /// feedback separately from the confirmed account check. Titles, types, descriptions and features are fixed preview
 /// text. The status line indicates whether the account was confirmed.
+///
+/// Below the log, the Board presence indicator (<c>BoardPresenceInset</c>) has its own <b>Check board</b> button: one
+/// read-only <c>GET /board</c> with the login token (<see cref="AppShell.RefreshBoard"/>, <see cref="BoardView"/>). It
+/// moves only after a dated server reply; a server with no board data shows "Board presence not available yet" and the
+/// rest of the panel is untouched. Refresh map never calls /board.
 /// </summary>
 public partial class MapPanel : ShellPanel
 {
@@ -46,7 +51,11 @@ public partial class MapPanel : ShellPanel
     private readonly Dictionary<string, Label> _status = new();
     private Button _refresh;
     private Label _confirmed, _summary, _readStatus;
-    private PanelContainer _readFeedback;
+    private PanelContainer _readFeedback, _boardInset;
+    private ColorRect _boardDot;
+    private Label _board;
+    private Button _boardCheck;
+    private static readonly Color Waiting = new(0.55f, 0.55f, 0.58f);
 
     public override string Title => "Map";
     public override string Subtitle => "Locations around your hold.";
@@ -87,6 +96,28 @@ public partial class MapPanel : ShellPanel
         _readStatus.Name = "MapReadStatus";
         _readFeedback.AddChild(_readStatus);
         statusBody.AddChild(_readFeedback);
+
+        // ---- Board presence: moves only when a dated GET /board reply replaced BoardView.
+        _boardInset = new PanelContainer { Name = "BoardPresenceInset", ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Pass };
+        var boardRow = ShellTheme.RowBox(8);
+        boardRow.MouseFilter = MouseFilterEnum.Pass;
+        _boardInset.AddChild(boardRow);
+        _boardDot = ShellTheme.Swatch(Waiting, 8f);
+        _boardDot.Name = "BoardPresenceDot";
+        _boardDot.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        boardRow.AddChild(_boardDot);
+        _board = ShellTheme.Text("", "Dim", wrap: true);
+        _board.Name = "BoardPresence";
+        _board.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _board.VerticalAlignment = VerticalAlignment.Center;
+        _board.MouseFilter = MouseFilterEnum.Ignore;
+        boardRow.AddChild(_board);
+        _boardCheck = ShellTheme.Btn("Check board", () => _ = Shell.RefreshBoard(), null,
+            "Read your place on the server's standings board (read-only GET /board)");
+        _boardCheck.Name = "BoardCheck";
+        _boardCheck.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        boardRow.AddChild(_boardCheck);
+        statusBody.AddChild(_boardInset);
 
         // ---- the atlas
         var (board, boardBody) = Card("Realm atlas");
@@ -186,5 +217,20 @@ public partial class MapPanel : ShellPanel
         _readFeedback.ThemeTypeVariation = Shell.MapRefreshing ? "Chip" : "ErrorBox";
         _readStatus.ThemeTypeVariation = Shell.MapRefreshing ? "HudValue" : "Bad";
         _readFeedback.Visible = _readStatus.Text.Length > 0;
+
+        var b = Shell.Board;
+        _boardCheck.Disabled = Shell.Busy;
+        _boardCheck.Text = Shell.BoardRefreshing ? "Checking…" : "Check board";
+        _board.Text = "Board presence: " + b.PresenceLine;
+        _board.ThemeTypeVariation = !b.HasView || !b.Known ? "Dim" : b.OnBoard ? "Good" : "";
+        _boardDot.Color = !b.HasView || !b.Known ? Waiting : b.OnBoard ? ShellTheme.Good : ShellTheme.DeepGold;
+        var lastBoard = Shell.LastBoardRead;
+        string tip = Shell.BoardRefreshing ? "Checking the board with the server…"
+            : !b.HasView ? "Press Check board to read your place on the standings board via read-only GET /board (login token)."
+            : !b.Known ? $"Confirmed at {ShellTheme.Clock(b.ConfirmedAtMs)} via read-only GET /board. This server does not share board presence yet."
+            : $"Confirmed at {ShellTheme.Clock(b.ConfirmedAtMs)} via read-only GET /board (login token). Updates only after the server confirms a reply.";
+        if (!Shell.BoardRefreshing && lastBoard is { IsOk: false } && lastBoard.Outcome != ApiOutcome.Refused)
+            tip += $"\nLast check unavailable: {lastBoard.Message}" + (b.HasView ? " Showing the last confirmed board presence." : "");
+        _boardInset.TooltipText = tip;
     }
 }

@@ -1515,6 +1515,61 @@ public partial class ShellCheck : Node
         Expect(line.Text == latestLine && CardsUnchanged() && _app.Api.RequestsStarted == afterRefresh &&
             shell.FindChild("Status", recursive: true, owned: false) is Label { Text: "" },
             "reopening Map clears an unrelated footer message and keeps its confirmation");
+
+        // Board presence: its own read-only GET /board (login token). Refresh map never sends it, and the board read
+        // never moves the Map account check, the location cards or any other panel's view.
+        var presence = (Label)shell.FindChild("BoardPresence", recursive: true, owned: false);
+        var boardCheck = (Button)shell.FindChild("BoardCheck", recursive: true, owned: false);
+        Control HomeLink() => shell.Panel("home").FindChild("ServerLink", recursive: true, owned: false) as Control;
+        Expect(!shell.Board.HasView && shell.LastBoardRead == null && presence.Text == "Board presence: not checked yet" &&
+            boardCheck is { Disabled: false, Text: "Check board" } &&
+            HomeLink()?.TooltipText.Contains("Board presence: not checked yet", StringComparison.Ordinal) == true,
+            "Refresh map leaves Board presence unchecked and sends no board read");
+        long mapConfirmed = shell.Map.ConfirmedAtMs;
+        requests = _app.Api.RequestsStarted;
+        Click(shell, "BoardCheck");
+        Expect(shell.BoardRefreshing && !shell.Board.HasView && _app.Api.RequestsStarted == requests + 1 &&
+            presence.Text == "Board presence: not checked yet" && boardCheck is { Disabled: true, Text: "Checking…" } &&
+            shell.FindChild("MapRefresh", recursive: true, owned: false) is Button { Disabled: true },
+            "Check board sends one read and keeps the indicator until the server replies");
+        await WaitForIdle(shell);
+        Expect(shell.LastBoardRead is { IsOk: true, ServerDateMs: > 0 } boardReply && shell.Board.HasView && shell.Board.Known &&
+            shell.Board.ConfirmedAtMs == boardReply.ServerDateMs && _app.Api.RequestsStarted == requests + 1 &&
+            presence.Text == "Board presence: " + shell.Board.PresenceLine && presence.Text != "Board presence: not checked yet" &&
+            HomeLink()?.TooltipText.Contains("Board presence: " + shell.Board.PresenceLine, StringComparison.Ordinal) == true &&
+            shell.Map.ConfirmedAtMs == mapConfirmed && line.Text == latestLine && CardsUnchanged() && StatusLines(MapPanel.StatusPreview),
+            "a confirmed GET /board reply moves Board presence (Map and Home tooltip) and leaves the Map check alone");
+        long boardConfirmed = shell.Board.ConfirmedAtMs;
+        string boardLine = presence.Text;
+        _app.Api.SetBase("http://127.0.0.1:9");
+        var boardDown = await shell.RefreshBoard();
+        _app.Api.SetBase(_url);
+        Expect(boardDown?.Outcome == ApiOutcome.Unavailable && shell.Board.ConfirmedAtMs == boardConfirmed &&
+            presence.Text == boardLine && shell.Map.ConfirmedAtMs == mapConfirmed && line.Text == latestLine && CardsUnchanged() &&
+            shell.FindChild("BoardPresenceInset", recursive: true, owned: false) is Control { TooltipText: var boardTip } &&
+            boardTip.Contains("Showing the last confirmed board presence", StringComparison.Ordinal),
+            "an outage keeps the last confirmed Board presence and says why");
+
+        var bg = new BoardView();
+        string bme = _app.Session.AccountId;
+        long bnow = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        JsonObject Row(string id, long prestige) => new() { ["id"] = id, ["name"] = id, ["prestige"] = prestige };
+        ApiResult Board(long at, JsonObject body, ApiOutcome outcome = ApiOutcome.Ok, int http = 200) =>
+            new(outcome, http, body, "") { ServerDateMs = at };
+        JsonObject Rows(params JsonNode[] rows) => new() { ["board"] = new JsonArray(rows) };
+        Expect(bg.PresenceLine == "not checked yet" && !bg.Apply(Board(0, Rows(Row(bme, 3))), bme) &&
+            !bg.Apply(Board(bnow, null, ApiOutcome.Unavailable, 0), bme) && !bg.Apply(Board(bnow, null, ApiOutcome.Refused, 403), bme) &&
+            !bg.HasView, "undated, unavailable and refused board replies never move Board presence");
+        Expect(bg.Apply(Board(bnow, new JsonObject { ["ok"] = true }), bme) && bg.HasView && !bg.Known &&
+            bg.PresenceLine == BoardView.NotAvailable, "a reply with no board data shows Board presence not available yet");
+        Expect(bg.Apply(Board(bnow + 1, Rows(Row("a", 9), Row(bme, 7), Row("c", 1))), bme) && bg.OnBoard &&
+            bg.PresenceLine == "Rank 2 of 3 on the board · 7 prestige", "a listed account shows its rank and prestige");
+        Expect(bg.Apply(Board(bnow + 2, Rows(Row("a", 9))), bme) && bg.Known && !bg.OnBoard &&
+            bg.PresenceLine == "Not on the board yet · 1 realm listed", "an unlisted account shows the board size");
+        Expect(bg.Apply(Board(bnow + 3, Rows(Row(bme, 1), new JsonObject { ["name"] = "no id" })), bme) &&
+            bg.PresenceLine == BoardView.NotAvailable &&
+            bg.Apply(Board(bnow + 4, null, ApiOutcome.Refused, 404), bme) && bg.PresenceLine == BoardView.NotAvailable,
+            "an unreadable board or a server without /board falls back to not available yet");
         Expect(shell.View.ConfirmedAtMs == research && shell.Character.ConfirmedAtMs == character && shell.Combat.ConfirmedAtMs == combat &&
             shell.Skills.ConfirmedAtMs == skills && shell.Guild.ConfirmedAtMs == guild && shell.Quests.ConfirmedAtMs == quests &&
             shell.Events.ConfirmedAtMs == events && shell.Settings.ConfirmedAtMs == settings && shell.Ledger.Revision == ledger,
@@ -2222,6 +2277,7 @@ public partial class ShellCheck : Node
                 {
                     var mapScroll = (ScrollContainer)shell.FindChild("MapScroll", recursive: true, owned: false);
                     ExpectReadable(shell, "MapStatus", $"Map status card ({style})");
+                    ExpectReadable(shell, "BoardPresenceInset", $"Board presence inset ({style})", inset: 4f);
                     ExpectReadable(shell, "MapBoard", $"Realm atlas ({style})", clip: mapScroll.GetGlobalRect());
                     ExpectReadableButtons(shell, $"Map ({style})");
                     Expect(RegionCardsShown(shell), $"Map location cards ({style})");

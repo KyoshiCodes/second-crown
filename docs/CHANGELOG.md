@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-04 — Godot shell Board presence indicator
+
+- **Indicator.** `MapPanel`'s **Survey log** card adds `BoardPresenceInset` (`Chip`) with `BoardPresenceDot` (neutral while waiting or unavailable, gold when unlisted, green when ranked), the `BoardPresence` line and a **Check board** button (`BoardCheck`). Home's **Multiplayer** tooltip adds a `Board presence:` line.
+- **Route.** Existing read-only `GET /board` with the login token (`ShellApi.Board`, new `RouteKind.Board`; `AppShell.RefreshBoard`). `BoardView` matches rows by the token-confirmed account id: **Rank N of M on the board · P prestige** / **Not on the board yet · M realms listed**. No `board` array, a row without an `id`, or a `404` / web-page reply (a server without the route) shows **Board presence not available yet**.
+- **Safety.** Moves only after a dated server reply; timeouts, connection errors, 3xx and 5xx keep the last confirmed line and say why in the footer and tooltip. **Refresh map** still sends only `GET /me`. No `server/`, `packages/*`, `godot/buildings/` or `godot/core/` code changed; the web client is untouched.
+- **Checks.** `dotnet build godot/shell/SecondCrownShell.csproj` (0 warnings, 0 errors). Godot 4.7.2 `SHELL CHECK ok 1013/1013` against a fresh local Node server on port 8799, including `BoardPresenceInset` contrast (`9.4:1` Day, `10.4:1` Snowy night). `npm run test:server` (222 passed, 1 skipped). Live read-only `GET /board` returned HTTP 200 JSON with a `Date` header.
+
 ## 2026-12-04 — Godot shell Guild presence indicator polish
 
 - **Readability & fallback.** `GuildPanel` wraps `GuildPresence` inside a dark `GuildPresenceInset` (`Chip`) with a `GuildPresenceDot` status swatch (neutral while waiting or unavailable, gold when **Not in a guild**, green when **In {guild}**) and a state-aware `GET /me` tooltip. `GuildView.NotAvailable` now reads **Not available from the server yet** (avoiding "Guild presence: Guild data…"), and `ReadPresence` also rejects `online > members` as unreadable.
