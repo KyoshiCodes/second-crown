@@ -13,9 +13,9 @@ public partial class NewClientBanner : PanelContainer
 {
     /// <summary>The old web client: the React page the live Node server serves at its root.</summary>
     public const string OldClientUrl = ShellServer.LiveUrl + "/";
-    public const string Headline = "New Second Crown client";
-    public const string Body = "This is the new Second Crown client, getting ready to replace the old web client.";
-    public const string OldClientNote = "The old web client is still available for now: open " + OldClientUrl + " in a web browser.";
+    public const string Headline = "Welcome to the new Second Crown client";
+    public const string Body = "You're trying the new desktop client as it grows to replace the web game. Your account and progress stay shared.";
+    public const string OldClientNote = "The web game is still open for full play at " + OldClientUrl + " whenever you need it.";
 
     /// <summary>Narrower layout for the sign-in card (button under the text instead of beside it).</summary>
     public bool Compact { get; init; }
@@ -25,7 +25,7 @@ public partial class NewClientBanner : PanelContainer
         Name = "NewClientBanner";
         ThemeTypeVariation = "Chip";
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        TooltipText = $"{Headline}.\n{OldClientNote}\nYour account, token and saves are the same on both clients.";
+        TooltipText = $"{Headline}.\n{Body}\n{OldClientNote}\nSame account, login token and saves on both clients.";
 
         var row = ShellTheme.RowBox(10);
         row.MouseFilter = MouseFilterEnum.Ignore;
@@ -39,7 +39,7 @@ public partial class NewClientBanner : PanelContainer
         col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         col.MouseFilter = MouseFilterEnum.Ignore;
         row.AddChild(col);
-        var head = ShellTheme.Text(Headline, "FieldLabel");
+        var head = ShellTheme.Text(Headline, "FieldLabel", wrap: true);
         head.Name = "NewClientHeadline";
         col.AddChild(head);
         var body = ShellTheme.Text(Body, null, wrap: true);
@@ -51,7 +51,7 @@ public partial class NewClientBanner : PanelContainer
         foreach (var l in new Control[] { head, body, note }) l.MouseFilter = MouseFilterEnum.Ignore;
 
         var open = ShellTheme.Btn("Open old client", () => OS.ShellOpen(OldClientUrl), tooltip:
-            $"Opens the old web client ({OldClientUrl}) in your web browser. Nothing is sent from this client.");
+            $"Opens the old web client ({OldClientUrl}) in your browser. Your sign-in token is not sent from this app.");
         open.Name = "NewClientOpenOld";
         open.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         if (Compact)

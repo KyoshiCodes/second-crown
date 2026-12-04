@@ -1,3 +1,9 @@
+## 2026-12-04 — Shell New client banner & transition notes polish
+
+- **`NewClientBanner.cs`.** Polished `Headline`, `Body`, `OldClientNote`, `TooltipText`, and the **Open old client** button tooltip for welcoming, non-technical wording; enabled `wrap: true` on `NewClientHeadline` so it wraps cleanly on the compact sign-in card. Banner still holds zero references to `ServerView`, `ServerLink`, or `ShellApi`.
+- **`ShellCheck.cs`.** `ExpectNewClientBanner` now also asserts `NewClientBody` visibility/text and `NewClientHeadline` autowrap mode, alongside `NewClientBanner` contrast (`9.4:1` Day, `10.4:1` Snowy night) on sign-in and Home. `SHELL CHECK ok 1022/1022` on port 8795 (0 errors in server log).
+- **Docs.** Added practical transition notes (token/guest tryout, per-server token scoping on log-out, untouched web rollback, save-format parity check, separation from `godot/buildings/`) to `godot/shell/README.md` and `docs/obsidian/08 Godot prototype.md`.
+
 ## 2026-12-04 — Shell New client banner & transition notes
 
 - **`NewClientBanner.cs`** (new). `PanelContainer` with `ThemeTypeVariation = "Chip"`, fixed `Headline` / `Body` / `OldClientNote` constants and `OldClientUrl = ShellServer.LiveUrl + "/"`. `Compact` (sign-in) puts **Open old client** under the text; Home puts it on the right. The button calls `OS.ShellOpen(OldClientUrl)` only; the banner holds no reference to `ServerView`, `ServerLink` or `ShellApi`.

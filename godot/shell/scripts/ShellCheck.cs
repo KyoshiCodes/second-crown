@@ -2499,15 +2499,20 @@ public partial class ShellCheck : Node
         Expect(worstBg > 0f && ratio >= 7f, $"{what}: sampled panel contrast {ratio:0.0}:1");
     }
 
-    /// <summary>The banner is fixed text: same headline and old-client note before sign-in and after server replies.</summary>
+    /// <summary>The banner is fixed text: same headline, body and old-client note before sign-in and after server replies.</summary>
     private void ExpectNewClientBanner(Control screen, string where)
     {
         var banner = screen.FindChild("NewClientBanner", recursive: true, owned: false) as NewClientBanner;
         var head = banner?.FindChild("NewClientHeadline", recursive: true, owned: false) as Label;
+        var body = banner?.FindChild("NewClientBody", recursive: true, owned: false) as Label;
         var note = banner?.FindChild("NewClientOldNote", recursive: true, owned: false) as Label;
         var open = banner?.FindChild("NewClientOpenOld", recursive: true, owned: false) as Button;
-        Expect(banner is { Visible: true } && head?.Text == NewClientBanner.Headline &&
-            note?.Text == NewClientBanner.OldClientNote && note.Text.Contains(ShellServer.LiveUrl) &&
+        Expect(banner is { Visible: true } &&
+            head is { Visible: true } && head.Text == NewClientBanner.Headline &&
+            head.AutowrapMode != TextServer.AutowrapMode.Off &&
+            body is { Visible: true } && body.Text == NewClientBanner.Body &&
+            note is { Visible: true } && note.Text == NewClientBanner.OldClientNote &&
+            note.Text.Contains(ShellServer.LiveUrl) &&
             open is { Disabled: false },
             $"New client banner ({where}) names the new client and how to reach the old web client");
     }

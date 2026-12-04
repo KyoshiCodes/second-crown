@@ -159,16 +159,16 @@ last confirmed board presence. A missing board never changes the rest of the pan
 
 `NewClientBanner.cs` is a fixed `Chip` inset shown under the title on the sign-in card and at the top of **Home**:
 
-- **New Second Crown client** (gold headline, `NewClientHeadline`)
-- *This is the new Second Crown client, getting ready to replace the old web client.* (`NewClientBody`)
-- *The old web client is still available for now: open http://129.153.17.72:8787/ in a web browser.* (`NewClientOldNote`)
+- **Welcome to the new Second Crown client** (gold headline, `NewClientHeadline`, wraps cleanly on the compact sign-in card)
+- *You're trying the new desktop client as it grows to replace the web game. Your account and progress stay shared.* (`NewClientBody`)
+- *The web game is still open for full play at http://129.153.17.72:8787/ whenever you need it.* (`NewClientOldNote`)
 - **Open old client** (`NewClientOpenOld`) asks the operating system to open that address in a web browser
-  (`OS.ShellOpen`). On sign-in the button sits under the text; on Home it sits to the right.
+  (`OS.ShellOpen`) without sending your login token from this app. On sign-in the button sits under the text; on Home it sits to the right.
 
 The text never changes with server replies, and the banner sends no request and touches no game data. Identity still
 comes only from the login token (`GET /me` / `POST /guest`). The self-check measures the banner at `9.4:1` (Day) and
-`10.4:1` (Snowy night) on both screens and checks the same headline and old-client note before sign-in and on Home
-after confirmed replies.
+`10.4:1` (Snowy night) on both screens and checks the same headline, body, wrapping, and old-client note before sign-in
+and on Home after confirmed replies.
 
 ## Replacing the old client
 
@@ -178,6 +178,18 @@ This shell is a separate Godot client that signs in to the same server with the 
 (`GET /me`, `GET /board`, `GET /auction`, `POST /api/research/fetch`) and starts / claims research. Both clients can be
 used on the same account at the same time. Nothing in `packages/app`, `packages/sim`, `packages/render`, `server/`,
 `godot/buildings/` or `godot/core/` was changed for the banner.
+
+**Practical transition notes:**
+
+- **Moving between web and Godot today:** copy your game token from the web game into the shell with **Live** selected,
+  or use **Play as guest** to try the shell without touching an existing web hold. Changing servers requires logging out
+  first because saved tokens stay scoped to one server address.
+- **Safe rollback during transition:** this shell never modifies `packages/app`, `packages/sim`, `packages/render`,
+  `server/`, `godot/buildings/` or `godot/core/`, so `http://129.153.17.72:8787/` stays intact and playable at any time.
+- **Save-format parity before switch-over:** verify `GET /save` and `PUT /save` round-trips on a disposable account
+  before retiring the web client.
+- **Separate from `godot/buildings/`:** the 3D asset and prototype test bench in `godot/buildings/` is independent of
+  this client transition.
 
 **Before the old web client can be removed:**
 

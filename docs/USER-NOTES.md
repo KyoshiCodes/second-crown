@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Welcoming "New client" banner polish (Godot client)
+
+- The banner on the sign-in screen and **Home** now greets playtesters with **Welcome to the new Second Crown client** and explains clearly that your account and progress stay shared while the desktop client grows to replace the web game.
+- The web game stays open at **http://129.153.17.72:8787/** whenever you need it, and **Open old client** opens it in your browser without sending anything from the Godot app.
+
 ## 2026-12-04 — "New client" banner (Godot client)
 
 - The sign-in screen and the **Home** page now show a **New Second Crown client** banner. The Godot client is getting ready to replace the old web client.

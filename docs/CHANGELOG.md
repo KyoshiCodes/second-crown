@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-04 — Godot shell New client banner & transition notes polish
+
+- **Banner.** Polished `NewClientBanner` (`Chip` inset) on sign-in and Home with welcoming copy (**Welcome to the new Second Crown client** · *You're trying the new desktop client as it grows to replace the web game. Your account and progress stay shared.* · *The web game is still open for full play at http://129.153.17.72:8787/ whenever you need it.*), enabled `wrap: true` on `NewClientHeadline` for the compact sign-in card, and clarified the **Open old client** button tooltip so it notes the login token is not sent from the app.
+- **Transition notes.** Added practical transition notes to `godot/shell/README.md` (*Replacing the old client*) and `docs/obsidian/08 Godot prototype.md` covering token/guest tryout, per-server token scoping on log-out, safe rollback while `packages/*`, `server/`, `godot/buildings/` and `godot/core/` remain untouched, save-format parity verification before switch-over, and independence from `godot/buildings/`.
+- **Safety.** Banner holds zero references to `ServerView`, `ServerLink`, or `ShellApi`; game data still updates only after confirmed server replies, and identity stays with the login Bearer token. No `packages/*`, `server/`, `godot/buildings/` or `godot/core/` code changed.
+- **Checks.** `dotnet build godot/shell/SecondCrownShell.csproj` passed (0 warnings, 0 errors). Godot 4.7.2 `SHELL CHECK ok 1022/1022` against a fresh local Node server on port 8795 (0 errors in server log), verifying `NewClientBanner` contrast (`9.4:1` Day, `10.4:1` Snowy night), `NewClientBody` visibility/text, and `NewClientHeadline` wrapping on sign-in and Home. `npm run test:server` (222 passed, 1 skipped) and live read-only `GET /` (`200`) passed.
+
 ## 2026-12-04 — Godot shell New client banner & transition notes
 
 - **Banner.** New `NewClientBanner` (`Chip`) under the title on the sign-in card and at the top of Home: **New Second Crown client**, *This is the new Second Crown client, getting ready to replace the old web client.*, *The old web client is still available for now: open http://129.153.17.72:8787/ in a web browser.*, and an **Open old client** button (`OS.ShellOpen`). Fixed text; no request, no server-reply dependency, no game data touched.
