@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Clearer Multiplayer readiness wording (Godot client)
+
+- The **Multiplayer readiness** card in **Settings** now has clearer hover descriptions for every row and wraps long titles cleanly.
+- As before, it is a fixed list for this build and never sends requests or changes your game.
+
 ## 2026-12-04 — Multiplayer readiness checklist (Godot client)
 
 - **Settings** now has a **Multiplayer readiness** card at the bottom (scroll down). It lists the multiplayer pieces in the new client and marks each **Ready** or **Needs server change**.

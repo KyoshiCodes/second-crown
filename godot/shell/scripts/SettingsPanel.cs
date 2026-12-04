@@ -147,7 +147,7 @@ public partial class SettingsPanel : ShellPanel
             dot.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             dot.MouseFilter = MouseFilterEnum.Ignore;
             row.AddChild(dot);
-            var title = ShellTheme.Text(item.Title);
+            var title = ShellTheme.Text(item.Title, null, wrap: true);
             title.Name = "ReadinessTitle_" + item.Id;
             title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             title.MouseFilter = MouseFilterEnum.Ignore;

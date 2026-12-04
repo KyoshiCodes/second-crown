@@ -2541,7 +2541,8 @@ public partial class ShellCheck : Node
             var title = row?.FindChild("ReadinessTitle_" + item.Id, recursive: true, owned: false) as Label;
             var status = row?.FindChild("ReadinessStatus_" + item.Id, recursive: true, owned: false) as Label;
             var dot = row?.FindChild("ReadinessDot_" + item.Id, recursive: true, owned: false) as ColorRect;
-            rows &= row is { Visible: true } && title?.Text == item.Title && status?.Text == item.Status &&
+            rows &= row is { Visible: true } && title?.Text == item.Title &&
+                title.AutowrapMode != TextServer.AutowrapMode.Off && status?.Text == item.Status &&
                 status.ThemeTypeVariation == (item.Ready ? "Good" : "Warn") &&
                 dot?.Color == (item.Ready ? ShellTheme.Good : ShellTheme.Warn) &&
                 row.TooltipText.Contains(item.Detail, StringComparison.Ordinal);

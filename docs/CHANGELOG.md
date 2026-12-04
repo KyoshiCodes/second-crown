@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-04 — Godot shell Multiplayer readiness checklist & next-server-changes polish
+
+- **Checklist.** Clarified `MultiplayerReadiness.Note` (pointing to hover tooltips) and all eight `Detail` strings for at-a-glance readability, and enabled `wrap: true` on `ReadinessTitle_*` in `SettingsPanel.cs` with autowrap verification in `ShellCheck.cs`.
+- **Docs.** Added concrete *Implementation & rollout notes* under *Next server changes for multiplayer* in `godot/shell/README.md` and `docs/obsidian/08 Godot prototype.md` (ship `guild` on `GET /me` + `presence.json` online counts first, HTTP `Date` headers + `401` Bearer contract, additive backward compatibility, and `npm run test:server` + `--shell-check` cadence), and updated the `GET /board` endpoint row for **Board presence** + **Board count**.
+- **Safety.** Preserved static zero-request checklist behavior, confirmed-only updates across game panels, and login Bearer token identity; no `packages/*`, `server/`, `godot/buildings/`, or `godot/core/` code changed.
+- **Checks.** `dotnet build godot/shell/SecondCrownShell.csproj` passed (0 warnings, 0 errors). Godot 4.7.2 `SHELL CHECK ok 1036/1036` against a fresh local Node server on port 8793 (0 errors in server log), verifying checklist contrast (`7.6:1` Day / `8.3:1` Snowy night card, `9.4:1` / `10.4:1` inset), `ReadinessTitle_*` autowrap, and zero requests on open. `npm run test:server` (222 passed, 1 skipped) and live read-only `GET /` (`200`) passed.
+
 ## 2026-12-04 — Godot shell Multiplayer readiness checklist
 
 - **Checklist.** **Settings** gains a **Multiplayer readiness** card (`MultiplayerReadiness` card, `ReadinessInset` chip, rows `Readiness_{id}`) from the new `MultiplayerReadiness.cs`. **Ready** (green): Server URL switching, Login token identity, Multiplayer status line, Board presence + count, New client banner. **Needs server change** (amber): Guild presence indicator, Guild roster, Discord sign-in. Summary **5 of 8 ready · 3 need a server change**; each row's tooltip explains why. Settings now scrolls (`SettingsScroll`) so the card fits at 1280×720.

@@ -1,3 +1,9 @@
+## 2026-12-04 — Shell Multiplayer readiness checklist & next-server-changes polish
+
+- **`MultiplayerReadiness.cs`.** Clarified `Note` (pointing to hover tooltips) and all eight `Detail` strings so each item's current status and server dependency are clear at a glance.
+- **`SettingsPanel.cs` / `ShellCheck.cs`.** Enabled `wrap: true` on `ReadinessTitle_*` labels and asserted `AutowrapMode != Off` in `ExpectReadiness`. `SHELL CHECK ok 1036/1036` on port 8793 (0 errors in server log).
+- **Docs.** Added *Implementation & rollout notes* under *Next server changes for multiplayer* in `godot/shell/README.md` (recommended order, `Date`/`401` contract, additive backward compatibility, test cadence) and updated the `GET /board` row for **Board presence** + **Board count**.
+
 ## 2026-12-04 — Shell Multiplayer readiness checklist
 
 - **`MultiplayerReadiness.cs`** (new). Static class: `Item(Id, Title, Ready, Detail)` record struct with `Status`, the `Items` array (ids `server`, `identity`, `status`, `board`, `banner`, `guild`, `roster`, `discord`), `ReadyCount`, `Summary`, `Note`. No Godot nodes, no `ShellApi`, no `ServerView`. Flip `Ready` in the same change that ships the server piece.

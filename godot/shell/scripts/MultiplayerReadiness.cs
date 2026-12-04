@@ -11,7 +11,7 @@ public static class MultiplayerReadiness
     public const string ReadyText = "Ready";
     public const string NeedsServerText = "Needs server change";
     public const string Note =
-        "What this build can already do for multiplayer. It is a fixed list: it does not change with server replies.";
+        "What this build already supports for multiplayer and what still waits on a server update. Hover any row for details; this fixed list does not change with server replies.";
 
     /// <summary>One checklist row. <see cref="Ready"/> is false when the shell waits for a server change.</summary>
     public readonly record struct Item(string Id, string Title, bool Ready, string Detail)
@@ -22,21 +22,21 @@ public static class MultiplayerReadiness
     public static readonly Item[] Items =
     {
         new("server", "Server URL switching", true,
-            "Local, Live and Custom on the sign-in screen (or --server=live / local). A saved token stays scoped to one server."),
+            "Switch between Local, Live (Oracle), or a Custom server on sign-in (or --server=live / local). Saved tokens stay scoped to one server."),
         new("identity", "Login token identity", true,
-            "Every call except guest creation sends Authorization: Bearer. The token decides the account; no request names one."),
+            "Every request except guest creation authenticates with your login token (Authorization: Bearer). The token decides your account."),
         new("status", "Multiplayer status line", true,
-            "Home's Multiplayer chip names the server and the last confirmed reply. It moves only after a confirmed reply."),
+            "Home's Multiplayer chip shows which server you are on and the last confirmed reply time, updating only after a confirmed reply."),
         new("board", "Board presence + count", true,
-            "Map's Check board reads the existing read-only GET /board and matches your row by the token-confirmed account id."),
+            "Map's Check board reads the live GET /board standings and matches your realm by your token-confirmed account id."),
         new("banner", "New client banner", true,
-            "Fixed welcome text on sign-in and Home, with Open old client. No request, no server reply."),
+            "Welcoming banner on sign-in and Home with an Open old client button. Fixed text; sends no requests."),
         new("guild", "Guild presence indicator", false,
-            "The shell already reads an optional guild key on GET /me. Today's server does not send one, so it shows Not available from the server yet."),
+            "Already wired to read an optional guild key on GET /me. Waiting for the server to send it; shows Not available from the server yet."),
         new("roster", "Guild roster", false,
-            "Needs a safe read-only guild route. POST /api/guild/fetch settles builds and marks notices read, so the shell does not call it."),
+            "Waiting for a safe read-only guild route (for example GET /guild). The shell skips POST /api/guild/fetch because it settles builds and marks notices read."),
         new("discord", "Discord sign-in", false,
-            "Needs a way for /auth/discord to hand a login token to the desktop client. Today Discord players copy a token from the web game."),
+            "Waiting for /auth/discord to hand a login token to the desktop client. Until then, Discord players can paste their token from the web game."),
     };
 
     public static int ReadyCount

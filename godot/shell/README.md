@@ -262,6 +262,18 @@ and 5 then need a small shell slice of their own.
 Until then the shell shows **Not available from the server yet** for the guild pieces and keeps working against
 today's server unchanged.
 
+**Implementation & rollout notes:**
+
+- **Recommended order:** ship item 1 (`guild` on `GET /me`) together with item 4 (`online` from `presence.json`) first
+  for an immediate live upgrade with zero shell code changes, then flip `guild` to `Ready` in
+  `MultiplayerReadiness.Items`.
+- **Shell contract:** every read-only route must include an HTTP `Date` header and return `401` on invalid or expired
+  Bearer tokens so `ShellApi` and view gates confirm safely or route to sign-out.
+- **Backward compatibility:** keep new fields (`guild` on `/me`, `you` on `/board`) and new routes (`GET /guild`,
+  `POST /auth/code`) strictly additive so `packages/app` and existing `npm run test:server` suites stay unaffected.
+- **Verification:** add `server/*.test.mjs` coverage (`npm run test:server`) and re-run `--shell-check` against local
+  Node before updating `MultiplayerReadiness.Items`.
+
 ## Live server endpoints the shell uses
 
 All read-only except the two Research actions and guest creation. No new server code: these are routes
@@ -273,7 +285,7 @@ the token decides the account, so no request body names one.
 | `POST /guest?name=…` | creates a guest account, returns its token | Sign-in: **Play as guest** | in use since the sign-in screen shipped |
 | `GET /me` | read-only account check | Sign-in, saved sign-in, Refresh on **Character, Combat, Skills, Guild, Quests, Events, Map, Settings**, and the **Guild presence** line | answers JSON (`401` without a token) |
 | `POST /api/research/fetch` | read-only stores + research | **Home** (Refresh stores), **Research** (Refresh research), **Inventory** (stores half) | answers JSON (`401` with an invalid token; `{ wire: 1, status: "Ok", … }`) |
-| `GET /board` | read-only standings board (top 50) | **Map** (**Check board**): the **Board presence** line | answers JSON with `{ board: [...] }` (checked 2026-12-04; no token needed, the shell sends it anyway) |
+| `GET /board` | read-only standings board (top 50) | **Map** (**Check board**): **Board presence** + **Board count** | answers JSON with `{ board: [...] }` (checked 2026-12-04; no token needed, the shell sends it anyway) |
 | `GET /auction` | read-only practice ledger | **Bank** (Refresh ledger), **Inventory** (vault half) | answers JSON (`401` without a token; `403` for guest accounts, by design) |
 | `POST /api/research/start` | writes: starts a tech | **Research** card Start | same route family as fetch |
 | `POST /api/research/claim` | writes: claims a finished tech | **Research** card Claim | same route family as fetch |
