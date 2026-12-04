@@ -21,6 +21,11 @@ namespace SecondCrownShell;
 /// count (<c>BoardCount</c>, <see cref="BoardView.CountLine"/>) reads the same confirmed reply: "7 realms on the board",
 /// "No realms on the board yet" when empty, or "Not available from the server yet" when board data is missing or
 /// unreadable. It sends no request of its own.
+///
+/// Under the count, the shared hold presence line (<c>HoldPresence</c>, <see cref="AppShell.HoldPresenceLine"/>) has
+/// its own <b>Who's here</b> button (<c>HoldCheck</c>): one read-only <c>GET /hold/presence</c> with the login token
+/// (<see cref="AppShell.RefreshHoldPresence"/>, <see cref="HoldPresenceView"/>). It reads "Hold · you are alone" or
+/// "Hold · 3 other players here" after a dated reply, and "Sign in to see who else is here" without a login token.
 /// </summary>
 public partial class MapPanel : ShellPanel
 {
@@ -57,7 +62,8 @@ public partial class MapPanel : ShellPanel
     private PanelContainer _readFeedback, _boardInset;
     private ColorRect _boardDot;
     private Label _board, _boardCount;
-    private Button _boardCheck;
+    private Button _boardCheck, _holdCheck;
+    private Label _hold;
     private static readonly Color Waiting = new(0.55f, 0.55f, 0.58f);
 
     public override string Title => "Map";
@@ -128,6 +134,21 @@ public partial class MapPanel : ShellPanel
         _boardCount.Name = "BoardCount";
         _boardCount.MouseFilter = MouseFilterEnum.Ignore;
         boardCol.AddChild(_boardCount);
+        // Shared hold presence: its own read-only GET /hold/presence; moves only after a dated server reply.
+        var holdRow = ShellTheme.RowBox(8);
+        holdRow.MouseFilter = MouseFilterEnum.Pass;
+        boardCol.AddChild(holdRow);
+        _hold = ShellTheme.Text("", "Dim", wrap: true);
+        _hold.Name = "HoldPresence";
+        _hold.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _hold.VerticalAlignment = VerticalAlignment.Center;
+        _hold.MouseFilter = MouseFilterEnum.Ignore;
+        holdRow.AddChild(_hold);
+        _holdCheck = ShellTheme.Btn("Who's here", () => _ = Shell.RefreshHoldPresence(), null,
+            "Count the other signed-in players looking at the shared hold now (read-only GET /hold/presence)");
+        _holdCheck.Name = "HoldCheck";
+        _holdCheck.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        holdRow.AddChild(_holdCheck);
         statusBody.AddChild(_boardInset);
 
         // ---- the atlas
@@ -244,6 +265,22 @@ public partial class MapPanel : ShellPanel
             : $"Confirmed at {ShellTheme.Clock(b.ConfirmedAtMs)} via read-only GET /board (login token). Board presence and count update together only after a confirmed reply.";
         if (!Shell.BoardRefreshing && lastBoard is { IsOk: false } && lastBoard.Outcome != ApiOutcome.Refused)
             tip += $"\nLast check unavailable: {lastBoard.Message}" + (b.HasView ? " Showing the last confirmed board presence." : "");
+
+        var h = Shell.HoldPresence;
+        bool signedIn = Shell.App.Session.HasToken;
+        _hold.Text = Shell.HoldPresenceLine;
+        _hold.ThemeTypeVariation = signedIn && h.HasView && h.Known ? (h.Others > 0 ? "Good" : "") : "Dim";
+        _holdCheck.Visible = signedIn;
+        _holdCheck.Disabled = Shell.Busy;
+        _holdCheck.Text = Shell.HoldPresenceRefreshing ? "Checking…" : "Who's here";
+        var lastHold = Shell.LastHoldPresenceRead;
+        tip += "\n" + (!signedIn ? HoldPresenceView.SignedOut + "."
+            : Shell.HoldPresenceRefreshing ? "Checking who else is in the hold…"
+            : !h.HasView ? "Press Who's here to count other signed-in players looking at the shared hold (read-only GET /hold/presence)."
+            : !h.Known ? $"Hold presence confirmed at {ShellTheme.Clock(h.ConfirmedAtMs)}. This server does not share hold presence yet."
+            : $"Hold presence confirmed at {ShellTheme.Clock(h.ConfirmedAtMs)}: players who looked in the last {(h.WindowSeconds > 0 ? h.WindowSeconds : 60)} s.");
+        if (!Shell.HoldPresenceRefreshing && lastHold is { IsOk: false } && lastHold.Outcome != ApiOutcome.Refused)
+            tip += $"\nLast hold check unavailable: {lastHold.Message}" + (h.HasView ? " Showing the last confirmed hold presence." : "");
         _boardInset.TooltipText = tip;
     }
 }

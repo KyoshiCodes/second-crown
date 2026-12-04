@@ -171,6 +171,34 @@ last confirmed board presence. A missing board never changes the rest of the pan
 `GET /board` answers HTTP 200 JSON with a `Date` header and `board` rows of
 `id, name, kind, motto, crest, prestige, wins, tick, buildings`.
 
+## Shared hold presence
+
+Under **Board count**, the same `BoardPresenceInset` on **Map** has a **shared hold presence** line (label
+`HoldPresence`, text from `AppShell.HoldPresenceLine` / `HoldPresenceView.Line`) with its own **Who's here** button
+(`HoldCheck`). Home's **Multiplayer** chip tooltip repeats it as **Shared hold: …** under the Board count line.
+
+- **Route.** No existing route reported who is looking at a hold, so the server gained the smallest read-only one:
+  `GET /hold/presence` with the login token (`Authorization: Bearer`) → `{ "others": N, "windowSeconds": 60 }`.
+  `others` counts the *other* signed-in accounts that asked this route in the last 60 s (`HOLD_PRESENCE_WINDOW_MS` in
+  `server/holdpresence.mjs`); the caller is never counted. The table lives in memory only (at most 1000 accounts,
+  oldest dropped first): no file is written, and no save, board, guild or `presence.json` entry is read or changed.
+  A restart starts it empty. `401` without a valid token. It adds no game rule.
+- **Who's here** sends one `GET /hold/presence`; **Check board** and **Refresh map** never send it.
+
+| Reply | Line |
+| --- | --- |
+| no login token (signed out) | **Sign in to see who else is here** (and the signed-out sign-in screen has no line at all) |
+| before any confirmed read | **Hold · not checked yet** |
+| `{ "others": 0 }` | **Hold · you are alone** |
+| `{ "others": 1 }` | **Hold · 1 other player here** |
+| `{ "others": 3 }` | **Hold · 3 other players here** |
+| no whole-number `others` ≥ 0, or a server answering `404` / a web page for `/hold/presence` | **Hold · not available from the server yet** |
+
+The line moves only after a dated server reply (HTTP `Date` required); HTTP `401` returns to sign-in. Timeouts,
+connection failures, 3xx and 5xx keep the last confirmed line, and the inset tooltip then says it is showing the last
+confirmed hold presence. The line uses the inset's `Dim` / default / `Good` (others here) colours, so it sits inside
+the `BoardPresenceInset` contrast check (`9.4:1` Day, `10.4:1` Snowy night).
+
 ## New client banner
 
 `NewClientBanner.cs` is a fixed `Chip` inset shown under the title on the sign-in card and at the top of **Home**:
@@ -324,6 +352,7 @@ the token decides the account, so no request body names one.
 | `GET /me` | read-only account check + optional `guild` summary | Sign-in, saved sign-in, Refresh on **Character, Combat, Skills, Guild, Quests, Events, Map, Settings**, and the **Guild presence** line | answers JSON (`401` without a token; includes `guild` when `guild.json` is loaded) |
 | `POST /api/research/fetch` | read-only stores + research | **Home** (Refresh stores), **Research** (Refresh research), **Inventory** (stores half) | answers JSON (`401` with an invalid token; `{ wire: 1, status: "Ok", … }`) |
 | `GET /guild` | read-only guild roster for the token's account | **Guild** (**Load roster**): **Guild roster** list | new 2026-12-04 (`{ guild: null }` or `{ guild: { name, members } }`; `401` without a token; `503` if `guild.json` is not loaded) |
+| `GET /hold/presence` | read-only count of other signed-in players looking at the shared hold (memory only, 60 s window) | **Map** (**Who's here**): **shared hold presence** line + Home tooltip | new 2026-12-04 (`{ others, windowSeconds }`; `401` without a token) |
 | `GET /board` | read-only standings board (top 50) | **Map** (**Check board**): **Board presence** + **Board count** | answers JSON with `{ board: [...] }` (checked 2026-12-04; no token needed, the shell sends it anyway) |
 | `GET /auction` | read-only practice ledger | **Bank** (Refresh ledger), **Inventory** (vault half) | answers JSON (`401` without a token; `403` for guest accounts, by design) |
 | `POST /api/research/start` | writes: starts a tech | **Research** card Start | same route family as fetch |
@@ -815,7 +844,10 @@ It measures the six cards, timing insets, omen marks and details, outage feedbac
 For Map it checks the first view, both **Refresh map** controls, that **Refresh map** sends no board read, that
 **Check board** sends one `GET /board` and moves the **Board presence** line (and Home's tooltip) only after the reply,
 outage retention of the board line, the `BoardView` fallbacks (no board data, empty board, row without id, `404`), the
-`BoardPresenceInset` contrast, retention during pending and failed reads, a
+**shared hold presence** line (shown under Board count when signed in; **Who's here** sends one `GET /hold/presence`
+and moves the line and Home's tooltip only after the reply; outage retention; `HoldPresenceView` alone / one / several /
+not-available / sign-in-prompt text; the line sits inside the measured inset in Day and Snowy night; after log out the
+sign-in screen has no hold presence line), the `BoardPresenceInset` contrast, retention during pending and failed reads, a
 style switch and navigation to Home during a retry, and other panel confirmations. It checks the sidebar and footer at 1280×720,
 brings each location card into view and measures the card, features inset, icon marks and accents, outage feedback
 and redraw cap in both styles. For Settings it checks the initial

@@ -19,6 +19,7 @@ import { guildApiError, handleGuildApi, isGuildApiPath, MAX_GUILD_BODY } from ".
 import { createTextFileStore, monotonicClock } from "./guildstore.mjs";
 import { createPlayerStores } from "./playerstores.mjs";
 import { createResearchService } from "./research.mjs";
+import { createHoldPresence, HOLD_PRESENCE_WINDOW_MS } from "./holdpresence.mjs";
 import { createDesktopLogins, desktopCodePage, DESKTOP_BUSY, DESKTOP_START_EXPIRED } from "./desktoplogin.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -242,6 +243,8 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   });
 }
 const realmClocks = createRealmClocks();
+// GET /hold/presence: memory-only count of other signed-in players looking at the shared hold view (holdpresence.mjs).
+const holdViewers = createHoldPresence({ clock });
 // REALTIME.md Phase 2: account ids whose save is a shared realm. The browser cannot replace
 // a shared save; GET /save still serves it. Empty: no realm is shared. Owner decision to add one.
 const SHARED_SAVES = new Set();
@@ -445,6 +448,15 @@ const server = http.createServer(guardRoute(async (req, res) => {
     const guild = guilds.membershipOf(u.id);
     return json(res, 200, { id: u.id, name: u.name, kind: u.kind, watchCode: u.watchCode || null, motto: u.motto || "", crest: u.crest || "sun",
       ...(guild !== undefined ? { guild } : {}) });
+  }
+
+  if (req.method === "GET" && url.pathname === "/hold/presence") {
+    // Shared hold presence: { others, windowSeconds }. others = other signed-in accounts that asked within the window.
+    // Notes the caller in a memory-only table; writes no file and touches no save, board, guild or presence.json.
+    const u = userFromToken(bearer(req));
+    if (!u) return json(res, 401, { error: "unauthorized" });
+    const { others } = holdViewers.see(u.id);
+    return json(res, 200, { others, windowSeconds: HOLD_PRESENCE_WINDOW_MS / 1000 }, { "Cache-Control": "no-store" });
   }
 
   if (req.method === "GET" && url.pathname === "/guild") {

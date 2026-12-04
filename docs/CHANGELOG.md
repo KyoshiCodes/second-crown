@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-04 — Shared hold presence line (server + Godot shell)
+
+- **Route.** New `GET /hold/presence` (login token, `Authorization: Bearer`) → `{ "others": N, "windowSeconds": 60 }`. `others` counts the other signed-in accounts that asked this route within the last 60 s; the caller is never counted. Kept in a memory-only table (`server/holdpresence.mjs`, at most 1000 accounts, oldest dropped first): writes no file and reads or changes no save, board, guild or `presence.json`. `401` without a valid token; `Cache-Control: no-store`. No existing route reported who is looking at a hold, so this is the smallest read-only addition; it adds no game rule.
+- **Godot shell.** Map's **Board presence** inset gains a line under **Board count**: **Hold · you are alone**, **Hold · 1 other player here** or **Hold · N other players here**, with its own **Who's here** button (one `GET /hold/presence`). Without a login token it reads **Sign in to see who else is here**; the sign-in screen shows no line. A server without the route shows **Hold · not available from the server yet**. Home's **Multiplayer** tooltip repeats it as **Shared hold: …**. The line moves only after a dated server reply; outages keep the last confirmed line.
+- **Checks.** New `server/holdpresence.test.mjs` (window, caller not counted, cap, and a live-server test: `401` without a token, `no-store`, two guests see each other, no save written). `ShellCheck.cs`: line visible inside the presence inset when signed in (Day and Snowy night, inset contrast `9.4:1` / `10.4:1`), **Who's here** sends one read and moves the line and Home tooltip only after the reply, outage retention, `HoldPresenceView` text cases (alone / one / several / not available / sign-in prompt), and no line on the sign-in screen after log out. `dotnet build` 0 errors; Godot 4.7.2 `SHELL CHECK ok 1064/1064`; `npm test` green.
+- **Safety.** Only `server/`, `godot/shell/` and docs changed. The web client does not call `/hold/presence`.
+
 ## 2026-12-04 — Desktop Discord sign-in: callback & readability polish (server + Godot shell)
 
 - **Callback & safety.** `GET /auth/discord/callback` in `server/index.mjs` now sets `Cache-Control: no-store` on expired desktop starts and returns a clear `400` message (*Discord sign-in was cancelled or did not return a code. Press Sign in with Discord in the desktop client to try again.*) when a desktop-started callback has no `code`, while leaving the web login path and `missing code` unchanged.

@@ -450,6 +450,10 @@ public partial class ShellCheck : Node
         Expect(_app.Screen is LoginScreen && !_app.Session.HasToken && _app.Api.Token == "" &&
             !savedSession.HasToken && savedSession.AccountId == "" && savedSession.BaseUrl == _url &&
             savedSession.Night, "confirmed log out clears the saved account and keeps server and style preferences");
+        Expect(_app.Screen is LoginScreen loggedOut && loggedOut.FindChild("HoldPresence", recursive: true, owned: false) == null &&
+            loggedOut.FindChild("HoldCheck", recursive: true, owned: false) == null &&
+            again.HoldPresence.Line(_app.Session.HasToken) == HoldPresenceView.SignedOut,
+            "signed out: the shared hold presence line is hidden and the view gives the sign-in prompt");
 
         string bankToken = OS.GetEnvironment("SECOND_CROWN_SHELL_TEST_BANK_TOKEN");
         if (!string.IsNullOrWhiteSpace(bankToken)) await SignedInBank(bankToken);
@@ -1704,6 +1708,58 @@ public partial class ShellCheck : Node
             bg.Apply(Board(bnow + 4, null, ApiOutcome.Refused, 404), bme) &&
             bg.PresenceLine == BoardView.NotAvailable && bg.CountLine == BoardView.NotAvailable,
             "an unreadable board or a server without /board falls back to not available yet");
+
+        // Shared hold presence: its own read-only GET /hold/presence (login token). Check board never sends it, and
+        // the line moves (Map and Home tooltip) only after a dated server reply.
+        var hold = (Label)shell.FindChild("HoldPresence", recursive: true, owned: false);
+        var holdCheck = (Button)shell.FindChild("HoldCheck", recursive: true, owned: false);
+        Expect(_app.Session.HasToken && !shell.HoldPresence.HasView && shell.LastHoldPresenceRead == null &&
+            hold is { Text: HoldPresenceView.NotChecked } && hold.IsVisibleInTree() &&
+            shell.FindChild("BoardPresenceInset", recursive: true, owned: false) is Control holdInset && holdInset.IsAncestorOf(hold) &&
+            holdCheck is { Disabled: false, Text: "Who's here" } && holdCheck.IsVisibleInTree() &&
+            HomeLink()?.TooltipText.Contains("Shared hold: " + HoldPresenceView.NotChecked, StringComparison.Ordinal) == true,
+            "signed in: the shared hold presence line shows under the board count (Map and Home tooltip) and sends no read on its own");
+        long boardBefore = shell.Board.ConfirmedAtMs;
+        requests = _app.Api.RequestsStarted;
+        Click(shell, "HoldCheck");
+        Expect(shell.HoldPresenceRefreshing && _app.Api.RequestsStarted == requests + 1 && hold.Text == HoldPresenceView.NotChecked &&
+            holdCheck is { Disabled: true, Text: "Checking…" },
+            "Who's here sends one read and keeps the line until the server replies");
+        await WaitForIdle(shell);
+        Expect(shell.LastHoldPresenceRead is { IsOk: true, ServerDateMs: > 0 } holdReply && shell.HoldPresence.Known &&
+            shell.HoldPresence.ConfirmedAtMs == holdReply.ServerDateMs && shell.HoldPresence.Others >= 0 &&
+            _app.Api.RequestsStarted == requests + 1 && hold.Text == shell.HoldPresenceLine &&
+            hold.Text.StartsWith(HoldPresenceView.Prefix, StringComparison.Ordinal) && hold.Text != HoldPresenceView.NotChecked &&
+            (shell.HoldPresence.Others == 0 ? hold.Text == HoldPresenceView.Alone : hold.Text.EndsWith(" here", StringComparison.Ordinal)) &&
+            HomeLink()?.TooltipText.Contains("Shared hold: " + hold.Text, StringComparison.Ordinal) == true &&
+            shell.Board.ConfirmedAtMs == boardBefore && presence.Text == boardLine,
+            $"a confirmed GET /hold/presence reply moves the shared hold presence line ({hold.Text}) and leaves Board presence alone");
+        string holdLine = hold.Text;
+        _app.Api.SetBase("http://127.0.0.1:9");
+        var holdDown = await shell.RefreshHoldPresence();
+        _app.Api.SetBase(_url);
+        Expect(holdDown?.Outcome == ApiOutcome.Unavailable && hold.Text == holdLine &&
+            shell.FindChild("BoardPresenceInset", recursive: true, owned: false) is Control { TooltipText: var holdTip } &&
+            holdTip.Contains("Showing the last confirmed hold presence", StringComparison.Ordinal),
+            "an outage keeps the last confirmed shared hold presence and says why");
+
+        var hg = new HoldPresenceView();
+        ApiResult Hold(long at, JsonObject body, ApiOutcome outcome = ApiOutcome.Ok, int http = 200) =>
+            new(outcome, http, body, "") { ServerDateMs = at };
+        JsonObject Others(long n) => new() { ["others"] = n, ["windowSeconds"] = 60L };
+        Expect(hg.Line(false) == HoldPresenceView.SignedOut && hg.Line(true) == HoldPresenceView.NotChecked &&
+            !hg.Apply(Hold(0, Others(2))) && !hg.Apply(Hold(bnow, null, ApiOutcome.Unavailable, 0)) &&
+            !hg.Apply(Hold(bnow, null, ApiOutcome.Refused, 403)) && !hg.HasView,
+            "signed out shows the sign-in prompt; undated, unavailable and refused replies never move hold presence");
+        Expect(hg.Apply(Hold(bnow, Others(0))) && hg.Line(true) == "Hold · you are alone" &&
+            hg.Apply(Hold(bnow + 1, Others(1))) && hg.Line(true) == "Hold · 1 other player here" &&
+            hg.Apply(Hold(bnow + 2, Others(3))) && hg.Line(true) == "Hold · 3 other players here" && hg.WindowSeconds == 60 &&
+            hg.Line(false) == HoldPresenceView.SignedOut,
+            "hold presence reads alone, one other player and several, and still prompts sign-in without a token");
+        Expect(hg.Apply(Hold(bnow + 3, new JsonObject { ["ok"] = true })) && hg.Line(true) == HoldPresenceView.NotAvailable &&
+            hg.Apply(Hold(bnow + 4, Others(-1))) && hg.Line(true) == HoldPresenceView.NotAvailable &&
+            hg.Apply(Hold(bnow + 5, null, ApiOutcome.Refused, 404)) && hg.Line(true) == HoldPresenceView.NotAvailable,
+            "an unreadable count or a server without /hold/presence falls back to not available yet");
         Expect(shell.View.ConfirmedAtMs == research && shell.Character.ConfirmedAtMs == character && shell.Combat.ConfirmedAtMs == combat &&
             shell.Skills.ConfirmedAtMs == skills && shell.Guild.ConfirmedAtMs == guild && shell.Quests.ConfirmedAtMs == quests &&
             shell.Events.ConfirmedAtMs == events && shell.Settings.ConfirmedAtMs == settings && shell.Ledger.Revision == ledger,
@@ -2419,6 +2475,10 @@ public partial class ShellCheck : Node
                     var mapScroll = (ScrollContainer)shell.FindChild("MapScroll", recursive: true, owned: false);
                     ExpectReadable(shell, "MapStatus", $"Map status card ({style})");
                     ExpectReadable(shell, "BoardPresenceInset", $"Board presence inset ({style})", inset: 4f);
+                    Expect(shell.FindChild("HoldPresence", recursive: true, owned: false) is Label holdShown && holdShown.IsVisibleInTree() &&
+                        shell.FindChild("BoardPresenceInset", recursive: true, owned: false) is Control holdBox && holdBox.IsAncestorOf(holdShown) &&
+                        holdShown.Text.StartsWith(HoldPresenceView.Prefix, StringComparison.Ordinal),
+                        $"Shared hold presence line sits in the measured presence inset ({style})");
                     ExpectReadable(shell, "MapBoard", $"Realm atlas ({style})", clip: mapScroll.GetGlobalRect());
                     ExpectReadableButtons(shell, $"Map ({style})");
                     Expect(RegionCardsShown(shell), $"Map location cards ({style})");

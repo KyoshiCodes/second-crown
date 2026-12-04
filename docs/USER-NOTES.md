@@ -2,6 +2,14 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — See who else is in the hold (Godot client)
+
+- On **Map**, under **Board count**, there is a new line such as **Hold · you are alone** or **Hold · 3 other players here**. Press **Who's here** to check.
+- It counts other signed-in players who checked in the last minute. You are never counted yourself.
+- Hover the **Multiplayer** chip on **Home** to see the same line as **Shared hold: …**.
+- If you are not signed in, it says **Sign in to see who else is here**. If the server is too old to know, it says **Hold · not available from the server yet**.
+- It is easy to read in both **Day** and **Snowy night**.
+
 ## 2026-12-04 — Sign in with Discord cancellation & readability polish (Godot client)
 
 - If you cancel on Discord instead of approving, the browser page now clearly tells you to press **Sign in with Discord** in the desktop client to try again.

@@ -62,6 +62,12 @@ public partial class AppShell : Control
     public BoardView Board { get; } = new();
     public ApiResult LastBoardRead { get; private set; }
     public bool BoardRefreshing { get; private set; }
+    /// <summary>The shared hold presence line (Map, Home tooltip): the last confirmed GET /hold/presence read.</summary>
+    public HoldPresenceView HoldPresence { get; } = new();
+    public ApiResult LastHoldPresenceRead { get; private set; }
+    public bool HoldPresenceRefreshing { get; private set; }
+    /// <summary>The shared hold presence line as shown now: the sign-in prompt when there is no login token.</summary>
+    public string HoldPresenceLine => HoldPresence.Line(App.Session.HasToken);
     /// <summary>The Character hero summary: empty until a confirmed GET /me, refreshed only by one.</summary>
     public CharacterView Character { get; } = new();
     public ApiResult LastCharacterRead { get; private set; }
@@ -626,6 +632,39 @@ public partial class AppShell : Control
             SetStatus($"Board presence: {Board.PresenceLine} · {ServerTag()}", Board.Known ? Tone.Good : Tone.Neutral);
         }
         else SetStatus("Board unavailable: " + r.Message + retained, Tone.Bad);
+        foreach (var p in _panels.Values) p.OnViewChanged();
+        return r;
+    }
+
+    /// <summary>Who's here: one read-only GET /hold/presence with the login token. Only a dated server reply moves the
+    /// shared hold presence line (a count, or a server without the route → "not available yet"); outages keep the last
+    /// line. It never touches the board, so Check board stays a single GET /board.</summary>
+    public async Task<ApiResult> RefreshHoldPresence()
+    {
+        if (Busy) return null;
+        HoldPresenceRefreshing = true;
+        SetBusy(true);
+        SetStatus($"Checking who else is in the hold on {ServerTarget()}…");
+        var r = await App.Api.HoldPresence();
+        if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
+        HoldPresenceRefreshing = false;
+        SetBusy(false);
+        if (r.Outcome == ApiOutcome.SignIn)
+        {
+            App.SignOut(r.Message);
+            return r;
+        }
+        bool applied = HoldPresence.Apply(r);
+        if (r.IsOk && !applied)
+            r = new ApiResult(ApiOutcome.Unavailable, r.Http, null, "The server reply did not confirm hold presence.");
+        LastHoldPresenceRead = r;
+        string retained = HoldPresence.HasView ? "\nShowing the last confirmed hold presence." : "";
+        if (applied)
+        {
+            Confirmed("GET /hold/presence", HoldPresence.ConfirmedAtMs);
+            SetStatus($"{HoldPresenceLine} · {ServerTag()}", HoldPresence.Known ? Tone.Good : Tone.Neutral);
+        }
+        else SetStatus("Hold presence unavailable: " + r.Message + retained, Tone.Bad);
         foreach (var p in _panels.Values) p.OnViewChanged();
         return r;
     }

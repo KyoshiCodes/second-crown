@@ -19,8 +19,8 @@ public sealed record ApiResult(ApiOutcome Outcome, int Http, JsonObject Body, st
 }
 
 /// <summary>How a route answers: account routes (/me, /guest), wire routes (/api/*), the practice ledger (/auction),
-/// the public standings board (/board) or the read-only guild roster (/guild).</summary>
-internal enum RouteKind { Account, Wire, Ledger, Board, Roster }
+/// the public standings board (/board), the read-only guild roster (/guild) or shared hold presence (/hold/presence).</summary>
+internal enum RouteKind { Account, Wire, Ledger, Board, Roster, HoldPresence }
 
 /// <summary>
 /// The shell's only network code. It speaks the routes the Node server (server/index.mjs) already has:
@@ -32,6 +32,7 @@ internal enum RouteKind { Account, Wire, Ledger, Board, Roster }
 ///   GET  /auction (Bearer)  → { mode: "practice", userId, account, listings }   the practice ledger, read-only
 ///   GET  /board   (Bearer)  → { board: [ { id, name, prestige, wins, … } ] }   the standings board, read-only
 ///   GET  /guild   (Bearer)  → { guild: null | { name, members: [ { id, name, rank, online } ] } }   the guild roster, read-only
+///   GET  /hold/presence (Bearer) → { others, windowSeconds }   other signed-in players looking at the shared hold now
 /// Every API call carries the login token as <c>Authorization: Bearer</c>; the token decides identity, so no body
 /// names an account. No request carries a time: server replies stamp their own.
 /// Calls never throw. The request runs off the main thread; a caller's <c>await</c> resumes on Godot's main thread.
@@ -103,6 +104,12 @@ public sealed class ShellApi : IDisposable
     /// yet. A 503 (guild data not loaded) is Unavailable and keeps the last confirmed roster.</summary>
     public Task<ApiResult> Roster() => Send(HttpMethod.Get, "/guild", null, Token, RouteKind.Roster);
 
+    /// <summary>GET /hold/presence with the login token: how many other signed-in players asked within the server's
+    /// window (60 s), i.e. are looking at the shared hold now. The server keeps that only in memory and never counts
+    /// the caller; no save, board or guild data changes. A 404 or a web page (a server without the route) comes back
+    /// Refused with the server's <c>Date</c>, so <see cref="HoldPresenceView"/> can say it is not available yet.</summary>
+    public Task<ApiResult> HoldPresence() => Send(HttpMethod.Get, "/hold/presence", null, Token, RouteKind.HoldPresence);
+
     /// <summary>POSTs <c>{ "wire": 1, …extra }</c> to a guild / raid / research route with the login token.</summary>
     public Task<ApiResult> Call(string path, JsonObject extra = null)
     {
@@ -156,9 +163,9 @@ public sealed class ShellApi : IDisposable
                 ? $"That token was not accepted by {target}. Copy a fresh game token from that server, or play as a guest."
                 : $"Your sign-in token is no longer accepted by {target}. Sign in again.");
 
-        if (kind is RouteKind.Board or RouteKind.Roster)
+        if (kind is RouteKind.Board or RouteKind.Roster or RouteKind.HoldPresence)
         {
-            string what = kind == RouteKind.Board ? "board data" : "a guild roster";
+            string what = kind switch { RouteKind.Board => "board data", RouteKind.Roster => "a guild roster", _ => "hold presence" };
             if (status == 200 && json != null) return new ApiResult(ApiOutcome.Ok, status, json, "") { ServerDateMs = date };
             if (status == 404 || (status == 200 && LooksLikePage(text)))
                 return new ApiResult(ApiOutcome.Refused, status, null, $"{targetCap} does not share {what} yet.") { ServerDateMs = date };
