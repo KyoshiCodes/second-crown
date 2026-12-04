@@ -1,3 +1,8 @@
+## 2026-12-04 — Shell: Guild presence row Ready polish
+
+- **`MultiplayerReadiness.cs`.** Clarified `guild` row `Detail` to name what **Guild presence** displays (guild name, member/active counts, or **Not in a guild**) after a confirmed `GET /me` check.
+- **`GuildPanel.cs` / `ShellCheck.cs`.** Added `ShellTheme.Clock(v.ConfirmedAtMs)` to `GuildPresenceInset.TooltipText` when `v.HasView` and asserted it after the confirmed `GET /me` check. `SHELL CHECK ok 1036/1036` on port 8791 (0 server errors).
+
 ## 2026-12-04 — Shell: Guild presence row Ready
 
 - **`MultiplayerReadiness.cs`.** `guild` item `Ready: true`; new `Detail` (GET /me now includes guild data; line lights up automatically; login token). `Summary` derives **6 of 8 ready · 2 need a server change**.

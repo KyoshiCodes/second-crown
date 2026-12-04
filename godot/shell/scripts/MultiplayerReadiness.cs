@@ -32,7 +32,7 @@ public static class MultiplayerReadiness
         new("banner", "New client banner", true,
             "Welcoming banner on sign-in and Home with an Open old client button. Fixed text; sends no requests."),
         new("guild", "Guild presence indicator", true,
-            "GET /me now includes your guild (or none), so Guild's presence line lights up automatically after a confirmed sign-in check. Read-only, decided by your login token."),
+            "Reads your guild from GET /me (guild name, member and active counts, or Not in a guild) after a confirmed sign-in check. Read-only, decided by your login token."),
         new("roster", "Guild roster", false,
             "Waiting for a safe read-only guild route (for example GET /guild). The shell skips POST /api/guild/fetch because it settles builds and marks notices read."),
         new("discord", "Discord sign-in", false,

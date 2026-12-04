@@ -1108,6 +1108,8 @@ public partial class ShellCheck : Node
         string presenceText = "Guild presence: " + shell.Guild.PresenceLine;
         Expect(shell.Guild.HasView && shell.Guild.PresenceKnown == replyHasGuild && presence.Text == presenceText &&
             (replyHasGuild ? shell.Guild.PresenceLine != GuildView.NotAvailable : shell.Guild.PresenceLine == GuildView.NotAvailable) &&
+            (shell.FindChild("GuildPresenceInset", recursive: true, owned: false) as Control)?.TooltipText
+                .Contains(ShellTheme.Clock(shell.Guild.ConfirmedAtMs), StringComparison.Ordinal) == true &&
             (shell.Panel("home").FindChild("ServerLink", recursive: true, owned: false) as Control)?.TooltipText
                 .Contains(presenceText, StringComparison.Ordinal) == true,
             "Guild presence lights up from the confirmed GET /me guild data (or says it is not available), and Home's tooltip matches");

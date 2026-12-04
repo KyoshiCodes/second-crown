@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-04 — Godot shell: Guild presence row Ready polish
+
+- **Checklist & tooltips.** Clarified the `guild` row's hover text in `MultiplayerReadiness.cs` to describe what the **Guild presence** line displays (guild name, member and active counts, or **Not in a guild**) after a confirmed `GET /me` check. Added the confirmed timestamp (`ShellTheme.Clock(v.ConfirmedAtMs)`) to `GuildPresenceInset` tooltips in `GuildPanel.cs`.
+- **Docs & safety.** Updated the `GET /me` row and `GuildPresenceInset` tooltip note in `godot/shell/README.md` and `docs/obsidian/08 Godot prototype.md`. Preserved confirmed-only updates on `GuildPanel`, static zero-request checklist behavior, and login Bearer token identity; no `packages/*`, `server/`, `godot/buildings/`, or `godot/core/` code changed.
+- **Checks.** `dotnet build godot/shell/SecondCrownShell.csproj` passed (0 warnings, 0 errors). Godot 4.7.2 `SHELL CHECK ok 1036/1036` against a fresh local Node server on port 8791 (0 errors in server log), verifying **Guild presence indicator** = **Ready** (`6 of 8 ready · 2 need a server change`), confirmed `GET /me` lighting up Guild presence, and confirmed timestamp in `GuildPresenceInset` tooltip.
+
 ## 2026-12-04 — Godot shell: Guild presence row Ready
 
 - **Checklist.** `MultiplayerReadiness.Items` marks `guild` (**Guild presence indicator**) **Ready**; its tooltip now says `GET /me` includes guild data and the line lights up automatically. Summary **6 of 8 ready · 2 need a server change**. Every other row is unchanged. Still built from constants: no request, no game data.

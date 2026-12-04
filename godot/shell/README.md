@@ -127,7 +127,8 @@ repeats it.
 | anything else under `guild` (blank name, negative count, `online > members`, not an object) | **Not available from the server yet** |
 
 The dot is muted neutral before a check or when guild data is unavailable, gold when confirmed **Not in a guild**, and
-green when **In {guild}**. Hover the inset for a state-aware tooltip explaining `GET /me` and the current server reply.
+green when **In {guild}**. Hover the inset for a state-aware tooltip showing the confirmed timestamp and explaining
+`GET /me` and the current server reply.
 The line moves only when a confirmed same-account reply replaces the Guild check: the same gate as the sign-in time
 (account id matches the token's account, a server `Date`, a non-blank name). Pending, refused, failed or other-account
 replies keep it. Missing guild data never blocks the account check or changes the rest of the panel, and the self-check
@@ -290,7 +291,7 @@ the token decides the account, so no request body names one.
 | Route | Kind | Used by | On live (checked 2026-12-03) |
 | --- | --- | --- | --- |
 | `POST /guest?name=…` | creates a guest account, returns its token | Sign-in: **Play as guest** | in use since the sign-in screen shipped |
-| `GET /me` | read-only account check | Sign-in, saved sign-in, Refresh on **Character, Combat, Skills, Guild, Quests, Events, Map, Settings**, and the **Guild presence** line | answers JSON (`401` without a token) |
+| `GET /me` | read-only account check + optional `guild` summary | Sign-in, saved sign-in, Refresh on **Character, Combat, Skills, Guild, Quests, Events, Map, Settings**, and the **Guild presence** line | answers JSON (`401` without a token; includes `guild` when `guild.json` is loaded) |
 | `POST /api/research/fetch` | read-only stores + research | **Home** (Refresh stores), **Research** (Refresh research), **Inventory** (stores half) | answers JSON (`401` with an invalid token; `{ wire: 1, status: "Ok", … }`) |
 | `GET /board` | read-only standings board (top 50) | **Map** (**Check board**): **Board presence** + **Board count** | answers JSON with `{ board: [...] }` (checked 2026-12-04; no token needed, the shell sends it anyway) |
 | `GET /auction` | read-only practice ledger | **Bank** (Refresh ledger), **Inventory** (vault half) | answers JSON (`401` without a token; `403` for guest accounts, by design) |

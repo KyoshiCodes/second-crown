@@ -2,6 +2,10 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Guild presence Ready tooltip polish (Godot client)
+
+- The **Guild presence** box on **Guild** now includes the last confirmed check time in its hover tooltip, matching **Map**'s Board presence box, and the **Multiplayer readiness** hover note explains what it reads from `GET /me`.
+
 ## 2026-12-04 — Guild presence marked Ready (Godot client)
 
 - In **Settings**, the **Multiplayer readiness** card now shows **Guild presence indicator** as **Ready** (green). It reads **6 of 8 ready**.

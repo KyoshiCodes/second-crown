@@ -181,8 +181,8 @@ public partial class GuildPanel : ShellPanel
         string presenceTip = !v.HasView
             ? "Press Check sign-in to check your account and guild presence via read-only GET /me (login token)."
             : !v.PresenceKnown
-                ? "Confirmed via read-only GET /me (login token). This server's /me reply has no guild data (an older server, or guild data not loaded)."
-                : "Confirmed via read-only GET /me (login token). Updates only after the server confirms a reply.";
+                ? $"Confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)} via read-only GET /me (login token). This server's /me reply has no guild data (older server, or guild data not loaded)."
+                : $"Confirmed at {ShellTheme.Clock(v.ConfirmedAtMs)} via read-only GET /me (login token). Updates only after the server confirms a reply.";
         _presenceInset.TooltipText = presenceTip;
         _presence.TooltipText = presenceTip;
         var last = Shell.LastGuildRead;
