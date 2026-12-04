@@ -1,3 +1,8 @@
+## 2026-12-04 — Server + shell: desktop Discord callback & readability polish
+
+- **`server/index.mjs` / `server/desktoplogin.test.mjs`.** Added `Cache-Control: no-store` on `started === "expired"` and a desktop-specific `!code` `400` response (`clearNonceCookie()`, `no-store`, clear retry message) without altering the web `!desktop` branch. Added a live-server cancelled-callback test (`?error=access_denied&state=…`).
+- **`ShellCheck.cs`.** Verified `LoginCard` and enabled buttons with `LoginDiscordCodeRow` + `LoginDiscordHint` visible in both **Snowy night** and **Day**. `npm run test:server` (29 files) and `SHELL CHECK ok 1054/1054` on port 8788 passed with 0 server errors.
+
 ## 2026-12-04 — Server: desktop Discord callback without the nonce cookie
 
 - **Why.** The shell opens `<server>/auth/discord/desktop` (often `http://129.153.17.72:8787`), which sets `sc_login` for that host; Discord returns to `DISCORD_REDIRECT`, which may be another host, so the cookie never arrives and `stateMatches` failed with `BAD_STATE` in the very browser that started it. Private windows and blocked cookies did the same.

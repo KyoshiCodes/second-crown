@@ -121,9 +121,25 @@ public partial class ShellCheck : Node
         await Shot("login_unavailable_day");
         serverField.Text = _url;
 
-        // ---- Discord sign-in: the button is there, and a wrong one-time code signs nobody in
+        // ---- Discord sign-in: button + code-entry readability in Day and Snowy night, and a wrong code signs nobody in
         Expect(login.FindChild("LoginDiscord", recursive: true, owned: false) is Button { Disabled: false, Text: "Sign in with Discord" },
             "sign-in shows a Sign in with Discord button");
+        var discordCodeRow = (Control)login.FindChild("LoginDiscordCodeRow", recursive: true, owned: false);
+        var discordHint = (Label)login.FindChild("LoginDiscordHint", recursive: true, owned: false);
+        discordCodeRow.Visible = true;
+        discordHint.Text = "Discord opened for Local in your browser. Approve Second Crown there, then enter the 8-character code shown on the page.";
+        discordHint.Visible = true;
+        await Frames();
+        ExpectReadable(login, "LoginCard", "Discord code entry (Snowy night)");
+        ExpectReadableButtons(login, "Discord code entry (Snowy night)");
+        _app.ApplyMode(ShellMode.Day);
+        await Frames();
+        ExpectReadable(login, "LoginCard", "Discord code entry (Day)");
+        ExpectReadableButtons(login, "Discord code entry (Day)");
+        discordCodeRow.Visible = false;
+        discordHint.Visible = false;
+        discordHint.Text = "";
+        await Frames();
         var discordBad = await login.SubmitDiscordCode("ZZZZ-ZZZZ");
         Expect(discordBad is { IsOk: false } &&
             login.LastOutcome is ApiOutcome.Refused or ApiOutcome.Unavailable &&

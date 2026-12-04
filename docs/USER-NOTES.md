@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Sign in with Discord cancellation & readability polish (Godot client)
+
+- If you cancel on Discord instead of approving, the browser page now clearly tells you to press **Sign in with Discord** in the desktop client to try again.
+- The **Sign in with Discord** button and code-entry box are verified readable in both **Day** and **Snowy night**.
+
 ## 2026-12-04 — Sign in with Discord works in any browser window (Godot client)
 
 - **Sign in with Discord** no longer stops with *Login refused: this browser did not start it.* You can approve on Discord in whatever browser window opens, and the page shows your code.

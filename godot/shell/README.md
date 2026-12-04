@@ -634,7 +634,9 @@ The login card has **Sign in with Discord** (`LoginDiscord`) between the token a
    is needed. The flow does **not** need the exact browser session that started it (since 2026-12-04): the callback
    accepts a server-made desktop nonce without the `sc_login` cookie, so it works when the shell opens the server on
    one address and Discord returns on another, or in a private window. The nonce still works once and expires after
-   10 minutes; a used or old one shows *This Discord sign-in link is too old or was already used…*.
+   10 minutes; a used or old one shows *This Discord sign-in link is too old or was already used…* (`Cache-Control: no-store`).
+   If you cancel on Discord or no code returns, the callback shows *Discord sign-in was cancelled or did not return a code.
+   Press Sign in with Discord in the desktop client to try again.* (`400`, `Cache-Control: no-store`).
 3. After you approve, Discord returns to `/auth/discord/callback`. For a login the desktop started, the page shows a
    one-time code such as `K7QF-2M9X` instead of sending you to the web game. **Nothing is written yet.**
 4. Type the code (any case; spaces and the dash are optional) and press **Use code** (or Enter). Submitting an empty
@@ -651,8 +653,9 @@ Discord configured (`501`) says *Discord sign-in is not set up on this server. S
 play as a guest.* Pending logins and codes live in server memory only: a server restart means pressing **Sign in with
 Discord** again.
 
-The self-check confirms the button is there, that a wrong code shows the error panel and does not sign in, and that
-**Discord sign-in** is **Ready** (**All 8 ready**) in **Multiplayer readiness**.
+The self-check confirms **Sign in with Discord** and the code-entry row are readable in both **Day** and **Snowy night**,
+that a wrong code shows the error panel and does not sign in, and that **Discord sign-in** is **Ready** (**All 8 ready**)
+in **Multiplayer readiness**.
 
 ## Test panels
 

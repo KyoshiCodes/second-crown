@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-04 — Desktop Discord sign-in: callback & readability polish (server + Godot shell)
+
+- **Callback & safety.** `GET /auth/discord/callback` in `server/index.mjs` now sets `Cache-Control: no-store` on expired desktop starts and returns a clear `400` message (*Discord sign-in was cancelled or did not return a code. Press Sign in with Discord in the desktop client to try again.*) when a desktop-started callback has no `code`, while leaving the web login path and `missing code` unchanged.
+- **Checks.** Added a cancelled desktop callback test in `server/desktoplogin.test.mjs` (confirms `400`, `no-store`, and zero account writes), and added Day / Snowy night `LoginCard` + button readability checks for the visible Discord code-entry row in `ShellCheck.cs`. `npm run test:server` (29 test files) passed; `dotnet build` passed (0 warnings, 0 errors); Godot 4.7.2 `SHELL CHECK ok 1054/1054` passed on port 8788 (0 server errors). `packages/*`, `godot/buildings/`, and `godot/core/` remain untouched.
+
 ## 2026-12-04 — Desktop Discord sign-in no longer needs the starting browser's cookie (server)
 
 - **Browser-start check.** `/auth/discord/callback` now asks `desktopLogins.claimStart(state)` first. A state the server issued in `GET /auth/discord/desktop` (`"live"`) goes to the code page without `stateMatches`, so a missing `sc_login` cookie no longer gives *Login refused: this browser did not start it.* Every other state still needs the cookie (`!desktop && !stateMatches(...)` → `BAD_STATE`), so the web client's login is unchanged.

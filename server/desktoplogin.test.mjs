@@ -219,6 +219,16 @@ test("live server: desktop sign-in finishes in a browser that does not have the 
   const used = await redeem(code);
   assert.equal(used.status, 400);
   assert.equal((await used.json()).error, BAD_CODE, "a used code keeps its clear message");
+
+  // A cancelled desktop callback (no code, no cookie) gets a clear message and writes no account.
+  const cancelledStart = await fetch(base + "/auth/discord/desktop", { redirect: "manual" });
+  const cancelledState = new URL(cancelledStart.headers.get("location")).searchParams.get("state");
+  const usersBeforeCancel = users();
+  const cancelled = await fetch(`${base}/auth/discord/callback?error=access_denied&state=${cancelledState}`);
+  assert.equal(cancelled.status, 400);
+  assert.equal(cancelled.headers.get("cache-control"), "no-store");
+  assert.match(await cancelled.text(), /cancelled or did not return a code/);
+  assert.deepEqual(users(), usersBeforeCancel, "cancelled desktop callback writes no account");
 });
 
 test("expired desktop start gets its own message, not the web cookie refusal", () => {

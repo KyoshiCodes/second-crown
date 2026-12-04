@@ -403,7 +403,7 @@ const server = http.createServer(guardRoute(async (req, res) => {
       // ends on a code page, not a token. It needs no cookie, so any browser window that reaches here can finish.
       const started = isNonce(state) ? desktopLogins.claimStart(state) : "none";
       if (started === "expired") {
-        res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8", "Set-Cookie": clearNonceCookie() });
+        res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": clearNonceCookie() });
         return res.end(DESKTOP_START_EXPIRED);
       }
       const desktop = started === "live";
@@ -413,7 +413,11 @@ const server = http.createServer(guardRoute(async (req, res) => {
         return res.end(BAD_STATE);
       }
       const code = url.searchParams.get("code");
-      if (!code) return text(res, 400, "missing code");
+      if (!code) {
+        if (!desktop) return text(res, 400, "missing code");
+        res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": clearNonceCookie() });
+        return res.end("Discord sign-in was cancelled or did not return a code. Press Sign in with Discord in the desktop client to try again.");
+      }
       const tok = await discordToken(code);
       const me = await discordMe(tok.access_token);
       const name = me.global_name || me.username;
