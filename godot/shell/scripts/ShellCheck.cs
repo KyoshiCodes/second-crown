@@ -181,26 +181,32 @@ public partial class ShellCheck : Node
         });
         Expect(lowered.Body?["stores"] is JsonObject, $"lowered test Stone reported ({lowered.Outcome}: {lowered.Message})");
         long homeAt = shell.View.ConfirmedAtMs;
+        int linkBeforeRefresh = shell.Link.Confirmed;
+        string linkTextBeforeRefresh = (shell.FindChild("ServerLinkLine", recursive: true, owned: false) as Label)?.Text;
         Click(shell, "HomeRefresh");
         Expect(shell.Busy && shell.View.ConfirmedAtMs == homeAt && HomeAmount(shell, "Stone") == "70" &&
             HomeStatus(shell, "Stone") == "+5 since last update" &&
+            shell.Link.Confirmed == linkBeforeRefresh &&
+            (shell.FindChild("ServerLinkLine", recursive: true, owned: false) as Label)?.Text == linkTextBeforeRefresh &&
             shell.FindChild("StoresNote", recursive: true, owned: false) is Label { Text: "Waiting for the server…" } &&
             shell.FindChild("HomeRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
             shell.FindChild("Refresh", recursive: true, owned: false) is Button { Disabled: true, Text: "Refresh stores" } &&
             !HomeIcon(shell, "Stone").Pulsing,
-            "both refresh controls wait while the confirmed Stone card stays visible and its icon stays unlit");
+            "both refresh controls wait while the confirmed Stone card and multiplayer line stay visible");
         await WaitForIdle(shell);
         Expect(shell.View.ConfirmedAtMs > homeAt && HomeAmount(shell, "Stone") == "60" &&
             HomeStatus(shell, "Stone") == "−10 since last update" && HomeAmount(shell, "Food") == "400" &&
             HomeStatus(shell, "Food") == "No change since last update" &&
+            shell.Link.Confirmed == linkBeforeRefresh + 1 && shell.Link.Route == "POST /api/research/fetch" &&
             shell.FindChild("HomeStoneStatus", recursive: true, owned: false) is Label { ThemeTypeVariation: var tone } &&
             tone == "Warn",
-            "a confirmed card Refresh updates the Stone card and its status line");
+            "a confirmed card Refresh updates the Stone card, its status line, and the multiplayer line");
         Expect(HomeIcon(shell, "Stone") is { Pulsing: true, PulseGain: false } && !HomeIcon(shell, "Food").Pulsing &&
             !HomeIcon(shell, "Gold").Pulsing,
             "only the confirmed Stone change lights its icon (amber for spending)");
         await Shot("home_day");
         ExpectReadable(shell, "Content", "Home (Day)");
+        ExpectReadable(shell, "ServerLink", "multiplayer status line (Day)", inset: 4f);
         ExpectReadable(shell, "ServerBadge", "server badge (Day)", inset: 4f);
         ExpectReadableResources(shell, "Day");
         ExpectReadableButtons(shell, "Home (Day)");
@@ -209,6 +215,7 @@ public partial class ShellCheck : Node
         _app.ApplyMode(ShellMode.Night);
         await Shot("home_night");
         ExpectReadable(shell, "Content", "Home (Snowy night)");
+        ExpectReadable(shell, "ServerLink", "multiplayer status line (Snowy night)", inset: 4f);
         ExpectReadable(shell, "ServerBadge", "server badge (Snowy night)", inset: 4f);
         ExpectReadableResources(shell, "Snowy night");
         ExpectReadableButtons(shell, "Home (Snowy night)");
@@ -316,10 +323,13 @@ public partial class ShellCheck : Node
             "the confirmed start shows In progress and Paid on its card and Waiting on the others");
 
         long confirmed = shell.View.ConfirmedAtMs;
+        int linkBeforeRefusal = shell.Link.Confirmed;
+        long linkTimeBeforeRefusal = shell.Link.ConfirmedAtMs;
         var early = await shell.ClaimResearch("field_drills");
         Expect(early?.Outcome == ApiOutcome.Refused && shell.View.ConfirmedAtMs == confirmed &&
-            shell.View.ActiveId == "field_drills" && !shell.View.Completed.Contains("field_drills") && shell.View.Have("Food") == 340,
-            $"early claim refused and view retained ({early?.Message})");
+            shell.View.ActiveId == "field_drills" && !shell.View.Completed.Contains("field_drills") && shell.View.Have("Food") == 340 &&
+            shell.Link.Confirmed == linkBeforeRefusal && shell.Link.ConfirmedAtMs == linkTimeBeforeRefusal,
+            $"early claim refused and view/multiplayer line retained ({early?.Message})");
         Expect(TechStatus(shell, "field_drills").StartsWith("In progress", StringComparison.Ordinal), "a refused claim leaves the card In progress");
         CheckUnconfirmedReplies(shell.View, early);
         ((ResearchPanel)shell.Panel("research")).Select("field_drills");
@@ -1578,8 +1588,10 @@ public partial class ShellCheck : Node
         Click(shell, previousMode == ShellMode.Day ? "StyleDay" : "StyleNight");
         await WaitForIdle(shell);
         Expect(shell.LastSettingsRead?.IsOk == true && !shell.Settings.FromSignIn && !styleRefresh.Disabled && !styleStatus.Visible &&
-            styleLine.Text == $"Account confirmed at {ShellTheme.Clock(shell.Settings.ConfirmedAtMs)}",
-            "a confirmed GET /me from Style Refresh updates the status line");
+            styleLine.Text == $"Account confirmed at {ShellTheme.Clock(shell.Settings.ConfirmedAtMs)}" &&
+            shell.Link.Route == "GET /me" &&
+            (shell.FindChild("ServerBadge", recursive: true, owned: false) as Control)?.TooltipText.Contains("Last confirmed route: GET /me", StringComparison.Ordinal) == true,
+            "a confirmed GET /me from Style Refresh updates the status line, multiplayer route, and top-bar badge");
         string styleConfirmed = styleLine.Text;
         _app.Api.SetBase("http://127.0.0.1:9");
         var styleDown = await shell.RefreshSettings();
@@ -2486,11 +2498,14 @@ public partial class ShellCheck : Node
             link.Line(_url).StartsWith("Local server (this PC) · ", StringComparison.Ordinal) &&
             link.Line("http://example.test").StartsWith("Custom server · http://example.test", StringComparison.Ordinal),
             "multiplayer line names the server and waits before any confirmed reply");
-        Expect(!link.Confirm(ShellServer.LiveUrl, "GET /me", 0) && !link.Confirm("  ", "GET /me", 1) && !link.HasReply,
-            "multiplayer line ignores a reply without a server time or address");
+        Expect(!link.Confirm(ShellServer.LiveUrl, "GET /me", 0) && !link.Confirm("  ", "GET /me", 1) &&
+            !link.Confirm("ftp://nope", "GET /me", 1) && !link.HasReply,
+            "multiplayer line ignores a reply without a server time or valid http(s) address");
         Expect(link.Confirm(ShellServer.LiveUrl + "/api/", "GET /me", 1_700_000_000_000) && link.HasReply &&
             link.Url == ShellServer.LiveUrl && link.Route == "GET /me" && link.Confirmed == 1 &&
             link.Line(_url).StartsWith($"Live server (Oracle) · {ShellServer.LiveUrl} · last confirmed reply ", StringComparison.Ordinal) &&
+            link.Tooltip(ShellServer.LiveUrl).Contains("Shared playtest server", StringComparison.Ordinal) &&
+            link.Tooltip(ShellServer.LiveUrl).Contains("Last confirmed route: GET /me", StringComparison.Ordinal) &&
             ServerLink.Kind(ShellServer.LiveUrl) == "Live" && ServerLink.Kind(_url) == "Local" && ServerLink.Kind("http://example.test") == "Custom",
             "a confirmed reply names the server that sent it");
 

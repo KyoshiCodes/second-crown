@@ -34,6 +34,7 @@ public partial class HomePanel : ShellPanel
     private readonly StoreTrend _trend = new();
     private Label _confirmed, _storesNote, _research, _account, _link;
     private PanelContainer _linkBox;
+    private ColorRect _linkDot;
     private Button _refresh;
 
     public override string Title => "Home";
@@ -51,7 +52,11 @@ public partial class HomePanel : ShellPanel
         var linkRow = ShellTheme.RowBox(8);
         linkRow.MouseFilter = MouseFilterEnum.Ignore;
         link.AddChild(linkRow);
+        _linkDot = ShellTheme.Swatch(ShellTheme.DeepGold, 8f);
+        _linkDot.Name = "ServerLinkDot";
+        linkRow.AddChild(_linkDot);
         var linkCaption = ShellTheme.Text("Multiplayer", "Subheading");
+        linkCaption.VerticalAlignment = VerticalAlignment.Center;
         linkCaption.MouseFilter = MouseFilterEnum.Ignore;
         linkRow.AddChild(linkCaption);
         _link = ShellTheme.Text("", "Dim");
@@ -220,10 +225,12 @@ public partial class HomePanel : ShellPanel
         var s = Shell.App.Session;
         // The line moves only when ServerLink.Confirm ran for a confirmed reply; a pending or failed call keeps it.
         var link = Shell.Link;
+        _linkDot.Color = !link.HasReply ? new Color(0.55f, 0.55f, 0.58f)
+            : ShellServer.IsLive(link.Url) ? ShellTheme.Good
+            : ShellServer.IsLocal(link.Url) ? ShellTheme.DeepGold : ShellTheme.Warn;
         _link.Text = link.Line(s.BaseUrl);
         _link.ThemeTypeVariation = link.HasReply ? "Good" : "Dim";
-        _linkBox.TooltipText = $"{link.Line(s.BaseUrl)}\n{ServerLink.Meaning(s.BaseUrl)}" +
-            (link.HasReply ? $"\nLast confirmed route: {link.Route}" : "");
+        _linkBox.TooltipText = link.Tooltip(s.BaseUrl);
         _account.Text = $"{s.Name}\n{(s.Kind.Length > 0 ? s.Kind : "account")} · {s.AccountId}\n{ShellServer.Label(s.BaseUrl)} · Server: {s.BaseUrl}";
     }
 

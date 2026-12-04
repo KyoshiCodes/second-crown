@@ -79,8 +79,8 @@ nothing. The self-check only runs against a loopback address, so it never touche
 
 ## Multiplayer status line
 
-Home opens with a **Multiplayer** line (`ServerLink.cs`, label `ServerLinkLine`). It names the server you signed in to
-and whether it is live or local, read from the server address setting above:
+Home opens with a **Multiplayer** chip (`ServerLink.cs`, dot `ServerLinkDot` + label `ServerLinkLine`). It names the server
+you signed in to and whether it is live or local, read from the server address setting above:
 
 | Line starts with | Meaning |
 | --- | --- |
@@ -89,13 +89,16 @@ and whether it is live or local, read from the server address setting above:
 | **Custom server** | Any other address. Not the live playtest server. |
 
 Then the address and either **waiting for the first confirmed reply** (dim) or **last confirmed reply HH:MM:SS** (green),
-the server's own time from that reply. Hover the line for what it means and the last confirmed route
-(for example `POST /api/research/fetch`). The top-bar **Local** / **Live (Oracle)** badge shows the same line in its tooltip.
+the server's own time from that reply. The dot shifts from muted neutral while waiting to green on **Live**, gold on
+**Local**, or amber on **Custom**. Hover the chip (or the top-bar **Local** / **Live (Oracle)** badge) for the shared
+tooltip (`ServerLink.Tooltip`): what the server means for other players and the last confirmed route (for example
+`POST /api/research/fetch`).
 
 The line only moves after the server confirms a reply: the same check that lets a reply replace a panel's view
-(a complete Ok reply for this account). The sign-in reply counts as the first one. A pending, refused, timed-out or
-web-page reply leaves the line exactly as it was. Identity is always the login token (`Authorization: Bearer`).
-The line sends no request of its own.
+(a complete Ok reply for this account with a valid http(s) address and server timestamp). The sign-in reply counts as
+the first one. A pending, refused, timed-out or web-page reply leaves the line exactly as it was. Identity is always
+the login token (`Authorization: Bearer`). The line sends no request of its own, and the self-check holds its chip to
+at least 7:1 contrast in both **Day** and **Snowy night**.
 
 ## Live server endpoints the shell uses
 
@@ -106,9 +109,9 @@ the token decides the account, so no request body names one.
 | Route | Kind | Used by | On live (checked 2026-12-03) |
 | --- | --- | --- | --- |
 | `POST /guest?name=…` | creates a guest account, returns its token | Sign-in: **Play as guest** | in use since the sign-in screen shipped |
-| `GET /me` | read-only account check | Sign-in, saved sign-in, and Refresh on **Character, Combat, Skills, Guild, Quests, Events, Map, Settings** | answers JSON (401 without a token) |
-| `POST /api/research/fetch` | read-only stores + research | **Home** (Refresh stores), **Research** (Refresh research), **Inventory** (stores half) | answers JSON `{ wire: 1, status: "Ok", … }` |
-| `GET /auction` | read-only practice ledger | **Bank** (Refresh ledger), **Inventory** (vault half) | answers JSON (401 without a token; 403 for guest accounts, by design) |
+| `GET /me` | read-only account check | Sign-in, saved sign-in, and Refresh on **Character, Combat, Skills, Guild, Quests, Events, Map, Settings** | answers JSON (`401` without a token) |
+| `POST /api/research/fetch` | read-only stores + research | **Home** (Refresh stores), **Research** (Refresh research), **Inventory** (stores half) | answers JSON (`401` with an invalid token; `{ wire: 1, status: "Ok", … }`) |
+| `GET /auction` | read-only practice ledger | **Bank** (Refresh ledger), **Inventory** (vault half) | answers JSON (`401` without a token; `403` for guest accounts, by design) |
 | `POST /api/research/start` | writes: starts a tech | **Research** card Start | same route family as fetch |
 | `POST /api/research/claim` | writes: claims a finished tech | **Research** card Claim | same route family as fetch |
 
@@ -116,6 +119,17 @@ So every panel's Refresh has a live route that answers. Home, Research, Inventor
 Skills, Guild, Quests, Events, Map and Settings confirm for any signed-in account. Bank and the Inventory vault
 confirm only for Discord-linked accounts; guests see a clear refusal. Guild, Quests, Events, Map, Combat and Skills
 have no game route of their own yet: their Refresh is a sign-in check through `GET /me`, and their cards are previews.
+
+**Other existing live routes (not called by the shell yet):**
+
+- `GET /health`: returns `{"ok":true,"discord":true}` on live (server health + Discord config status).
+- `GET /api`: lists all 13 wire-1 `POST` routes on the Node server:
+  - Guild: `/api/guild/fetch`, `/api/guild/found`, `/api/guild/donate`, `/api/guild/build`, `/api/guild/tier`, `/api/guild/presence`, `/api/guild/stores` (note `/api/guild/fetch` can settle raids and mark defender notices read, so **Guild** stays on `GET /me` for now).
+  - Raids: `/api/raids/fetch`, `/api/raids/declare`, `/api/raids/claim`.
+  - Research: `/api/research/fetch`, `/api/research/start`, `/api/research/claim`.
+- Web / account / cloud-save routes: `GET /` (web client), `PUT /profile` (motto/crest updates), `GET /board`, `GET /save` / `POST /save`, `/join`, `/watch`, and `/auth/discord`.
+- **Not on the server yet:** dedicated read-only routes for skills XP, quests, events, map regions, hero combat stats, or a read-only guild roster.
+- **Auth note:** `serveGuildApi` accepts unsigned requests as `account?.id ?? null`, whereas the shell always sends `Authorization: Bearer <token>` on every API call so identity comes strictly from the login token.
 
 ## Scenes
 
@@ -512,9 +526,9 @@ dotnet build godot/shell/SecondCrownShell.csproj
 & "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe" --path godot/shell --resolution 1280x720 -- --shell-check=http://localhost:8799
 ```
 
-The windowed check captures every background in both styles after the scene fade settles. It checks panel and server-badge contrast
+The windowed check captures every background in both styles after the scene fade settles. It checks panel, multiplayer-chip, and server-badge contrast
 of at least 7:1, enabled button labels of at least 4.5:1, and the motion redraw cap. It also checks preset toggles, shorthand preview, loopback HTML / 302 / plain-text / 502 error handling, wrong-token and
-connection errors, and guest and saved-token sign-in. For Home it checks pending reads, confirmed Stone gains and
+connection errors, guest and saved-token sign-in, and that the multiplayer status line updates only on confirmed replies (staying unchanged while pending or refused). For Home it checks pending reads, confirmed Stone gains and
 spending, rim clearing when Home is hidden, equal-timestamp replies, and a footer refresh outage. It measures the
 card, balance inset and icon contrast and the icon redraw cap in both styles.
 For Inventory it checks that the shared Gold balance waits through both requests, then updates even if the guest

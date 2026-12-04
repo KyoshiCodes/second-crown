@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-03 — Godot shell multiplayer status line polish and live endpoint notes
+
+- **Readability & wording.** `HomePanel` adds `ServerLinkDot` beside the **Multiplayer** caption (neutral while waiting, green on **Live**, gold on **Local**, amber on **Custom**) and vertically centers the caption. `ServerLink` softens **Local** / **Custom** `Meaning` text and adds `Tooltip(signedInUrl)`, reused by `AppShell.UpdateServerBadge` to avoid duplicate header lines.
+- **Confirmation & safety.** `ServerLink.Confirm` now also rejects non-`http(s)` URLs via `ShellApi.IsValidBase`. `ShellCheck` verifies `ServerLink` contrast (`9.4:1` Day, `10.4:1` Snowy night) and confirms the line stays unchanged during pending `HomeRefresh`, refused `ClaimResearch`, and dead-address refreshes, while updating on confirmed `GET /me` (`Settings` `StyleRefresh` updates `ServerBadge` tooltip). Identity remains `Authorization: Bearer <token>`.
+- **Live endpoint docs.** `godot/shell/README.md`, `docs/HANDOFF.md`, `docs/DEV-NOTES.md`, and `docs/obsidian/08 Godot prototype.md` now document `GET /health`, `GET /api` (all 13 wire-1 POST routes), `PUT /profile`, web/cloud routes, and which routes are not yet on the server.
+- **Checks.** `dotnet build godot/shell/SecondCrownShell.csproj` passed (0 warnings, 0 errors). Godot 4.7.2 passed `SHELL CHECK ok 993/993` against a fresh local Node server with 0 unexpected errors in server logs. Read-only live checks (`--quit-after 30 -- --server=live`, `GET /health`, `GET /`, `GET /me`, `POST /api/research/fetch`, `GET /auction`) returned expected responses. `npm run test:server` passed 222 (1 existing Windows symlink skip). No `packages/*`, `server/`, `godot/buildings/`, or `godot/core/` code changed.
+
 ## 2026-12-03 — Godot shell multiplayer status line and live endpoint list
 
 - **Multiplayer line.** New `ServerLink` records the last confirmed reply (server address, route, server time). **Home** shows it in a `ServerLink` chip above the stores: **Live server (Oracle)** / **Local server (this PC)** / **Custom server** · address · **last confirmed reply HH:MM:SS** (green) or **waiting for the first confirmed reply** (dim). The tooltip explains what live vs local means for other players and names the last confirmed route. The top-bar `ServerBadge` tooltip carries the same line.

@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-03 — Clearer Multiplayer status line (Godot client)
+
+- The **Multiplayer** bar at the top of **Home** now has a small status dot beside it: neutral while waiting for the first reply, green on the **Live (Oracle)** server, and gold on a **Local** server.
+- Hovering the **Multiplayer** bar or the top-bar server badge shows the same clear explanation of whether other players can see your server, along with the last confirmed route.
+- As before, the line only updates after the server confirms a reply; pending, refused, or failed checks leave the last confirmed time in place.
+
 ## 2026-12-03 — Multiplayer status line (Godot client)
 
 - **Home** now starts with a **Multiplayer** line. It tells you which server you are on: **Live server (Oracle)** is the shared playtest server that the web game and other players use; **Local server (this PC)** is a test server only you can see.

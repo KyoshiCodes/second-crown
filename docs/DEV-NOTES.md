@@ -1,3 +1,10 @@
+## 2026-12-03 — Shell multiplayer status line polish
+
+- **`ServerLink.cs`.** `Confirm` now checks `ShellApi.IsValidBase(ShellApi.Normalize(url))` in addition to a positive server timestamp. `Meaning` wording is softened for Local/Custom servers, and new `Tooltip(signedInUrl)` builds the shared multi-line tooltip (`Line` + `Meaning` + `Last confirmed route`).
+- **UI.** `HomePanel` adds `ServerLinkDot` (8 px `ColorRect`: neutral before first reply, `Good` on Live, `DeepGold` on Local, `Warn` on Custom), centers the `Multiplayer` caption, and uses `link.Tooltip(s.BaseUrl)`. `AppShell.UpdateServerBadge` reuses `Link.Tooltip(url)` to avoid repeating the server label/URL header.
+- **Check.** `ShellCheck` adds `ServerLink` contrast (`9.4:1` Day, `10.4:1` Snowy night), invalid-URL rejection in `Confirm`, pending `HomeRefresh` retention, refused `ClaimResearch` retention, and `Settings` `GET /me` `ServerBadge` tooltip updates. `SHELL CHECK ok 993/993` against a fresh local Node server (0 unexpected errors in server logs).
+- **Live route inventory.** Verified read-only on `http://129.153.17.72:8787`: `GET /health` (`{"ok":true,"discord":true}`), `GET /api` (13 wire-1 POST routes: `/api/guild/fetch|found|donate|build|tier|presence|stores`, `/api/raids/fetch|declare|claim`, `/api/research/fetch|start|claim`), `GET /` (200 HTML), `GET /me` (401 JSON), `POST /api/research/fetch` (401 JSON with invalid token), and `GET /auction` (401 JSON).
+
 ## 2026-12-03 — Shell multiplayer status line
 
 - **`ServerLink`** (`godot/shell/scripts/ServerLink.cs`): `Url`, `Route`, `ConfirmedAtMs`, `Confirmed`, `HasReply`; `Confirm(url, route, serverMs)` ignores a blank address or a non-positive time; `Line(signedInUrl)` and static `Kind` / `Meaning`. No requests, no Godot nodes.

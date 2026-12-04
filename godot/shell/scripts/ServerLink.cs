@@ -20,11 +20,12 @@ public sealed class ServerLink
 
     public bool HasReply => Confirmed > 0;
 
-    /// <summary>Records a confirmed reply. Ignored for a blank address or a missing server time.</summary>
+    /// <summary>Records a confirmed reply. Ignored for a blank/invalid address or a missing server time.</summary>
     public bool Confirm(string url, string route, long serverMs)
     {
-        if (string.IsNullOrWhiteSpace(url) || serverMs <= 0) return false;
-        Url = ShellApi.Normalize(url);
+        string normalized = ShellApi.Normalize(url);
+        if (string.IsNullOrWhiteSpace(url) || !ShellApi.IsValidBase(normalized) || serverMs <= 0) return false;
+        Url = normalized;
         Route = route ?? "";
         ConfirmedAtMs = serverMs;
         Confirmed++;
@@ -48,6 +49,13 @@ public sealed class ServerLink
     /// <summary>What the line means for other players, in plain words.</summary>
     public static string Meaning(string url) =>
         ShellServer.IsLive(url) ? "Shared playtest server: the web game and other players use this same server and account."
-        : ShellServer.IsLocal(url) ? "A test server on this PC: nobody else can see it. Log out and pick Live to play on the shared server."
-        : "Not the live playtest server. Log out and pick Live to play on the shared server.";
+        : ShellServer.IsLocal(url) ? "Local test server on this PC only. Log out and pick Live on sign-in to join the shared playtest server."
+        : "Custom server address (not the live playtest server). Log out and pick Live on sign-in to join the shared playtest server.";
+
+    /// <summary>Shared tooltip for Home's multiplayer chip and the top-bar server badge.</summary>
+    public string Tooltip(string signedInUrl)
+    {
+        string url = HasReply ? Url : ShellApi.Normalize(signedInUrl);
+        return $"{Line(signedInUrl)}\n{Meaning(url)}" + (HasReply ? $"\nLast confirmed route: {Route}" : "");
+    }
 }

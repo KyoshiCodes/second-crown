@@ -678,7 +678,7 @@ public partial class AppShell : Control
     {
         if (_serverBadge == null) return;
         string url = App.Session.BaseUrl;
-        _serverBadge.TooltipText = $"{ShellServer.Label(url)} server · {url}\n{Link.Line(url)}\nLog out to switch servers.";
+        _serverBadge.TooltipText = $"{Link.Tooltip(url)}\nLog out to switch servers.";
     }
 
     private void SetBusy(bool busy)
