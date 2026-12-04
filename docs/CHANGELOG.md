@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-04 — Server: guild data on `GET /me` polish
+
+- **Response shape.** `membershipOf(accountId)` in `server/guildservice.mjs` now trims `guild.name` (returning `undefined` if blank) and omits `online` when `presence.json` failed to load so the Godot shell displays `In {guild} · N members` instead of a misleading `0 online`. All legacy `/me` fields (`id`, `name`, `kind`, `watchCode`, `motto`, `crest`) remain unchanged.
+- **Checks.** Expanded `server/guildservice.test.mjs` (unreadable `presence.json` omits `online`; reading `membershipOf` never bumps `online`) and `server/guild-http.test.mjs` (HTTP `Date` header on `/me`, `401` for invalid Bearer token, signed-in non-member `guild: null` alongside all legacy fields). `npm run test:server` passed (223 passed, 1 skipped); local `node server/index.mjs` web load (`200`), guest sign-in, and `/me` (`200`) passed with 0 errors, and live `GET /` returned `200`.
+
 ## 2026-12-04 — Server: guild data on `GET /me`
 
 - **Route.** `GET /me` adds `guild`: `null` (not in a guild) or `{ name, members, online }`. `online` counts members whose guild presence was reported within `ONLINE_WINDOW_MS` (5 minutes) and is never above `members`. The key is omitted only when `guild.json` is not loaded. All existing fields are unchanged; `401` without a valid token is unchanged.

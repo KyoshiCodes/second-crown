@@ -354,20 +354,24 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
     /** Every recorded defender notice (tests and diagnostics). */
     notices: () => notices.all(),
     /**
-     * Read-only guild summary for GET /me: { name, members, online } when accountId is a member, null when it is not
-     * (or there is no guild), undefined when guild.json is not loaded (the caller then omits the key). online counts
-     * members presence saw within ONLINE_WINDOW_MS. Settles no build or raid, touches no presence, marks no notice read.
+     * Read-only guild summary for GET /me: { name, members, online } when accountId is a member (omitting online when
+     * presence.json failed to load), null when it is not (or there is no guild), undefined when guild.json is not
+     * loaded or has a blank name (the caller then omits the key). online counts members presence saw within
+     * ONLINE_WINDOW_MS. Settles no build or raid, touches no presence, marks no notice read.
      */
     membershipOf(accountId) {
       if (unavailableReason !== null) return undefined;
       const id = R.accountIdText(accountId);
       if (!guild || id === "" || !G.member(guild, id)) return null;
+      const name = typeof guild.name === "string" ? guild.name.trim() : "";
+      if (!name) return undefined;
+      if (presence.unavailableReason !== null) return { name, members: guild.members.length };
       const now = clock();
       const online = guild.members.filter((m) => {
         const p = presence.get(m.id);
         return p !== undefined && p.lastActiveUnixMs > 0 && now - Math.min(p.lastActiveUnixMs, now) < ONLINE_WINDOW_MS;
       }).length;
-      return { name: guild.name, members: guild.members.length, online };
+      return { name, members: guild.members.length, online };
     },
     /** Records activity from another service (research.mjs: "researching Field Drills") for a guild member. */
     noteActivity(actorId, action) { touch(actorId, action, clock()); },

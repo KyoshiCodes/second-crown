@@ -1,3 +1,8 @@
+## 2026-12-04 — Server: guild on `GET /me` polish
+
+- **`server/guildservice.mjs`.** `membershipOf(accountId)` now trims `guild.name` (returning `undefined` if blank) and checks `presence.unavailableReason !== null` to omit `online` (`{ name, members }`) when `presence.json` failed to load.
+- **Tests.** `server/guildservice.test.mjs` (`setup` accepts `presenceText`) asserts unreadable `presence.json` omits `online` and stale reads do not bump `online`; `server/guild-http.test.mjs` asserts HTTP `Date`, invalid Bearer `401`, and signed-in outsider `guild: null` with legacy fields intact. `npm run test:server`: 223 passed, 1 skipped.
+
 ## 2026-12-04 — Server: guild on `GET /me`
 
 - **`server/guildservice.mjs`.** New export `ONLINE_WINDOW_MS` (5 min) and `api.membershipOf(accountId)`: `undefined` when `guild.json` is unavailable, `null` for no guild / blank id / non-member, else `{ name, members, online }` (`online` = members whose `presence.get(id).lastActiveUnixMs` is > 0 and within the window, clamped to `now`). Pure read: no `advance()`, no `touch()`, no `withNotices()`, no writes.

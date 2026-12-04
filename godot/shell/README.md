@@ -112,8 +112,11 @@ repeats it.
 - **What it reads:** an optional `guild` key on the `/me` reply. **Since 2026-12-04 the server sends it**
   (`server/guildservice.mjs` `membershipOf`): `null` when the token's account is in no guild, else
   `{ "name", "members", "online" }`, where `online` counts members whose guild presence was reported within the last
-  5 minutes (`ONLINE_WINDOW_MS`). The key is left out only when the server could not load `guild.json`. So against an
-  updated server the Guild presence line lights up (**Not in a guild** or **In {guild} · N members · N online**).
+  5 minutes (`ONLINE_WINDOW_MS`). If `presence.json` failed to load on the server, `online` is omitted (so the shell
+  shows **In {guild} · N members** rather than `0 online`). The `guild` key is left out only when the server could not
+  load `guild.json` (or the guild name is blank). All existing `/me` fields (`id`, `name`, `kind`, `watchCode`,
+  `motto`, `crest`) stay unchanged so the old web client keeps working. So against an updated server the Guild
+  presence line lights up (**Not in a guild** or **In {guild} · N members · N online**).
 
 | `/me` reply | Line |
 | --- | --- |

@@ -66,8 +66,10 @@ test("guild + raid endpoints on the live server", async (t) => {
   assert.match(await (await fetch(base + "/api/guild-notes")).text(), /Second Crown test app/);
   const me = await fetch(base + "/me", { headers: { Authorization: "Bearer alice" } });
   // the old fields are unchanged; guild is null until the account is in a guild
+  assert.ok(Date.parse(me.headers.get("date")) > 0, "GET /me includes HTTP Date");
   assert.deepEqual(await me.json(), { id: "discord_a", name: "Alice", kind: "discord", watchCode: null, motto: "", crest: "sun", guild: null });
   assert.equal((await fetch(base + "/me")).status, 401);
+  assert.equal((await fetch(base + "/me", { headers: { Authorization: "Bearer not-a-token" } })).status, 401);
   const nonce = "m6cvGsDFwnzrpxi-UF_CPA";
   const login = await fetch(base + "/auth/discord?state=" + nonce, { redirect: "manual" });
   assert.equal(login.status, 302);
@@ -225,6 +227,9 @@ test("a signed-in donation spends the token owner's stores and keeps the shortfa
   assert.equal(founded.view.guild.members[0].id, guest.id);
   const meInGuild = await (await fetch(base + "/me", { headers: { Authorization: `Bearer ${guest.token}` } })).json();
   assert.deepEqual([meInGuild.id, meInGuild.kind, meInGuild.guild], [guest.id, "guest", { name: "Test Hold", members: 3, online: 1 }]);
+  const outsider = await (await fetch(base + "/guest?name=Outsider", { method: "POST" })).json();
+  const meOutsider = await (await fetch(base + "/me", { headers: { Authorization: `Bearer ${outsider.token}` } })).json();
+  assert.deepEqual(meOutsider, { id: outsider.id, name: "Outsider", kind: "guest", watchCode: null, motto: "", crest: "sun", guild: null });
   await post("stores", { stores: { Food: 0, Wood: 900, Stone: 0, Gold: 0 } }, false);
   await post("stores", { stores: { Food: 0, Wood: 30, Stone: 0, Gold: 0 } });
   const paid = await post("donate", { store: "Wood", amount: 25 });

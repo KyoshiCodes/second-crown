@@ -18,12 +18,12 @@ function memStore(text = null) {
 
 import { STORE_GROWTH_PER_SECOND, STORE_GROWTH_WINDOW_MS, FIRST_REPORT_MAX, capGrowth } from "./playerstores.mjs";
 
-function setup({ guildText = null, raidText = null, storesText = null } = {}) {
+function setup({ guildText = null, raidText = null, storesText = null, presenceText = null } = {}) {
   const clock = { now: T0 };
-  const guildStore = memStore(guildText), raidStore = memStore(raidText), storesStore = memStore(storesText);
+  const guildStore = memStore(guildText), raidStore = memStore(raidText), storesStore = memStore(storesText), presenceStore = memStore(presenceText);
   const make = () => createGuildService({ guildStore, raidStore, clock: () => clock.now,
-    playerStores: createPlayerStores({ store: storesStore }) });
-  return { clock, guildStore, raidStore, storesStore, svc: make(), make };
+    playerStores: createPlayerStores({ store: storesStore }), presenceStore });
+  return { clock, guildStore, raidStore, storesStore, presenceStore, svc: make(), make };
 }
 
 const RICH = { Food: 10000, Wood: 10000, Stone: 10000, Gold: 10000 };
@@ -368,8 +368,11 @@ test("membershipOf: GET /me guild summary is read-only", () => {
   const writes = guildStore.writes;
   clock.now += BUILD_MS_PER_TIER + ONLINE_WINDOW_MS;
   assert.deepEqual(svc.membershipOf("me"), { name: "The Second Crown", members: 3, online: 0 }, "presence goes stale");
+  assert.deepEqual(svc.membershipOf("local-member"), { name: "The Second Crown", members: 3, online: 0 }, "reading membershipOf does not bump online");
   assert.equal(guildStore.writes, writes);
   assert.ok(svc.membershipOf("me").online <= svc.membershipOf("me").members);
   assert.equal(make().membershipOf("me").members, 3, "survives a restart");
   assert.equal(setup({ guildText: "not json" }).svc.membershipOf("me"), undefined, "unreadable guild.json: omitted");
+  const badPresence = setup({ guildText: guildStore.text, presenceText: "not json" }).svc;
+  assert.deepEqual(badPresence.membershipOf("me"), { name: "The Second Crown", members: 3 }, "unreadable presence.json: omits online");
 });

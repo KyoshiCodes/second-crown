@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Guild presence fallback polish (Server / Godot client)
+
+- If the server's presence file cannot be loaded, `GET /me` now leaves out the online count instead of showing `0 online`, so the Godot client still shows your guild name and member count cleanly.
+- The old web client continues to load and sign in unchanged.
+
 ## 2026-12-04 — Guild presence now shows real data (Godot client)
 
 - The server now tells the new client which guild you are in. On **Guild**, press **Check sign-in**: the **Guild presence** line shows **Not in a guild**, or your guild's name, how many members it has and how many were active in the last 5 minutes.
