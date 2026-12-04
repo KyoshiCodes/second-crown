@@ -1097,8 +1097,10 @@ public partial class ShellCheck : Node
             line.Text == $"Signed in as {shell.Guild.AccountName} · checked at {ShellTheme.Clock(reply.ServerDateMs)}" &&
             RosterUnchanged(), "the same-account reply confirms the account line and keeps all four role cards");
         // The local server's GET /me sends no "guild" key yet, so the indicator names that plainly.
-        Expect(shell.Guild.HasView && !shell.Guild.PresenceKnown && presence.Text == "Guild presence: " + GuildView.NotAvailable,
-            "with no guild data in the reply, Guild presence says it is not available yet");
+        Expect(shell.Guild.HasView && !shell.Guild.PresenceKnown && presence.Text == "Guild presence: " + GuildView.NotAvailable &&
+            (shell.Panel("home").FindChild("ServerLink", recursive: true, owned: false) as Control)?.TooltipText
+                .Contains("Guild presence: " + GuildView.NotAvailable, StringComparison.Ordinal) == true,
+            "with no guild data in the reply, Guild presence and Home's tooltip say it is not available yet");
 
         long confirmed = shell.Guild.ConfirmedAtMs;
         string confirmedLine = line.Text;
@@ -1165,7 +1167,8 @@ public partial class ShellCheck : Node
             "other accounts and refused replies never move Guild presence");
         Expect(pg.Apply(WithGuild(me, now + 7, G(" ")), me) && pg.PresenceLine == GuildView.NotAvailable &&
             pg.Apply(WithGuild(me, now + 8, G("Aster", -1)), me) && pg.PresenceLine == GuildView.NotAvailable &&
-            pg.Apply(WithGuild(me, now + 9, JsonValue.Create(5)), me) && pg.PresenceLine == GuildView.NotAvailable,
+            pg.Apply(WithGuild(me, now + 9, G("Aster", 2, 5)), me) && pg.PresenceLine == GuildView.NotAvailable &&
+            pg.Apply(WithGuild(me, now + 10, JsonValue.Create(5)), me) && pg.PresenceLine == GuildView.NotAvailable,
             "unreadable guild data falls back to not available without blocking the account check");
         Click(shell, "Navhome");
     }
@@ -2118,6 +2121,7 @@ public partial class ShellCheck : Node
                 else if (scene == BackdropScene.Guild)
                 {
                     ExpectReadable(shell, "GuildStatus", $"Guild status card ({style})");
+                    ExpectReadable(shell, "GuildPresenceInset", $"Guild presence inset ({style})", inset: 4f);
                     ExpectReadable(shell, "GuildMembers", $"Guild roster ({style})");
                     ExpectReadableButtons(shell, $"Guild ({style})");
                     Expect(GuildRosterShown(shell), $"Guild roster cards ({style})");

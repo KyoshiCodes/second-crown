@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-04 — Godot shell Guild presence indicator polish
+
+- **Readability & fallback.** `GuildPanel` wraps `GuildPresence` inside a dark `GuildPresenceInset` (`Chip`) with a `GuildPresenceDot` status swatch (neutral while waiting or unavailable, gold when **Not in a guild**, green when **In {guild}**) and a state-aware `GET /me` tooltip. `GuildView.NotAvailable` now reads **Not available from the server yet** (avoiding "Guild presence: Guild data…"), and `ReadPresence` also rejects `online > members` as unreadable.
+- **Confirmation & safety.** Preserved the existing same-account `GET /me` confirmation gate and login Bearer token identity; pending, refused, and failed reads leave the indicator unchanged. No `packages/*`, `server/`, `godot/buildings/`, or `godot/core/` code changed.
+- **Checks.** `dotnet build godot/shell/SecondCrownShell.csproj` passed (0 warnings, 0 errors). Godot 4.7.2 passed `SHELL CHECK ok 1002/1002` against a fresh local Node server on port 8797 with 0 unexpected errors in server logs, including `GuildPresenceInset` contrast (`9.4:1` Day, `10.4:1` Snowy night), Home's **Multiplayer** tooltip check, and `online > members` fallback. Live read-only checks (`--quit-after 30 -- --server=live`, `GET /`, `GET /me`) and `npm run test:server` (222 passed, 1 skipped) passed.
+
 ## 2026-12-04 — Godot shell Guild presence indicator
 
 - **Indicator.** `GuildPanel`'s **Account check** card adds `GuildPresence`: **Guild presence: not checked yet** → after a confirmed reply, **Guild data not available yet**, **Not in a guild**, or **In {name} · N members · N online** (counts optional). `HomePanel` appends the same line to the **Multiplayer** chip tooltip.

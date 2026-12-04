@@ -102,8 +102,9 @@ at least 7:1 contrast in both **Day** and **Snowy night**.
 
 ## Guild presence indicator
 
-**Guild**'s **Account check** card shows a **Guild presence** line (`GuildPresence`, text from `GuildView.PresenceLine`).
-Home's **Multiplayer** chip tooltip repeats it.
+**Guild**'s **Account check** card shows a **Guild presence** inset (`GuildPresenceInset` dark chip with status dot
+`GuildPresenceDot` and label `GuildPresence`, text from `GuildView.PresenceLine`). Home's **Multiplayer** chip tooltip
+repeats it.
 
 - **Route:** the existing read-only `GET /me`, sent with the login token (`Authorization: Bearer`) when you press
   **Check sign-in** (or the footer button) on Guild. No new request and no new server code.
@@ -113,14 +114,17 @@ Home's **Multiplayer** chip tooltip repeats it.
 | `/me` reply | Line |
 | --- | --- |
 | before any confirmed check | **Guild presence: not checked yet** |
-| no `guild` key (today's server) | **Guild presence: Guild data not available yet** |
+| no `guild` key (today's server) | **Guild presence: Not available from the server yet** |
 | `"guild": null` | **Guild presence: Not in a guild** |
 | `"guild": { "name": "Aster", "members": 4, "online": 2 }` | **Guild presence: In Aster · 4 members · 2 online** (counts optional) |
-| anything else under `guild` (blank name, negative count, not an object) | **Guild data not available yet** |
+| anything else under `guild` (blank name, negative count, `online > members`, not an object) | **Not available from the server yet** |
 
+The dot is muted neutral before a check or when guild data is unavailable, gold when confirmed **Not in a guild**, and
+green when **In {guild}**. Hover the inset for a state-aware tooltip explaining `GET /me` and the current server reply.
 The line moves only when a confirmed same-account reply replaces the Guild check: the same gate as the sign-in time
 (account id matches the token's account, a server `Date`, a non-blank name). Pending, refused, failed or other-account
-replies keep it. Missing guild data never blocks the account check or changes the rest of the panel.
+replies keep it. Missing guild data never blocks the account check or changes the rest of the panel, and the self-check
+holds `GuildPresenceInset` to at least 7:1 contrast in both **Day** and **Snowy night**.
 
 ## Live server endpoints the shell uses
 
@@ -572,7 +576,8 @@ leaving the panel clears them. It verifies card, inset, icon detail and portrait
 and scrolls to the stats preview before measuring it.
 For Skills it checks both sign-in controls, outage retention and that the six XP previews stay fixed. It measures
 the inset, track outline and labels alongside card and icon contrast in both styles. For Guild
-it checks both sign-in controls, confirmed timestamps and role-card retention through refresh, outage and reopening.
+it checks both sign-in controls, confirmed timestamps, the `GuildPresenceInset` contrast (`Day` and `Snowy night`),
+Home's **Multiplayer** tooltip update, `online > members` fallback, and role-card retention through refresh, outage and reopening.
 It measures the cards, insets and icon details and their redraw cap in both styles. For Quests it checks both
 **Refresh quests** controls, retention during pending and failed reads, and a confirmed retry that advances the
 server time and clears the error. It brings each card into view and measures the card, goal inset, icon marks and

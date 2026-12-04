@@ -13,7 +13,7 @@ namespace SecondCrownShell;
 /// </summary>
 public sealed class GuildView : IAccountCheck
 {
-    public const string NotAvailable = "Guild data not available yet";
+    public const string NotAvailable = "Not available from the server yet";
 
     /// <summary>Server time (HTTP Date) of the last confirmed check (0 = never).</summary>
     public long ConfirmedAtMs { get; private set; }
@@ -59,7 +59,7 @@ public sealed class GuildView : IAccountCheck
         string guild = ShellApi.Str(o, "name");
         long members = ShellApi.Long(o, "members", -1), online = ShellApi.Long(o, "online", -1);
         if (string.IsNullOrWhiteSpace(guild) || (o.ContainsKey("members") && members < 0) ||
-            (o.ContainsKey("online") && online < 0)) return;
+            (o.ContainsKey("online") && online < 0) || (members >= 0 && online > members)) return;
         PresenceKnown = InGuild = true;
         GuildName = guild.Trim();
         Members = members;

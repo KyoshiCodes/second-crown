@@ -30,6 +30,8 @@ public partial class GuildPanel : ShellPanel
 
     private Button _refresh;
     private Label _confirmed, _presence, _readStatus;
+    private PanelContainer _presenceInset;
+    private ColorRect _presenceDot;
 
     public override string Title => "Guild";
 
@@ -60,9 +62,25 @@ public partial class GuildPanel : ShellPanel
         foot.AddChild(_refresh);
         statusBody.AddChild(foot);
         // Guild presence: moves only when a confirmed GET /me reply replaced GuildView.
+        _presenceInset = new PanelContainer
+        {
+            Name = "GuildPresenceInset",
+            ThemeTypeVariation = "Chip",
+            MouseFilter = MouseFilterEnum.Pass,
+        };
+        var presenceRow = ShellTheme.RowBox(8);
+        presenceRow.MouseFilter = MouseFilterEnum.Ignore;
+        _presenceInset.AddChild(presenceRow);
+        _presenceDot = ShellTheme.Swatch(new Color(0.55f, 0.55f, 0.58f), 8f);
+        _presenceDot.Name = "GuildPresenceDot";
+        presenceRow.AddChild(_presenceDot);
         _presence = ShellTheme.Text("", "Dim", wrap: true);
         _presence.Name = "GuildPresence";
-        statusBody.AddChild(_presence);
+        _presence.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _presence.VerticalAlignment = VerticalAlignment.Center;
+        _presence.MouseFilter = MouseFilterEnum.Ignore;
+        presenceRow.AddChild(_presence);
+        statusBody.AddChild(_presenceInset);
         _readStatus = ShellTheme.Text("", "Bad", wrap: true);
         _readStatus.Name = "GuildReadStatus";
         statusBody.AddChild(_readStatus);
@@ -157,8 +175,16 @@ public partial class GuildPanel : ShellPanel
             ? $"Signed in as {v.AccountName} · checked at {ShellTheme.Clock(v.ConfirmedAtMs)}"
             : "Sign-in not checked yet";
         _presence.Text = "Guild presence: " + v.PresenceLine;
-        _presence.ThemeTypeVariation = v.HasView && v.PresenceKnown ? "Good" : "Dim";
-        _presence.TooltipText = "From GET /me with your login token. Updates only after the server confirms a reply.";
+        _presence.ThemeTypeVariation = !v.HasView || !v.PresenceKnown ? "Dim" : v.InGuild ? "Good" : "";
+        _presenceDot.Color = !v.HasView || !v.PresenceKnown ? new Color(0.55f, 0.55f, 0.58f)
+            : v.InGuild ? ShellTheme.Good : ShellTheme.DeepGold;
+        string presenceTip = !v.HasView
+            ? "Press Check sign-in to check your account and guild presence via read-only GET /me (login token)."
+            : !v.PresenceKnown
+                ? "Confirmed via read-only GET /me (login token). This server does not include guild presence in /me replies yet."
+                : "Confirmed via read-only GET /me (login token). Updates only after the server confirms a reply.";
+        _presenceInset.TooltipText = presenceTip;
+        _presence.TooltipText = presenceTip;
         var last = Shell.LastGuildRead;
         _readStatus.ThemeTypeVariation = Shell.GuildRefreshing ? "Dim" : "Bad";
         _readStatus.Text = Shell.GuildRefreshing ? "Checking sign-in with the server…"

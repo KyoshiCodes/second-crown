@@ -1,3 +1,9 @@
+## 2026-12-04 — Shell Guild presence indicator polish
+
+- **`GuildView.cs`.** `NotAvailable` updated to `"Not available from the server yet"`. `ReadPresence` also rejects impossible counts where `members >= 0 && online > members` without blocking the account check.
+- **`GuildPanel.cs`.** Wraps `GuildPresence` in `GuildPresenceInset` (`Chip` style) with `GuildPresenceDot` (8 px swatch: muted neutral before check or when unavailable, `DeepGold` when `Not in a guild`, `Good` when `In {guild}`) and a state-aware `GET /me` tooltip.
+- **Check.** `ShellCheck` adds `GuildPresenceInset` contrast (`9.4:1` Day, `10.4:1` Snowy night), Home's `ServerLink` tooltip assertion for `Guild presence: Not available from the server yet`, and `online > members` fallback. `SHELL CHECK ok 1002/1002` against a fresh local Node server on port 8797 (0 unexpected errors in server logs).
+
 ## 2026-12-04 — Shell Guild presence indicator
 
 - **`GuildView.cs`.** New `PresenceKnown`, `InGuild`, `GuildName`, `Members` / `Online` (-1 = not sent) and `PresenceLine`. `Apply` calls `ReadPresence(body)` only after `CombatView.ConfirmedTime` and the name check pass, so presence shares the account check's gate. Expected wire shape on `GET /me`: optional `"guild": null | { "name": string, "members"?: int >= 0, "online"?: int >= 0 }`. Key missing or malformed → `PresenceKnown = false` → `GuildView.NotAvailable` ("Guild data not available yet"); the account check still confirms.

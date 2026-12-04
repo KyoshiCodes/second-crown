@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Clearer Guild presence line (Godot client)
+
+- The **Guild presence** line on the **Guild** page now sits in a dark box with a small status dot so it stays easy to read in both **Day** and **Snowy night**.
+- When the server has not shared guild details yet, it reads **Guild presence: Not available from the server yet**. Hover it for a short note explaining that it checks with `GET /me` when you press **Check sign-in**.
+- As before, it only updates after the server confirms a reply.
+
 ## 2026-12-04 — Guild presence line (Godot client)
 
 - **Guild** now shows a **Guild presence** line under your sign-in check. Press **Check sign-in** and it tells you whether you are in a guild, and how many members are in it and online, once the server shares that.
