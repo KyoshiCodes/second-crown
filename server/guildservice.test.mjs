@@ -1,7 +1,7 @@
 // The guild + raid service (guildservice.mjs) on a fake clock and memory stores.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createGuildService, SAVE_FAILED_GUILD, SAVE_FAILED_RAID } from "./guildservice.mjs";
+import { createGuildService, SAVE_FAILED_GUILD, SAVE_FAILED_RAID, ONLINE_WINDOW_MS } from "./guildservice.mjs";
 import { BUILD_MS_PER_TIER } from "./guildrules.mjs";
 import { MARCH_MS, COOLDOWN_MS, seedProvinces } from "./raidrules.mjs";
 import { createPlayerStores, SAVE_FAILED_STORES } from "./playerstores.mjs";
@@ -350,4 +350,26 @@ test("an unreadable raid ledger is never overwritten", () => {
   const { svc, raidStore } = setup({ raidText: "[]" });
   assert.equal(svc.fetchRaids("me").status, "Unavailable");
   assert.equal(raidStore.writes, 0);
+});
+
+test("membershipOf: GET /me guild summary is read-only", () => {
+  const { svc, clock, guildStore, make } = setup();
+  assert.equal(svc.membershipOf("me"), null, "no guild yet");
+  svc.found("me", "Aster", "The Second Crown");
+  assert.deepEqual(svc.membershipOf("me"), { name: "The Second Crown", members: 3, online: 1 });
+  assert.equal(svc.membershipOf("stranger"), null);
+  assert.equal(svc.membershipOf(""), null);
+  assert.equal(svc.membershipOf(undefined), null);
+  svc.reportPresence("local-member", "Odo", "idle", false);
+  assert.equal(svc.membershipOf("local-officer").online, 2, "any member sees the counts");
+  // a build that comes due is not settled and nothing is written by the read
+  fund(svc, "me");
+  svc.startBuild("me", "war_hall");
+  const writes = guildStore.writes;
+  clock.now += BUILD_MS_PER_TIER + ONLINE_WINDOW_MS;
+  assert.deepEqual(svc.membershipOf("me"), { name: "The Second Crown", members: 3, online: 0 }, "presence goes stale");
+  assert.equal(guildStore.writes, writes);
+  assert.ok(svc.membershipOf("me").online <= svc.membershipOf("me").members);
+  assert.equal(make().membershipOf("me").members, 3, "survives a restart");
+  assert.equal(setup({ guildText: "not json" }).svc.membershipOf("me"), undefined, "unreadable guild.json: omitted");
 });

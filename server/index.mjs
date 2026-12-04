@@ -379,7 +379,10 @@ const server = http.createServer(guardRoute(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/me") {
     const u = userFromToken(bearer(req));
     if (!u) return json(res, 401, { error: "unauthorized" });
-    return json(res, 200, { id: u.id, name: u.name, kind: u.kind, watchCode: u.watchCode || null, motto: u.motto || "", crest: u.crest || "sun" });
+    // guild: { name, members, online } or null (not in a guild); left out when guild.json is not loaded. Read-only.
+    const guild = guilds.membershipOf(u.id);
+    return json(res, 200, { id: u.id, name: u.name, kind: u.kind, watchCode: u.watchCode || null, motto: u.motto || "", crest: u.crest || "sun",
+      ...(guild !== undefined ? { guild } : {}) });
   }
 
   if (req.method === "POST" && url.pathname === "/watch") {

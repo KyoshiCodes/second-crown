@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Guild presence now shows real data (Godot client)
+
+- The server now tells the new client which guild you are in. On **Guild**, press **Check sign-in**: the **Guild presence** line shows **Not in a guild**, or your guild's name, how many members it has and how many were active in the last 5 minutes.
+- The **Multiplayer readiness** card in Settings still lists Guild presence as waiting on the server; that label will be updated in a later client build.
+- Nothing changes in the web client.
+
 ## 2026-12-04 — Clearer Multiplayer readiness wording (Godot client)
 
 - The **Multiplayer readiness** card in **Settings** now has clearer hover descriptions for every row and wraps long titles cleanly.

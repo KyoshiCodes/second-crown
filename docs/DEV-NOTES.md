@@ -1,3 +1,10 @@
+## 2026-12-04 — Server: guild on `GET /me`
+
+- **`server/guildservice.mjs`.** New export `ONLINE_WINDOW_MS` (5 min) and `api.membershipOf(accountId)`: `undefined` when `guild.json` is unavailable, `null` for no guild / blank id / non-member, else `{ name, members, online }` (`online` = members whose `presence.get(id).lastActiveUnixMs` is > 0 and within the window, clamped to `now`). Pure read: no `advance()`, no `touch()`, no `withNotices()`, no writes.
+- **`server/index.mjs`.** The `/me` handler spreads `guild` onto the unchanged reply only when `membershipOf` is not `undefined`. The account id is the token's `u.id`, the same id `/api/guild/*` uses as the actor for signed-in requests.
+- **Tests.** `server/guildservice.test.mjs` *membershipOf: GET /me guild summary is read-only* (counts, stale presence, no guild write past a due build, restart, unreadable file → `undefined`). `server/guild-http.test.mjs` pins the exact old `/me` object plus `guild: null`, `401` without a token, and a guest guild master's summary.
+- **Follow-up (shell slice, not done here).** Flip `guild` to `Ready` in `godot/shell/MultiplayerReadiness.cs` `Items` and update the readiness row in `godot/shell/README.md`.
+
 ## 2026-12-04 — Shell Multiplayer readiness checklist & next-server-changes polish
 
 - **`MultiplayerReadiness.cs`.** Clarified `Note` (pointing to hover tooltips) and all eight `Detail` strings so each item's current status and server dependency are clear at a glance.

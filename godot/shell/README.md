@@ -109,12 +109,16 @@ repeats it.
 - **Route:** the existing read-only `GET /me`, sent with the login token (`Authorization: Bearer`) when you press
   **Check sign-in** (or the footer button) on Guild. No new request and no new server code.
   `POST /api/guild/fetch` is not used: it settles finished builds and marks raid notices read.
-- **What it reads:** an optional `guild` key on the `/me` reply.
+- **What it reads:** an optional `guild` key on the `/me` reply. **Since 2026-12-04 the server sends it**
+  (`server/guildservice.mjs` `membershipOf`): `null` when the token's account is in no guild, else
+  `{ "name", "members", "online" }`, where `online` counts members whose guild presence was reported within the last
+  5 minutes (`ONLINE_WINDOW_MS`). The key is left out only when the server could not load `guild.json`. So against an
+  updated server the Guild presence line lights up (**Not in a guild** or **In {guild} · N members · N online**).
 
 | `/me` reply | Line |
 | --- | --- |
 | before any confirmed check | **Guild presence: not checked yet** |
-| no `guild` key (today's server) | **Guild presence: Not available from the server yet** |
+| no `guild` key (older server, or `guild.json` not loaded) | **Guild presence: Not available from the server yet** |
 | `"guild": null` | **Guild presence: Not in a guild** |
 | `"guild": { "name": "Aster", "members": 4, "online": 2 }` | **Guild presence: In Aster · 4 members · 2 online** (counts optional) |
 | anything else under `guild` (blank name, negative count, `online > members`, not an object) | **Not available from the server yet** |
@@ -227,7 +231,7 @@ used on the same account at the same time. Nothing in `packages/app`, `packages/
 | Multiplayer status line | **Ready** | Home's **Multiplayer** chip; moves only after a confirmed reply. |
 | Board presence + count | **Ready** | Map **Check board** reads the live `GET /board` and matches your row by the token-confirmed account id. |
 | New client banner | **Ready** | Fixed text and **Open old client** on sign-in and Home. |
-| Guild presence indicator | **Needs server change** | The shell reads an optional `guild` key on `GET /me`; the server does not send one yet. |
+| Guild presence indicator | **Needs server change** (server shipped; flip pending) | The server now sends `guild` on `GET /me` (2026-12-04); the line lights up already. Flip `Ready` in `MultiplayerReadiness.Items` in a shell slice. |
 | Guild roster | **Needs server change** | Needs a safe read-only guild route (`POST /api/guild/fetch` has side effects). |
 | Discord sign-in | **Needs server change** | Needs a way for `/auth/discord` to hand a login token to the desktop client. |
 
@@ -243,7 +247,7 @@ Documentation only: no server code is part of this slice. Each change below is s
 identity, and moves a **Needs server change** row towards **Ready**. Items 1 and 4 need no shell change; items 2, 3
 and 5 then need a small shell slice of their own.
 
-1. **Add `guild` to `GET /me`** (`server/index.mjs`, the `/me` handler). Read the caller's guild from the guild store
+1. **Done (2026-12-04).** **Add `guild` to `GET /me`** (`server/index.mjs`, the `/me` handler). Read the caller's guild from the guild store
    without settling anything and add `"guild": null` (not in a guild) or `"guild": { "name", "members", "online" }`.
    `online` must be ≤ `members`. The shell's `GuildView` already parses exactly this shape; no shell change needed.
 2. **A safe read-only guild route** for the roster, for example `GET /guild` with `Authorization: Bearer`, returning
@@ -253,7 +257,7 @@ and 5 then need a small shell slice of their own.
 3. **Desktop Discord sign-in.** Let `/auth/discord` finish with a login token the desktop client can collect, for
    example a short-lived one-time code shown on the callback page that the shell exchanges at a new `POST /auth/code`.
    The shell then adds a **Sign in with Discord** button (shell slice).
-4. **Online counts from presence.** Derive `online` for item 1 from the existing `presence.json` (`/api/guild/presence`
+4. **Done (2026-12-04), with item 1:** a 5-minute window (`ONLINE_WINDOW_MS`). **Online counts from presence.** Derive `online` for item 1 from the existing `presence.json` (`/api/guild/presence`
    reports) with a fixed freshness window, so the number means the same thing on web and Godot.
 5. **Your own rank past the top 50** (optional). `GET /board` lists only the top 50; adding a `you: { rank, prestige }`
    field for the token's account (when a token is sent) lets Board presence show a rank for everyone (`BoardView`

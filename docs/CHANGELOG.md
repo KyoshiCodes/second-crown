@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-04 — Server: guild data on `GET /me`
+
+- **Route.** `GET /me` adds `guild`: `null` (not in a guild) or `{ name, members, online }`. `online` counts members whose guild presence was reported within `ONLINE_WINDOW_MS` (5 minutes) and is never above `members`. The key is omitted only when `guild.json` is not loaded. All existing fields are unchanged; `401` without a valid token is unchanged.
+- **Service.** New read-only `membershipOf(accountId)` in `server/guildservice.mjs` reads the existing guild ledger and presence. It settles no build or raid, writes nothing, touches no presence and marks no notice read. No other route changed.
+- **Clients.** The web client reads only `name` and `kind` from `/me`, so it is unaffected. The Godot shell's Guild presence line already parses this shape and now shows **Not in a guild** or **In {guild} · N members · N online**.
+- **Checks.** New `membershipOf` unit test in `server/guildservice.test.mjs`; `server/guild-http.test.mjs` asserts the full old `/me` shape plus `guild: null`, a `401` without a token, and a guest guild master's `{ name: "Test Hold", members: 3, online: 1 }`. `npm run test:server` 223 passed, 1 skipped (symlink permission).
+
 ## 2026-12-04 — Godot shell Multiplayer readiness checklist & next-server-changes polish
 
 - **Checklist.** Clarified `MultiplayerReadiness.Note` (pointing to hover tooltips) and all eight `Detail` strings for at-a-glance readability, and enabled `wrap: true` on `ReadinessTitle_*` in `SettingsPanel.cs` with autowrap verification in `ShellCheck.cs`.

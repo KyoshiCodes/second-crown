@@ -32,6 +32,8 @@ export const RAIDS_PER_REPLY = 8;
 export const MAX_SNAPSHOT_TARGETS = 200;
 const MAX_TARGET_ID = 64, MAX_TARGET_TEXT = 48;
 
+/** A member counts as "online" in GET /me when presence saw them within this window (server wall clock). */
+export const ONLINE_WINDOW_MS = 5 * 60 * 1000;
 export const SAVE_FAILED_GUILD = "The guild server could not save that change, so nothing changed. Try again.";
 export const SAVE_FAILED_RAID = "The raid server could not save that raid, so it was not declared. Try again.";
 
@@ -351,6 +353,22 @@ export function createGuildService({ guildStore, raidStore, clock, playerStores,
     flushPresence() { return presence.flush(clock()); },
     /** Every recorded defender notice (tests and diagnostics). */
     notices: () => notices.all(),
+    /**
+     * Read-only guild summary for GET /me: { name, members, online } when accountId is a member, null when it is not
+     * (or there is no guild), undefined when guild.json is not loaded (the caller then omits the key). online counts
+     * members presence saw within ONLINE_WINDOW_MS. Settles no build or raid, touches no presence, marks no notice read.
+     */
+    membershipOf(accountId) {
+      if (unavailableReason !== null) return undefined;
+      const id = R.accountIdText(accountId);
+      if (!guild || id === "" || !G.member(guild, id)) return null;
+      const now = clock();
+      const online = guild.members.filter((m) => {
+        const p = presence.get(m.id);
+        return p !== undefined && p.lastActiveUnixMs > 0 && now - Math.min(p.lastActiveUnixMs, now) < ONLINE_WINDOW_MS;
+      }).length;
+      return { name: guild.name, members: guild.members.length, online };
+    },
     /** Records activity from another service (research.mjs: "researching Field Drills") for a guild member. */
     noteActivity(actorId, action) { touch(actorId, action, clock()); },
 
