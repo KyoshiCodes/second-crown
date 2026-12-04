@@ -1547,7 +1547,8 @@ public partial class ShellCheck : Node
             presence.Text == "Board presence: " + shell.Board.PresenceLine && presence.Text != "Board presence: not checked yet" &&
             HomeLink()?.TooltipText.Contains("Board presence: " + shell.Board.PresenceLine, StringComparison.Ordinal) == true &&
             shell.FindChild("BoardCount", recursive: true, owned: false) is Label boardCount &&
-            boardCount.Text == "Board count: " + shell.Board.CountLine && boardCount.Text != "Board count: not checked yet" &&
+            boardCount.Visible && boardCount.Text == "Board count: " + shell.Board.CountLine &&
+            boardCount.Text != "Board count: not checked yet" &&
             HomeLink()?.TooltipText.Contains("Board count: " + shell.Board.CountLine, StringComparison.Ordinal) == true &&
             shell.Map.ConfirmedAtMs == mapConfirmed && line.Text == latestLine && CardsUnchanged() && StatusLines(MapPanel.StatusPreview),
             "a confirmed GET /board reply moves Board presence (Map and Home tooltip) and leaves the Map check alone");
@@ -1575,16 +1576,17 @@ public partial class ShellCheck : Node
             !bg.Apply(Board(bnow, null, ApiOutcome.Unavailable, 0), bme) && !bg.Apply(Board(bnow, null, ApiOutcome.Refused, 403), bme) &&
             !bg.HasView, "undated, unavailable and refused board replies never move Board presence");
         Expect(bg.Apply(Board(bnow, new JsonObject { ["ok"] = true }), bme) && bg.HasView && !bg.Known &&
-            bg.PresenceLine == BoardView.NotAvailable && bg.CountLine == BoardView.NoRealms, "a reply with no board data shows Board presence not available yet");
+            bg.PresenceLine == BoardView.NotAvailable && bg.CountLine == BoardView.NotAvailable, "a reply with no board data shows Not available from the server yet");
         Expect(bg.Apply(Board(bnow + 1, Rows(Row("a", 9), Row(bme, 7), Row("c", 1))), bme) && bg.OnBoard &&
             bg.PresenceLine == "Rank 2 of 3 on the board · 7 prestige" && bg.CountLine == "3 realms on the board", "a listed account shows its rank and prestige");
         Expect(bg.Apply(Board(bnow + 2, Rows(Row("a", 9))), bme) && bg.Known && !bg.OnBoard &&
             bg.PresenceLine == "Not on the board yet · 1 realm listed" && bg.CountLine == "1 realm on the board", "an unlisted account shows the board size");
         Expect(bg.Apply(Board(bnow + 5, Rows()), bme) && bg.Known && !bg.OnBoard &&
-            bg.PresenceLine == "Not on the board yet · no realms listed yet" && bg.CountLine == BoardView.NoRealms, "an empty board says no realms listed yet");
+            bg.PresenceLine == "Not on the board yet · no realms listed yet" && bg.CountLine == BoardView.NoRealms, "an empty board says no realms on the board yet");
         Expect(bg.Apply(Board(bnow + 3, Rows(Row(bme, 1), new JsonObject { ["name"] = "no id" })), bme) &&
-            bg.PresenceLine == BoardView.NotAvailable &&
-            bg.Apply(Board(bnow + 4, null, ApiOutcome.Refused, 404), bme) && bg.PresenceLine == BoardView.NotAvailable,
+            bg.PresenceLine == BoardView.NotAvailable && bg.CountLine == BoardView.NotAvailable &&
+            bg.Apply(Board(bnow + 4, null, ApiOutcome.Refused, 404), bme) &&
+            bg.PresenceLine == BoardView.NotAvailable && bg.CountLine == BoardView.NotAvailable,
             "an unreadable board or a server without /board falls back to not available yet");
         Expect(shell.View.ConfirmedAtMs == research && shell.Character.ConfirmedAtMs == character && shell.Combat.ConfirmedAtMs == combat &&
             shell.Skills.ConfirmedAtMs == skills && shell.Guild.ConfirmedAtMs == guild && shell.Quests.ConfirmedAtMs == quests &&
@@ -2764,7 +2766,7 @@ public partial class ShellCheck : Node
                 a => a.Board());
             Expect(boardHtml.Outcome == ApiOutcome.Refused && boardHtml.ServerDateMs > 0 &&
                 boardGate.Apply(boardHtml, "id-1") && boardGate.HasView && !boardGate.Known &&
-                boardGate.PresenceLine == BoardView.NotAvailable && boardGate.CountLine == BoardView.NoRealms,
+                boardGate.PresenceLine == BoardView.NotAvailable && boardGate.CountLine == BoardView.NotAvailable,
                 "dated HTML reply on GET /board confirms Not available from the server yet");
         }
         finally

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-04 — Godot shell shared board presence count polish
+
+- **Fallback & wording.** `BoardView.NoRealms` now reads **No realms on the board yet** for a confirmed empty board (`Known && Total == 0`), while missing, unreadable, `404`, or HTML board replies (`!Known`) now return `BoardView.NotAvailable` (**Not available from the server yet**) instead of claiming zero realms. `MapPanel`'s `BoardPresenceInset` tooltip clarifies that both Board presence and Board count update together from the same single read-only `GET /board` reply.
+- **Safety.** Preserved dated confirmation, outage retention, and login Bearer token identity; no `packages/*`, `server/`, `godot/buildings/`, or `godot/core/` code changed.
+- **Checks.** `dotnet build godot/shell/SecondCrownShell.csproj` passed (0 warnings, 0 errors). Godot 4.7.2 `SHELL CHECK ok 1024/1024` against a fresh local Node server on port 8794 (0 errors in server log), verifying `BoardCount` visibility, `BoardPresenceInset` contrast (`9.4:1` Day, `10.4:1` Snowy night), and the split empty vs unavailable `CountLine` gates. `npm run test:server` (222 passed, 1 skipped) and live read-only `GET /` (`200`) / `GET /board` (`200`) passed.
+
 ## 2026-12-04 — Godot shell shared board presence count
 
 - **Count.** Map's `BoardPresenceInset` gains a second line, `BoardCount` (`BoardView.CountLine`): **Board count: 7 realms on the board** (singular **1 realm**). A missing or empty board list reads **Board count: No realms listed yet** (`BoardView.NoRealms`); before any read, **not checked yet**. Home's **Multiplayer** tooltip adds a `Board count:` line under `Board presence:`.

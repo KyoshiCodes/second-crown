@@ -134,10 +134,11 @@ holds `GuildPresenceInset` to at least 7:1 contrast in both **Day** and **Snowy 
 
 Under the presence row, the **shared board presence count** (label `BoardCount`, text from `BoardView.CountLine`) reads
 **Board count: N realms on the board** (**1 realm** when singular). It reads the same confirmed `GET /board` reply as
-the presence line, so it sends no request of its own and moves at the same moment. Before a read it says
-**not checked yet**; when the reply has no `board` array, an empty one, an unreadable row, or the server has no
-`/board` route, it says **No realms listed yet** and the rest of the panel is unchanged. Home's tooltip adds a
-`Board count:` line.
+the presence line, so it sends no request of its own and moves at the same moment (the inset tooltip notes that both
+update together only after a confirmed reply). Before a read it says **not checked yet**; a confirmed empty board
+(`{ "board": [] }`) says **No realms on the board yet**; and when the reply has no `board` array, an unreadable row,
+or the server has no `/board` route, it says **Not available from the server yet** so missing data is never mistaken
+for an empty board. Home's tooltip adds a `Board count:` line.
 
 - **Route:** the existing read-only `GET /board`, sent with the login token (`Authorization: Bearer`) when you press
   **Check board** (`AppShell.RefreshBoard`). The server builds the top-50 standings from saves and changes nothing.

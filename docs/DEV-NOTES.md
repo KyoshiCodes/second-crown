@@ -1,3 +1,9 @@
+## 2026-12-04 — Shell shared board presence count polish
+
+- **`BoardView.cs`.** Updated `NoRealms` to `"No realms on the board yet"` and split `CountLine` so `!Known` returns `NotAvailable` (`"Not available from the server yet"`) while `Known && Total == 0` returns `NoRealms`.
+- **`MapPanel.cs`.** Updated `BoardPresenceInset.TooltipText` so both pre-check and confirmed states note that Board presence and Board count update together from the same read-only `GET /board` reply.
+- **`ShellCheck.cs`.** Updated the `!Known` `CountLine` unit and loopback HTML assertions to expect `BoardView.NotAvailable` (keeping `BoardView.NoRealms` for confirmed empty `Rows()`) and asserted `boardCount.Visible` after confirmed `Check board`. `SHELL CHECK ok 1024/1024` on port 8794 (0 errors in server log).
+
 ## 2026-12-04 — Shell shared board presence count
 
 - **`BoardView.cs`.** New `CountLine` (and `NoRealms` constant): `!HasView` → `"not checked yet"`; `!Known || Total == 0` → `"No realms listed yet"`; else `"{Total} realm(s) on the board"`. Derived from the state `Apply` already sets, so it shares the presence line's dated-reply gate.

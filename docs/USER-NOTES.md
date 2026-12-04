@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Clearer Board count fallback (Godot client)
+
+- On **Map**, **Board count** now reads **No realms on the board yet** when the server's standings board is genuinely empty, and **Not available from the server yet** when the server does not share board data.
+- Both **Board presence** and **Board count** update together from the same **Check board** check and keep your last confirmed count during an outage.
+
 ## 2026-12-04 — Board count on the Map page (Godot client)
 
 - Under **Board presence** on **Map** there is now a **Board count** line, for example **Board count: 7 realms on the board**. It also appears when you hover the **Multiplayer** chip on **Home**.

@@ -19,7 +19,8 @@ namespace SecondCrownShell;
 /// moves only after a dated server reply; a server with no board data shows "Board presence not available yet" and the
 /// rest of the panel is untouched. Refresh map never calls /board. Under the presence line, the shared board presence
 /// count (<c>BoardCount</c>, <see cref="BoardView.CountLine"/>) reads the same confirmed reply: "7 realms on the board",
-/// or "No realms listed yet" when the list is missing or empty. It sends no request of its own.
+/// "No realms on the board yet" when empty, or "Not available from the server yet" when board data is missing or
+/// unreadable. It sends no request of its own.
 /// </summary>
 public partial class MapPanel : ShellPanel
 {
@@ -238,9 +239,9 @@ public partial class MapPanel : ShellPanel
         _boardDot.Color = !b.HasView || !b.Known ? Waiting : b.OnBoard ? ShellTheme.Good : ShellTheme.DeepGold;
         var lastBoard = Shell.LastBoardRead;
         string tip = Shell.BoardRefreshing ? "Checking the board with the server…"
-            : !b.HasView ? "Press Check board to read your place on the standings board via read-only GET /board (login token)."
+            : !b.HasView ? "Press Check board to read your place and the shared board count via read-only GET /board (login token)."
             : !b.Known ? $"Confirmed at {ShellTheme.Clock(b.ConfirmedAtMs)} via read-only GET /board. This server does not share board presence yet."
-            : $"Confirmed at {ShellTheme.Clock(b.ConfirmedAtMs)} via read-only GET /board (login token). Updates only after the server confirms a reply.";
+            : $"Confirmed at {ShellTheme.Clock(b.ConfirmedAtMs)} via read-only GET /board (login token). Board presence and count update together only after a confirmed reply.";
         if (!Shell.BoardRefreshing && lastBoard is { IsOk: false } && lastBoard.Outcome != ApiOutcome.Refused)
             tip += $"\nLast check unavailable: {lastBoard.Message}" + (b.HasView ? " Showing the last confirmed board presence." : "");
         _boardInset.TooltipText = tip;
