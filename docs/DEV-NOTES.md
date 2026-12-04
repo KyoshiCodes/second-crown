@@ -1,3 +1,10 @@
+## 2026-12-04 — Shell Multiplayer readiness checklist
+
+- **`MultiplayerReadiness.cs`** (new). Static class: `Item(Id, Title, Ready, Detail)` record struct with `Status`, the `Items` array (ids `server`, `identity`, `status`, `board`, `banner`, `guild`, `roster`, `discord`), `ReadyCount`, `Summary`, `Note`. No Godot nodes, no `ShellApi`, no `ServerView`. Flip `Ready` in the same change that ships the server piece.
+- **`SettingsPanel.cs`.** Cards now live in a `SettingsScroll` → `Column(12)` page (same pattern as Guild/Map). New `BuildReadiness(page)` adds the `MultiplayerReadiness` card: `ReadinessNote`, a `Chip` `ReadinessInset` with one `RowBox` per item (`ReadinessDot_{id}` Good/Warn swatch, `ReadinessTitle_{id}`, `ReadinessStatus_{id}` with `Good`/`Warn` variation, tooltip `Title: Status.\nDetail`) and `ReadinessSummary`. Built once in `Build()`; `OnViewChanged` does not touch it.
+- **`ShellCheck.cs`.** New `ExpectReadiness(screen, where)` asserts every row's title/status/variation/dot colour/tooltip against `Items`, the required ids and their Ready flags, the note and summary; called on open (plus a zero-request assert), after a confirmed `GET /me` and after an outage. The Settings backdrop pass scrolls `SettingsScroll` to the card, captures `shell_settings_readiness_{style}.png`, measures the card and inset, then scrolls back and recaptures `shell_settings_{style}.png`. `SHELL CHECK ok 1036/1036` on port 8793.
+- **Next server changes** are documented only (README *Next server changes for multiplayer*); nothing under `server/` changed.
+
 ## 2026-12-04 — Shell shared board presence count polish
 
 - **`BoardView.cs`.** Updated `NoRealms` to `"No realms on the board yet"` and split `CountLine` so `!Known` returns `NotAvailable` (`"Not available from the server yet"`) while `Known && Total == 0` returns `NoRealms`.

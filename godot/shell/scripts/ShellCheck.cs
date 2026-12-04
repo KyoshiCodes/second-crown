@@ -1676,6 +1676,8 @@ public partial class ShellCheck : Node
         Expect(styleLine.Text == $"Account confirmed at {ShellTheme.Clock(shell.Settings.ConfirmedAtMs)}" &&
             styleRefresh.Text == "Check sign-in" && !styleRefresh.Disabled && !styleStatus.Visible,
             "the Style status line opens with the sign-in's confirmed check time");
+        ExpectReadiness(shell, "on open");
+        Expect(_app.Api.RequestsStarted == requests, "the Multiplayer readiness checklist sends no request");
 
         string signedInStyle = styleLine.Text;
         long signedInAt = shell.Settings.ConfirmedAtMs;
@@ -1724,6 +1726,7 @@ public partial class ShellCheck : Node
             !shell.Settings.FromSignIn && line.Text.EndsWith(" · after account check", StringComparison.Ordinal) &&
             styleLine.Text == $"Account confirmed at {ShellTheme.Clock(shell.Settings.ConfirmedAtMs)}",
             "a confirmed GET /me updates Settings' last confirmed sign-in");
+        ExpectReadiness(shell, "after a confirmed GET /me");
 
         long confirmed = shell.Settings.ConfirmedAtMs;
         string confirmedLine = line.Text;
@@ -1736,6 +1739,7 @@ public partial class ShellCheck : Node
             server.Text == _url && name.Text == _app.Session.Name &&
             shell.FindChild("SettingsReadStatus", recursive: true, owned: false) is Label { Visible: true } status &&
             status.Text.Contains("last confirmed sign-in time"), "outage keeps Settings' confirmed summary and explains why");
+        ExpectReadiness(shell, "after an outage");
         Click(shell, "Refresh");
         Expect(shell.SettingsRefreshing && shell.Settings.ConfirmedAtMs == confirmed, "footer Check sign-in waits for the server in Settings");
         await WaitForIdle(shell);
@@ -2340,6 +2344,20 @@ public partial class ShellCheck : Node
                     ExpectReadable(shell, "SettingsAccount", $"Settings account card ({style})");
                     ExpectReadable(shell, "SettingsStyle", $"Settings style card ({style})");
                     ExpectReadable(shell, "StyleStatusPanel", $"Settings confirmation row ({style})", inset: 5f);
+                    // The readiness card sits below the Style card: scroll to it before measuring.
+                    if (shell.FindChild("MultiplayerReadiness", recursive: true, owned: false) is Control readiness &&
+                        shell.FindChild("SettingsScroll", recursive: true, owned: false) is ScrollContainer settingsScroll)
+                    {
+                        settingsScroll.EnsureControlVisible(readiness);
+                        await Frames();
+                        await Shot($"settings_readiness_{style}");
+                        ExpectReadable(shell, "MultiplayerReadiness", $"Multiplayer readiness card ({style})");
+                        ExpectReadable(shell, "ReadinessInset", $"Multiplayer readiness checklist ({style})", inset: 4f);
+                        settingsScroll.ScrollVertical = 0;
+                        await Frames();
+                        await Shot($"settings_{style}");
+                    }
+                    else Expect(false, $"Multiplayer readiness card ({style}): no rendered panel to measure");
                     ExpectReadableButtons(shell, $"Settings ({style})");
                     await ExpectMotionCadence($"Settings ({style})", outdoorSnow: false);
                     Expect(StyleSelected(shell, mode), $"Settings highlights only the {style} style");
@@ -2507,6 +2525,34 @@ public partial class ShellCheck : Node
         var dim = screen.GetThemeColor("font_color", "Dim");
         float ratio = (Luminance(dim) + 0.05f) / (worstBg + 0.05f);
         Expect(worstBg > 0f && ratio >= 7f, $"{what}: sampled panel contrast {ratio:0.0}:1");
+    }
+
+    /// <summary>
+    /// The Multiplayer readiness checklist is fixed: one row per <see cref="MultiplayerReadiness.Items"/> entry, in order,
+    /// with the same title, status, colour and tooltip whatever the server replied, and the required pieces present.
+    /// </summary>
+    private void ExpectReadiness(Control screen, string where)
+    {
+        var card = screen.FindChild("MultiplayerReadiness", recursive: true, owned: false) as Control;
+        bool rows = card is { Visible: true } && MultiplayerReadiness.Items.Length >= 5;
+        foreach (var item in MultiplayerReadiness.Items)
+        {
+            var row = card?.FindChild("Readiness_" + item.Id, recursive: true, owned: false) as Control;
+            var title = row?.FindChild("ReadinessTitle_" + item.Id, recursive: true, owned: false) as Label;
+            var status = row?.FindChild("ReadinessStatus_" + item.Id, recursive: true, owned: false) as Label;
+            var dot = row?.FindChild("ReadinessDot_" + item.Id, recursive: true, owned: false) as ColorRect;
+            rows &= row is { Visible: true } && title?.Text == item.Title && status?.Text == item.Status &&
+                status.ThemeTypeVariation == (item.Ready ? "Good" : "Warn") &&
+                dot?.Color == (item.Ready ? ShellTheme.Good : ShellTheme.Warn) &&
+                row.TooltipText.Contains(item.Detail, StringComparison.Ordinal);
+        }
+        bool Has(string id, bool ready) => MultiplayerReadiness.Items.Any(i => i.Id == id && i.Ready == ready);
+        Expect(rows && Has("server", true) && Has("status", true) && Has("guild", false) && Has("board", true) &&
+            Has("banner", true) && Has("identity", true) &&
+            card.FindChild("ReadinessSummary", recursive: true, owned: false) is Label { Text: var summary } &&
+            summary == MultiplayerReadiness.Summary &&
+            card.FindChild("ReadinessNote", recursive: true, owned: false) is Label { Text: MultiplayerReadiness.Note },
+            $"Multiplayer readiness checklist ({where}) lists every piece with its fixed Ready / Needs server change status");
     }
 
     /// <summary>The banner is fixed text: same headline, body and old-client note before sign-in and after server replies.</summary>

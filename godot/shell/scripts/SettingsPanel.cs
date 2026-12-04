@@ -8,6 +8,7 @@ namespace SecondCrownShell;
 /// replaced only by a confirmed read-only <c>GET /me</c> with the login token. Log out asks before forgetting the token.
 /// The Style card marks the local selection on its button. Its account status displays only
 /// <see cref="SettingsView.ConfirmedAtMs"/>. Pending and failed reads are explained separately.
+/// Below them, a fixed Multiplayer readiness checklist (<see cref="MultiplayerReadiness"/>) that never reads a reply.
 /// </summary>
 public partial class SettingsPanel : ShellPanel
 {
@@ -18,10 +19,16 @@ public partial class SettingsPanel : ShellPanel
 
     protected override void Build()
     {
+        var scroll = new ScrollContainer { Name = "SettingsScroll", SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        AddChild(scroll);
+        var page = ShellTheme.Column(12);
+        page.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        scroll.AddChild(page);
+
         var (accountCard, account) = Card("Account");
         accountCard.Name = "SettingsAccount";
         accountCard.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-        AddChild(accountCard);
+        page.AddChild(accountCard);
         var grid = new GridContainer { Columns = 2 };
         grid.AddThemeConstantOverride("h_separation", 18);
         grid.AddThemeConstantOverride("v_separation", 6);
@@ -71,7 +78,7 @@ public partial class SettingsPanel : ShellPanel
         var (styleCard, style) = Card("Style");
         styleCard.Name = "SettingsStyle";
         styleCard.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-        AddChild(styleCard);
+        page.AddChild(styleCard);
         var row = ShellTheme.RowBox(8);
         var group = new ButtonGroup();
         _day = ShellTheme.Btn("Day", () => Shell.App.SetMode(ShellMode.Day), "StyleChoice");
@@ -106,6 +113,58 @@ public partial class SettingsPanel : ShellPanel
         _styleStatus = ShellTheme.Text("", "Bad", wrap: true);
         _styleStatus.Name = "StyleReadStatus";
         style.AddChild(_styleStatus);
+
+        BuildReadiness(page);
+    }
+
+    /// <summary>
+    /// The fixed Multiplayer readiness card (<see cref="MultiplayerReadiness"/>): one row per piece, marked Ready or
+    /// Needs server change. Built once from constants; it never reads <see cref="Shell"/> state or a server reply.
+    /// </summary>
+    private static void BuildReadiness(Container page)
+    {
+        var (card, body) = Card("Multiplayer readiness");
+        card.Name = "MultiplayerReadiness";
+        card.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        page.AddChild(card);
+        var note = ShellTheme.Text(MultiplayerReadiness.Note, "Dim", wrap: true);
+        note.Name = "ReadinessNote";
+        body.AddChild(note);
+
+        var inset = new PanelContainer { Name = "ReadinessInset", ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Pass };
+        body.AddChild(inset);
+        var list = ShellTheme.Column(6);
+        list.MouseFilter = MouseFilterEnum.Ignore;
+        inset.AddChild(list);
+        foreach (var item in MultiplayerReadiness.Items)
+        {
+            var row = ShellTheme.RowBox(10);
+            row.Name = "Readiness_" + item.Id;
+            row.MouseFilter = MouseFilterEnum.Pass;
+            row.TooltipText = $"{item.Title}: {item.Status}.\n{item.Detail}";
+            var dot = ShellTheme.Swatch(item.Ready ? ShellTheme.Good : ShellTheme.Warn, 8f);
+            dot.Name = "ReadinessDot_" + item.Id;
+            dot.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            dot.MouseFilter = MouseFilterEnum.Ignore;
+            row.AddChild(dot);
+            var title = ShellTheme.Text(item.Title);
+            title.Name = "ReadinessTitle_" + item.Id;
+            title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            title.MouseFilter = MouseFilterEnum.Ignore;
+            row.AddChild(title);
+            var status = ShellTheme.Text(item.Status, item.Ready ? "Good" : "Warn");
+            status.Name = "ReadinessStatus_" + item.Id;
+            status.HorizontalAlignment = HorizontalAlignment.Right;
+            status.MouseFilter = MouseFilterEnum.Ignore;
+            row.AddChild(status);
+            list.AddChild(row);
+        }
+
+        var summary = ShellTheme.Text(MultiplayerReadiness.Summary, "Dim", wrap: true);
+        summary.Name = "ReadinessSummary";
+        summary.TooltipText = "The server changes still needed are listed in godot/shell/README.md (Next server changes for multiplayer).";
+        summary.MouseFilter = MouseFilterEnum.Pass;
+        body.AddChild(summary);
     }
 
     public override void OnShown()

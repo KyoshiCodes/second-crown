@@ -213,6 +213,55 @@ used on the same account at the same time. Nothing in `packages/app`, `packages/
 6. **A switch-over plan.** Announce a date, keep the old web client reachable for a grace period, then retire it in a
    separate, owner-approved change. Until then the banner keeps pointing players to it.
 
+## Multiplayer readiness checklist
+
+**Settings** ends with a **Multiplayer readiness** card (`MultiplayerReadiness` card, `ReadinessInset` dark chip; rows
+`Readiness_{id}` with `ReadinessDot_{id}`, `ReadinessTitle_{id}`, `ReadinessStatus_{id}`; text from
+`MultiplayerReadiness.cs`). Settings now scrolls (`SettingsScroll`) so the card fits at 1280×720. Each row is marked
+**Ready** (green) or **Needs server change** (amber); hover a row for what it means.
+
+| Piece | Status | Why |
+| --- | --- | --- |
+| Server URL switching | **Ready** | Local / Live / Custom on sign-in, `--server=`, `SC_SHELL_SERVER`; tokens stay scoped to one server. |
+| Login token identity | **Ready** | Every call except `POST /guest` sends `Authorization: Bearer`; the token decides the account. |
+| Multiplayer status line | **Ready** | Home's **Multiplayer** chip; moves only after a confirmed reply. |
+| Board presence + count | **Ready** | Map **Check board** reads the live `GET /board` and matches your row by the token-confirmed account id. |
+| New client banner | **Ready** | Fixed text and **Open old client** on sign-in and Home. |
+| Guild presence indicator | **Needs server change** | The shell reads an optional `guild` key on `GET /me`; the server does not send one yet. |
+| Guild roster | **Needs server change** | Needs a safe read-only guild route (`POST /api/guild/fetch` has side effects). |
+| Discord sign-in | **Needs server change** | Needs a way for `/auth/discord` to hand a login token to the desktop client. |
+
+Under the list: **5 of 8 ready · 3 need a server change**. The checklist is a fixed view of this build: it is built
+once from constants, never reads a server reply, never sends a request and never changes game data. The self-check
+asserts every row, status, colour and tooltip on open, after a confirmed `GET /me` and after an outage (unchanged each
+time), that opening Settings sends no request, and the card contrast (`7.6:1` Day / `8.3:1` Snowy night card,
+`9.4:1` / `10.4:1` checklist inset). Update `MultiplayerReadiness.Items` in the same change that ships a server piece.
+
+## Next server changes for multiplayer
+
+Documentation only: no server code is part of this slice. Each change below is small, keeps the token as the only
+identity, and moves a **Needs server change** row towards **Ready**. Items 1 and 4 need no shell change; items 2, 3
+and 5 then need a small shell slice of their own.
+
+1. **Add `guild` to `GET /me`** (`server/index.mjs`, the `/me` handler). Read the caller's guild from the guild store
+   without settling anything and add `"guild": null` (not in a guild) or `"guild": { "name", "members", "online" }`.
+   `online` must be ≤ `members`. The shell's `GuildView` already parses exactly this shape; no shell change needed.
+2. **A safe read-only guild route** for the roster, for example `GET /guild` with `Authorization: Bearer`, returning
+   `{ name, members: [{ id, name, rank, online }] }` for the token's guild. It must not call the code paths
+   `POST /api/guild/fetch` uses to settle builds, settle raids or mark notices read. `401` without a valid token.
+   The shell then replaces Guild's roster preview (a small shell slice).
+3. **Desktop Discord sign-in.** Let `/auth/discord` finish with a login token the desktop client can collect, for
+   example a short-lived one-time code shown on the callback page that the shell exchanges at a new `POST /auth/code`.
+   The shell then adds a **Sign in with Discord** button (shell slice).
+4. **Online counts from presence.** Derive `online` for item 1 from the existing `presence.json` (`/api/guild/presence`
+   reports) with a fixed freshness window, so the number means the same thing on web and Godot.
+5. **Your own rank past the top 50** (optional). `GET /board` lists only the top 50; adding a `you: { rank, prestige }`
+   field for the token's account (when a token is sent) lets Board presence show a rank for everyone (`BoardView`
+   would then read `you`).
+
+Until then the shell shows **Not available from the server yet** for the guild pieces and keeps working against
+today's server unchanged.
+
 ## Live server endpoints the shell uses
 
 All read-only except the two Research actions and guest creation. No new server code: these are routes
@@ -682,6 +731,8 @@ style switch and navigation to Home during a retry, and other panel confirmation
 brings each location card into view and measures the card, features inset, icon marks and accents, outage feedback
 and redraw cap in both styles. For Settings it checks the initial
 summary, confirmed refresh, outage retention and recovery, and a locally saved style switch during a pending check.
+It checks that the fixed **Multiplayer readiness** checklist is identical on open, after a confirmed `GET /me` and
+after an outage, sends no request, and scrolls to it to measure the card and checklist inset in both styles.
 It measures the active-style controls and confirmation row in both styles and covers both Log out entry points,
 keyboard cancellation, saved-session clearing and the backdrop redraw cap. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It builds five sample ledger cards (listing,

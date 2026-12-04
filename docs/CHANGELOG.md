@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-04 — Godot shell Multiplayer readiness checklist
+
+- **Checklist.** **Settings** gains a **Multiplayer readiness** card (`MultiplayerReadiness` card, `ReadinessInset` chip, rows `Readiness_{id}`) from the new `MultiplayerReadiness.cs`. **Ready** (green): Server URL switching, Login token identity, Multiplayer status line, Board presence + count, New client banner. **Needs server change** (amber): Guild presence indicator, Guild roster, Discord sign-in. Summary **5 of 8 ready · 3 need a server change**; each row's tooltip explains why. Settings now scrolls (`SettingsScroll`) so the card fits at 1280×720.
+- **Static.** Built once from constants: it never reads a server reply, sends no request and changes no game data. Every other panel still updates only after a confirmed server reply; identity is still only the login token.
+- **Docs.** `godot/shell/README.md` and `docs/obsidian/08 Godot prototype.md` add *Multiplayer readiness checklist* and *Next server changes for multiplayer* (`guild` on `GET /me`; safe read-only guild route; desktop Discord sign-in; `online` from `presence.json`; optional own rank on `GET /board`). No server code added.
+- **Safety.** No `server/`, `packages/*`, `godot/buildings/` or `godot/core/` code changed; the web client and the Godot prototype are untouched.
+- **Checks.** `dotnet build godot/shell/SecondCrownShell.csproj` (0 warnings, 0 errors). Godot 4.7.2 `SHELL CHECK ok 1036/1036` against a fresh local Node server on port 8793 (0 errors in server log): checklist identical on open, after a confirmed `GET /me` and after an outage; no request on open; contrast `7.6:1` Day / `8.3:1` Snowy night card, `9.4:1` / `10.4:1` inset.
+
 ## 2026-12-04 — Godot shell shared board presence count polish
 
 - **Fallback & wording.** `BoardView.NoRealms` now reads **No realms on the board yet** for a confirmed empty board (`Known && Total == 0`), while missing, unreadable, `404`, or HTML board replies (`!Known`) now return `BoardView.NotAvailable` (**Not available from the server yet**) instead of claiming zero realms. `MapPanel`'s `BoardPresenceInset` tooltip clarifies that both Board presence and Board count update together from the same single read-only `GET /board` reply.

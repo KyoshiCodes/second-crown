@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Multiplayer readiness checklist (Godot client)
+
+- **Settings** now has a **Multiplayer readiness** card at the bottom (scroll down). It lists the multiplayer pieces in the new client and marks each **Ready** or **Needs server change**.
+- Ready today: switching between Local and Live servers, signing in with your login token, the Multiplayer status line on Home, Board presence and Board count on Map, and the New client banner.
+- Still waiting on the server: Guild presence, the guild member list, and Discord sign-in.
+- The list is fixed for this version of the client. It does not send anything to the server and does not change your game.
+
 ## 2026-12-04 — Clearer Board count fallback (Godot client)
 
 - On **Map**, **Board count** now reads **No realms on the board yet** when the server's standings board is genuinely empty, and **Not available from the server yet** when the server does not share board data.
