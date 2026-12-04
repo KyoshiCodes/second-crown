@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-04 — Godot shell New client banner & transition notes
+
+- **Banner.** New `NewClientBanner` (`Chip`) under the title on the sign-in card and at the top of Home: **New Second Crown client**, *This is the new Second Crown client, getting ready to replace the old web client.*, *The old web client is still available for now: open http://129.153.17.72:8787/ in a web browser.*, and an **Open old client** button (`OS.ShellOpen`). Fixed text; no request, no server-reply dependency, no game data touched.
+- **Transition notes.** *Replacing the old client* section in `godot/shell/README.md` and `docs/obsidian/08 Godot prototype.md`: current state and the six things still needed before the old web client can be removed.
+- **Safety.** Game data still changes only after a confirmed server reply (no change to `ServerView`, `ServerLink`, `ShellApi` or any panel's confirmation path). No `packages/*`, `server/`, `godot/buildings/` or `godot/core/` code changed.
+- **Checks.** `dotnet build godot/shell/SecondCrownShell.csproj` passed (0 errors). Godot 4.7.2 `SHELL CHECK ok 1022/1022` against a fresh local Node server on port 8797 (0 errors in server log), including banner contrast (`9.4:1` Day, `10.4:1` Snowy night) on sign-in and Home and unchanged banner text after confirmed replies.
+
 ## 2026-12-04 — Godot shell Board presence indicator polish
 
 - **Wording & fallback.** `BoardView.NotAvailable` now reads **Not available from the server yet** (avoiding `"Board presence: Board presence…"`) and empty boards read **Not on the board yet · no realms listed yet**.

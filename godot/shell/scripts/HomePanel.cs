@@ -11,7 +11,8 @@ namespace SecondCrownShell;
 /// research at a glance and the account. "Refresh stores" (here and in the bottom bar) runs POST /api/research/fetch
 /// with the login token as the Bearer identity: a read-only call whose reply carries the server's store copy. The
 /// cards are drawn only from the confirmed <see cref="ServerView"/>, so a pending, refused or failed read leaves them
-/// as they were. The delta compares the two latest confirmed store snapshots, including Research replies.
+/// as they were. The delta compares the two latest confirmed store snapshots, including Research replies. A fixed
+/// <see cref="NewClientBanner"/> sits at the top of the page.
 /// </summary>
 public partial class HomePanel : ShellPanel
 {
@@ -46,6 +47,9 @@ public partial class HomePanel : ShellPanel
         var page = ShellTheme.Column(12);
         page.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         scroll.AddChild(page);
+
+        // ---- the New client banner: fixed text, no server reply involved
+        page.AddChild(new NewClientBanner());
 
         // ---- the multiplayer status line: which server, live or local, and its last confirmed reply
         var link = new PanelContainer { Name = "ServerLink", ThemeTypeVariation = "Chip", SizeFlagsHorizontal = SizeFlags.ExpandFill };

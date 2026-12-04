@@ -1,3 +1,10 @@
+## 2026-12-04 — Shell New client banner & transition notes
+
+- **`NewClientBanner.cs`** (new). `PanelContainer` with `ThemeTypeVariation = "Chip"`, fixed `Headline` / `Body` / `OldClientNote` constants and `OldClientUrl = ShellServer.LiveUrl + "/"`. `Compact` (sign-in) puts **Open old client** under the text; Home puts it on the right. The button calls `OS.ShellOpen(OldClientUrl)` only; the banner holds no reference to `ServerView`, `ServerLink` or `ShellApi`.
+- **`LoginScreen.cs` / `HomePanel.cs`.** Add the banner under the title row and above the `ServerLink` chip respectively. No other behaviour changed.
+- **`ShellCheck.cs`.** `ExpectReadable(..., "NewClientBanner", inset: 4f)` on sign-in and Home in both styles, plus `ExpectNewClientBanner` (headline, old-client note containing `ShellServer.LiveUrl`, enabled button) before sign-in and after confirmed Home replies. `SHELL CHECK ok 1022/1022` on port 8797.
+- **Docs.** *Replacing the old client* checklist lives in `godot/shell/README.md`; Obsidian 08 summarises it.
+
 ## 2026-12-04 — Shell Board presence indicator polish
 
 - **`BoardView.cs`.** `NotAvailable` updated to `"Not available from the server yet"` and `PresenceLine` renders `"Not on the board yet · no realms listed yet"` when `Total == 0`.

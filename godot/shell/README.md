@@ -155,6 +155,44 @@ last confirmed board presence. A missing board never changes the rest of the pan
 `GET /board` answers HTTP 200 JSON with a `Date` header and `board` rows of
 `id, name, kind, motto, crest, prestige, wins, tick, buildings`.
 
+## New client banner
+
+`NewClientBanner.cs` is a fixed `Chip` inset shown under the title on the sign-in card and at the top of **Home**:
+
+- **New Second Crown client** (gold headline, `NewClientHeadline`)
+- *This is the new Second Crown client, getting ready to replace the old web client.* (`NewClientBody`)
+- *The old web client is still available for now: open http://129.153.17.72:8787/ in a web browser.* (`NewClientOldNote`)
+- **Open old client** (`NewClientOpenOld`) asks the operating system to open that address in a web browser
+  (`OS.ShellOpen`). On sign-in the button sits under the text; on Home it sits to the right.
+
+The text never changes with server replies, and the banner sends no request and touches no game data. Identity still
+comes only from the login token (`GET /me` / `POST /guest`). The self-check measures the banner at `9.4:1` (Day) and
+`10.4:1` (Snowy night) on both screens and checks the same headline and old-client note before sign-in and on Home
+after confirmed replies.
+
+## Replacing the old client
+
+**Where things stand (2026-12-04).** The old web client (`packages/app`, served by the live Node server at
+`http://129.153.17.72:8787/`) is still the full game: it runs `packages/sim` in the browser and saves with `PUT /save`.
+This shell is a separate Godot client that signs in to the same server with the same token, reads confirmed data
+(`GET /me`, `GET /board`, `GET /auction`, `POST /api/research/fetch`) and starts / claims research. Both clients can be
+used on the same account at the same time. Nothing in `packages/app`, `packages/sim`, `packages/render`, `server/`,
+`godot/buildings/` or `godot/core/` was changed for the banner.
+
+**Before the old web client can be removed:**
+
+1. **The game loop.** The shell has no hold simulation: buildings, workers, production ticks, offline progress and
+   prestige still exist only in the web client (`packages/sim`). The shell needs that loop (a C# port kept in step
+   with `packages/sim`, or another agreed approach) and must save in a format the server and the web client accept.
+2. **Discord sign-in.** The shell supports token and guest only. Discord-linked players need a way in that does not
+   involve copying a token from the web client.
+3. **Server routes for the preview panels.** Map, Events, Quests, Guild roster, Character stats, Skills and Combat
+   show previews until the server has read routes for them (see [Not done yet](#not-done-yet)).
+4. **Write actions.** Bank (enrol, list, buy, cancel), guild and raid actions are read-only or missing in the shell.
+5. **Distribution.** Players need a downloadable build (or a web export) and a page that says where to get it.
+6. **A switch-over plan.** Announce a date, keep the old web client reachable for a grace period, then retire it in a
+   separate, owner-approved change. Until then the banner keeps pointing players to it.
+
 ## Live server endpoints the shell uses
 
 All read-only except the two Research actions and guest creation. No new server code: these are routes

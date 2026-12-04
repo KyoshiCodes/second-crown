@@ -96,11 +96,14 @@ public partial class ShellCheck : Node
         Expect(_app.Backdrop.Scene == BackdropScene.Login && _app.Backdrop.Mode == ShellMode.Day, "login shows the dusk login scene");
         await Shot("login_day");
         ExpectReadable(login, "LoginCard", "sign-in (Day)");
+        ExpectReadable(login, "NewClientBanner", "New client banner on sign-in (Day)", inset: 4f);
+        ExpectNewClientBanner(login, "sign-in");
         ExpectReadableButtons(login, "Day");
         await CheckServerSetting(login);
         _app.ApplyMode(ShellMode.Night);
         await Shot("login_night");
         ExpectReadable(login, "LoginCard", "sign-in (Snowy night)");
+        ExpectReadable(login, "NewClientBanner", "New client banner on sign-in (Snowy night)", inset: 4f);
         ExpectReadableButtons(login, "Snowy night");
 
         var r = await login.SubmitToken("not-a-real-token");
@@ -207,6 +210,8 @@ public partial class ShellCheck : Node
         await Shot("home_day");
         ExpectReadable(shell, "Content", "Home (Day)");
         ExpectReadable(shell, "ServerLink", "multiplayer status line (Day)", inset: 4f);
+        ExpectReadable(shell, "NewClientBanner", "New client banner on Home (Day)", inset: 4f);
+        ExpectNewClientBanner(shell, "Home, after confirmed replies");
         ExpectReadable(shell, "ServerBadge", "server badge (Day)", inset: 4f);
         ExpectReadableResources(shell, "Day");
         ExpectReadableButtons(shell, "Home (Day)");
@@ -216,6 +221,7 @@ public partial class ShellCheck : Node
         await Shot("home_night");
         ExpectReadable(shell, "Content", "Home (Snowy night)");
         ExpectReadable(shell, "ServerLink", "multiplayer status line (Snowy night)", inset: 4f);
+        ExpectReadable(shell, "NewClientBanner", "New client banner on Home (Snowy night)", inset: 4f);
         ExpectReadable(shell, "ServerBadge", "server badge (Snowy night)", inset: 4f);
         ExpectReadableResources(shell, "Snowy night");
         ExpectReadableButtons(shell, "Home (Snowy night)");
@@ -2491,6 +2497,19 @@ public partial class ShellCheck : Node
         var dim = screen.GetThemeColor("font_color", "Dim");
         float ratio = (Luminance(dim) + 0.05f) / (worstBg + 0.05f);
         Expect(worstBg > 0f && ratio >= 7f, $"{what}: sampled panel contrast {ratio:0.0}:1");
+    }
+
+    /// <summary>The banner is fixed text: same headline and old-client note before sign-in and after server replies.</summary>
+    private void ExpectNewClientBanner(Control screen, string where)
+    {
+        var banner = screen.FindChild("NewClientBanner", recursive: true, owned: false) as NewClientBanner;
+        var head = banner?.FindChild("NewClientHeadline", recursive: true, owned: false) as Label;
+        var note = banner?.FindChild("NewClientOldNote", recursive: true, owned: false) as Label;
+        var open = banner?.FindChild("NewClientOpenOld", recursive: true, owned: false) as Button;
+        Expect(banner is { Visible: true } && head?.Text == NewClientBanner.Headline &&
+            note?.Text == NewClientBanner.OldClientNote && note.Text.Contains(ShellServer.LiveUrl) &&
+            open is { Disabled: false },
+            $"New client banner ({where}) names the new client and how to reach the old web client");
     }
 
     private void ExpectReadableButtons(Control screen, string style)

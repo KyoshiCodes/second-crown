@@ -10,7 +10,8 @@ namespace SecondCrownShell;
 /// Either way the shell keeps only the token; the server decides who it is. The address field has Local and Live
 /// presets (<see cref="ShellServer"/>) and a hint naming where the address came from.
 /// Errors name the cause: wrong token, server unavailable (no reply / timeout / 5xx / bad address), or a refusal
-/// such as the daily guest cap.
+/// such as the daily guest cap. A fixed <see cref="NewClientBanner"/> under the title says this is the new client and
+/// how to reach the old web client.
 /// </summary>
 public partial class LoginScreen : Control
 {
@@ -47,6 +48,7 @@ public partial class LoginScreen : Control
         titles.AddChild(ShellTheme.Text("Sign in to your hold", "Dim"));
         head.AddChild(titles);
         col.AddChild(head);
+        col.AddChild(new NewClientBanner { Compact = true });
         col.AddChild(new HSeparator());
 
         var serverGroup = ShellTheme.Column(5);

@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — "New client" banner (Godot client)
+
+- The sign-in screen and the **Home** page now show a **New Second Crown client** banner. The Godot client is getting ready to replace the old web client.
+- The old web client is still available for now: open **http://129.153.17.72:8787/** in a web browser, or press **Open old client** on the banner. Your account and token work in both.
+- The banner is information only. It does not change your stores or send anything to the server.
+
 ## 2026-12-04 — Clearer Board presence wording (Godot client)
 
 - When the server does not share board data yet, the **Board presence** line on **Map** now reads **Board presence: Not available from the server yet**.
