@@ -801,12 +801,12 @@ one hour behind New York wall time, but it never shows EDT under an EST label.
 EST · server time (default), UTC, This PC's time zone, US Eastern / Central / Mountain / Pacific, Brazil (São Paulo),
 UK (London), Central Europe (Berlin, Paris), India (Kolkata), Japan (Tokyo), Australia East (Sydney). Named zones follow
 daylight saving (looked up by IANA id, then Windows id, falling back to standard time). The choice is saved as
-`timeZone` in `user://shell_session.json`; a missing or unknown value means EST.
+`timeZone` in `user://shell_session.json`; a missing value means EST, and an unrecognized saved value falls back to EST with a short notice in **Settings → Clock**.
 
 ## Player controls
 
-Weather stays **system-controlled**: there is no player toggle for it. Settings will only ever add **volume**,
-**language** and **window mode** as player controls (none of those exist yet). The time zone above and the Day / Snowy
+Weather stays **system-controlled**: there is no player toggle for it. Player controls in Settings are limited to **volume**,
+**language**, and **window mode** (none of those exist yet). The time zone above and the Day / Snowy
 night style are display choices saved on this device.
 
 ## Error messages

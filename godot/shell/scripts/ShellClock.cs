@@ -65,12 +65,20 @@ public static class ClockZones
         new("australia-east", "Australia East (Sydney)", "AET", TimeSpan.FromHours(10), "Australia/Sydney", "AUS Eastern Standard Time"),
     };
 
+    /// <summary>Looks up <paramref name="id"/>, returning false (with EST) when it is blank or unknown.</summary>
+    public static bool TryGet(string id, out ClockZone zone)
+    {
+        foreach (var z in All)
+            if (string.Equals(z.Id, id, StringComparison.OrdinalIgnoreCase)) { zone = z; return true; }
+        zone = All[0];
+        return false;
+    }
+
     /// <summary>The zone with this id, or EST for an unknown or blank id.</summary>
     public static ClockZone Get(string id)
     {
-        foreach (var z in All)
-            if (string.Equals(z.Id, id, StringComparison.OrdinalIgnoreCase)) return z;
-        return All[0];
+        TryGet(id, out var zone);
+        return zone;
     }
 
     public static int IndexOf(string id) => Array.IndexOf(All, Get(id));

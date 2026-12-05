@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-05 — Hidden live IP & time-zone clock polish (Godot shell)
+
+- **Invalid saved time-zone fallback.** Added `ClockZones.TryGet` (`ShellClock.cs`) and `ShellSession.TimeZoneFallback` (`ShellSession.cs`): when `shell_session.json` contains an unrecognized non-blank `timeZone`, the shell falls back to EST and displays a short warning note in **Settings → Clock** (*"Your saved time zone wasn't recognized, so the clock fell back to EST (UTC−5). Pick a time zone above to save a new one."*), which clears as soon as a zone is selected (`ShellApp.SetTimeZone`).
+- **Self-check & docs.** Extended `ShellCheck.cs` to verify invalid saved `timeZone` fallback (`"Mars/Olympus"`) and `SettingsTimeZoneNote` warning/clear behavior, and explicitly documented that weather is system-controlled (no player toggle) and player controls are limited to volume, language, and window mode. `dotnet build` (0 warnings, 0 errors) and `SHELL CHECK ok 1144/1144` on port 8785 (0 server errors) passed; `packages/*`, `server/`, `godot/buildings/`, and `godot/core/` untouched.
+
 ## 2026-12-05 — Hidden live IP, time-zone clock (Godot shell)
 
 - **Live IP hidden from players.** New `ShellServer.FieldText` (`live` for the live address); `ShellServer.Describe` / `DescribeStart` now say *the live server (Oracle)* with no address. Top-bar badge tooltip uses `ServerLink.Tooltip(url, address: false)` (no address for any server). `ServerLink.Line` never prints the live address (local/custom still show theirs on Home). Welcome hint, hint tooltip (now `ServerLink.Meaning`) and Live/Local button tooltips carry no address. Sign-in **Live** fills `live`, the hint never previews the IP, and the Live tooltip reads *Use Live (Oracle), the shared playtest server*. Home's account line drops *Server: …* on Live. `NewClientBanner` note and button tooltip name **Live (Oracle)** instead of the URL. Discord's no-browser fallback copies the link to the clipboard on Live. Settings: the **Server** row is now **Address (developer info)** (dim), and **Connected to …** drops the address.

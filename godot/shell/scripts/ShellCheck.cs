@@ -3188,9 +3188,16 @@ public partial class ShellCheck : Node
             "clock zones: EST is a fixed UTC−5 in summer and across midnight, other zones convert, unknown ids and a fresh session fall back to EST");
         var probe = new ShellSession { FilePath = "user://shell_check_clock.json", TimeZone = "japan" };
         bool wrote = probe.Save();
-        string loaded = ShellSession.Load(probe.FilePath).TimeZone;
+        var loadedSession = ShellSession.Load(probe.FilePath);
+        string loaded = loadedSession.TimeZone;
+        bool validNoFallback = !loadedSession.TimeZoneFallback;
+        probe.TimeZone = "Mars/Olympus";
+        probe.Save();
+        var badZoneSession = ShellSession.Load(probe.FilePath);
         DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(probe.FilePath));
-        Expect(wrote && loaded == "japan", "the chosen time zone is saved in the session file and read back");
+        Expect(wrote && loaded == "japan" && validNoFallback &&
+            badZoneSession.TimeZone == ClockZones.EstId && badZoneSession.TimeZoneFallback,
+            "the chosen time zone is saved and read back; an invalid saved time zone falls back to EST with TimeZoneFallback");
 
         if (shell.FindChild("ShellClock", recursive: true, owned: false) is not ShellClock { Visible: true } clock || !clock.IsVisibleInTree())
         {
@@ -3219,13 +3226,22 @@ public partial class ShellCheck : Node
             Close(serverAt["Server time: ".Length..], ClockZones.ServerOffset) && tip.Contains(pacific.Name, StringComparison.Ordinal),
             $"hovering the clock shows EST server time ({serverAt})");
 
-        // Settings → Clock lists every zone and marks the saved one.
+        // Settings → Clock lists every zone, marks the saved one, and explains an invalid-zone fallback.
+        _app.Session.TimeZoneFallback = true;
+        shell.Open("settings");
+        await Frames();
+        var zoneNote = shell.FindChild("SettingsTimeZoneNote", recursive: true, owned: false) as Label;
+        Expect(zoneNote != null && zoneNote.Text.Contains("fell back to EST", StringComparison.Ordinal) &&
+            zoneNote.ThemeTypeVariation == "Warn",
+            "Settings → Clock shows a short fallback message when the saved time zone was invalid");
+        _app.SetTimeZone(pacific.Id);
         shell.Open("settings");
         await Frames();
         var picker = shell.FindChild("SettingsTimeZone", recursive: true, owned: false) as OptionButton;
         Expect(picker != null && picker.ItemCount == ClockZones.All.Length && picker.Selected == ClockZones.IndexOf(pacific.Id) &&
-            picker.GetItemText(0).StartsWith("EST", StringComparison.Ordinal),
-            "Settings → Clock lists the time zones (EST first) and marks the saved one");
+            picker.GetItemText(0).StartsWith("EST", StringComparison.Ordinal) &&
+            zoneNote != null && zoneNote.ThemeTypeVariation == "Dim" && !zoneNote.Text.Contains("fell back", StringComparison.Ordinal),
+            "Settings → Clock lists the time zones (EST first), marks the saved one, and clears the fallback note after selection");
         if (picker != null)
         {
             int utc = ClockZones.IndexOf(ClockZones.UtcId);

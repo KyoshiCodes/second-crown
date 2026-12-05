@@ -171,8 +171,17 @@ public partial class SettingsPanel : ShellPanel
         if (_zone == null) return;
         var zone = ClockZones.Get(Shell.App.Session.TimeZone);
         _zone.Select(ClockZones.IndexOf(zone.Id));
-        _zoneNote.Text = $"The top bar shows {zone.Name}. Server time is always EST (UTC−5): hover the clock to see it. " +
-            "Your choice is saved on this device.";
+        if (Shell.App.Session.TimeZoneFallback)
+        {
+            _zoneNote.ThemeTypeVariation = "Warn";
+            _zoneNote.Text = "Your saved time zone wasn't recognized, so the clock fell back to EST (UTC−5). Pick a time zone above to save a new one.";
+        }
+        else
+        {
+            _zoneNote.ThemeTypeVariation = "Dim";
+            _zoneNote.Text = $"The top bar shows {zone.Name}. Server time is always EST (UTC−5): hover the clock to see it. " +
+                "Your choice is saved on this device.";
+        }
     }
 
     /// <summary>The Server card: where this client points, and Local / Live / Custom to switch. Picking only previews;

@@ -1,3 +1,9 @@
+## 2026-12-05 — Shell: hidden live IP & time-zone clock polish
+
+- **Invalid saved time-zone fallback.** `ClockZones.TryGet(id, out zone)` distinguishes known vs unrecognized ids; `ShellSession.Load` sets in-memory `TimeZoneFallback = true` when a non-blank `timeZone` in `shell_session.json` is unknown (missing/blank stays silent EST for old session files). `SettingsPanel.UpdateClockCard` switches `SettingsTimeZoneNote` to `"Warn"` with a short EST fallback notice until `ShellApp.SetTimeZone` clears `TimeZoneFallback`.
+- **Player controls scope.** Weather is system-controlled (no player toggle); player controls are limited to volume, language, and window mode.
+- **Check.** Extended `ShellCheck` to verify `"Mars/Olympus"` fallback + `SettingsTimeZoneNote` warning and clear behavior. `dotnet build` (0 warnings, 0 errors) and `SHELL CHECK ok 1144/1144` on port 8785 (0 server errors) passed.
+
 ## 2026-12-05 — Shell: hidden live IP, time-zone clock
 
 - **One rule, applied at the helpers.** The live host must not reach a player-facing label or tooltip. `ShellServer.Describe` / `DescribeStart` (all error bodies, busy lines) return *the live server (Oracle)*; `ShellServer.FieldText(url)` gives `live` for the sign-in field (`Expand` maps it back, so `UseServer` and the saved session still hold the real URL). `ServerLink.Line(url, address)` omits the live address always and any address when `address: false` (top-bar badge). Local/custom addresses stay on Home and in errors because the player typed them or runs them (and the *Start it with node server/index.mjs* hint needs `localhost`). Settings keeps the address in the account grid, relabelled **Address (developer info)** with a `Dim` value.

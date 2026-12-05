@@ -159,6 +159,7 @@ public partial class ShellApp : Control
     public bool SetTimeZone(string id)
     {
         Session.TimeZone = ClockZones.Get(id).Id;
+        Session.TimeZoneFallback = false;
         bool saved = Session.Save();
         if (Screen is AppShell shell) shell.Clock?.Refresh();
         return saved;

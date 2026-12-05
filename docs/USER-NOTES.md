@@ -4,10 +4,10 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-05 — Pick your clock's time zone; server address tucked away (desktop client)
 
-- **Your time zone.** Open **Settings → Clock** and pick a time zone (EST, UTC, your PC's zone, US Eastern / Central / Mountain / Pacific, Brazil, UK, Central Europe, India, Japan or Australia East). The top-bar clock switches right away and remembers your choice. If you never pick one, it shows EST.
+- **Your time zone.** Open **Settings → Clock** and pick a time zone (EST, UTC, your PC's zone, US Eastern / Central / Mountain / Pacific, Brazil, UK, Central Europe, India, Japan, or Australia East). The top-bar clock switches right away and remembers your choice. If you never pick one (or if a saved zone isn't recognized), it falls back to EST.
 - **Server time on hover.** Hover the clock to see **server time** (always EST, UTC−5). Daily resets and server events happen on server time.
-- **Server address tucked away.** The desktop client now just says **Live (Oracle)** for the shared server everywhere: top bar, welcome screen, sign-in, Home and messages. Pressing **Live** on sign-in fills in `live`. The address only appears in **Settings**, marked *developer info*.
-- **Weather** is still controlled by the game, not a setting. The only player settings planned later are volume, language and window mode.
+- **Server address tucked away.** The desktop client now just says **Live (Oracle)** for the shared server everywhere: top bar, welcome screen, sign-in, Home, and messages. Pressing **Live** on sign-in fills in `live`. The address only appears in **Settings**, marked *developer info*.
+- **Weather** is system-controlled (no player toggle). Player controls are limited to volume, language, and window mode.
 
 ## 2026-12-05 — Stay signed in with Discord, a clock, clearer server name (desktop client)
 

@@ -27,6 +27,9 @@ public sealed class ShellSession
     /// <summary>The top-bar clock's zone id (<see cref="ClockZones"/>); EST until the player picks one.</summary>
     public string TimeZone { get; set; } = ClockZones.DefaultId;
 
+    /// <summary>True when <see cref="Load"/> saw an unrecognized non-blank <c>timeZone</c> and fell back to EST.</summary>
+    public bool TimeZoneFallback { get; set; }
+
     /// <summary>The address read from the session file, or null when there was no readable file.</summary>
     public string SavedUrl { get; private set; }
 
@@ -51,7 +54,10 @@ public sealed class ShellSession
             s.Name = ShellApi.Str(o, "name") ?? "";
             s.Kind = ShellApi.Str(o, "kind") ?? "";
             s.Night = o["night"] is JsonValue v && v.TryGetValue<bool>(out var n) && n;
-            s.TimeZone = ClockZones.Get(ShellApi.Str(o, "timeZone")).Id;
+            string rawZone = ShellApi.Str(o, "timeZone");
+            bool knownZone = string.IsNullOrWhiteSpace(rawZone) || ClockZones.TryGet(rawZone, out _);
+            s.TimeZone = ClockZones.Get(rawZone).Id;
+            s.TimeZoneFallback = !knownZone;
         }
         catch
         {
