@@ -1,8 +1,8 @@
 ## 2026-12-05 — Army card focus glow and shell icon
 
-- `UnitCard` imports `hud/army-unit-focus.css`. A pointer-transparent pseudo-element follows `:focus-visible` and animates only opacity. It keeps the existing focus outline and uses a steady glow under `prefers-reduced-motion`.
-- `godot/shell/app-icon.svg` reuses the browser favicon art in a shell-local asset. `project.godot` uses it as the project icon and the Windows preset embeds it in the executable. `config/version`, `application/file_version`, and `application/product_version` are all `0.4.0.0`. The export helper already checks both executable versions against the preset. [Windows export steps](../godot/shell/README.md#early-access-windows-build).
-- Verified `npm test`, `npm run build -w @second-crown/app`, and the animated and reduced-motion focus styles in a headless browser. The extracted Windows ZIP reports both versions as `0.4.0.0`, yields the gold crown through the Windows icon extractor, and launches headless with a clean profile.
+- `UnitCard` imports `hud/army-unit-focus.css`. A pointer- and selection-transparent (`pointer-events: none`, `user-select: none`) pseudo-element follows `:focus-visible`, uses `var(--chrome-accent, currentColor)` as a theme fallback, and animates only opacity. It keeps the existing focus outline and uses a steady glow under `prefers-reduced-motion`.
+- `godot/shell/app-icon.svg` reuses the browser favicon art in a shell-local asset. `project.godot` uses it as the project icon and the Windows preset embeds it in the executable. `export-windows.ps1` checks whether the icon file exists before exporting and temporarily falls back to `application/icon=""` with a warning if missing. `config/version`, `application/file_version`, and `application/product_version` are all `0.4.0.0`. The export helper already checks both executable versions against the preset. [Windows export steps](../godot/shell/README.md#early-access-windows-build).
+- Verified `npm test` (254 server tests passed, 1 symlink test skipped; sim and app Vitest passed), `npm run build -w @second-crown/app`, `dotnet build` (`0 Warning(s)`, `0 Error(s)`), and `SHELL CHECK ok 1347/1347` on port 8785 (`--max-fps 60`, `0` server errors).
 
 ## 2026-12-05 — Barracks hourglass and Windows export polish
 

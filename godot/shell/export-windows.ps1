@@ -50,9 +50,29 @@ foreach ($Path in @($BuildDir, $OutDir)) {
 if (Test-Path -LiteralPath $OutDir) { Remove-Item -LiteralPath $OutDir -Recurse -Force }
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 
+$PresetPath = Join-Path $Shell "export_presets.cfg"
+$PresetOriginal = [IO.File]::ReadAllText($PresetPath)
+$PresetPatched = $false
+if ($PresetOriginal -match '(?m)^application/icon="res://([^"]+)"') {
+  $IconRel = $Matches[1]
+  $IconPath = Join-Path $Shell ($IconRel -replace '/', '\')
+  if (-not (Test-Path -LiteralPath $IconPath -PathType Leaf)) {
+    Write-Host "Warning: app icon ($IconRel) is missing; exporting with Godot's default icon fallback." -ForegroundColor Yellow
+    $PresetUpdated = $PresetOriginal -replace '(?m)^application/icon="res://[^"]+"', 'application/icon=""'
+    [IO.File]::WriteAllText($PresetPath, $PresetUpdated, [Text.UTF8Encoding]::new($false))
+    $PresetPatched = $true
+  }
+}
+
 Write-Host "2/3 Exporting preset '$Preset' ..." -ForegroundColor Cyan
-& $Godot --headless --path $Shell --export-release $Preset $Exe
-if ($LASTEXITCODE -ne 0) { throw "Godot export failed. See the errors above." }
+try {
+  & $Godot --headless --path $Shell --export-release $Preset $Exe
+  if ($LASTEXITCODE -ne 0) { throw "Godot export failed. See the errors above." }
+} finally {
+  if ($PresetPatched) {
+    [IO.File]::WriteAllText($PresetPath, $PresetOriginal, [Text.UTF8Encoding]::new($false))
+  }
+}
 # Godot can return 0 even when the export fails (e.g. missing templates), so verify every required output.
 $Pck = Join-Path $OutDir "SecondCrownShell.pck"
 $Data = Join-Path $OutDir "data_SecondCrownShell_windows_x86_64"

@@ -3,9 +3,10 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  box-shadow: inset 0 0 12px var(--chrome-accent);
+  box-shadow: inset 0 0 12px var(--chrome-accent, currentColor);
   opacity: 0.24;
   pointer-events: none;
+  user-select: none;
   animation: sc-army-unit-focus-glow 5s ease-in-out infinite;
 }
 

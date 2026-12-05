@@ -81,7 +81,8 @@ and upload that where [`docs/early-access.md`](../../docs/early-access.md) links
 **What players see.** In File Explorer, right-click `SecondCrownShell.exe` → **Properties → Details**. The product is
 **Second Crown Shell**, the file description is **Second Crown early-access desktop client**, the file and product
 versions are **0.4.0.0**, the company is **KyoshiCodes**, and the copyright reads **Copyright (c) 2026 KyoshiCodes**.
-The shell and the Windows executable use the gold crown in [`app-icon.svg`](app-icon.svg).
+The shell and the Windows executable use the gold crown in [`app-icon.svg`](app-icon.svg) (if `app-icon.svg` is
+missing, `export-windows.ps1` logs a warning and falls back to Godot's default icon so the export still succeeds).
 Double-clicking the executable opens the shell window.
 
 **Which server it opens.** On a fresh PC (no saved `shell_session.json`), it opens the

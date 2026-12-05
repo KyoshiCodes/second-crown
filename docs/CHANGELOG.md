@@ -2,8 +2,8 @@
 
 ## 2026-12-05 — Army card focus glow and shell icon
 
-- A soft inner glow follows keyboard focus between Army unit cards. Reduced motion keeps it steady.
-- The Godot shell uses Second Crown's gold crown artwork as its application icon. Windows file and product versions are now **0.4.0.0**.
+- A soft inner glow follows keyboard focus between Army unit cards (`--chrome-accent` with `currentColor` theme fallback, pointer- and selection-transparent). Reduced motion keeps it steady.
+- The Godot shell uses Second Crown's gold crown artwork as its application icon (and `export-windows.ps1` falls back to Godot's default icon with a warning if the SVG is missing). Windows file and product versions are now **0.4.0.0** (`SHELL CHECK ok 1347/1347`).
 
 ## 2026-12-05 — Barracks hourglass and Windows export polish
 
