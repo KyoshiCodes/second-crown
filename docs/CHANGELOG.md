@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-04 — Early-access packaging & download page polish (Godot shell + docs)
+
+- **Packaging instructions & script.** `godot/shell/export-windows.ps1` now verifies all three required outputs (`SecondCrownShell.exe`, `SecondCrownShell.pck`, `data_SecondCrownShell_windows_x86_64`) before zipping. `godot/shell/README.md` adds `New-Item -ItemType Directory -Force godot/shell/build/windows` to Option B, notes `$env:GODOT` in Option C, clarifies default **Live** (`http://129.153.17.72:8787`) welcome behavior vs `-- --server=live` / `SC_SHELL_SERVER`, and formats the pre-upload checks as a 4-step checklist.
+- **Download page & doc consistency.** `docs/early-access.md` warns players to keep all unzipped files together, explains that sign-in/settings persist in Windows user data across updates and deleting the folder uninstalls, notes **Live** is preselected by default, and clarifies Discord retry/cancel wording alongside the ~45-day sunset pointer. Synced `docs/obsidian/08 Godot prototype.md` (*Replacing the old client* item 5). `dotnet build` (0 warnings, 0 errors) and `SHELL CHECK ok 1109/1109` on port 8785 (0 server errors) confirmed; no shell behavior or C# code changed.
+
 ## 2026-12-04 — Early-access packaging: Windows export preset, build steps, download page stub (Godot shell)
 
 - **Export preset.** New `godot/shell/export_presets.cfg` with one preset, **Windows Early Access** (Windows Desktop, x86_64, release, unsigned, `exclude_filter="exports/*"` so the screenshot folder is not shipped). Output `godot/shell/build/windows/SecondCrownShell.exe` + `.pck` + `data_SecondCrownShell_windows_x86_64/`; `build/` added to `godot/shell/.gitignore`.

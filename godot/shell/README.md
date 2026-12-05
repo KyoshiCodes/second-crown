@@ -50,17 +50,21 @@ x86_64, release, no code signing. It skips the `exports/` screenshot folder and 
 
 ```powershell
 dotnet build godot/shell/SecondCrownShell.csproj
+New-Item -ItemType Directory -Force godot/shell/build/windows | Out-Null
 & "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe" --headless --path godot/shell --export-release "Windows Early Access" build/windows/SecondCrownShell.exe
 ```
 
-The output path is relative to `godot/shell`. Godot can exit with code 0 even when the export fails, so check that the
-`.exe` exists.
+The output path is relative to `godot/shell`. Godot can exit with code `0` even when the export fails, so check that
+`SecondCrownShell.exe`, `SecondCrownShell.pck`, and `data_SecondCrownShell_windows_x86_64/` all exist afterward.
 
-**Option C — helper script** (does B and zips the result)
+**Option C — helper script** (cleans `build/windows/`, runs Option B, verifies all three outputs, and zips)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File godot/shell/export-windows.ps1 -Godot "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe"
 ```
+
+You can also set `$env:GODOT = "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe"` once in your PowerShell session and
+omit `-Godot`.
 
 **What the build contains** (`godot/shell/build/windows/`) — ship all of it together, in one folder:
 
@@ -70,18 +74,21 @@ powershell -ExecutionPolicy Bypass -File godot/shell/export-windows.ps1 -Godot "
 | `SecondCrownShell.pck` | scenes and resources |
 | `data_SecondCrownShell_windows_x86_64/` | C# code and the bundled .NET runtime (players do not install .NET or Godot) |
 
-Zip the whole folder as `SecondCrownShell-windows.zip` (the helper writes it to `godot/shell/build/`) and upload that
-where [`docs/early-access.md`](../../docs/early-access.md) links. Players unzip it anywhere and run the `.exe`.
+Zip the whole folder as `SecondCrownShell-windows.zip` (Option C writes it to `godot/shell/build/SecondCrownShell-windows.zip`)
+and upload that where [`docs/early-access.md`](../../docs/early-access.md) links. Players unzip it anywhere and run the `.exe`.
 
-**Which server it opens.** The build has no server baked in. On a PC that has never run the shell it opens the
-[first-run welcome](#first-run-welcome) with **Live** already selected, so a tester presses **Continue to sign in**. A PC
-that already ran the shell from the editor shares the same saved session (`%APPDATA%\Godot\app_userdata\Second Crown Shell\`)
-and skips the welcome screen; delete `shell_session.json` there to see it as a new player would. A shortcut can also force
-Live: `SecondCrownShell.exe -- --server=live`.
+**Which server it opens.** The build has no server baked in. On a fresh PC (no saved `shell_session.json`), it opens the
+[first-run welcome](#first-run-welcome) with **Live** (`http://129.153.17.72:8787`) already selected, so testers just press
+**Continue to sign in**. A dev PC that already ran the shell from the editor shares `%APPDATA%\Godot\app_userdata\Second Crown Shell\`
+and skips the welcome screen. To force a server without the welcome screen, pass `-- --server=live` (or `-- --server=local`)
+or set `SC_SHELL_SERVER` (see [Choosing the server](#choosing-the-server)).
 
-**Before uploading, check:** run the exported `.exe` on a clean user folder → welcome screen shows → **Live** →
-**Continue to sign in** → **Sign in with Discord** works → Home loads. Windows SmartScreen will warn (the build is
-unsigned): **More info → Run anyway**.
+**Before uploading, check:**
+
+1. Confirm `SecondCrownShell-windows.zip` contains `SecondCrownShell.exe`, `SecondCrownShell.pck`, and `data_SecondCrownShell_windows_x86_64/`.
+2. Unzip into a test folder and run `SecondCrownShell.exe` with no saved session (if testing on a dev PC, temporarily rename or remove `$env:APPDATA\Godot\app_userdata\Second Crown Shell\shell_session.json`).
+3. Confirm **Welcome to Second Crown** opens with **Live** selected → **Continue to sign in** → **Sign in with Discord** works → **Home** loads.
+4. Expect Windows SmartScreen to warn on first run because the build is unsigned (**More info → Run anyway**).
 
 ## Choosing the server
 

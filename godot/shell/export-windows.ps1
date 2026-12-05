@@ -1,4 +1,4 @@
-<#
+﻿<#
   export-windows.ps1 — OPTIONAL helper. Builds the early-access Windows download of the Godot shell.
 
   It does exactly what Project -> Export -> "Windows Early Access" -> Export Project does in the editor:
@@ -43,9 +43,12 @@ New-Item -ItemType Directory -Force $OutDir | Out-Null
 
 Write-Host "2/3 Exporting preset '$Preset' ..." -ForegroundColor Cyan
 & $Godot --headless --path $Shell --export-release $Preset $Exe
-# Godot can return 0 even when the export fails (e.g. missing templates), so check for the .exe.
-if (-not (Test-Path $Exe)) {
-  Write-Host "Export failed. Most common cause: export templates not installed (Editor -> Manage Export Templates)." -ForegroundColor Red
+# Godot can return 0 even when the export fails (e.g. missing templates), so verify every required output.
+$Pck = Join-Path $OutDir "SecondCrownShell.pck"
+$Data = Join-Path $OutDir "data_SecondCrownShell_windows_x86_64"
+$Missing = @($Exe, $Pck, $Data) | Where-Object { -not (Test-Path $_) }
+if ($Missing.Count -gt 0) {
+  Write-Host "Export failed (missing: $($Missing -join ', ')). Most common cause: export templates not installed (Editor -> Manage Export Templates)." -ForegroundColor Red
   exit 1
 }
 

@@ -1,3 +1,8 @@
+## 2026-12-04 — Shell: early-access packaging polish
+
+- **`godot/shell/export-windows.ps1` & `godot/shell/README.md`.** `export-windows.ps1` now checks `SecondCrownShell.exe`, `SecondCrownShell.pck`, and `data_SecondCrownShell_windows_x86_64` before `Compress-Archive` so a partial export cannot produce a broken zip. `godot/shell/README.md` creates `build/windows/` in Option B, documents `$env:GODOT`, clarifies default **Live** welcome vs `-- --server=live` / `SC_SHELL_SERVER`, and turns pre-upload verification into a 4-step checklist.
+- **`docs/early-access.md` & `docs/obsidian/08 Godot prototype.md`.** Clarified keep-files-together, update/uninstall (`user://` persistence), Live default, and Discord retry copy; synced *Replacing the old client* item (5). Verified no shell behavior changed: `dotnet build` clean (0 warnings, 0 errors), `SHELL CHECK ok 1109/1109` on port 8785 (0 server errors).
+
 ## 2026-12-04 — Shell: early-access packaging
 
 - **`godot/shell/export_presets.cfg` (new, committed).** One preset `Windows Early Access` (index 0). `script_export_mode=2`, `binary_format/embed_pck=false`, `dotnet/embed_build_outputs=false` (experimental; .NET exports need the `data_SecondCrownShell_windows_x86_64/` folder anyway), `debug/export_console_wrapper=1` (debug only). `exclude_filter="exports/*"` keeps the ~10 MB of check screenshots (they have `.import` files, so `all_resources` would pack them) out of the `.pck`. `export_path` is relative to `godot/shell`.
