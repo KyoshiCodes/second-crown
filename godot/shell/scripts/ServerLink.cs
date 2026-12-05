@@ -36,14 +36,17 @@ public sealed class ServerLink
     public static string Kind(string url) =>
         ShellServer.IsLive(url) ? "Live" : ShellServer.IsLocal(url) ? "Local" : "Custom";
 
-    /// <summary>The one-line status. Before any confirmed reply it names the signed-in server and says it is waiting.</summary>
-    public string Line(string signedInUrl)
+    /// <summary>The one-line status. Before any confirmed reply it names the signed-in server and says it is waiting.
+    /// The live server is named only ("Live server (Oracle)"), never by its raw address. A local or custom address is
+    /// shown when <paramref name="address"/> is true (Home's line), and never on the top bar.</summary>
+    public string Line(string signedInUrl, bool address = true)
     {
         string url = HasReply ? Url : ShellApi.Normalize(signedInUrl);
         string who = ShellServer.IsLive(url) ? "Live server (Oracle)" : ShellServer.IsLocal(url) ? "Local server (this PC)" : "Custom server";
+        string at = address && !ShellServer.IsLive(url) ? $" · {url}" : "";
         return HasReply
-            ? $"{who} · {url} · last confirmed reply {ShellTheme.Clock(ConfirmedAtMs)}"
-            : $"{who} · {url} · waiting for the first confirmed reply";
+            ? $"{who}{at} · last confirmed reply {ShellTheme.Clock(ConfirmedAtMs)}"
+            : $"{who}{at} · waiting for the first confirmed reply";
     }
 
     /// <summary>What the line means for other players, in plain words.</summary>
@@ -53,9 +56,9 @@ public sealed class ServerLink
         : "Custom server address (not the live playtest server). Pick Live in Settings → Server to join the shared playtest server.";
 
     /// <summary>Shared tooltip for Home's multiplayer chip and the top-bar server badge.</summary>
-    public string Tooltip(string signedInUrl)
+    public string Tooltip(string signedInUrl, bool address = true)
     {
         string url = HasReply ? Url : ShellApi.Normalize(signedInUrl);
-        return $"{Line(signedInUrl)}\n{Meaning(url)}" + (HasReply ? $"\nLast confirmed route: {Route}" : "");
+        return $"{Line(signedInUrl, address)}\n{Meaning(url)}" + (HasReply ? $"\nLast confirmed route: {Route}" : "");
     }
 }

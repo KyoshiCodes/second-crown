@@ -4,7 +4,7 @@ namespace SecondCrownShell;
 
 /// <summary>
 /// The "New client" banner on the sign-in card and at the top of Home: says this is the new Second Crown client and
-/// that the old web client is still available for now, with its address and an <b>Open old client</b> button. The
+/// that the old web client is still available for now, with an <b>Open old client</b> button (its address is not shown). The
 /// text is fixed. It never reads a server reply, never sends a request and never changes game data; the button only
 /// asks the operating system to open <see cref="OldClientUrl"/> in a web browser. Drawn as a dark <c>Chip</c> inset so
 /// it reads in both Day and Snowy night.
@@ -15,7 +15,7 @@ public partial class NewClientBanner : PanelContainer
     public const string OldClientUrl = ShellServer.LiveUrl + "/";
     public const string Headline = "Welcome to the new Second Crown client";
     public const string Body = "You're trying the new desktop client as it grows to replace the web game. Your account and progress stay shared.";
-    public const string OldClientNote = "The web game is still open for full play at " + OldClientUrl + " whenever you need it.";
+    public const string OldClientNote = "The web game is still open for full play on Live (Oracle) whenever you need it: press Open old client.";
 
     /// <summary>Narrower layout for the sign-in card (button under the text instead of beside it).</summary>
     public bool Compact { get; init; }
@@ -51,7 +51,7 @@ public partial class NewClientBanner : PanelContainer
         foreach (var l in new Control[] { head, body, note }) l.MouseFilter = MouseFilterEnum.Ignore;
 
         var open = ShellTheme.Btn("Open old client", () => OS.ShellOpen(OldClientUrl), tooltip:
-            $"Opens the old web client ({OldClientUrl}) in your browser. Your sign-in token is not sent from this app.");
+            "Opens the old web client on Live (Oracle) in your browser. Your sign-in token is not sent from this app.");
         open.Name = "NewClientOpenOld";
         open.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         if (Compact)

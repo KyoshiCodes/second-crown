@@ -107,8 +107,15 @@ The shell picks its start address in this order (first match wins; `ShellServer.
 
 The sign-in screen also has **Local** and **Live** buttons next to **Server address** that highlight when active. They only fill the field;
 nothing is sent until **Sign in** or **Play as guest**. The line under the field names the server (**Live (Oracle)**,
-**Local** or **Custom**) and where the address came from. You can also type `live` or `local` into the field to preview
-the full address before signing in.
+**Local** or **Custom**) and where the address came from. You can also type `live` or `local` into the field; `local`
+previews the full address, `live` just reads **Live (Oracle)**.
+
+**The live server's IP is never shown to players.** Pressing **Live** fills the field with `live` (not the address), and
+the top bar, welcome screen, Home, sign-in hints, tooltips, the new-client banner and error messages all say
+**Live (Oracle)** or *the live server (Oracle)* (`ShellServer.FieldText`, `ShellServer.Describe`). The one place the
+address appears is **Settings → Address (developer info)** (dim text; hover for the full address). If no browser opens
+for Discord sign-in on Live, the link is copied to the clipboard instead of printed. A local or custom address (one you
+typed or run yourself) still shows on Home and in error messages, but never on the top bar or welcome screen.
 
 **Point the shell at the live server** (PowerShell, in the repo folder):
 
@@ -128,8 +135,8 @@ $env:SC_SHELL_SERVER = "live"
 
 3. Paste your game token from the web game and press **Sign in** (or press **Play as guest**, which creates a real guest
    account on the live server).
-4. Check where you are connected: after sign-in, the top bar shows a **Local** or **Live (Oracle)** badge (hover for the
-   full URL), **Settings** shows **Connection** and **Server**, and the footer names the server as requests run and confirm.
+4. Check where you are connected: after sign-in, the top bar shows a **Local** or **Live (Oracle)** badge (hover for what
+   it means; no address), **Settings** shows **Connection** and **Address (developer info)**, and the footer names the server as requests run and confirm.
 
 To switch back to local: launch with `-- --server=local`, run `Remove-Item Env:SC_SHELL_SERVER`, or open **Settings**
 (gear in the top bar) → **Server** → **Local** → **Switch and sign in**. You can also **Sign out** and press **Local** on the
@@ -150,15 +157,15 @@ you signed in to and whether it is live or local, read from the server address s
 
 | Line starts with | Meaning |
 | --- | --- |
-| **Live server (Oracle)** | The shared playtest server at `http://129.153.17.72:8787`. The web game and other players use this same server and account. |
+| **Live server (Oracle)** | The shared playtest server. The web game and other players use this same server and account. No address is shown. |
 | **Local server (this PC)** | A `node server/index.mjs` on your PC. Nobody else can see it. |
 | **Custom server** | Any other address. Not the live playtest server. |
 
-Then the address and either **waiting for the first confirmed reply** (dim) or **last confirmed reply HH:MM:SS** (green),
+Then (local and custom only) the address, and either **waiting for the first confirmed reply** (dim) or **last confirmed reply HH:MM:SS** (green),
 the server's own time from that reply. The dot shifts from muted neutral while waiting to green on **Live**, gold on
 **Local**, or amber on **Custom**. Hover the chip (or the top-bar **Local** / **Live (Oracle)** badge) for the shared
 tooltip (`ServerLink.Tooltip`): what the server means for other players and the last confirmed route (for example
-`POST /api/research/fetch`).
+`POST /api/research/fetch`). The top-bar badge passes `address: false`, so its tooltip never has an address at all.
 
 The line only moves after the server confirms a reply: the same check that lets a reply replace a panel's view
 (a complete Ok reply for this account with a valid http(s) address and server timestamp). The sign-in reply counts as
@@ -308,8 +315,8 @@ self-check measures it at `7.6:1` (Day) and `8.3:1` (Snowy night).
 
 - **Welcome to the new Second Crown client** (gold headline, `NewClientHeadline`, wraps cleanly on the compact sign-in card)
 - *You're trying the new desktop client as it grows to replace the web game. Your account and progress stay shared.* (`NewClientBody`)
-- *The web game is still open for full play at http://129.153.17.72:8787/ whenever you need it.* (`NewClientOldNote`)
-- **Open old client** (`NewClientOpenOld`) asks the operating system to open that address in a web browser
+- *The web game is still open for full play on Live (Oracle) whenever you need it: press Open old client.* (`NewClientOldNote`; no address)
+- **Open old client** (`NewClientOpenOld`) asks the operating system to open the live server's web page in a browser
   (`OS.ShellOpen`) without sending your login token from this app. On sign-in the button sits under the text; on Home it sits to the right.
 
 The text never changes with server replies, and the banner sends no request and touches no game data. Identity still
@@ -744,8 +751,9 @@ On the very first start (no saved server address, no saved token, no `--server` 
   client shows it; pick a server, then sign in with Discord, a game token, or as a guest; you can change it in Settings.
 - **Server**: **Live** (selected, *Recommended*, the shared playtest), **Local** (*Start it first with node server/index.mjs*)
   and **Custom** (shows an address field, `WelcomeCustomUrl`). Clicking the active choice keeps it pressed (`AllowUnpress = false`), and the line under the buttons explains the current choice.
-  With Live selected it reads **Live (Oracle) · Recommended…** without the raw IP; the full address is in that line's tooltip
-  (and in the Live button's tooltip).
+  With Live selected it reads **Live (Oracle) · Recommended…**. No address is shown anywhere on this screen, including
+  tooltips: the hint's tooltip says what the server means (`ServerLink.Meaning`) and the buttons read *Live (Oracle): the
+  shared playtest server* / *Local: a test server on this PC*.
 - **Continue to sign in** (`WelcomeContinue`) saves the address (`ShellApp.ChooseServer`) and opens sign-in on it. The
   sign-in hint then says *chosen on the welcome screen*. A bad custom address shows **Check the server address** and
   saves nothing.
@@ -779,11 +787,27 @@ Confirming clears the saved account and token and leaves the server address and 
 
 ## Top-bar clock
 
-`EstClock.cs` (`EstClock` chip, `EstClockLabel`) sits in the top bar between the store chips and the style button. It shows
-the current time as **HH:mm:ss EST** — a fixed UTC−5, with no daylight-saving switch, so in summer it is one hour behind
-New York wall time but never shows EDT under an EST label. It reads this PC's clock (not the server), rewrites the label
-once per second, and uses the theme's `Chip` / `HudValue` styles (`108` px min width): `9.4:1` contrast in Day, `10.4:1` in Snowy night. Hover
-for *Current time in EST (UTC−5), from this PC's clock*.
+`ShellClock.cs` (`ShellClock` chip, `ShellClockLabel`) sits in the top bar between the store chips and the style button. It
+shows the current time in **your chosen time zone**, as **HH:mm:ss TAG** (for example **14:05:09 EST**, **11:05:09 PT**,
+**19:05:09 UTC**), rewritten once per wall-clock second and at once when you change the zone. It reads this PC's clock
+(not the server), so it is not a confirmed value and changes nothing. Styles: `Chip` / `HudValue` (`108` px min width),
+`9.4:1` contrast in Day, `10.4:1` in Snowy night.
+
+**Hover** shows server time first: *Server time: 14:05:09 EST (UTC−5, no daylight saving) · Daily resets and server events
+run on server time · Showing: … Change it in Settings → Clock.* Server time is always EST, a fixed UTC−5: in summer it is
+one hour behind New York wall time, but it never shows EDT under an EST label.
+
+**Pick a zone:** **Settings → Clock → Time zone** (`SettingsTimeZone`, an `OptionButton`). Choices (`ClockZones.All`):
+EST · server time (default), UTC, This PC's time zone, US Eastern / Central / Mountain / Pacific, Brazil (São Paulo),
+UK (London), Central Europe (Berlin, Paris), India (Kolkata), Japan (Tokyo), Australia East (Sydney). Named zones follow
+daylight saving (looked up by IANA id, then Windows id, falling back to standard time). The choice is saved as
+`timeZone` in `user://shell_session.json`; a missing or unknown value means EST.
+
+## Player controls
+
+Weather stays **system-controlled**: there is no player toggle for it. Settings will only ever add **volume**,
+**language** and **window mode** as player controls (none of those exist yet). The time zone above and the Day / Snowy
+night style are display choices saved on this device.
 
 ## Error messages
 
@@ -978,10 +1002,10 @@ It starts with the [welcome screen](#first-run-welcome): that it shows only with
 `SC_SHELL_SERVER`; that saving only the style keeps it; Live is preselected and stays pressed when clicked again (`AllowUnpress = false`); Local explains how to start the server; a bad
 custom address shows **Check the server address** and saves nothing; the card and error box read well in both Day and Snowy night;
 and **Continue to sign in** saves the server and opens sign-in on it without a request; the Live hint reads **Live (Oracle)**
-with the address only in its tooltip (`MouseFilter.Pass`). After the guest sign-in it checks that an invalid saved token on startup is cleared and returns to sign-in with **Please sign in again**, and that a real Discord sign-in saves its token and reuses it on launch. a Discord sign-in is saved like a pasted
-token and reused on launch (a real `GET /me`), that the top-bar badge reads **Live (Oracle)** for the live address (a
-hidden throwaway menu; nothing is sent to the live server), and that the **EST clock** converts to UTC−5, reads well in
-both styles and ticks every second; after sign out it checks the next launch opens sign-in. It checks the friendly
+with no address in the hint, its tooltip or the Live button's tooltip; pressing Live on sign-in fills `live` and the hint never previews the IP. After the guest sign-in it checks that an invalid saved token on startup is cleared and returns to sign-in with **Please sign in again**, and that a real Discord sign-in saves its token and reuses it on launch. a Discord sign-in is saved like a pasted
+token and reused on launch (a real `GET /me`), that the top-bar badge reads **Live (Oracle)** for the live address with no raw IP in its label or tooltip, and Home's account line, multiplayer line and tooltip have none either (a
+hidden throwaway menu; nothing is sent to the live server), and that the **top-bar clock** defaults to EST, reads well in
+both styles, ticks every second, shows the selected zone at once (US Pacific → **PT**, then UTC picked in **Settings → Clock**), saves the choice, and its hover text starts with EST server time; after sign out it checks the next launch opens sign-in. It checks the friendly
 [error titles](#error-messages) for a bad address, a dead local server, a wrong token, a wrong Discord code (Discord not
 set up, or a bad code), loopback `501` / `400` / `404` Discord replies, a `5xx`, and a server that never answers (8 s
 timeout). In Settings it opens the panel from the top-bar gear, checks the guest's Discord row, previews Live and a bad

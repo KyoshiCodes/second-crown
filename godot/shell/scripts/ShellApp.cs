@@ -154,6 +154,16 @@ public partial class ShellApp : Control
         ApplyMode(mode);
     }
 
+    /// <summary>Saves the clock's time zone (an id from <see cref="ClockZones"/>) and redraws the top-bar clock.
+    /// Display only: changes no game state and sends nothing.</summary>
+    public bool SetTimeZone(string id)
+    {
+        Session.TimeZone = ClockZones.Get(id).Id;
+        bool saved = Session.Save();
+        if (Screen is AppShell shell) shell.Clock?.Refresh();
+        return saved;
+    }
+
     public void ToggleMode() => SetMode(Mode == ShellMode.Day ? ShellMode.Night : ShellMode.Day);
 
     /// <summary>A saved token is checked with GET /me before the menu opens.</summary>

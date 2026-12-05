@@ -20,6 +20,9 @@ namespace SecondCrownShell;
 public partial class AppShell : Control
 {
     public ShellApp App { get; set; }
+
+    /// <summary>The top-bar clock (player's time zone; server time on hover).</summary>
+    public ShellClock Clock { get; private set; }
     public ServerView View { get; } = new();
     public LedgerView Ledger { get; } = new();
     /// <summary>The multiplayer status line: the signed-in server and its last confirmed reply (Home and the top-bar badge).</summary>
@@ -217,7 +220,8 @@ public partial class AppShell : Control
             chips.AddChild(chip);
         }
         row.AddChild(_storeChipRow);
-        row.AddChild(new EstClock { Name = "EstClock" });
+        Clock = new ShellClock { Name = "ShellClock", ZoneId = () => App.Session.TimeZone };
+        row.AddChild(Clock);
 
         _mode = ShellTheme.Btn("", () => App.ToggleMode(), tooltip: "Switch between the Day and Snowy night styles");
         _mode.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -841,7 +845,8 @@ public partial class AppShell : Control
     {
         if (_serverBadge == null) return;
         string url = App.Session.BaseUrl;
-        _serverBadge.TooltipText = $"{Link.Tooltip(url)}\nSwitch servers in Settings (gear icon).";
+        // Names the server only ("Live (Oracle)", "Local", "Custom"): the raw address stays in Settings → Developer info.
+        _serverBadge.TooltipText = $"{Link.Tooltip(url, address: false)}\nSwitch servers in Settings (gear icon).";
     }
 
     private void SetBusy(bool busy)

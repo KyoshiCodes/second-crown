@@ -5,7 +5,7 @@ namespace SecondCrownShell;
 
 /// <summary>
 /// What the shell remembers between runs, in <c>user://shell_session.json</c>: the server address, the login token
-/// and the account the server named for it, plus the Day / Night choice. Nothing here is game state: stores and
+/// and the account the server named for it, plus the Day / Night choice and the clock's time zone. Nothing here is game state: stores and
 /// research always come from the server. The address is written only once the player chose a server (on the welcome
 /// screen, in Settings, by signing in, or by a launch flag / SC_SHELL_SERVER): until then the file has no
 /// <c>baseUrl</c> and the next start shows the welcome screen again (<see cref="ShellApp.NeedsWelcome"/>).
@@ -23,6 +23,9 @@ public sealed class ShellSession
     public string Name { get; set; } = "";
     public string Kind { get; set; } = "";
     public bool Night { get; set; }
+
+    /// <summary>The top-bar clock's zone id (<see cref="ClockZones"/>); EST until the player picks one.</summary>
+    public string TimeZone { get; set; } = ClockZones.DefaultId;
 
     /// <summary>The address read from the session file, or null when there was no readable file.</summary>
     public string SavedUrl { get; private set; }
@@ -48,6 +51,7 @@ public sealed class ShellSession
             s.Name = ShellApi.Str(o, "name") ?? "";
             s.Kind = ShellApi.Str(o, "kind") ?? "";
             s.Night = o["night"] is JsonValue v && v.TryGetValue<bool>(out var n) && n;
+            s.TimeZone = ClockZones.Get(ShellApi.Str(o, "timeZone")).Id;
         }
         catch
         {
@@ -65,6 +69,7 @@ public sealed class ShellSession
         o["name"] = Name;
         o["kind"] = Kind;
         o["night"] = Night;
+        o["timeZone"] = TimeZone;
         using var f = FileAccess.Open(FilePath, FileAccess.ModeFlags.Write);
         return f != null && f.StoreString(o.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
     }

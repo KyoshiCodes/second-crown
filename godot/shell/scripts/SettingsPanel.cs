@@ -11,6 +11,8 @@ namespace SecondCrownShell;
 /// (<see cref="ShellApp.SwitchServer"/>), because a login token belongs to one server. Opening Settings sends nothing.
 /// The Style card marks the local selection on its button. Its account status displays only
 /// <see cref="SettingsView.ConfirmedAtMs"/>. Pending and failed reads are explained separately.
+/// A Clock card picks the top-bar clock's time zone (saved on this device, default EST; server time stays EST).
+/// The raw server address appears only in the account grid's "Address (developer info)" row.
 /// Below them, a fixed Multiplayer readiness checklist (<see cref="MultiplayerReadiness"/>) that never reads a reply.
 /// </summary>
 public partial class SettingsPanel : ShellPanel
@@ -19,6 +21,8 @@ public partial class SettingsPanel : ShellPanel
     private Label _name, _kind, _discord, _serverKind, _server, _confirmed, _readStatus, _styleConfirmed, _styleStatus;
     private Label _serverNow, _switchNote, _serverError;
     private LineEdit _customUrl;
+    private OptionButton _zone;
+    private Label _zoneNote;
     private Control _customRow, _switchRow;
     private PanelContainer _serverErrorBox;
 
@@ -60,7 +64,7 @@ public partial class SettingsPanel : ShellPanel
         _kind = Field("Type and ID", "SettingsKind");
         _discord = Field("Discord", "SettingsDiscord");
         _serverKind = Field("Connection", "SettingsServerKind");
-        _server = Field("Server", "SettingsServer");
+        _server = Field("Address (developer info)", "SettingsServer", "Dim");
         _confirmed = Field("Last account confirmation", "SettingsConfirmed");
         account.AddChild(grid);
 
@@ -125,8 +129,50 @@ public partial class SettingsPanel : ShellPanel
         _styleStatus.Name = "StyleReadStatus";
         style.AddChild(_styleStatus);
 
+        BuildClock(page);
         BuildServer(page);
         BuildReadiness(page);
+    }
+
+    /// <summary>The Clock card: which time zone the top-bar clock shows. Display only: saved on this device, sends
+    /// nothing. Server time (resets, events) is always EST and shows when hovering the clock.</summary>
+    private void BuildClock(Container page)
+    {
+        var (card, body) = Card("Clock");
+        card.Name = "SettingsClock";
+        card.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        page.AddChild(card);
+        var row = ShellTheme.RowBox(10);
+        var caption = ShellTheme.Text("Time zone", "Dim");
+        caption.CustomMinimumSize = new Vector2(150f, 0f);
+        caption.VerticalAlignment = VerticalAlignment.Center;
+        row.AddChild(caption);
+        _zone = new OptionButton
+        {
+            Name = "SettingsTimeZone",
+            CustomMinimumSize = new Vector2(300f, 36f),
+            TooltipText = "The time zone the top-bar clock shows. Server time stays EST.",
+        };
+        foreach (var z in ClockZones.All) _zone.AddItem(z.Name);
+        _zone.ItemSelected += i =>
+        {
+            if (i >= 0 && i < ClockZones.All.Length) Shell.App.SetTimeZone(ClockZones.All[i].Id);
+            UpdateClockCard();
+        };
+        row.AddChild(_zone);
+        body.AddChild(row);
+        _zoneNote = ShellTheme.Text("", "Dim", wrap: true);
+        _zoneNote.Name = "SettingsTimeZoneNote";
+        body.AddChild(_zoneNote);
+    }
+
+    private void UpdateClockCard()
+    {
+        if (_zone == null) return;
+        var zone = ClockZones.Get(Shell.App.Session.TimeZone);
+        _zone.Select(ClockZones.IndexOf(zone.Id));
+        _zoneNote.Text = $"The top bar shows {zone.Name}. Server time is always EST (UTC−5): hover the clock to see it. " +
+            "Your choice is saved on this device.";
     }
 
     /// <summary>The Server card: where this client points, and Local / Live / Custom to switch. Picking only previews;
@@ -154,7 +200,7 @@ public partial class SettingsPanel : ShellPanel
             return b;
         }
         _pickLocal = Option("SettingsServerLocal", "Local", "Local", $"A test server on this PC ({ShellServer.LocalUrl})");
-        _pickLive = Option("SettingsServerLive", "Live", "Live", $"The shared playtest server ({ShellServer.LiveUrl})");
+        _pickLive = Option("SettingsServerLive", "Live", "Live", "Live (Oracle): the shared playtest server");
         _pickCustom = Option("SettingsServerCustom", "Custom", "Custom", "Type another server address");
         body.AddChild(row);
 
@@ -238,7 +284,7 @@ public partial class SettingsPanel : ShellPanel
         _pickLocal.SetPressedNoSignal(shown == "Local");
         _pickLive.SetPressedNoSignal(shown == "Live");
         _pickCustom.SetPressedNoSignal(shown == "Custom");
-        _serverNow.Text = $"Connected to {ShellServer.Label(s.BaseUrl)} · {s.BaseUrl}";
+        _serverNow.Text = $"Connected to {ShellServer.Label(s.BaseUrl)}";
         _serverNow.TooltipText = ServerLink.Meaning(s.BaseUrl);
         _customRow.Visible = PendingKind == "Custom";
 
@@ -332,7 +378,9 @@ public partial class SettingsPanel : ShellPanel
             : $"{ShellTheme.Clock(v.ConfirmedAtMs)} · {(v.FromSignIn ? "at sign-in" : "after account check")}";
         foreach (var l in new[] { _name, _kind, _discord, _server, _confirmed }) l.TooltipText = l.Text;
         UpdateServerCard();
-        _serverKind.TooltipText = $"{_serverKind.Text} · {s.BaseUrl}";
+        _serverKind.TooltipText = ServerLink.Meaning(s.BaseUrl);
+        _server.TooltipText = $"Developer info: the address this client sends requests to.\n{s.BaseUrl}";
+        UpdateClockCard();
         var last = Shell.LastSettingsRead;
         _readStatus.ThemeTypeVariation = Shell.SettingsRefreshing ? "Dim" : "Bad";
         _readStatus.Text = Shell.SettingsRefreshing ? "Checking sign-in…"

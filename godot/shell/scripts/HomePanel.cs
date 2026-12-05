@@ -315,7 +315,7 @@ public partial class HomePanel : ShellPanel
         _link.ThemeTypeVariation = link.HasReply ? "Good" : "Dim";
         _linkBox.TooltipText = $"{link.Tooltip(s.BaseUrl)}\nGuild presence: {Shell.Guild.PresenceLine}\nBoard presence: {Shell.Board.PresenceLine}\nBoard count: {Shell.Board.CountLine}\n{Shell.HoldPresenceLine}";
         UpdateHold();
-        _account.Text = $"{s.Name}\n{(s.Kind.Length > 0 ? s.Kind : "account")} · {s.AccountId}\n{ShellServer.Label(s.BaseUrl)} · Server: {s.BaseUrl}";
+        _account.Text = $"{s.Name}\n{(s.Kind.Length > 0 ? s.Kind : "account")} · {s.AccountId}\n{ShellServer.Label(s.BaseUrl)}{(ShellServer.IsLive(s.BaseUrl) ? "" : $" · Server: {s.BaseUrl}")}";
     }
 
     private double _tick;

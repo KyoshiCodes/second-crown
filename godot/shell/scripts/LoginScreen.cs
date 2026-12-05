@@ -60,7 +60,7 @@ public partial class LoginScreen : Control
         var serverGroup = ShellTheme.Column(5);
         serverGroup.AddChild(ShellTheme.Text("Server address", "FieldLabel"));
         var serverRow = ShellTheme.RowBox(6);
-        _server = Field("LoginServer", App.Api.BaseUrl, ShellServer.LocalUrl);
+        _server = Field("LoginServer", ShellServer.FieldText(App.Api.BaseUrl), ShellServer.LocalUrl);
         _server.TooltipText = "The Second Crown server address. Leave /api off. Type live or local as a shortcut.";
         _server.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _server.TextChanged += _ => UpdateServerHint(null);
@@ -71,7 +71,7 @@ public partial class LoginScreen : Control
         _local.ToggleMode = true;
         serverRow.AddChild(_local);
         _live = ShellTheme.Btn("Live", () => PickServer(ShellServer.LiveUrl), "StyleChoice",
-            tooltip: $"Use the live Oracle playtest server ({ShellServer.LiveUrl})");
+            tooltip: "Use Live (Oracle), the shared playtest server");
         _live.Name = "LoginServerLive";
         _live.ToggleMode = true;
         serverRow.AddChild(_live);
@@ -185,7 +185,7 @@ public partial class LoginScreen : Control
     private void PickServer(string url)
     {
         if (_busy) return;
-        _server.Text = url;
+        _server.Text = ShellServer.FieldText(url);
         _discordCodeRow.Visible = false;
         _discordHint.Visible = false;
         _discordCode.Text = "";
@@ -209,7 +209,8 @@ public partial class LoginScreen : Control
             return;
         }
         string origin = source ?? "typed here";
-        bool expanded = !raw.TrimEnd('/').Equals(url, System.StringComparison.OrdinalIgnoreCase);
+        // The live address is never previewed: "live" (or the typed IP) just reads "Live (Oracle)".
+        bool expanded = !ShellServer.IsLive(url) && !raw.TrimEnd('/').Equals(url, System.StringComparison.OrdinalIgnoreCase);
         _serverHint.Text = expanded ? $"{kind} ({url}) · {origin}" : $"{kind} · {origin}";
     }
 
@@ -267,7 +268,7 @@ public partial class LoginScreen : Control
             ShowError(ApiOutcome.Unavailable, ShellErrors.BadAddress, ApiProblem.BadAddress);
             return false;
         }
-        _server.Text = url;
+        _server.Text = ShellServer.FieldText(url);
         App.Api.SetBase(url);
         if (_hintSource == null || _hintSource == "chosen here")
             App.SetServerSource(_hintSource ?? "typed here");
@@ -305,9 +306,13 @@ public partial class LoginScreen : Control
         if (!UseServer()) return null;
         string url = App.Api.DiscordStartUrl;
         var opened = OS.ShellOpen(url);
+        if (opened != Error.Ok) DisplayServer.ClipboardSet(url);
+        // The live server's address is never printed: if no browser opens, the link goes to the clipboard instead.
         ShowDiscordCode(opened == Error.Ok
             ? $"Discord opened for {ShellServer.Label(App.Api.BaseUrl)} in your browser. Approve Second Crown there, then enter the 8-character code shown on the page."
-            : $"Could not open a browser. Open {url} yourself, then enter the 8-character code shown on the page.");
+            : ShellServer.IsLive(App.Api.BaseUrl)
+                ? "Could not open a browser. The Discord sign-in link was copied: paste it into your browser, then enter the 8-character code shown on the page."
+                : $"Could not open a browser. Open {url} yourself, then enter the 8-character code shown on the page.");
         return url;
     }
 

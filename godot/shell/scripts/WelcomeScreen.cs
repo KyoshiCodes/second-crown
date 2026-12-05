@@ -6,7 +6,7 @@ namespace SecondCrownShell;
 /// First-run welcome (no server saved yet, see <see cref="ShellApp.NeedsWelcome"/>): a centred modal on the login
 /// backdrop that says what the shell is in three short lines and asks which server to use before sign-in:
 ///   * Live    the shared Oracle playtest server (<see cref="ShellServer.LiveUrl"/>), marked recommended. The hint
-///             names it "Live (Oracle)"; the raw address appears only in tooltips (and in Settings)
+///             and tooltips name it "Live (Oracle)"; no address is shown here (Settings → Developer info has it)
 ///   * Local   a test server on this PC (<see cref="ShellServer.LocalUrl"/>, <c>node server/index.mjs</c>)
 ///   * Custom  any other http(s) address, typed into a field that appears under the choices
 /// Continue saves the choice in the session file (<see cref="ShellApp.ChooseServer"/>) and opens sign-in. Nothing is
@@ -79,8 +79,8 @@ public partial class WelcomeScreen : Control
             choices.AddChild(b);
             return b;
         }
-        _live = Option("WelcomeLive", "Live", Choice.Live, $"The shared playtest server ({ShellServer.LiveUrl})");
-        _local = Option("WelcomeLocal", "Local", Choice.Local, $"A test server on this PC ({ShellServer.LocalUrl})");
+        _live = Option("WelcomeLive", "Live", Choice.Live, "Live (Oracle): the shared playtest server");
+        _local = Option("WelcomeLocal", "Local", Choice.Local, "Local: a test server on this PC");
         _custom = Option("WelcomeCustom", "Custom", Choice.Custom, "Type another server address");
         col.AddChild(choices);
 
@@ -170,12 +170,13 @@ public partial class WelcomeScreen : Control
         _choiceHint.Text = Selected switch
         {
             Choice.Live => "Live (Oracle) · Recommended. The shared playtest: the web game and other players use this server.",
-            Choice.Local => $"For testing on this PC. Start it first with node server/index.mjs. ({ShellServer.LocalUrl})",
+            Choice.Local => "Local · For testing on this PC. Start it first with node server/index.mjs.",
             _ => ShellApi.IsValidBase(ChosenUrl)
-                ? ShellServer.IsLive(ChosenUrl) ? "Live (Oracle) server" : $"{ShellServer.Label(ChosenUrl)} server · {ChosenUrl}"
+                ? $"{ShellServer.Label(ChosenUrl)} server"
                 : "Type the address you were given, e.g. http://your-server:8787.",
         };
-        _choiceHint.TooltipText = ShellApi.IsValidBase(ChosenUrl) ? ChosenUrl : "";
+        // Server names only: the welcome screen never shows a raw address, not even on hover.
+        _choiceHint.TooltipText = ShellApi.IsValidBase(ChosenUrl) ? ServerLink.Meaning(ChosenUrl) : "";
     }
 
     /// <summary>Saves the choice and opens sign-in. Returns the sign-in screen, or null (with an error shown) when the

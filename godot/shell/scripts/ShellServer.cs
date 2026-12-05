@@ -10,6 +10,9 @@ namespace SecondCrownShell;
 ///   4. default          <see cref="LocalUrl"/>, a local <c>node server/index.mjs</c>
 /// The live Oracle playtest server is <see cref="LiveUrl"/>. The sign-in screen also has Local / Live buttons that fill
 /// the address field. The address is only a setting: it never changes what the shell accepts as a confirmed reply.
+/// Players never see the live server's raw address: labels, hints, tooltips and error text call it "Live (Oracle)" or
+/// "the live server", and its address field shows <c>live</c> (<see cref="FieldText"/>). Settings → Developer info
+/// is the one place that shows it.
 /// </summary>
 public static class ShellServer
 {
@@ -64,11 +67,12 @@ public static class ShellServer
         return u.Length > 0 ? u : "the server";
     }
 
-    /// <summary>"the live server (http://…)", "the local server (http://…)" or the custom URL, for error bodies.</summary>
+    /// <summary>"the live server", "the local server (http://…)" or the custom URL, for error bodies. The live
+    /// server's address is never included.</summary>
     public static string Describe(string url)
     {
         string u = ShellApi.Normalize(url);
-        if (IsLive(u)) return $"the live server ({u})";
+        if (IsLive(u)) return "the live server (Oracle)";
         if (IsLocal(u)) return $"the local server ({u})";
         return u.Length > 0 ? u : "the server";
     }
@@ -77,10 +81,14 @@ public static class ShellServer
     public static string DescribeStart(string url)
     {
         string u = ShellApi.Normalize(url);
-        if (IsLive(u)) return $"The live server ({u})";
+        if (IsLive(u)) return "The live server (Oracle)";
         if (IsLocal(u)) return $"The local server ({u})";
         return u.Length > 0 ? u : "The server";
     }
+
+    /// <summary>What an address field shows for <paramref name="url"/>: <c>live</c> for the live server (so its raw
+    /// address never appears on screen; <see cref="Expand"/> turns it back), otherwise the normalized address.</summary>
+    public static string FieldText(string url) => IsLive(url) ? "live" : ShellApi.Normalize(url);
 
     public static bool IsUsable(string value) => Usable(value, out _);
 

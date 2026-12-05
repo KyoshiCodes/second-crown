@@ -14,7 +14,7 @@ namespace SecondCrownShell;
 /// PC is untouched. Walks the real screens against the real server:
 ///   first-run welcome (shown only with no saved server; Local / Live / Custom, bad custom address, readable in both styles, choice saved) ·
 ///   login (day + night) · friendly error titles (bad address, can't reach, token not accepted, Discord unavailable or bad code, timeout) · server address setting (resolve order, Local / Live presets) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
-///   saved-token sign-in · a Discord sign-in saved and reused on launch · "Live (Oracle)" on the top bar · the EST clock (readable, ticking each second) · Home resource cards with role lines, living icons and a confirmed-change glow (card Refresh waits for the server) · Home's Your hold card
+///   saved-token sign-in · a Discord sign-in saved and reused on launch · "Live (Oracle)" on the top bar, welcome and sign-in with no raw IP in any label or tooltip · the top-bar clock (readable, ticking each second, in the saved time zone with EST server time on hover) · Home resource cards with role lines, living icons and a confirmed-change glow (card Refresh waits for the server) · Home's Your hold card
 ///   (Refresh hold waits for GET /hold/summary; no save, a real saved hold, outage, both styles, hidden when signed out) · Inventory item
 ///   cards with living icons (one Refresh reads stores and vault; each card waits for its own confirmed source) · Research desk (Refresh research waits for the confirmed read) and typed research cards with living icons (book, scroll, lens…): card Start · early claim refused ·
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
@@ -264,7 +264,7 @@ public partial class ShellCheck : Node
         ExpectReadable(shell, "NewClientBanner", "New client banner on Home (Day)", inset: 4f);
         ExpectNewClientBanner(shell, "Home, after confirmed replies");
         ExpectReadable(shell, "ServerBadge", "server badge (Day)", inset: 4f);
-        ExpectReadable(shell, "EstClock", "EST clock (Day)", inset: 4f);
+        ExpectReadable(shell, "ShellClock", "top-bar clock (Day)", inset: 4f);
         ExpectReadableResources(shell, "Day");
         ExpectReadableButtons(shell, "Home (Day)");
         await ExpectIconCadence(ServerView.StoreNames.Select(s => shell.FindChild("ResourceIcon_" + s, recursive: true, owned: false) as Control).ToArray(),
@@ -275,8 +275,8 @@ public partial class ShellCheck : Node
         ExpectReadable(shell, "ServerLink", "multiplayer status line (Snowy night)", inset: 4f);
         ExpectReadable(shell, "NewClientBanner", "New client banner on Home (Snowy night)", inset: 4f);
         ExpectReadable(shell, "ServerBadge", "server badge (Snowy night)", inset: 4f);
-        ExpectReadable(shell, "EstClock", "EST clock (Snowy night)", inset: 4f);
-        await EstClockTicks(shell);
+        ExpectReadable(shell, "ShellClock", "top-bar clock (Snowy night)", inset: 4f);
+        await ClockCheck(shell);
         ExpectReadableResources(shell, "Snowy night");
         ExpectReadableButtons(shell, "Home (Snowy night)");
         await ExpectIconCadence(ServerView.StoreNames.Select(s => shell.FindChild("ResourceIcon_" + s, recursive: true, owned: false) as Control).ToArray(),
@@ -301,7 +301,8 @@ public partial class ShellCheck : Node
             shell.View.ConfirmedAtMs == homeAt && HomeAmount(shell, "Stone") == "60" &&
             HomeStatus(shell, "Stone") == "−10 since last update" &&
             badge?.IsVisibleInTree() == true && badgeLabel?.Text == "Local" &&
-            badge.TooltipText.Contains(_url, StringComparison.Ordinal) &&
+            badge.TooltipText.StartsWith("Local server (this PC)", StringComparison.Ordinal) &&
+            !badge.TooltipText.Contains(_url, StringComparison.Ordinal) &&
             account?.Text.Contains($"Local · Server: {_url}", StringComparison.Ordinal) == true &&
             account.Text.EndsWith($"Server: {_url}", StringComparison.Ordinal) &&
             shell.FindChild("HomeRefresh", recursive: true, owned: false) is Button { Disabled: false } &&
@@ -2004,7 +2005,7 @@ public partial class ShellCheck : Node
         var switchRow = (Control)shell.FindChild("SettingsServerSwitchRow", recursive: true, owned: false);
         var switchButton = (Button)shell.FindChild("SettingsServerSwitch", recursive: true, owned: false);
         var note = (Label)shell.FindChild("SettingsServerSwitchNote", recursive: true, owned: false);
-        Expect(now.Text == $"Connected to Local · {_url}" && panel.PendingKind == null && !switchRow.Visible &&
+        Expect(now.Text == "Connected to Local" && panel.PendingKind == null && !switchRow.Visible &&
             shell.FindChild("SettingsServerLocal", recursive: true, owned: false) is Button { ButtonPressed: true } &&
             shell.FindChild("SettingsServerLive", recursive: true, owned: false) is Button { ButtonPressed: false } &&
             shell.FindChild("SettingsServerCustomRow", recursive: true, owned: false) is Control { Visible: false },
@@ -3032,7 +3033,8 @@ public partial class ShellCheck : Node
             head.AutowrapMode != TextServer.AutowrapMode.Off &&
             body is { Visible: true } && body.Text == NewClientBanner.Body &&
             note is { Visible: true } && note.Text == NewClientBanner.OldClientNote &&
-            note.Text.Contains(ShellServer.LiveUrl) &&
+            !note.Text.Contains(LiveIp, StringComparison.Ordinal) && !banner.TooltipText.Contains(LiveIp, StringComparison.Ordinal) &&
+            !open.TooltipText.Contains(LiveIp, StringComparison.Ordinal) &&
             open is { Disabled: false },
             $"New client banner ({where}) names the new client and how to reach the old web client");
     }
@@ -3125,9 +3127,13 @@ public partial class ShellCheck : Node
         return resumed;
     }
 
-    /// <summary>The top bar names the live server "Live (Oracle)", never its raw address (that stays in the tooltip and
-    /// Settings). Builds a hidden second menu with the live address in the session but the API still on the loopback
-    /// server, so nothing is sent to the live server; the throwaway menu is freed and the address restored.</summary>
+    /// <summary>The live server's host, which must never appear in a player-facing label or tooltip.</summary>
+    private static readonly string LiveIp = new Uri(ShellServer.LiveUrl).Host;
+
+    /// <summary>The top bar names the live server "Live (Oracle)", never its raw address: not in the label, not in the
+    /// tooltip, and not on Home. Only Settings → "Address (developer info)" shows it. Builds a hidden second menu with
+    /// the live address in the session but the API still on the loopback server, so nothing is sent to the live server;
+    /// the throwaway menu is freed and the address restored.</summary>
     private async Task LiveBadge()
     {
         string real = _app.Session.BaseUrl;
@@ -3142,10 +3148,22 @@ public partial class ShellCheck : Node
             await Frames();
             var label = live.FindChild("ServerBadgeLabel", recursive: true, owned: false) as Label;
             var badge = live.FindChild("ServerBadge", recursive: true, owned: false) as Control;
-            Expect(label?.Text == "Live (Oracle)" && !label.Text.Contains("129.153.17.72", StringComparison.Ordinal) &&
-                badge?.TooltipText.Contains(ShellServer.LiveUrl, StringComparison.Ordinal) == true &&
+            Expect(label?.Text == "Live (Oracle)" && !label.Text.Contains(LiveIp, StringComparison.Ordinal) &&
+                badge?.TooltipText.StartsWith("Live server (Oracle)", StringComparison.Ordinal) == true &&
+                !badge.TooltipText.Contains(LiveIp, StringComparison.Ordinal) &&
                 _app.Api.BaseUrl == _url,
-                $"the live server shows as 'Live (Oracle)' on the top bar, with the address in the tooltip ({label?.Text})");
+                $"the live server shows as 'Live (Oracle)' on the top bar, with no raw IP in the label or tooltip ({label?.Text})");
+            var home = live.Panel("home");
+            var account = home?.FindChild("HomeAccountSummary", recursive: true, owned: false) as Label;
+            var link = home?.FindChild("ServerLinkLine", recursive: true, owned: false) as Label;
+            var linkBox = home?.FindChild("ServerLink", recursive: true, owned: false) as Control;
+            if (home is ShellPanel p) p.OnViewChanged();
+            Expect(account?.Text.EndsWith("Live (Oracle)", StringComparison.Ordinal) == true &&
+                !account.Text.Contains(LiveIp, StringComparison.Ordinal) &&
+                link?.Text.StartsWith("Live server (Oracle)", StringComparison.Ordinal) == true &&
+                !link.Text.Contains(LiveIp, StringComparison.Ordinal) &&
+                linkBox?.TooltipText.Contains(LiveIp, StringComparison.Ordinal) == false,
+                "Home names the live server 'Live (Oracle)' with no raw IP in its account line, multiplayer line or tooltip");
         }
         finally
         {
@@ -3155,26 +3173,79 @@ public partial class ShellCheck : Node
         }
     }
 
-    /// <summary>The top-bar EST clock: present, formatted as fixed UTC−5, and ticking once per wall-clock second.</summary>
-    private async Task EstClockTicks(AppShell shell)
+    /// <summary>The top-bar clock: present, in the saved time zone (EST by default), ticking once per wall-clock second,
+    /// with EST server time (fixed UTC−5) in its hover text. Switching the zone redraws at once and is saved.</summary>
+    private async Task ClockCheck(AppShell shell)
     {
-        Expect(EstClock.Format(new DateTimeOffset(2026, 7, 1, 17, 4, 9, TimeSpan.Zero)) == "12:04:09 EST" &&
-            EstClock.Format(new DateTimeOffset(2026, 1, 1, 3, 0, 0, TimeSpan.Zero)) == "22:00:00 EST",
-            "EST clock converts to a fixed UTC−5 in summer and across midnight");
-        if (shell.FindChild("EstClock", recursive: true, owned: false) is not EstClock { Visible: true } clock || !clock.IsVisibleInTree())
+        var summer = new DateTimeOffset(2026, 7, 1, 17, 4, 9, TimeSpan.Zero);
+        var winter = new DateTimeOffset(2026, 1, 1, 3, 0, 0, TimeSpan.Zero);
+        Expect(ClockZones.ServerTime(summer) == "12:04:09 EST" && ClockZones.ServerTime(winter) == "22:00:00 EST" &&
+            ClockZones.Format(summer, ClockZones.Get(ClockZones.EstId)) == "12:04:09 EST" &&
+            ClockZones.Format(summer, ClockZones.Get(ClockZones.UtcId)) == "17:04:09 UTC" &&
+            ClockZones.Format(summer, ClockZones.Get("india")) == "22:34:09 IST" &&
+            ClockZones.Get("nope").Id == ClockZones.EstId && ClockZones.Get(null).Id == ClockZones.EstId &&
+            new ShellSession().TimeZone == ClockZones.EstId,
+            "clock zones: EST is a fixed UTC−5 in summer and across midnight, other zones convert, unknown ids and a fresh session fall back to EST");
+        var probe = new ShellSession { FilePath = "user://shell_check_clock.json", TimeZone = "japan" };
+        bool wrote = probe.Save();
+        string loaded = ShellSession.Load(probe.FilePath).TimeZone;
+        DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(probe.FilePath));
+        Expect(wrote && loaded == "japan", "the chosen time zone is saved in the session file and read back");
+
+        if (shell.FindChild("ShellClock", recursive: true, owned: false) is not ShellClock { Visible: true } clock || !clock.IsVisibleInTree())
         {
-            Expect(false, "the top bar shows the EST clock");
+            Expect(false, "the top bar shows the clock");
             return;
         }
+        string startZone = _app.Session.TimeZone;
+        _app.SetTimeZone(ClockZones.EstId);
         string first = clock.Text;
         int ticks = clock.Ticks;
         ulong from = Time.GetTicksMsec();
         while (clock.Ticks < ticks + 2 && Time.GetTicksMsec() - from < 4000) await Frames(1);
-        var estNow = DateTimeOffset.UtcNow.ToOffset(EstClock.Offset).TimeOfDay;
-        bool close = clock.Text.Length == 12 && TimeSpan.TryParseExact(clock.Text[..8], @"hh\:mm\:ss", null, out var shown) &&
-            Math.Abs(((estNow - shown).TotalSeconds % 86400 + 86400 + 43200) % 86400 - 43200) < 3;
-        Expect(first.EndsWith(" EST", StringComparison.Ordinal) && clock.Text != first && clock.Ticks >= ticks + 2 && close,
-            $"the top bar shows the EST clock and it updates every second ({first} → {clock.Text})");
+        Expect(first.EndsWith(" EST", StringComparison.Ordinal) && clock.Text != first && clock.Ticks >= ticks + 2 &&
+            Close(clock.Text, ClockZones.ServerOffset),
+            $"the top bar clock defaults to EST and updates every second ({first} → {clock.Text})");
+
+        var pacific = ClockZones.Get("us-pacific");
+        _app.SetTimeZone(pacific.Id);
+        var now = DateTimeOffset.UtcNow;
+        string tip = clock.TooltipText;
+        Expect(_app.Session.TimeZone == pacific.Id && ShellSession.Load(_app.Session.FilePath).TimeZone == pacific.Id &&
+            clock.Zone == pacific && clock.Text.EndsWith(" PT", StringComparison.Ordinal) && Close(clock.Text, pacific.OffsetAt(now)),
+            $"the clock shows the selected time zone at once and the choice is saved ({clock.Text})");
+        var serverAt = tip.Split('\n')[0];
+        Expect(serverAt.StartsWith("Server time: ", StringComparison.Ordinal) && serverAt.Contains(" EST (UTC−5", StringComparison.Ordinal) &&
+            Close(serverAt["Server time: ".Length..], ClockZones.ServerOffset) && tip.Contains(pacific.Name, StringComparison.Ordinal),
+            $"hovering the clock shows EST server time ({serverAt})");
+
+        // Settings → Clock lists every zone and marks the saved one.
+        shell.Open("settings");
+        await Frames();
+        var picker = shell.FindChild("SettingsTimeZone", recursive: true, owned: false) as OptionButton;
+        Expect(picker != null && picker.ItemCount == ClockZones.All.Length && picker.Selected == ClockZones.IndexOf(pacific.Id) &&
+            picker.GetItemText(0).StartsWith("EST", StringComparison.Ordinal),
+            "Settings → Clock lists the time zones (EST first) and marks the saved one");
+        if (picker != null)
+        {
+            int utc = ClockZones.IndexOf(ClockZones.UtcId);
+            picker.Select(utc);
+            picker.EmitSignal(OptionButton.SignalName.ItemSelected, utc);
+            await Frames();
+            Expect(_app.Session.TimeZone == ClockZones.UtcId && clock.Text.EndsWith(" UTC", StringComparison.Ordinal) &&
+                clock.TooltipText.StartsWith("Server time: ", StringComparison.Ordinal),
+                "picking UTC in Settings → Clock switches the top-bar clock at once; hover still shows EST server time");
+        }
+        _app.SetTimeZone(startZone);
+        shell.Open("home");
+        await Frames();
+
+        static bool Close(string shown, TimeSpan offset)
+        {
+            if (shown.Length < 8 || !TimeSpan.TryParseExact(shown[..8], @"hh\:mm\:ss", null, out var t)) return false;
+            var want = DateTimeOffset.UtcNow.ToOffset(offset).TimeOfDay;
+            return Math.Abs(((want - t).TotalSeconds % 86400 + 86400 + 43200) % 86400 - 43200) < 3;
+        }
     }
 
     private async Task WaitForIdle(AppShell shell)
@@ -3216,8 +3287,10 @@ public partial class ShellCheck : Node
             "welcome screen explains the shell and starts on Live (recommended)");
         Expect(welcome.FindChild("WelcomeHint", recursive: true, owned: false) is Label { Text: var liveHint, TooltipText: var liveTip, MouseFilter: Control.MouseFilterEnum.Pass } &&
             liveHint.StartsWith("Live (Oracle)", StringComparison.Ordinal) &&
-            !liveHint.Contains("129.153.17.72", StringComparison.Ordinal) && liveTip == ShellServer.LiveUrl,
-            "welcome names the live server 'Live (Oracle)', with the address only in the tooltip");
+            !liveHint.Contains(LiveIp, StringComparison.Ordinal) && !liveTip.Contains(LiveIp, StringComparison.Ordinal) &&
+            welcome.FindChild("WelcomeLive", recursive: true, owned: false) is Button { TooltipText: var liveButtonTip } &&
+            liveButtonTip.Contains("Live (Oracle)", StringComparison.Ordinal) && !liveButtonTip.Contains(LiveIp, StringComparison.Ordinal),
+            "welcome names the live server 'Live (Oracle)' with no raw IP in the hint, its tooltip or the Live button tooltip");
         await Shot("welcome_day");
         ExpectReadable(welcome, "WelcomeCard", "welcome (Day)");
         ExpectReadableButtons(welcome, "welcome (Day)");
@@ -3282,14 +3355,16 @@ public partial class ShellCheck : Node
             ShellServer.ShortName(ShellServer.LiveUrl) == "the live server" &&
             ShellServer.ShortName(_url) == "the local server" &&
             ShellServer.ShortName("http://example.test") == "http://example.test" &&
-            ShellServer.Describe(ShellServer.LiveUrl) == $"the live server ({ShellServer.LiveUrl})" &&
+            ShellServer.Describe(ShellServer.LiveUrl) == "the live server (Oracle)" &&
+            ShellServer.DescribeStart(ShellServer.LiveUrl) == "The live server (Oracle)" &&
+            ShellServer.FieldText(ShellServer.LiveUrl) == "live" && ShellServer.Expand(ShellServer.FieldText(ShellServer.LiveUrl)) == ShellServer.LiveUrl &&
             ShellServer.DescribeStart(ShellServer.LocalUrl) == $"The local server ({ShellServer.LocalUrl})" &&
             ShellServer.DescribeStart("http://example.test") == "http://example.test",
-            "server descriptions name live vs local clearly without mangling custom URLs");
+            "server descriptions name live vs local clearly, never print the live IP, and keep custom URLs intact");
         Expect(ShellApi.LooksLikePage("  <!DOCTYPE html><html>") && ShellApi.LooksLikePage("<head><title>x</title>") &&
             !ShellApi.LooksLikePage("{\"error\":\"x\"}"), "web-page replies are recognised");
         var link = new ServerLink();
-        Expect(!link.HasReply && link.Line(ShellServer.LiveUrl) == $"Live server (Oracle) · {ShellServer.LiveUrl} · waiting for the first confirmed reply" &&
+        Expect(!link.HasReply && link.Line(ShellServer.LiveUrl) == "Live server (Oracle) · waiting for the first confirmed reply" &&
             link.Line(_url).StartsWith("Local server (this PC) · ", StringComparison.Ordinal) &&
             link.Line("http://example.test").StartsWith("Custom server · http://example.test", StringComparison.Ordinal),
             "multiplayer line names the server and waits before any confirmed reply");
@@ -3298,7 +3373,8 @@ public partial class ShellCheck : Node
             "multiplayer line ignores a reply without a server time or valid http(s) address");
         Expect(link.Confirm(ShellServer.LiveUrl + "/api/", "GET /me", 1_700_000_000_000) && link.HasReply &&
             link.Url == ShellServer.LiveUrl && link.Route == "GET /me" && link.Confirmed == 1 &&
-            link.Line(_url).StartsWith($"Live server (Oracle) · {ShellServer.LiveUrl} · last confirmed reply ", StringComparison.Ordinal) &&
+            link.Line(_url).StartsWith("Live server (Oracle) · last confirmed reply ", StringComparison.Ordinal) &&
+            !link.Tooltip(ShellServer.LiveUrl).Contains(LiveIp, StringComparison.Ordinal) &&
             link.Tooltip(ShellServer.LiveUrl).Contains("Shared playtest server", StringComparison.Ordinal) &&
             link.Tooltip(ShellServer.LiveUrl).Contains("Last confirmed route: GET /me", StringComparison.Ordinal) &&
             ServerLink.Kind(ShellServer.LiveUrl) == "Live" && ServerLink.Kind(_url) == "Local" && ServerLink.Kind("http://example.test") == "Custom",
@@ -3311,10 +3387,11 @@ public partial class ShellCheck : Node
         int before = _app.Api.RequestsStarted;
         live?.EmitSignal(Button.SignalName.Pressed);
         await Frames();
-        Expect(field?.Text == ShellServer.LiveUrl && hint?.Text.StartsWith("Live (Oracle)") == true &&
+        Expect(field?.Text == "live" && hint?.Text.StartsWith("Live (Oracle)") == true &&
+            !hint.Text.Contains(LiveIp, StringComparison.Ordinal) && !live.TooltipText.Contains(LiveIp, StringComparison.Ordinal) &&
             live?.ButtonPressed == true && local?.ButtonPressed == false &&
             _app.Api.RequestsStarted == before && _app.Api.BaseUrl == _url,
-            "Live highlights itself, fills the address, and sends nothing");
+            "Live highlights itself, fills 'live' (never the raw IP), and sends nothing");
         local?.EmitSignal(Button.SignalName.Pressed);
         await Frames();
         Expect(field?.Text == ShellServer.LocalUrl && hint?.Text.StartsWith("Local") == true &&
@@ -3330,9 +3407,9 @@ public partial class ShellCheck : Node
             field.Text = "live";
             field.EmitSignal(LineEdit.SignalName.TextChanged, field.Text);
             await Frames();
-            Expect(hint?.Text.StartsWith($"Live (Oracle) ({ShellServer.LiveUrl})") == true &&
+            Expect(hint?.Text.StartsWith("Live (Oracle) · ") == true && !hint.Text.Contains(LiveIp, StringComparison.Ordinal) &&
                 live?.ButtonPressed == true && local?.ButtonPressed == false && _app.Api.RequestsStarted == before,
-                "typing 'live' previews the Oracle URL and sends nothing");
+                "typing 'live' names Live (Oracle) without previewing its IP and sends nothing");
             field.Text = _url;
             field.EmitSignal(LineEdit.SignalName.TextChanged, field.Text);
             await Frames();
