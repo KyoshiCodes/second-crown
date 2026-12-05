@@ -2,6 +2,16 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-05 — Volume, language and window mode; easier-to-see weather (desktop client)
+
+- **New in Settings → Player controls:**
+  - **Volume** slider from 0 to 100%. Your choice is saved, but **the desktop client has no sound yet**, so it won't change anything you hear until audio arrives.
+  - **Language**: English, with **Spanish (soon)** and **French (soon)** listed. You can pick one and it's remembered, but **the client stays in English** until translations are ready.
+  - **Window mode**: **Windowed**, **Fullscreen** or **Borderless** (fills the screen without a title bar). It switches right away.
+  - All three are saved on your PC and come back the next time you start.
+- **Weather is easier to notice** on outdoor screens: darker clouds, heavier and faster rain, thicker snow, and a soft glow in the sky when it's clear. Panels stay just as readable.
+- Weather is still **system-controlled**: there is no setting to change it or turn it off.
+
 ## 2026-12-05 — Weather over the hold (desktop client)
 
 - The desktop client now has weather behind the panels: **clear skies**, **clouds** (the scene darkens slightly with soft overcast cloud bands), **light rain**, or **light snow**. It works in both **Day** and **Snowy night**.

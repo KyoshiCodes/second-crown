@@ -455,6 +455,7 @@ public partial class ShellCheck : Node
         await Settings(shell);
         await Backgrounds(shell);
         await Weather(shell);
+        await PlayerControls(shell);
 
         _app.Api.Token = "not-a-real-token";
         var rejected = await shell.Refresh();
@@ -3201,6 +3202,10 @@ public partial class ShellCheck : Node
             stable &= WeatherLayer.ForSlot(slot) == WeatherLayer.ForTime(slot * WeatherLayer.SlotSeconds + 7);
         }
         Expect(seen.Count == 4 && stable, $"weather clock reaches all four states and is the same on every call ({seen.Count} seen)");
+        Expect(WeatherLayer.DropCount >= 150 && WeatherLayer.FlakeCount >= 100 &&
+            WeatherLayer.VeilAlpha(ShellMode.Day) >= 0.35f && WeatherLayer.VeilAlpha(ShellMode.Night) >= 0.35f,
+            $"stronger weather: {WeatherLayer.DropCount} rain streaks, {WeatherLayer.FlakeCount} snowflakes, veil " +
+            $"{WeatherLayer.VeilAlpha(ShellMode.Day):0.00} by Day / {WeatherLayer.VeilAlpha(ShellMode.Night):0.00} at night");
         var modeBefore = _app.Mode;
         int requests = _app.Api.RequestsStarted;
         Click(shell, "Navhome");
@@ -3210,6 +3215,7 @@ public partial class ShellCheck : Node
             _app.ApplyMode(mode);
             string style = mode == ShellMode.Day ? "day" : "night";
             string label = mode == ShellMode.Day ? "Day" : "Snowy night";
+            Image clearShot = null;
             foreach (var kind in new[] { WeatherKind.Clear, WeatherKind.Clouds, WeatherKind.Rain, WeatherKind.Snow })
             {
                 weather.Pin(kind);
@@ -3221,6 +3227,14 @@ public partial class ShellCheck : Node
                     $"Home weather {kind} ({label}): {(falling ? "animates" : "still")}, night snow {(nightSnow ? "on" : "off")}");
                 await Shot($"weather_{kind.ToString().ToLowerInvariant()}_{style}");
                 ExpectReadable(shell, "Content", $"Home under {kind} ({label})");
+                ExpectReadable(shell, "ServerLink", $"multiplayer status line under {kind} ({label})", inset: 4f);
+                ExpectReadableResources(shell, $"{label}, {kind}");
+                if (kind == WeatherKind.Clear) clearShot = _lastShot;
+                else if (clearShot != null)
+                {
+                    float change = ScreenChange(shell, clearShot, _lastShot);
+                    Expect(change >= 0.012f, $"{kind} is easy to see against Clear on Home ({label}): mean backdrop change {change:0.000}");
+                }
             }
         }
         Click(shell, "Navresearch");
@@ -3261,6 +3275,181 @@ public partial class ShellCheck : Node
             RemoveChild(broken);
             broken.QueueFree();
         }
+    }
+
+    /// <summary>Mean per-pixel luminance difference between two screenshots of the same screen, sampled every 2 px over
+    /// the open backdrop only (the gutters around the top bar, sidebar, content and bottom bar), where weather shows.</summary>
+    private float ScreenChange(AppShell shell, Image a, Image b)
+    {
+        if (a == null || b == null || a.GetSize() != b.GetSize()) return 0f;
+        var covered = new[] { "TopBar", "Sidebar", "Content", "Detail", "BottomBar" }
+            .Select(n => shell.FindChild(n, recursive: true, owned: false) as Control)
+            .Where(c => c != null && c.IsVisibleInTree())
+            .Select(c => c.GetGlobalRect())
+            .ToArray();
+        var view = GetViewport().GetVisibleRect().Size;
+        var scale = new Vector2(a.GetWidth() / view.X, a.GetHeight() / view.Y);
+        double sum = 0;
+        int n = 0;
+        for (float y = 0; y < view.Y; y += 2)
+            for (float x = 0; x < view.X; x += 2)
+            {
+                var point = new Vector2(x, y);
+                if (covered.Any(rect => rect.HasPoint(point))) continue;
+                int px = (int)(x * scale.X), py = (int)(y * scale.Y);
+                sum += Math.Abs(Luminance(a.GetPixel(px, py)) - Luminance(b.GetPixel(px, py)));
+                n++;
+            }
+        return n > 0 ? (float)(sum / n) : 0f;
+    }
+
+    /// <summary>
+    /// Settings → Player controls: Volume (0–100, stored only), Language (English plus placeholders, saved; the shell stays
+    /// English) and Window mode (switches the real window and is saved). All three read back from the session file,
+    /// send nothing, leave the weather alone, and stay readable in both styles. Restores the window afterwards.
+    /// </summary>
+    private async Task PlayerControls(AppShell shell)
+    {
+        var weather = _app.Weather;
+        var weatherBefore = weather?.Kind;
+        int requests = _app.Api.RequestsStarted;
+        var modeBefore = _app.Mode;
+        shell.Open("settings");
+        await Frames();
+        var card = shell.FindChild("SettingsControls", recursive: true, owned: false) as Control;
+        var volume = shell.FindChild("SettingsVolume", recursive: true, owned: false) as HSlider;
+        var volumeText = shell.FindChild("SettingsVolumeValue", recursive: true, owned: false) as Label;
+        var language = shell.FindChild("SettingsLanguage", recursive: true, owned: false) as OptionButton;
+        var languageNote = shell.FindChild("SettingsLanguageNote", recursive: true, owned: false) as Label;
+        var window = shell.FindChild("SettingsWindowMode", recursive: true, owned: false) as OptionButton;
+        var windowNote = shell.FindChild("SettingsWindowNote", recursive: true, owned: false) as Label;
+        Expect(card is { Visible: true } && volume != null && volumeText != null && language != null && window != null &&
+            languageNote != null && windowNote != null && card.IsVisibleInTree(),
+            "Settings shows a Player controls card with Volume, Language and Window mode");
+        if (card == null || volume == null || volumeText == null || language == null || window == null || languageNote == null || windowNote == null)
+            return;
+        string file = _app.Session.FilePath;
+        Expect(volume.MinValue == 0 && volume.MaxValue == 100 && volume.Step == 1 &&
+            (int)volume.Value == _app.Session.Volume && volumeText.Text == PlayerOptions.VolumeText(_app.Session.Volume) &&
+            language.ItemCount == PlayerOptions.Languages.Length && language.GetItemText(0) == "English" &&
+            language.GetItemText(1).EndsWith("(soon)", StringComparison.Ordinal) &&
+            language.Selected == PlayerOptions.LanguageIndex(_app.Session.Language) &&
+            window.ItemCount == 3 && window.GetItemText(0) == "Windowed" && window.GetItemText(1) == "Fullscreen" &&
+            window.GetItemText(2) == "Borderless" && window.Selected == PlayerOptions.WindowIndex(_app.Session.WindowMode) &&
+            new ShellSession().Volume == PlayerOptions.DefaultVolume && new ShellSession().Language == "en" &&
+            new ShellSession().WindowMode == PlayerOptions.Windowed,
+            $"Player controls show the saved values (volume {volumeText.Text}, {language.GetItemText(language.Selected)}, " +
+            $"{window.GetItemText(window.Selected)}); a fresh install starts at 80%, English, Windowed");
+
+        // Volume: the slider saves and shows the percentage; out-of-range values clamp.
+        int volumeBefore = _app.Session.Volume;
+        volume.Value = 35;
+        await Frames();
+        Expect(_app.Session.Volume == 35 && volumeText.Text == "35%" && ShellSession.Load(file).Volume == 35,
+            "moving the Volume slider shows 35% and saves it");
+        _app.SetVolume(140);
+        bool high = ShellSession.Load(file).Volume == 100;
+        _app.SetVolume(-5);
+        bool low = ShellSession.Load(file).Volume == 0;
+        Expect(high && low, "volume clamps to 0–100 when saved");
+        _app.SetVolume(volumeBefore);
+
+        // Language: a placeholder is saved, but the shell stays in English.
+        string languageBefore = _app.Session.Language;
+        language.Select(1);
+        language.EmitSignal(OptionButton.SignalName.ItemSelected, 1);
+        await Frames();
+        Expect(_app.Session.Language == PlayerOptions.Languages[1].Id && ShellSession.Load(file).Language == PlayerOptions.Languages[1].Id &&
+            languageNote.Text.Contains("stays in English", StringComparison.Ordinal) &&
+            shell.FindChild("Navsettings", recursive: true, owned: false) is Button { Text: var navText } && navText.Contains("Settings", StringComparison.Ordinal),
+            $"picking {PlayerOptions.Languages[1].Name} saves it and the shell stays in English");
+        language.Select(0);
+        language.EmitSignal(OptionButton.SignalName.ItemSelected, 0);
+        await Frames();
+        Expect(_app.Session.Language == "en" && ShellSession.Load(file).Language == "en" &&
+            languageNote.Text.Contains("not wired yet", StringComparison.Ordinal),
+            "picking English saves it and notes that sound and translations are not wired yet");
+        _app.SetLanguage(languageBefore);
+
+        // The session file rejects nonsense: unknown language and window mode fall back, volume clamps.
+        const string probePath = "user://shell_check_controls.json";
+        using (var f = FileAccess.Open(probePath, FileAccess.ModeFlags.Write))
+            f?.StoreString("{\"volume\": 250, \"language\": \"xx\", \"windowMode\": \"huge\"}");
+        var probe = ShellSession.Load(probePath);
+        DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(probePath));
+        Expect(probe.Volume == 100 && probe.Language == "en" && probe.WindowMode == PlayerOptions.Windowed,
+            "a bad saved volume, language or window mode is read back as 100%, English and Windowed");
+
+        // Window mode: each choice switches the real Godot window and is saved; then the window is restored.
+        bool hasWindow = DisplayServer.GetName() != "headless";
+        var sizeBefore = DisplayServer.WindowGetSize();
+        var positionBefore = DisplayServer.WindowGetPosition();
+        var godotBefore = DisplayServer.WindowGetMode();
+        try
+        {
+            foreach (var choice in new[] { PlayerOptions.Fullscreen, PlayerOptions.Borderless, PlayerOptions.Windowed })
+            {
+                int index = PlayerOptions.WindowIndex(choice);
+                window.Select(index);
+                window.EmitSignal(OptionButton.SignalName.ItemSelected, index);
+                var want = PlayerOptions.GodotMode(choice);
+                ulong from = Time.GetTicksMsec();
+                while (hasWindow && DisplayServer.WindowGetMode() != want && Time.GetTicksMsec() - from < 3000) await Frames(1);
+                await Frames(6);
+                var actual = DisplayServer.WindowGetMode();
+                Expect(_app.Session.WindowMode == choice && ShellSession.Load(file).WindowMode == choice &&
+                    (!hasWindow || (actual == want && PlayerOptions.CurrentWindowMode() == choice)) &&
+                    windowNote.Text.Contains(PlayerOptions.WindowModes[index].Name, StringComparison.Ordinal),
+                    $"Window mode {PlayerOptions.WindowModes[index].Name} switches the window ({actual}) and is saved");
+            }
+        }
+        finally
+        {
+            DisplayServer.WindowSetMode(godotBefore);
+            await Frames(6);
+            if (godotBefore == DisplayServer.WindowMode.Windowed)
+            {
+                DisplayServer.WindowSetSize(sizeBefore);
+                DisplayServer.WindowSetPosition(positionBefore);
+            }
+            await Frames(6);
+        }
+        Expect(!hasWindow || (DisplayServer.WindowGetMode() == godotBefore && DisplayServer.WindowGetSize() == sizeBefore),
+            $"the window is back to {godotBefore} at {sizeBefore.X}×{sizeBefore.Y} after the check");
+
+        // Readable in both styles.
+        var scroll = shell.FindChild("SettingsScroll", recursive: true, owned: false) as ScrollContainer;
+        foreach (var mode in new[] { ShellMode.Day, ShellMode.Night })
+        {
+            _app.ApplyMode(mode);
+            scroll?.EnsureControlVisible(card);
+            await Frames();
+            string style = mode == ShellMode.Day ? "day" : "night";
+            await Shot($"settings_controls_{style}");
+            ExpectReadable(shell, "SettingsControls", $"Settings player controls card ({style})");
+        }
+        if (scroll != null) scroll.ScrollVertical = 0;
+        _app.ApplyMode(modeBefore);
+
+        // Weather stays system-controlled: no control in Settings mentions it, and the controls never moved it.
+        bool weatherControl = false;
+        void Scan(Node n)
+        {
+            if (n is Godot.Range or BaseButton)
+            {
+                string text = n.Name.ToString() + " " + (n as Control)?.TooltipText + " " + (n as Button)?.Text;
+                if (n is OptionButton o)
+                    for (int i = 0; i < o.ItemCount; i++) text += " " + o.GetItemText(i);
+                if (text.Contains("weather", StringComparison.OrdinalIgnoreCase)) weatherControl = true;
+            }
+            foreach (var c in n.GetChildren()) Scan(c);
+        }
+        Scan(shell);
+        Expect(!weatherControl && weather != null && weather.Kind == weatherBefore,
+            "weather stays system-controlled: no Settings control mentions weather, and the player controls leave it alone");
+        Expect(_app.Api.RequestsStarted == requests, "the player controls send no request");
+        shell.Open("home");
+        await Frames();
     }
 
     private async Task ExpectMotionCadence(string scene, bool outdoorSnow)

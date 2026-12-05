@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-05 — Player controls and stronger weather (Godot shell)
+
+- **Player controls (`PlayerOptions.cs`, `SettingsPanel.BuildControls`).** New **Settings → Player controls** card: **Volume** `HSlider` 0–100 with a percentage label, **Language** `OptionButton` (English, Spanish (soon), French (soon)) and **Window mode** `OptionButton` (Windowed / Fullscreen / Borderless). `ShellSession` saves `volume` (clamped, default 80), `language` (default `en`) and `windowMode` (default `windowed`), with safe fallbacks for unknown values. `ShellApp.SetVolume` / `SetLanguage` / `SetWindowMode`; window mode calls `DisplayServer.WindowSetMode` and is re-applied at start. Volume and language are foundations: no audio or translation is wired; the shell stays in English. `ShellTheme` styles `HSlider` (gold fill, gold focus ring).
+- **Stronger weather (`WeatherLayer.cs`).** Veil 0.24/0.26 → `VeilAlpha` 0.38/0.40; cloud bands 0.14 → 0.24; rain 90 → 170 streaks (length 9–17 → 13–24 px, speed ×~1.4, width 1.2 → 1.6, alpha 0.26/0.30 → 0.42/0.48); snow 60 → 120 flakes (radius 1.2–2.8 → 1.6–3.6, faster, brighter; Snow veil 0.6 → 0.7); new static Clear sky glow outdoors (`_clear`). States, schedule, fades and indoor rules unchanged; still no player control.
+- **Checks.** New `ShellCheck.PlayerControls`; `ShellCheck.Weather` adds strength, backdrop-change (`ScreenChange` over the open backdrop) and extra contrast checks. `dotnet build` (0 warnings, 0 errors), `SHELL CHECK ok 1311/1311`. `packages/*`, `server/`, `godot/buildings/`, `godot/core/` untouched.
+
 ## 2026-12-05 — System-driven weather polish (Godot shell)
 
 - **Clouds distinction & Clear fallback.** Added subtle static upper-sky cloud bands in `WeatherLayer._Draw()` when `_cloud > 0` outdoors (still `IsProcessing() == false`, panel contrast preserved), and added `ClockSource` / `FallbackActive` / `FallbackToClear()` in `WeatherLayer.cs` plus defensive init guards in `ShellApp.cs` so any weather controller or clock failure falls back cleanly to **Clear** without interrupting the shell.

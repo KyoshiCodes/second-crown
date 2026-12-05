@@ -183,6 +183,10 @@ public static class ShellTheme
         th.SetStylebox("grabber", "VScrollBar", Box(new Color(t.Rim, 0.45f), new Color(0, 0, 0, 0), 0, 4, 3, 3));
         th.SetStylebox("grabber_highlight", "VScrollBar", Box(new Color(t.Rim, 0.75f), new Color(0, 0, 0, 0), 0, 4, 3, 3));
         th.SetStylebox("grabber_pressed", "VScrollBar", Box(BrightGold, new Color(0, 0, 0, 0), 0, 4, 3, 3));
+        th.SetStylebox("slider", "HSlider", Box(t.Field, new Color(t.Rim, 0.45f), 1, 3, 0, 3));
+        th.SetStylebox("grabber_area", "HSlider", Box(DeepGold.Darkened(0.10f), DeepGold, 1, 3, 0, 3));
+        th.SetStylebox("grabber_area_highlight", "HSlider", Box(DeepGold, BrightGold, 1, 3, 0, 3));
+        th.SetStylebox("focus", "HSlider", Box(Colors.Transparent, BrightGold, 2, 5, 0, 0));
         th.SetStylebox("panel", "TooltipPanel", Box(t.Bar, BrightGold, 1, 4, 10, 6));
         th.SetColor("font_color", "TooltipLabel", t.Text);
         return th;

@@ -79,6 +79,8 @@ public partial class ShellApp : Control
         _screenHost.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(_screenHost);
         ApplyMode(Session.Night ? ShellMode.Night : ShellMode.Day);
+        // The self-check starts from a fresh session (Windowed) and switches modes itself.
+        if (check == null) PlayerOptions.ApplyWindowMode(Session.WindowMode);
 
         if (check != null)
         {
@@ -185,6 +187,28 @@ public partial class ShellApp : Control
         bool saved = Session.Save();
         if (Screen is AppShell shell) shell.Clock?.Refresh();
         return saved;
+    }
+
+    /// <summary>Saves the volume (0–100). Stored and shown only: no audio is wired yet. Sends nothing.</summary>
+    public bool SetVolume(int volume)
+    {
+        Session.Volume = PlayerOptions.ClampVolume(volume);
+        return Session.Save();
+    }
+
+    /// <summary>Saves the language choice. Placeholders are remembered, but the shell stays in English. Sends nothing.</summary>
+    public bool SetLanguage(string id)
+    {
+        Session.Language = PlayerOptions.GetLanguage(id).Id;
+        return Session.Save();
+    }
+
+    /// <summary>Switches the Godot window to Windowed, Fullscreen or Borderless and saves the choice. Sends nothing.</summary>
+    public bool SetWindowMode(string id)
+    {
+        Session.WindowMode = PlayerOptions.WindowModes[PlayerOptions.WindowIndex(id)].Id;
+        PlayerOptions.ApplyWindowMode(Session.WindowMode);
+        return Session.Save();
     }
 
     public void ToggleMode() => SetMode(Mode == ShellMode.Day ? ShellMode.Night : ShellMode.Day);

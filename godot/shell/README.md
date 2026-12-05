@@ -590,23 +590,35 @@ it off.**
 
 | State | Day | Snowy night |
 |---|---|---|
-| **Clear** | The backdrop as drawn | The backdrop and its night snow as drawn |
-| **Clouds** | A soft dusk-grey veil and subtle upper-sky cloud bands darken the scene | A deeper blue-black veil and cool slate cloud bands; night snow keeps falling |
-| **Rain** | The veil plus 90 light, slightly slanted rain streaks | The veil plus cool-blue rain; the ambient night snow stops while it rains |
-| **Snow** | A lighter veil plus 60 soft, swaying warm-white flakes | The same flakes in cold white, on top of the night snow (heavier snowfall) |
+| **Clear** | A warm sunlit glow over the upper sky | A cool moonlit glow over the upper sky, with the night snow |
+| **Clouds** | A dusk-grey veil (38%) and heavy upper-sky cloud bands darken the scene | A deeper blue-black veil (40%) and slate cloud bands; night snow keeps falling |
+| **Rain** | The veil plus 170 fast, slanted rain streaks | The veil plus cool-blue rain; the ambient night snow stops while it rains |
+| **Snow** | A lighter veil plus 120 larger, swaying warm-white flakes | The same flakes in bright cold white, on top of the night snow (heavier snowfall) |
+
+**Strength (2026-12-05 pass).** Everything was turned up so the weather is easy to notice on outdoor screens: the
+overcast veil went from 24–26% to 38–40% (`WeatherLayer.VeilAlpha`), cloud bands from 14% to 24%, rain from 90 to 170
+streaks (`DropCount`) that are longer, about 40% faster, thicker and brighter, snow from 60 to 120 flakes
+(`FlakeCount`) that are larger, faster and brighter (Snow's veil 60% → 70% of Clouds), and **Clear** gained a faint
+sky glow outdoors. Day snowflakes are a slightly warm off-white so they never lift panel contrast below 7:1. The four
+states, the clock schedule and the indoor / outdoor rules are unchanged.
 
 - **Who decides.** The shell's wall clock, in 5-minute slots (`WeatherLayer.ForSlot` / `ForTime`: a fixed hash of the
   slot number, Clear 40%, Clouds 30%, Rain 15%, Snow 15%). Every shell shows the same weather at the same time with no
   server call. A 10-second `WeatherClock` timer notices the next slot; the change fades in over about 3 seconds.
-- **Indoors** (Research, Quests, Guild, Character, Settings, Bank) the veil shows at half strength and no rain or snow
-  falls in the room.
+- **Indoors** (Research, Quests, Guild, Character, Settings, Bank) the veil shows at half strength and no rain, snow or
+  Clear glow appears in the room.
 - **Light on performance.** Motion advances at most 30 times per second (`SceneBackdrop.MotionStep`) and the layer
-  stops processing in Clear and Clouds and indoors. Particles sit behind the panels, so text contrast is unchanged.
+  stops processing in Clear and Clouds and indoors. Particles sit behind the panels; the self-check measures panel text
+  under every state.
 - **Purely visual & resilient.** Nothing is saved, nothing is sent, and no game state changes. If the weather controller or clock read fails at startup or on a tick, `WeatherLayer` falls back cleanly to **Clear** without interrupting the shell.
 - **Self-check.** `--shell-check` pins Clear from launch (so every other screenshot matches run to run), then checks the
   layer exists, the schedule reaches all four states, each state on Home in Day and Snowy night
   (`exports/shell_weather_{clear,clouds,rain,snow}_{day,night}.png`, panel contrast, rain and snow animate, night snow
-  hidden under rain), no falling rain indoors, no weather button anywhere, no requests, and clean **Clear** fallback when the clock source fails.
+  hidden under rain), that the stronger settings are in place (≥ 150 streaks, ≥ 100 flakes, veil ≥ 35%), that Clouds, Rain
+  and Snow each change the open backdrop around Home's panels by a mean of at least 0.012 luminance against Clear
+  (measured ≈ 0.028–0.030 by Day, ≈ 0.017–0.018 at night), that Home's content, multiplayer line, resource cards and
+  balance insets keep 7:1 under every state, no falling rain indoors, no weather button anywhere, no requests, and clean
+  **Clear** fallback when the clock source fails.
 
 ## Living hero portrait
 
@@ -907,9 +919,23 @@ daylight saving (looked up by IANA id, then Windows id, falling back to standard
 
 ## Player controls
 
-Weather stays **system-controlled**: there is no player toggle for it. Player controls in Settings are limited to **volume**,
-**language**, and **window mode** (none of those exist yet). The time zone above and the Day / Snowy
-night style are display choices saved on this device.
+**Settings → Player controls** (`SettingsControls` card, below Style; catalog in `PlayerOptions.cs`) holds the three
+player controls. All three are saved in `user://shell_session.json` and come back on the next start. None sends a
+request or changes game state.
+
+| Control | Node | What it does | Saved as |
+|---|---|---|---|
+| **Volume** | `SettingsVolume` (slider 0–100, step 1) + `SettingsVolumeValue` (e.g. **80%**) | Stores and shows the percentage. **Foundation only: no audio is wired yet**, so nothing gets louder or quieter. | `volume` (default 80, clamped to 0–100) |
+| **Language** | `SettingsLanguage` | **English**, **Spanish (soon)**, **French (soon)**. The choice is saved, but **translation is not wired yet**: the shell stays in English and the note under the card says so. | `language` (`en` / `es` / `fr`, default `en`) |
+| **Window mode** | `SettingsWindowMode` | **Windowed**, **Fullscreen** (Godot exclusive fullscreen) or **Borderless** (Godot's non-exclusive fullscreen window: fills the screen with no title bar). Switches the real window at once and is applied again at every start. | `windowMode` (`windowed` / `fullscreen` / `borderless`, default `windowed`) |
+
+An unknown saved language or window mode falls back to English / Windowed, and an out-of-range volume is clamped.
+`ShellApp.SetVolume`, `SetLanguage` and `SetWindowMode` save; only `SetWindowMode` touches the window
+(`PlayerOptions.ApplyWindowMode`, skipped in headless runs).
+
+Weather stays **system-controlled**: there is no weather control here or anywhere else, and the self-check fails if a
+Settings control mentions weather. The time zone above and the Day / Snowy night style are other display choices saved
+on this device.
 
 ## Error messages
 
@@ -1166,6 +1192,12 @@ and redraw cap in both styles. For Settings it checks the initial
 summary, confirmed refresh, outage retention and recovery, and a locally saved style switch during a pending check.
 It checks that the fixed **Multiplayer readiness** checklist is identical on open, after a confirmed `GET /me` and
 after an outage, sends no request, and scrolls to it to measure the card and checklist inset in both styles.
+For **Player controls** it checks the card shows the three controls with the saved values (fresh install: 80%, English,
+Windowed), that moving Volume shows and saves 35% and values clamp to 0–100, that picking **Spanish (soon)** saves it
+while the shell stays in English, that a bad saved volume / language / window mode is read back safely, that each window
+mode really switches the Godot window (`DisplayServer.WindowGetMode`) and is saved, and that the window returns to its
+original mode and size afterwards. It measures the card in both styles (`exports/shell_settings_controls_{day,night}.png`),
+checks that no Settings control mentions weather and that the controls leave the weather alone, and that nothing is sent.
 It measures the active-style controls and confirmation row in both styles and covers both Log out entry points,
 keyboard cancellation, saved-session clearing and the backdrop redraw cap. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It builds five sample ledger cards (listing,

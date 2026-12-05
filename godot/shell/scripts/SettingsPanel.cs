@@ -11,6 +11,9 @@ namespace SecondCrownShell;
 /// (<see cref="ShellApp.SwitchServer"/>), because a login token belongs to one server. Opening Settings sends nothing.
 /// The Style card marks the local selection on its button. Its account status displays only
 /// <see cref="SettingsView.ConfirmedAtMs"/>. Pending and failed reads are explained separately.
+/// A Player controls card holds Volume (0–100, stored only: no audio yet), Language (English plus "(soon)" placeholders;
+/// the shell stays in English) and Window mode (Windowed / Fullscreen / Borderless, applied at once). All three are
+/// saved on this device (<see cref="PlayerOptions"/>). There is no weather control: weather is system-driven.
 /// A Clock card picks the top-bar clock's time zone (saved on this device, default EST; server time stays EST).
 /// The raw server address appears only in the account grid's "Address (developer info)" row.
 /// Below them, a fixed Multiplayer readiness checklist (<see cref="MultiplayerReadiness"/>) that never reads a reply.
@@ -23,6 +26,9 @@ public partial class SettingsPanel : ShellPanel
     private LineEdit _customUrl;
     private OptionButton _zone;
     private Label _zoneNote;
+    private HSlider _volume;
+    private Label _volumeValue, _languageNote, _windowNote;
+    private OptionButton _language, _window;
     private Control _customRow, _switchRow;
     private PanelContainer _serverErrorBox;
 
@@ -129,9 +135,109 @@ public partial class SettingsPanel : ShellPanel
         _styleStatus.Name = "StyleReadStatus";
         style.AddChild(_styleStatus);
 
+        BuildControls(page);
         BuildClock(page);
         BuildServer(page);
         BuildReadiness(page);
+    }
+
+    /// <summary>The Player controls card: volume, language and window mode. Saved on this device; sends nothing.
+    /// Volume and language are foundations (no audio or translations yet); window mode switches the window at once.</summary>
+    private void BuildControls(Container page)
+    {
+        var (card, body) = Card("Player controls");
+        card.Name = "SettingsControls";
+        card.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        page.AddChild(card);
+        HBoxContainer Row(string caption)
+        {
+            var row = ShellTheme.RowBox(10);
+            var c = ShellTheme.Text(caption, "Dim");
+            c.CustomMinimumSize = new Vector2(150f, 0f);
+            c.VerticalAlignment = VerticalAlignment.Center;
+            row.AddChild(c);
+            body.AddChild(row);
+            return row;
+        }
+
+        var volumeRow = Row("Volume");
+        _volume = new HSlider
+        {
+            Name = "SettingsVolume",
+            MinValue = 0,
+            MaxValue = 100,
+            Step = 1,
+            CustomMinimumSize = new Vector2(300f, 36f),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            FocusMode = FocusModeEnum.All,
+            TooltipText = "Master volume. Saved now; sound arrives in a later update.",
+        };
+        _volume.ValueChanged += v =>
+        {
+            Shell.App.SetVolume((int)Mathf.Round(v));
+            UpdateControlsCard();
+        };
+        volumeRow.AddChild(_volume);
+        _volumeValue = ShellTheme.Text("", "Subheading");
+        _volumeValue.Name = "SettingsVolumeValue";
+        _volumeValue.CustomMinimumSize = new Vector2(56f, 0f);
+        _volumeValue.VerticalAlignment = VerticalAlignment.Center;
+        volumeRow.AddChild(_volumeValue);
+
+        var languageRow = Row("Language");
+        _language = new OptionButton
+        {
+            Name = "SettingsLanguage",
+            CustomMinimumSize = new Vector2(300f, 36f),
+            TooltipText = "The shell's language. Only English is ready; the others are coming.",
+        };
+        foreach (var l in PlayerOptions.Languages) _language.AddItem(l.Name);
+        _language.ItemSelected += i =>
+        {
+            if (i >= 0 && i < PlayerOptions.Languages.Length) Shell.App.SetLanguage(PlayerOptions.Languages[i].Id);
+            UpdateControlsCard();
+        };
+        languageRow.AddChild(_language);
+
+        var windowRow = Row("Window mode");
+        _window = new OptionButton
+        {
+            Name = "SettingsWindowMode",
+            CustomMinimumSize = new Vector2(300f, 36f),
+            TooltipText = "Windowed, Fullscreen or Borderless. Changes at once.",
+        };
+        foreach (var w in PlayerOptions.WindowModes) _window.AddItem(w.Name);
+        _window.ItemSelected += i =>
+        {
+            if (i >= 0 && i < PlayerOptions.WindowModes.Length) Shell.App.SetWindowMode(PlayerOptions.WindowModes[i].Id);
+            UpdateControlsCard();
+        };
+        windowRow.AddChild(_window);
+
+        _languageNote = ShellTheme.Text("", "Dim", wrap: true);
+        _languageNote.Name = "SettingsLanguageNote";
+        body.AddChild(_languageNote);
+        _windowNote = ShellTheme.Text("", "Dim", wrap: true);
+        _windowNote.Name = "SettingsWindowNote";
+        body.AddChild(_windowNote);
+    }
+
+    private void UpdateControlsCard()
+    {
+        if (_volume == null) return;
+        var s = Shell.App.Session;
+        _volume.SetValueNoSignal(s.Volume);
+        _volumeValue.Text = PlayerOptions.VolumeText(s.Volume);
+        _volumeValue.TooltipText = $"Volume {_volumeValue.Text}";
+        _language.Select(PlayerOptions.LanguageIndex(s.Language));
+        var language = PlayerOptions.GetLanguage(s.Language);
+        _languageNote.Text = language.Ready
+            ? "Volume and language are saved on this device. Sound and translations are not wired yet."
+            : $"{language.Name.Replace(" (soon)", "")} is saved for later. The shell stays in English until translations arrive.";
+        int window = PlayerOptions.WindowIndex(s.WindowMode);
+        _window.Select(window);
+        _window.TooltipText = PlayerOptions.WindowModes[window].Tooltip;
+        _windowNote.Text = $"Window mode: {PlayerOptions.WindowModes[window].Name}. Saved on this device and used the next time you start.";
     }
 
     /// <summary>The Clock card: which time zone the top-bar clock shows. Display only: saved on this device, sends
@@ -390,6 +496,7 @@ public partial class SettingsPanel : ShellPanel
         _serverKind.TooltipText = ServerLink.Meaning(s.BaseUrl);
         _server.TooltipText = $"Developer info: the address this client sends requests to.\n{s.BaseUrl}\n{ShellServer.Transport(s.BaseUrl)}";
         UpdateClockCard();
+        UpdateControlsCard();
         var last = Shell.LastSettingsRead;
         _readStatus.ThemeTypeVariation = Shell.SettingsRefreshing ? "Dim" : "Bad";
         _readStatus.Text = Shell.SettingsRefreshing ? "Checking sign-in…"
