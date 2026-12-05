@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-04 — Core hold state polish (Godot shell)
+
+- **Friendly errors & wording.** `ShellApi.cs` now returns short, friendly messages (*Could not read your hold right now…*) for `RouteKind.HoldSummary` `3xx`/`5xx`/unexpected replies without raw `/hold/summary` or HTTP status codes. `AppShell.RefreshHold` avoids duplicating *"Could not read your hold"* in the status bar and distinguishes retained hold vs retained empty/unavailable status. `HoldSummaryView.SavedLine` drops the duplicate confirmation clock (already in `HoldSummaryConfirmed`), and `HomePanel.UpdateHold` distinguishes *Showing the last confirmed hold* vs *Keeping the last confirmed status*.
+- **Checks.** Extended `ShellCheck.cs` to verify loopback `502` and `302` replies on `GET /hold/summary` produce friendly unavailable messages and never confirm. `npm run test:server` (32 files, 243 passed, 1 skipped), `dotnet build` (0 warnings, 0 errors), and `SHELL CHECK ok 1127/1127` on port 8785 (0 server errors) all passed; `packages/*`, `server/`, `godot/buildings/`, and `godot/core/` untouched.
+
 ## 2026-12-04 — Core hold state: Your hold card on Home (Godot shell + read-only server route)
 
 - **Server.** New read-only `GET /hold/summary` (`server/index.mjs`, logic in new `server/holdsummary.mjs`). With the login token it reads the account's own save file and answers `{ hold: null }` (no save yet) or `{ hold: { name, tick, prestige, savedAt, resources, buildings: { total, building, types } } }`. Only fields the save already has; no sim, no offline progress, nothing written. `401` without a token, `503` for an unreadable save. Tests: new `server/holdsummary.test.mjs`.

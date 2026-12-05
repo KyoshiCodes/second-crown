@@ -7,6 +7,7 @@ Newest first. Plain language for playtesters.
 - **Home** now has a **Your hold** card under your stores. It shows your hold's name and prestige, your resources, and your buildings (including how many are still being built), as the web game last saved them.
 - Press **Refresh hold** to read it again. It only reads: nothing in your hold changes.
 - If you have never played the web game on this account, it says **No saved hold yet**. If you are not signed in, it says **Sign in to see your hold**.
+- If a check fails, it shows a short, friendly message (*Could not read your hold right now…*) and keeps your last confirmed summary.
 - Your hold still runs in the web game for now; the card shows it as it was last saved there.
 
 ## 2026-12-04 — Desktop client download is being prepared

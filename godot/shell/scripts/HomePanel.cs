@@ -197,7 +197,7 @@ public partial class HomePanel : ShellPanel
         bool failed = !Shell.HoldRefreshing && last is { IsOk: false } && last.Outcome != ApiOutcome.Refused;
         _holdNote.Text = !signedIn ? ""
             : Shell.HoldRefreshing ? "Reading your hold from the server…"
-            : failed ? "Could not read your hold right now." + (h.HasView ? " Showing the last confirmed hold." : "")
+            : failed ? "Could not read your hold right now." + (h.HasHold ? " Showing the last confirmed hold." : h.HasView ? " Keeping the last confirmed status." : "")
             : h.HasHold ? h.SavedLine
             : "";
         _holdNote.ThemeTypeVariation = failed ? "Bad" : "Dim";

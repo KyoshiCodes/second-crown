@@ -3365,6 +3365,17 @@ public partial class ShellCheck : Node
                 boardGate.Apply(boardHtml, "id-1") && boardGate.HasView && !boardGate.Known &&
                 boardGate.PresenceLine == BoardView.NotAvailable && boardGate.CountLine == BoardView.NotAvailable,
                 "dated HTML reply on GET /board confirms Not available from the server yet");
+
+            var holdGate = new HoldSummaryView();
+            var hold502 = await ServeOnce(HttpReply("502 Bad Gateway", "text/plain", "bad gateway"), a => a.HoldSummary());
+            var hold302 = await ServeOnce(HttpReply("302 Found", "text/plain", "redirect", "Location: /other\r\n"), a => a.HoldSummary());
+            Expect(hold502.Outcome == ApiOutcome.Unavailable && hold302.Outcome == ApiOutcome.Unavailable &&
+                hold502.Message.StartsWith("Could not read your hold right now.", StringComparison.Ordinal) &&
+                hold302.Message.StartsWith("Could not read your hold right now.", StringComparison.Ordinal) &&
+                !hold502.Message.Contains("/hold/summary", StringComparison.Ordinal) && !hold502.Message.Contains("HTTP", StringComparison.Ordinal) &&
+                !hold302.Message.Contains("/hold/summary", StringComparison.Ordinal) && !hold302.Message.Contains("HTTP", StringComparison.Ordinal) &&
+                !holdGate.Apply(hold502) && !holdGate.Apply(hold302) && !holdGate.HasView,
+                "502 and 302 on GET /hold/summary become friendly unavailable messages and never confirm");
         }
         finally
         {

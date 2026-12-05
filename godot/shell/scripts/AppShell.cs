@@ -699,13 +699,21 @@ public partial class AppShell : Control
         if (r.IsOk && !applied)
             r = new ApiResult(ApiOutcome.Unavailable, r.Http, null, "The server reply did not confirm a hold summary.");
         LastHoldRead = r;
-        string retained = Hold.HasView ? "\nShowing the last confirmed hold." : "";
+        string retained = Hold.HasHold ? "\nShowing the last confirmed hold."
+            : Hold.HasView ? "\nKeeping the last confirmed status."
+            : "";
         if (applied)
         {
             Confirmed("GET /hold/summary", Hold.ConfirmedAtMs);
             SetStatus($"Hold: {Hold.Headline(App.Session.HasToken)} · {ServerTag()}", Hold.HasHold ? Tone.Good : Tone.Neutral);
         }
-        else SetStatus("Could not read your hold: " + r.Message + retained, Tone.Bad);
+        else
+        {
+            string msg = r.Message.StartsWith("Could not read your hold", StringComparison.Ordinal)
+                ? r.Message
+                : "Could not read your hold: " + r.Message;
+            SetStatus(msg + retained, Tone.Bad);
+        }
         foreach (var p in _panels.Values) p.OnViewChanged();
         return r;
     }

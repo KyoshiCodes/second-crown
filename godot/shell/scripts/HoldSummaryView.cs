@@ -150,6 +150,6 @@ public sealed class HoldSummaryView
     /// <summary>When the hold was saved and confirmed ("" when there is no hold to show).</summary>
     public string SavedLine =>
         !HasHold ? ""
-        : (SavedAtMs > 0 ? $"Saved by the web game {SavedStamp(SavedAtMs)}" : "Saved by the web game") +
-          $" · server confirmed at {ShellTheme.Clock(ConfirmedAtMs)}. Shown as last saved; the web game runs the hold.";
+        : (SavedAtMs > 0 ? $"Saved by the web game {SavedStamp(SavedAtMs)}." : "Saved by the web game.") +
+          " Shown as last saved; the web game runs the hold.";
 }

@@ -294,9 +294,9 @@ saved it on the server. Text comes from `HoldSummaryView.cs`; the labels are `Ho
 | no login token (signed out) | **Sign in to see your hold** (and the sign-in screen has no hold card at all) |
 | before any confirmed read | **Hold not loaded yet. Press Refresh hold to read your saved hold.** |
 | `{ "hold": null }` | **No saved hold yet. Play the web game once and your hold appears here.** |
-| a saved hold | **Ashford · Prestige 2** (or **Your hold · Prestige N** without a name), then **Food 1,250 · Wood 80 · Stone 45 · Gold 310**, **3 buildings (1 under construction) · 2 Farm, 1 Lumber camp**, and *Saved by the web game 2026-12-04 18:20 · server confirmed at HH:MM:SS…* |
+| a saved hold | **Ashford · Prestige 2** (or **Your hold · Prestige N** without a name), then **Food 1,250 · Wood 80 · Stone 45 · Gold 310**, **3 buildings (1 under construction) · 2 Farm, 1 Lumber camp**, and *Saved by the web game 2026-12-04 18:20. Shown as last saved; the web game runs the hold.* |
 | no `hold` key, an unreadable amount or count, or a server answering `404` / a web page | **Hold summary not available from this server yet.** |
-| outage, timeout, `401`→ sign-in, `5xx` (including `503`) | the last confirmed card stays, with *Could not read your hold right now. Showing the last confirmed hold.* in red |
+| outage, timeout, `401`→ sign-in, `5xx` (including `503`) | the last confirmed card stays (or status if **No saved hold yet** / **not available**), with a friendly red note (*Could not read your hold right now. Showing the last confirmed hold.* / *Keeping the last confirmed status.*) and no raw route or HTTP codes |
 
 The card moves only after a dated server reply (HTTP `Date`). Amounts show as whole numbers with separators; very large
 ones show short (`3e21`). The card uses the normal `Card` panel and `Dim` / default / `TechTitle` text, and the
