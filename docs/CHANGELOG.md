@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-05 — Living roadmap polish & Obsidian summary (docs)
+
+- **Roadmap (`docs/ROADMAP.md`).** Polished wording, Oxford commas, and scannability across all six sections (*Already shipped*, *What the Godot shell can do today*, *Currently building*, *Near-term*, *Longer-term*, *How we work*), and linked referenced docs (`HANDOFF.md`, `CHANGELOG.md`, `USER-NOTES.md`, `OVERWORLD.md`, `SPEC-AUCTION-PVP.md`).
+- **Obsidian (`docs/obsidian/11 Roadmap.md`).** Added a short vault summary mirroring the same six sections and linked it from `docs/obsidian/00 Home.md` and `docs/HANDOFF.md`. No code changed.
+
 ## 2026-12-05 — Sign-ins expire and can be ended; shell Live uses HTTPS (server + Godot shell)
 
 - **Token lifetime (server).** New `server/session.mjs`: each account has one live token with `tokenExpiresAt`. A token stops working 30 days after its last use (`TOKEN_TTL_MS`, default 30 days; the expiry slides on use, written at most once a day per account). Tokens from before this change get a full 30 days once at start (`migrateTokens`). A refused Bearer token now answers `401 { error, reason: "expired" | "unknown" }` with `WWW-Authenticate: Bearer` on `/me`, `/hold/*`, `/guild`, `/save`, `/watch`, `/profile` and the ledger (`error` stays `"unauthorized"` for unknown tokens).

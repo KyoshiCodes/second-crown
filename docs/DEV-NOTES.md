@@ -1,3 +1,8 @@
+## 2026-12-05 — Docs: living roadmap polish & Obsidian summary
+
+- Polished `docs/ROADMAP.md` (clickable relative doc links, Oxford commas, crisp Section 2 phrasing) without changing any sections or meaning.
+- Added `docs/obsidian/11 Roadmap.md` summarizing the six sections with a link to `../ROADMAP.md`, linked it from `docs/obsidian/00 Home.md`, and added a one-line pointer in `docs/HANDOFF.md`. No code changed.
+
 ## 2026-12-05 — Server + shell: token expiry, logout, HTTPS
 
 - **One live token per account.** `server/session.mjs` is pure (no files, no clock): `issueToken(rec, now, ttl)` replaces `rec.token` and sets `rec.tokenExpiresAt`; `findToken(users, token, now)` → `{ user, state: "live" | "expired" | "unknown" }` (expired tokens stay in `users.json` until replaced, so the 401 can say *expired*; `timingSafeEqual` compare); `touchToken` slides the expiry when it would move by at least `TOKEN_RENEW_STEP_MS` (1 day), so `userFromToken` writes `users.json` at most once a day per account; `revokeToken` deletes both fields; `migrateTokens` runs once at start for records without an expiry. `userFromToken` returns only live tokens; every former `json(res, 401, { error: "unauthorized" })` is now `refuse(res, req)` → `refusal(state)`. `GET /me` and `POST /auth/renew` share `accountReply(u)`.

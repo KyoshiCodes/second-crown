@@ -1,6 +1,6 @@
 # Handoff (2026-12-05)
 
-Read `AGENTS.md` then this file.
+Read `AGENTS.md` then this file. Living project roadmap: [`ROADMAP.md`](ROADMAP.md) (Obsidian summary: [`obsidian/11 Roadmap.md`](obsidian/11%20Roadmap.md)).
 
 ## Live
 

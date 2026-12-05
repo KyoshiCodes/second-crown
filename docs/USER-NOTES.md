@@ -2,6 +2,10 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-05 — Updated project roadmap
+
+- Added a clearer, up-to-date project roadmap in `docs/ROADMAP.md` (plus a short summary in `docs/obsidian/11 Roadmap.md`) covering what is live today, what the desktop client can do, and what is coming next.
+
 ## 2026-12-05 — Safer sign-ins: they expire, Sign out really signs out, and the desktop client uses HTTPS
 
 - **Sign out now ends your sign-in on the server.** Before, it only forgot it on your PC; a copied token kept working. Now the old token stops working everywhere. If the server can't be reached, the desktop client still signs you out on your PC and tells you the old sign-in may keep working until it expires.
