@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-05 — System-driven weather polish (Godot shell)
+
+- **Clouds distinction & Clear fallback.** Added subtle static upper-sky cloud bands in `WeatherLayer._Draw()` when `_cloud > 0` outdoors (still `IsProcessing() == false`, panel contrast preserved), and added `ClockSource` / `FallbackActive` / `FallbackToClear()` in `WeatherLayer.cs` plus defensive init guards in `ShellApp.cs` so any weather controller or clock failure falls back cleanly to **Clear** without interrupting the shell.
+- **Checks.** Extended `ShellCheck.Weather` to verify `FallbackActive` and `Clear` fallback when `ClockSource` throws. `dotnet build` (0 warnings, 0 errors) and `SHELL CHECK ok 1183/1183` on port 8785 (0 server errors) passed; `packages/*`, `server/`, `godot/buildings/`, and `godot/core/` untouched.
+
 ## 2026-12-05 — System-driven weather in the Godot shell (Godot shell)
 
 - **Weather layer (`godot/shell/scripts/WeatherLayer.cs`).** New `WeatherLayer` (node `Weather`, `ShellApp.Weather`) between the night `SnowLayer` and the screen. States: **Clear** (no change), **Clouds** (overcast veil: dusk grey by Day, blue-black at night), **Rain** (veil + 90 light slanted streaks; outdoors at night it hides the ambient night snow), **Snow** (lighter veil + 60 soft swaying flakes over the night snow). Indoor scenes get the veil at half strength, no particles.

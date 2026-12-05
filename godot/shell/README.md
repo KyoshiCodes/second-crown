@@ -591,7 +591,7 @@ it off.**
 | State | Day | Snowy night |
 |---|---|---|
 | **Clear** | The backdrop as drawn | The backdrop and its night snow as drawn |
-| **Clouds** | A soft dusk-grey veil darkens the scene | A deeper blue-black veil; night snow keeps falling |
+| **Clouds** | A soft dusk-grey veil and subtle upper-sky cloud bands darken the scene | A deeper blue-black veil and cool slate cloud bands; night snow keeps falling |
 | **Rain** | The veil plus 90 light, slightly slanted rain streaks | The veil plus cool-blue rain; the ambient night snow stops while it rains |
 | **Snow** | A lighter veil plus 60 soft, swaying warm-white flakes | The same flakes in cold white, on top of the night snow (heavier snowfall) |
 
@@ -602,11 +602,11 @@ it off.**
   falls in the room.
 - **Light on performance.** Motion advances at most 30 times per second (`SceneBackdrop.MotionStep`) and the layer
   stops processing in Clear and Clouds and indoors. Particles sit behind the panels, so text contrast is unchanged.
-- **Purely visual.** Nothing is saved, nothing is sent, and no game state changes.
+- **Purely visual & resilient.** Nothing is saved, nothing is sent, and no game state changes. If the weather controller or clock read fails at startup or on a tick, `WeatherLayer` falls back cleanly to **Clear** without interrupting the shell.
 - **Self-check.** `--shell-check` pins Clear from launch (so every other screenshot matches run to run), then checks the
   layer exists, the schedule reaches all four states, each state on Home in Day and Snowy night
   (`exports/shell_weather_{clear,clouds,rain,snow}_{day,night}.png`, panel contrast, rain and snow animate, night snow
-  hidden under rain), no falling rain indoors, no weather button anywhere, and no requests.
+  hidden under rain), no falling rain indoors, no weather button anywhere, no requests, and clean **Clear** fallback when the clock source fails.
 
 ## Living hero portrait
 

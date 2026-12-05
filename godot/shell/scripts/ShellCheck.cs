@@ -3247,6 +3247,20 @@ public partial class ShellCheck : Node
         await Frames();
         Expect(_app.Api.RequestsStarted == requests && weather.Kind == WeatherKind.Clear && !weather.IsProcessing(),
             "weather sends nothing and returns to Clear");
+
+        var broken = new WeatherLayer { Name = "BrokenWeather", ClockSource = () => throw new InvalidOperationException("clock unavailable") };
+        AddChild(broken);
+        try
+        {
+            await Frames();
+            Expect(broken.Kind == WeatherKind.Clear && broken.FallbackActive && !broken.IsProcessing(),
+                "a weather controller failure falls back cleanly to Clear");
+        }
+        finally
+        {
+            RemoveChild(broken);
+            broken.QueueFree();
+        }
     }
 
     private async Task ExpectMotionCadence(string scene, bool outdoorSnow)

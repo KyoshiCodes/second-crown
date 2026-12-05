@@ -62,11 +62,19 @@ public partial class ShellApp : Control
         _snow = new SnowLayer { Name = "Snow" };
         _snow.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(_snow);
-        Weather = new WeatherLayer { Name = "Weather" };
-        AddChild(Weather);
-        // The self-check holds Clear so its screenshots and contrast samples match run to run.
-        if (check != null) Weather.Pin(WeatherKind.Clear);
-        Weather.Changed += UpdateSnow;
+        try
+        {
+            Weather = new WeatherLayer { Name = "Weather" };
+            AddChild(Weather);
+            // The self-check holds Clear so its screenshots and contrast samples match run to run.
+            if (check != null) Weather.Pin(WeatherKind.Clear);
+            Weather.Changed += UpdateSnow;
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Weather controller failed to start ({ex.Message}); continuing with Clear fallback.");
+            Weather = null;
+        }
         _screenHost = new Control { Name = "Screen", MouseFilter = MouseFilterEnum.Ignore };
         _screenHost.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(_screenHost);
@@ -157,8 +165,8 @@ public partial class ShellApp : Control
     /// their windows. The weather follows the same style and scene.</summary>
     private void UpdateSnow()
     {
-        _snow.SetActive(Mode == ShellMode.Night && Backdrop.Outdoor && Weather.Kind != WeatherKind.Rain);
-        Weather.SetSurroundings(Mode, Backdrop.Outdoor);
+        _snow.SetActive(Mode == ShellMode.Night && Backdrop.Outdoor && Weather?.Kind != WeatherKind.Rain);
+        Weather?.SetSurroundings(Mode, Backdrop.Outdoor);
     }
 
     public void SetMode(ShellMode mode)

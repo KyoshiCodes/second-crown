@@ -1,3 +1,8 @@
+## 2026-12-05 — Godot shell: system-driven weather polish
+
+- **Clouds & fallback.** Added three static low-alpha upper-sky cloud bands to `WeatherLayer._Draw()` when `_cloud > 0 && Outdoor` so **Clouds** reads clearly apart from **Clear** in both Day and Snowy night without enabling `_Process`. Added `ClockSource`, `FallbackActive`, and `FallbackToClear()` in `WeatherLayer.cs` plus null/try-catch guards in `ShellApp.cs` so any controller or clock failure falls back cleanly to **Clear**.
+- **Check.** Added a `ClockSource`-throws fallback check in `ShellCheck.Weather`. `dotnet build` (0 warnings, 0 errors) and `SHELL CHECK ok 1183/1183` on port 8785 (0 server errors) passed.
+
 ## 2026-12-05 — Godot shell: system-driven weather
 
 - **Where.** `godot/shell/scripts/WeatherLayer.cs`, added by `ShellApp._Ready` after `Snow` and before `Screen` (draw order: backdrop → night snow → weather → screen). `ShellApp.UpdateSnow` now also calls `Weather.SetSurroundings(Mode, Backdrop.Outdoor)` and hides the night snow while `Weather.Kind == Rain`; `Weather.Changed` re-runs it.

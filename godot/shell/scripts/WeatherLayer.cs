@@ -45,6 +45,10 @@ public partial class WeatherLayer : Control
     public bool Outdoor { get; private set; } = true;
     /// <summary>True while the self-check holds one state; the clock is ignored until <see cref="Unpin"/>.</summary>
     public bool Pinned { get; private set; }
+    /// <summary>True when the weather controller hit an error and fell back to <see cref="WeatherKind.Clear"/>.</summary>
+    public bool FallbackActive { get; private set; }
+    /// <summary>Unix-seconds source used by the weather schedule (replaceable in self-checks).</summary>
+    public Func<long> ClockSource { get; set; } = () => (long)Time.GetUnixTimeFromSystem();
     /// <summary>Raised when <see cref="Kind"/> changes (the app hides the night snow under rain).</summary>
     public event Action Changed;
 
@@ -69,10 +73,22 @@ public partial class WeatherLayer : Control
                 Sway = rng.RandfRange(6f, 14f),
                 Phase = rng.Randf() * Mathf.Tau,
             };
-        _clock = new Timer { Name = "WeatherClock", WaitTime = CheckSeconds, Autostart = true };
-        _clock.Timeout += FollowClock;
-        AddChild(_clock);
-        if (!Pinned) Apply(ForTime((long)Time.GetUnixTimeFromSystem()), instant: true);
+        try
+        {
+            _clock = new Timer { Name = "WeatherClock", WaitTime = CheckSeconds, Autostart = true };
+            _clock.Timeout += FollowClock;
+            AddChild(_clock);
+            if (!Pinned)
+            {
+                Apply(ForTime(ClockSource()), instant: true);
+                FallbackActive = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"WeatherLayer failed to start ({ex.Message}); falling back to Clear.");
+            FallbackToClear();
+        }
     }
 
     /// <summary>The weather for a slot of the wall clock: Clear 40%, Clouds 30%, Rain 15%, Snow 15%.
@@ -91,7 +107,23 @@ public partial class WeatherLayer : Control
 
     private void FollowClock()
     {
-        if (!Pinned) Apply(ForTime((long)Time.GetUnixTimeFromSystem()), instant: false);
+        if (Pinned) return;
+        try
+        {
+            Apply(ForTime(ClockSource()), instant: false);
+            FallbackActive = false;
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"WeatherLayer clock read failed ({ex.Message}); falling back to Clear.");
+            FallbackToClear();
+        }
+    }
+
+    private void FallbackToClear()
+    {
+        FallbackActive = true;
+        Apply(WeatherKind.Clear, instant: true);
     }
 
     /// <summary>Self-check only: holds one state so screenshots match run to run. No player control calls this.</summary>
@@ -191,6 +223,14 @@ public partial class WeatherLayer : Control
             var veil = night ? new Color(0.03f, 0.04f, 0.07f, 0.26f) : new Color(0.14f, 0.15f, 0.19f, 0.24f);
             veil.A *= _cloud * indoor;
             DrawRect(new Rect2(Vector2.Zero, size), veil);
+            if (Outdoor)
+            {
+                var band = night ? new Color(0.16f, 0.21f, 0.30f, 0.14f) : new Color(0.32f, 0.34f, 0.40f, 0.14f);
+                band.A *= _cloud;
+                DrawRect(new Rect2(0f, 0f, size.X, size.Y * 0.24f), band);
+                DrawRect(new Rect2(size.X * 0.08f, size.Y * 0.10f, size.X * 0.72f, size.Y * 0.12f), new Color(band.R, band.G, band.B, band.A * 0.85f));
+                DrawRect(new Rect2(size.X * 0.28f, size.Y * 0.16f, size.X * 0.64f, size.Y * 0.10f), new Color(band.R, band.G, band.B, band.A * 0.70f));
+            }
         }
         if (!Outdoor) return;
         if (_rain > 0f)
