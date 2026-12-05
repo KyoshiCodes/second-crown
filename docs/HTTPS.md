@@ -1,6 +1,6 @@
 # HTTPS on the Oracle playtest box
 
-Last updated: 2026-09-06
+Last updated: 2026-12-05 (sections 5 and 6 added; checked: the https name answers `/health`, `/client/notice` and `/me`)
 
 Let's Encrypt will not issue a certificate for a bare IP. We use a free hostname that already points at your VM:
 
@@ -72,3 +72,22 @@ If `echo $DISCORD_CLIENT_ID` is empty, open `~/.pm2/dump.pm2` or set the two Dis
 Open `https://129.153.17.72.sslip.io/` — not the raw IP.
 
 Old `http://129.153.17.72:8787/` still works on port 8787 until you close that port. Prefer the https hostname so Discord stops warning.
+
+## 5. Desktop client and server settings (2026-12-05)
+
+- The desktop client's **Live** is now `https://129.153.17.72.sslip.io` (setting `second_crown/live_server_url` in
+  `godot/shell/project.godot`). Players saved on the old `http://…:8787` address are moved over and stay signed in.
+- The server reads each player's address from Caddy's `X-Forwarded-For` header, but only for requests that come from the
+  VM itself (Caddy). Nothing to set: it is on by default (`TRUST_PROXY=0` turns it off). Without it every HTTPS player
+  shared one daily guest cap.
+- If `PUBLIC_APP_URL` is https, the Discord login cookie is marked `Secure` automatically.
+
+## 6. Last step: turn plain HTTP off
+
+Only when nobody needs `http://129.153.17.72:8787/` any more (the web game is opened on the https name, and every desktop
+client build is from 2026-12-05 or later):
+
+1. Add `HOST=127.0.0.1` to the `pm2 start` block in section 3 (the server then only listens on the VM itself), run it,
+   then `pm2 save`.
+2. Check `curl -s https://129.153.17.72.sslip.io/health` still answers `{"ok":true,…}`.
+3. Remove the TCP **8787** ingress rule in the Oracle security list.

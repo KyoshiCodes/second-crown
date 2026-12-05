@@ -253,7 +253,12 @@ public partial class AppShell : Control
             Unresizable = true,
         };
         _confirmLogout.GetOkButton().ThemeTypeVariation = "Danger";
-        _confirmLogout.Confirmed += () => App.SignOut();
+        _confirmLogout.Confirmed += () =>
+        {
+            SetBusy(true);
+            SetStatus($"Signing out on {ServerTarget()}…");
+            _ = App.SignOutEverywhere();
+        };
         _confirmLogout.Canceled += () =>
         {
             var origin = _logoutOrigin;
@@ -272,7 +277,7 @@ public partial class AppShell : Control
         if (_confirmLogout.Visible) return;
         _logoutOrigin = origin;
         string name = Settings.HasView ? Settings.AccountName : App.Session.Name;
-        _confirmLogout.DialogText = $"Sign out of {name} on {ServerTarget()}?\n\nThis clears the saved sign-in on this device. You’ll need your game token or Discord to sign back in.";
+        _confirmLogout.DialogText = $"Sign out of {name} on {ServerTarget()}?\n\nThis ends the sign-in on the server and clears it from this device. You’ll need Discord or a game token to sign back in.";
         _confirmLogout.PopupCentered(new Vector2I(460, 0));
         Callable.From(() =>
         {

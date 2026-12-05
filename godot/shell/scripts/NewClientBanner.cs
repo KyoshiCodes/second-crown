@@ -12,7 +12,7 @@ namespace SecondCrownShell;
 public partial class NewClientBanner : PanelContainer
 {
     /// <summary>The old web client: the React page the live Node server serves at its root.</summary>
-    public const string OldClientUrl = ShellServer.LiveUrl + "/";
+    public static string OldClientUrl => ShellServer.LiveUrl + "/";
     public const string Headline = "Welcome to the new Second Crown client";
     public const string Body = "You're trying the new desktop client as it grows to replace the web game. Your account and progress stay shared.";
     public const string OldClientNote = "The web game is still open for full play on Live (Oracle) whenever you need it: press Open old client.";

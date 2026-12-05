@@ -1,4 +1,5 @@
 using System;
+using Godot;
 
 namespace SecondCrownShell;
 
@@ -8,7 +9,12 @@ namespace SecondCrownShell;
 ///   2. environment      <c>SC_SHELL_SERVER=URL</c> (same shorthands)
 ///   3. saved session    the address last used to sign in, in <c>user://shell_session.json</c>
 ///   4. default          <see cref="LocalUrl"/>, a local <c>node server/index.mjs</c>
-/// The live Oracle playtest server is <see cref="LiveUrl"/>. The sign-in screen also has Local / Live buttons that fill
+/// The live Oracle playtest server is <see cref="LiveUrl"/>, read from the project setting
+/// <c>second_crown/live_server_url</c> (<c>project.godot</c>, or an <c>override.cfg</c> beside the exported .exe): the
+/// HTTPS address in front of the server (Caddy, docs/HTTPS.md), so a token never crosses the internet in plain HTTP.
+/// Moving it to another domain is a settings change, not a code change. Older addresses of the same server
+/// (<c>second_crown/live_server_aliases</c>, e.g. the plain-HTTP port) still count as Live, and a saved or typed one is
+/// moved to <see cref="LiveUrl"/> (<see cref="Canonical"/>), so an existing sign-in carries over. The sign-in screen also has Local / Live buttons that fill
 /// the address field. The address is only a setting: it never changes what the shell accepts as a confirmed reply.
 /// Players never see the live server's raw address: labels, hints, tooltips and error text call it "Live (Oracle)" or
 /// "the live server", and its address field shows <c>live</c> (<see cref="FieldText"/>). Settings → Developer info
@@ -17,7 +23,48 @@ namespace SecondCrownShell;
 public static class ShellServer
 {
     public const string LocalUrl = "http://localhost:8787";
-    public const string LiveUrl = "http://129.153.17.72:8787";
+    /// <summary>The project setting that names the live server (an http(s) address; https once it has a domain).</summary>
+    public const string LiveSetting = "second_crown/live_server_url";
+
+    /// <summary>The project setting listing older addresses of the live server (same accounts and tokens).</summary>
+    public const string LiveAliasSetting = "second_crown/live_server_aliases";
+
+    private static string _liveUrl;
+    private static string[] _liveAliases;
+
+    /// <summary>The normalized <see cref="LiveAliasSetting"/> addresses (http(s) only).</summary>
+    public static string[] LiveAliases => _liveAliases ??= ReadAliasSetting();
+
+    private static string[] ReadAliasSetting()
+    {
+        if (!ProjectSettings.HasSetting(LiveAliasSetting)) return Array.Empty<string>();
+        var list = new System.Collections.Generic.List<string>();
+        foreach (string raw in ProjectSettings.GetSetting(LiveAliasSetting).AsStringArray())
+        {
+            string url = ShellApi.Normalize(raw);
+            if (ShellApi.IsValidBase(url)) list.Add(url);
+        }
+        return list.ToArray();
+    }
+
+    /// <summary>The address to use for <paramref name="url"/>: <see cref="LiveUrl"/> for an older live address, else the
+    /// normalized address. Saved sessions and typed addresses go through this.</summary>
+    public static string Canonical(string url)
+    {
+        string u = ShellApi.Normalize(url);
+        return LiveUrl.Length > 0 && Array.IndexOf(LiveAliases, u) >= 0 ? LiveUrl : u;
+    }
+
+    /// <summary>The live server's address from <see cref="LiveSetting"/>, normalized; "" when the setting is missing or
+    /// not an http(s) address (then Live is not offered as a working choice and nothing is live).</summary>
+    public static string LiveUrl => _liveUrl ??= ReadLiveSetting();
+
+    private static string ReadLiveSetting()
+    {
+        string raw = ProjectSettings.HasSetting(LiveSetting) ? ProjectSettings.GetSetting(LiveSetting).AsString() : "";
+        string url = ShellApi.Normalize(raw);
+        return ShellApi.IsValidBase(url) ? url : "";
+    }
     public const string EnvVar = "SC_SHELL_SERVER";
     public const string FlagPrefix = "--server=";
 
@@ -29,7 +76,7 @@ public static class ShellServer
             return LiveUrl;
         if (v.Equals("local", StringComparison.OrdinalIgnoreCase) || v.Equals("localhost", StringComparison.OrdinalIgnoreCase))
             return LocalUrl;
-        return ShellApi.Normalize(v);
+        return Canonical(v);
     }
 
     /// <summary>Picks the start address. <paramref name="flag"/> is the text after <c>--server=</c> (or null),
@@ -44,7 +91,14 @@ public static class ShellServer
     }
 
     /// <summary>True when <paramref name="url"/> normalizes to the live Oracle playtest server.</summary>
-    public static bool IsLive(string url) => ShellApi.Normalize(url) == ShellApi.Normalize(LiveUrl);
+    public static bool IsLive(string url) => LiveUrl.Length > 0 && Canonical(url) == LiveUrl;
+
+    /// <summary>True when <paramref name="url"/> uses https, so tokens and Discord codes are encrypted on the way.</summary>
+    public static bool IsSecure(string url) =>
+        Uri.TryCreate(ShellApi.Normalize(url), UriKind.Absolute, out var a) && a.Scheme == Uri.UriSchemeHttps;
+
+    /// <summary>"Encrypted (https)" or "Not encrypted (http)": developer info for the address row in Settings.</summary>
+    public static string Transport(string url) => IsSecure(url) ? "Encrypted (https)" : "Not encrypted (http)";
 
     /// <summary>True when <paramref name="url"/> normalizes to a loopback address on this PC.</summary>
     public static bool IsLocal(string url) =>

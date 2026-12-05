@@ -95,8 +95,12 @@ test("live server: a new guest never lands on an old save, and an old token open
   }
 
   const users = JSON.parse(fs.readFileSync(path.join(dir, "users.json"), "utf8"));
-  assert.deepEqual(users.guest_abc123, old.guest_abc123, "old accounts are not written over");
-  assert.deepEqual(users.guest_def456, old.guest_def456);
+  // The only change to an old account is the token expiry it gets once at start (session.mjs, migrateTokens).
+  const { tokenExpiresAt: annExpires, ...ann0 } = users.guest_abc123;
+  const { tokenExpiresAt: benExpires, ...ben0 } = users.guest_def456;
+  assert.deepEqual(ann0, old.guest_abc123, "old accounts are not written over");
+  assert.deepEqual(ben0, old.guest_def456);
+  assert.ok(annExpires > Date.now() && benExpires > Date.now(), "old tokens keep working, now with an expiry");
 
   const ann = await getSave(old.guest_abc123.token);
   assert.equal(ann.status, 200);

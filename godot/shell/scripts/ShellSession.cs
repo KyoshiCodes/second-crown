@@ -46,7 +46,9 @@ public sealed class ShellSession
         {
             using var f = FileAccess.Open(path, FileAccess.ModeFlags.Read);
             if (JsonNode.Parse(f.GetAsText()) is not JsonObject o) return s;
-            s.SavedUrl = ShellApi.Str(o, "baseUrl");
+            // An older live address (the plain-HTTP port) is read as today's live address, so the sign-in carries over.
+            string savedUrl = ShellApi.Str(o, "baseUrl");
+            s.SavedUrl = savedUrl == null ? null : ShellServer.Canonical(savedUrl);
             s.BaseUrl = s.SavedUrl ?? DefaultUrl;
             s.ServerChosen = s.SavedUrl != null;
             s.Token = ShellApi.Str(o, "token") ?? "";

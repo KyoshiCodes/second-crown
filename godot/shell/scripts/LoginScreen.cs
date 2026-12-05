@@ -5,7 +5,8 @@ namespace SecondCrownShell;
 
 /// <summary>
 /// scenes/login.tscn: a centred WoW-style modal on the backdrop. Three ways in, all through routes the Node server has:
-///   * Token: paste a game token, checked with GET /me (Bearer). 401 = wrong token.
+///   * Token: paste a game token. POST /auth/renew (Bearer) checks it and swaps it for a fresh one, so the pasted copy
+///     stops working (an older server without the route: GET /me). 401 = wrong or expired token.
 ///   * Discord: "Sign in with Discord" opens GET /auth/discord/desktop in the browser. After Discord, that page shows a
 ///     one-time code; typed here, POST /auth/discord/desktop swaps it for the account's login token.
 ///   * Guest: POST /guest?name=… makes a guest account and hands back its token.
@@ -32,6 +33,7 @@ public partial class LoginScreen : Control
 
     /// <summary>The heading of the error box as shown (read by the self-check).</summary>
     public string ErrorTitle => _errorBox is { Visible: true } ? _errorTitle.Text : "";
+    public string ErrorBody => _errorBox is { Visible: true } ? _errorBody.Text : "";
 
     public override void _Ready()
     {
@@ -98,7 +100,7 @@ public partial class LoginScreen : Control
         tokenRow.AddChild(_reveal);
         signInGroup.AddChild(tokenRow);
         _signIn = ShellTheme.Btn("Sign in", () => _ = SubmitToken(_token.Text), "Primary",
-            "Checks the token with the server (GET /me)");
+            "Checks the token with the server and swaps it for a fresh one (POST /auth/renew)");
         _signIn.Name = "LoginSubmit";
         _signIn.CustomMinimumSize = new Vector2(0f, 42f);
         signInGroup.AddChild(_signIn);
@@ -173,7 +175,11 @@ public partial class LoginScreen : Control
         col.AddChild(foot);
 
         OnModeChanged();
-        _token.CallDeferred(Control.MethodName.GrabFocus);
+        // Deferred, and only if this screen is still shown: a fast reply (a refused saved token) can replace it first.
+        Callable.From(() =>
+        {
+            if (IsInstanceValid(_token) && _token.IsInsideTree()) _token.GrabFocus();
+        }).CallDeferred();
     }
 
     public void OnModeChanged()
@@ -288,11 +294,19 @@ public partial class LoginScreen : Control
         }
         if (!UseServer()) return null;
         SetBusy(true, $"Checking your token on {ShellServer.Describe(App.Api.BaseUrl)}…");
-        var r = await App.Api.Me(token);
+        // Signing in swaps the pasted token for a fresh one (POST /auth/renew): the pasted copy stops working. A server
+        // without that route (404) gets the older check, GET /me, and the pasted token is kept.
+        var r = await App.Api.Renew(token);
+        string route = "POST " + ShellApi.RenewPath;
+        if (r.Http == 404 && IsInstanceValid(this) && IsInsideTree() && App.Screen == this)
+        {
+            r = await App.Api.Me(token);
+            route = null;
+        }
         if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
         SetBusy(false, "");
         LastOutcome = r.Outcome;
-        if (r.IsOk) App.SignedIn(token, r, null);
+        if (r.IsOk) App.SignedIn(route == null ? token : ShellApi.Str(r.Body, "token"), r, null, route);
         else ShowError(r);
         return r;
     }

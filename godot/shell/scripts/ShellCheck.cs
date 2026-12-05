@@ -461,6 +461,13 @@ public partial class ShellCheck : Node
         r = await signedOut.SubmitToken(token);
         Expect(r?.IsOk == true && _app.Screen is AppShell && _app.Session.AccountId == id, "pasted token signs back in to the same account");
         if (_app.Screen is not AppShell again) return;
+        string pasted = token;
+        token = _app.Api.Token;
+        bool viaRenew = again.Link.Route == "POST " + ShellApi.RenewPath;
+        var stale = await _app.Api.Me(pasted);
+        Expect(token.Length > 0 && token != pasted && _app.Session.Token == token && viaRenew &&
+            stale.Outcome == ApiOutcome.SignIn && ShellApi.Str(stale.Body, "reason") == "unknown",
+            "a pasted token is swapped for a fresh one (POST /auth/renew): the pasted copy no longer works");
         Expect(again.Settings.HasView && again.Settings.FromSignIn && again.Settings.ConfirmedAtMs == r.ServerDateMs,
             "the token sign-in reply seeds Settings' last confirmed sign-in");
 
@@ -475,7 +482,12 @@ public partial class ShellCheck : Node
             "Settings log out waits for confirmation during a refresh");
         confirmLogout.GetOkButton().EmitSignal(Button.SignalName.Pressed);
         await pending;
+        if (_app.PendingSignOut != null) await _app.PendingSignOut;
         await Frames();
+        var revoked = await _app.Api.Me(token);
+        Expect(_app.Screen is LoginScreen { LastOutcome: null } && revoked.Outcome == ApiOutcome.SignIn &&
+            ShellApi.Str(revoked.Body, "reason") == "unknown",
+            "Sign out asks the server to end the token (POST /auth/logout): a copy of it no longer works, and no error is shown");
         var savedSession = ShellSession.Load(_app.Session.FilePath);
         Expect(_app.Screen is LoginScreen && !_app.Session.HasToken && _app.Api.Token == "" &&
             !savedSession.HasToken && savedSession.AccountId == "" && savedSession.BaseUrl == _url &&
@@ -500,7 +512,8 @@ public partial class ShellCheck : Node
             expiredLogin.FindChild("LoginError", recursive: true, owned: false) is Control { Visible: true },
             "an invalid saved token on startup is cleared and returns to sign-in with 'Please sign in again'");
 
-        await SwitchServer(token);
+        await EndedSessions();
+        await SwitchServer();
 
         string bankToken = OS.GetEnvironment("SECOND_CROWN_SHELL_TEST_BANK_TOKEN");
         if (!string.IsNullOrWhiteSpace(bankToken)) await SignedInBank(bankToken);
@@ -2066,10 +2079,118 @@ public partial class ShellCheck : Node
 
     /// <summary>Settings' "Switch and sign in": signs out here, saves the new address and opens sign-in on it, sending
     /// nothing. Then puts the check's own server back.</summary>
-    private async Task SwitchServer(string token)
+    /// <summary>
+    /// A sign-in the server ended, against a disposable loopback socket (a real token cannot be aged 30 days here): a
+    /// saved token the server calls expired on startup, a token that expires or is ended elsewhere while the menu is open
+    /// (the menu's own first read gets the 401), and a Sign out the server does not confirm. Each clears the session on
+    /// disk and returns to sign-in with its own message. The real server's expiry, logout and renew are covered by
+    /// server/session.test.mjs; the real logout is checked above.
+    /// </summary>
+    private async Task EndedSessions()
+    {
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var stop = new System.Threading.CancellationTokenSource();
+        string reply = "";
+        int served = 0;
+        var loop = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                System.Net.Sockets.TcpClient tcp;
+                try { tcp = await listener.AcceptTcpClientAsync(stop.Token).ConfigureAwait(false); }
+                catch { break; }
+                using (tcp)
+                {
+                    try
+                    {
+                        using var stream = tcp.GetStream();
+                        var buf = new byte[8192];
+                        var sb = new System.Text.StringBuilder();
+                        while (!sb.ToString().Contains("\r\n\r\n", StringComparison.Ordinal))
+                        {
+                            int n = await stream.ReadAsync(buf, 0, buf.Length).ConfigureAwait(false);
+                            if (n <= 0) break;
+                            sb.Append(System.Text.Encoding.ASCII.GetString(buf, 0, n));
+                        }
+                        var bytes = System.Text.Encoding.UTF8.GetBytes(reply);
+                        await stream.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
+                        System.Threading.Interlocked.Increment(ref served);
+                    }
+                    catch { /* the client gave up: next connection */ }
+                }
+            }
+        });
+        static string Reply(string statusLine, string body) =>
+            $"HTTP/1.1 {statusLine}\r\nContent-Type: application/json\r\nContent-Length: {System.Text.Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n{body}";
+        string expired = Reply("401 Unauthorized", "{\"error\":\"Your sign-in has expired. Sign in again to continue.\",\"reason\":\"expired\"}");
+        string ended = Reply("401 Unauthorized", "{\"error\":\"unauthorized\",\"reason\":\"unknown\"}");
+        string fake = $"http://127.0.0.1:{((System.Net.IPEndPoint)listener.LocalEndpoint).Port}";
+        var account = new JsonObject { ["id"] = "guest_ended", ["name"] = "Ended", ["kind"] = "guest" };
+        try
+        {
+            _app.ChooseServer(fake, "saved sign-in");
+
+            // Saved token, expired on the server, at startup.
+            reply = expired;
+            _app.Session.Token = "expired-saved-token";
+            _app.Session.AccountId = "guest_ended";
+            _app.Session.Save();
+            await _app.Resume();
+            var onDisk = ShellSession.Load(_app.Session.FilePath);
+            Expect(_app.Screen is LoginScreen startLogin && !_app.Session.HasToken && !onDisk.HasToken && onDisk.AccountId == "" &&
+                startLogin.ErrorTitle == "Please sign in again" &&
+                startLogin.ErrorBody.Contains("has expired", StringComparison.Ordinal) &&
+                startLogin.ErrorBody.Contains(ShellErrors.SessionLifetime, StringComparison.Ordinal),
+                "a saved token the server calls expired is cleared on startup, with 'Please sign in again' and the 30-day rule");
+
+            // A token that expires, or is ended elsewhere, while the menu is open: the menu's own first read gets the 401.
+            foreach (var (body, words, what) in new[]
+            {
+                (expired, "has expired", "expired"),
+                (ended, "signed in again on another device", "ended elsewhere (signed out, or a newer sign-in)"),
+            })
+            {
+                reply = body;
+                int before = served;
+                _app.SignedIn("in-use-token", new ApiResult(ApiOutcome.Ok, 200, (JsonObject)account.DeepClone(), "")
+                    { ServerDateMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, "guest", "GET /me");
+                for (int i = 0; i < 600 && _app.Screen is AppShell; i++) await Frames(1);
+                var saved = ShellSession.Load(_app.Session.FilePath);
+                Expect(served > before && _app.Screen is LoginScreen inUse && !_app.Session.HasToken && !saved.HasToken &&
+                    _app.Api.Token == "" && inUse.ErrorTitle == "Please sign in again" &&
+                    inUse.ErrorBody.Contains(words, StringComparison.Ordinal),
+                    $"a token {what} while the menu is open clears the session and returns to sign-in with a clear message");
+            }
+
+            // Sign out while the server cannot confirm: this device still forgets the token, and says so.
+            reply = Reply("503 Service Unavailable", "{\"error\":\"down\"}");
+            _app.SignedIn("unconfirmed-token", new ApiResult(ApiOutcome.Ok, 200, (JsonObject)account.DeepClone(), "")
+                { ServerDateMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, "guest", "GET /me");
+            await Frames();
+            await _app.SignOutEverywhere();
+            var afterOut = ShellSession.Load(_app.Session.FilePath);
+            Expect(_app.Screen is LoginScreen outLogin && !_app.Session.HasToken && !afterOut.HasToken &&
+                outLogin.ErrorBody == ShellErrors.LogoutNotConfirmed(fake),
+                "a Sign out the server does not confirm still clears this device and says the old token may keep working");
+        }
+        finally
+        {
+            stop.Cancel();
+            listener.Stop();
+            try { await loop; } catch { /* stopped */ }
+            stop.Dispose();
+            _app.ChooseServer(_url, "saved sign-in");
+            var login = _app.ShowLogin();
+            if (login.FindChild("LoginServer", recursive: true, owned: false) is LineEdit field) field.Text = _url;
+        }
+    }
+
+    private async Task SwitchServer()
     {
         if (_app.Screen is not LoginScreen login) { Expect(false, "sign-in is shown before the server switch check"); return; }
-        var r = await login.SubmitToken(token);
+        // The first guest's token was ended by Sign out, so a new guest signs in for this check.
+        var r = await login.SubmitGuest("Shell Check Switch");
         if (r?.IsOk != true || _app.Screen is not AppShell shell) { Expect(false, $"sign back in for the server switch ({r?.Message})"); return; }
         await WaitForIdle(shell);
         Click(shell, "SettingsGear");
@@ -2468,8 +2589,10 @@ public partial class ShellCheck : Node
 
     private async Task SignedInBank(string token)
     {
-        var login = (LoginScreen)_app.Screen;
-        var signedIn = await login.SubmitToken(token);
+        // GET /me + SignedIn, not SubmitToken: pasting would swap the test token for a new one (POST /auth/renew) and the
+        // token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN would stop working for the next run.
+        var signedIn = await _app.Api.Me(token);
+        if (signedIn.IsOk) _app.SignedIn(token, signedIn, null);
         Expect(signedIn?.IsOk == true && _app.Session.Kind == "discord", "local test token signs in to a Discord-linked account");
         if (_app.Screen is not AppShell shell) return;
         await WaitForIdle(shell);
@@ -3128,7 +3251,8 @@ public partial class ShellCheck : Node
     }
 
     /// <summary>The live server's host, which must never appear in a player-facing label or tooltip.</summary>
-    private static readonly string LiveIp = new Uri(ShellServer.LiveUrl).Host;
+    /// The raw IP (from the plain-HTTP alias) is also part of the sslip.io host, so this catches both.
+    private static readonly string LiveIp = new Uri(ShellServer.LiveAliases.Length > 0 ? ShellServer.LiveAliases[0] : ShellServer.LiveUrl).Host;
 
     /// <summary>The top bar names the live server "Live (Oracle)", never its raw address: not in the label, not in the
     /// tooltip, and not on Home. Only Settings → "Address (developer info)" shows it. Builds a hidden second menu with
@@ -3363,7 +3487,24 @@ public partial class ShellCheck : Node
         Expect(ShellServer.Resolve("local", "live", null).Url == ShellServer.LocalUrl, "--server beats SC_SHELL_SERVER");
         Expect(ShellServer.Resolve("ftp://nope", "  ", "http://example.test:9000").Url == "http://example.test:9000",
             "invalid or blank overrides are skipped");
-        Expect(ShellServer.Expand("129.153.17.72:8787/api/") == ShellServer.LiveUrl, "typed live address normalizes");
+        Expect(ShellServer.LiveUrl.Length > 0 && ShellServer.Expand(ShellServer.LiveUrl + "/api/") == ShellServer.LiveUrl,
+            "the live address comes from the second_crown/live_server_url setting and a typed copy normalizes");
+        Expect(ShellServer.IsSecure("https://play.example.org") && !ShellServer.IsSecure(_url) &&
+            ShellServer.Transport("https://play.example.org/api/") == "Encrypted (https)" && ShellServer.Transport(_url) == "Not encrypted (http)" &&
+            ShellApi.IsValidBase(ShellServer.Expand("https://play.example.org/api/")) && ShellServer.Label("https://play.example.org") == "Custom",
+            "an https:// address is accepted, normalized and labelled encrypted");
+        Expect(ShellServer.IsSecure(ShellServer.LiveUrl) && ShellServer.LiveAliases.Length > 0 &&
+            ShellServer.LiveAliases.All(a => ShellServer.IsLive(a) && ShellServer.Expand(a) == ShellServer.LiveUrl &&
+                ShellServer.Canonical(a + "/api/") == ShellServer.LiveUrl && ShellServer.Label(a) == "Live (Oracle)" &&
+                ShellServer.FieldText(a) == "live" && ShellServer.Resolve(null, null, a).Url == ShellServer.LiveUrl),
+            "Live is the HTTPS address; the old plain-HTTP address still counts as Live and is moved to HTTPS");
+        const string aliasFile = "user://shell_check_alias.json";
+        using (var f = FileAccess.Open(aliasFile, FileAccess.ModeFlags.Write))
+            f.StoreString($"{{\"baseUrl\":\"{ShellServer.LiveAliases.FirstOrDefault() ?? ""}\",\"token\":\"t\",\"accountId\":\"a\"}}");
+        var aliasSession = ShellSession.Load(aliasFile);
+        DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(aliasFile));
+        Expect(aliasSession.SavedUrl == ShellServer.LiveUrl && aliasSession.BaseUrl == ShellServer.LiveUrl && aliasSession.HasToken,
+            "a session saved on the old plain-HTTP live address loads as the HTTPS one and keeps its sign-in");
         Expect(ShellServer.Label(ShellServer.LiveUrl) == "Live (Oracle)" && ShellServer.Label(_url) == "Local" &&
             ShellServer.Label("http://example.test") == "Custom", "server labels");
         Expect(ShellServer.IsLive(ShellServer.LiveUrl) && !ShellServer.IsLive(_url) &&

@@ -2,7 +2,7 @@ namespace SecondCrownShell;
 
 /// <summary>
 /// The shell's friendly wording for the common failure paths: a bad server address, a server that cannot be reached,
-/// a timeout, a refused token, Discord not set up on that server and a wrong Discord code. Each message says what
+/// a timeout, a refused or expired token, a sign-in ended elsewhere, Discord not set up on that server and a wrong Discord code. Each message says what
 /// happened in one short sentence and what to do next. <see cref="Title"/> picks the heading above it on the
 /// sign-in and welcome screens. Wording only: nothing here sends a request, retries or touches a token.
 /// </summary>
@@ -38,9 +38,35 @@ public static class ShellErrors
     public static string DiscordNotSupported(string url) =>
         $"{ShellServer.DescribeStart(url)} doesn't support desktop Discord sign-in yet. Paste a game token, or play as a guest.";
 
-    /// <summary>Signed out because the saved token stopped working (a 401 after sign-in).</summary>
-    public static string SavedSignInExpired(string url) =>
-        $"Your saved sign-in has expired on {ShellServer.Describe(url)}. Sign in again to continue.";
+    /// <summary>A pasted token the server knows but that expired (unused for too long).</summary>
+    public static string TokenExpired(string url) =>
+        $"That token has expired on {ShellServer.Describe(url)}. Sign in with Discord, copy a fresh game token, or play as a guest.";
+
+    /// <summary>How long an unused sign-in lasts on the server (server/session.mjs, TOKEN_TTL_MS), for messages.</summary>
+    public const string SessionLifetime = "Sign-ins end after 30 days without use.";
+
+    /// <summary>Signed out because the server refused the token in use (a 401 after sign-in). <paramref name="reason"/>
+    /// is the server's: "expired" (unused too long), "unknown" (signed out, or replaced by a newer sign-in on this or
+    /// another device), or null from an older server that does not say.</summary>
+    public static string SessionEnded(string url, string reason) => reason switch
+    {
+        "expired" => $"Your sign-in has expired on {ShellServer.Describe(url)}. {SessionLifetime} Sign in again to continue.",
+        "unknown" => $"Your sign-in on {ShellServer.Describe(url)} has ended: it was signed out, or you signed in again on another device or in the web game. Sign in again to continue.",
+        _ => $"Your sign-in has expired on {ShellServer.Describe(url)}. Sign in again to continue.",
+    };
+
+    /// <summary>Signed out because the saved token stopped working when the shell started.</summary>
+    public static string SavedSignInExpired(string url, string reason = null) => reason switch
+    {
+        "expired" => $"Your saved sign-in has expired on {ShellServer.Describe(url)}. {SessionLifetime} Sign in again to continue.",
+        "unknown" => $"Your saved sign-in on {ShellServer.Describe(url)} has ended: it was signed out, or you signed in again on another device or in the web game. Sign in again to continue.",
+        _ => $"Your saved sign-in has expired on {ShellServer.Describe(url)}. Sign in again to continue.",
+    };
+
+    /// <summary>Sign out cleared this device, but the server did not confirm it ended the token (offline, or an older
+    /// server without POST /auth/logout).</summary>
+    public static string LogoutNotConfirmed(string url) =>
+        $"Signed out on this device. {ShellServer.DescribeStart(url)} did not confirm the sign-in was ended, so a copy of the old token may keep working until it expires.";
 
     /// <summary>The heading above an error on the sign-in or welcome screen.</summary>
     public static string Title(ApiOutcome outcome, ApiProblem problem = ApiProblem.None) => problem switch

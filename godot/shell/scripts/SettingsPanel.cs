@@ -388,7 +388,7 @@ public partial class SettingsPanel : ShellPanel
         foreach (var l in new[] { _name, _kind, _discord, _server, _confirmed }) l.TooltipText = l.Text;
         UpdateServerCard();
         _serverKind.TooltipText = ServerLink.Meaning(s.BaseUrl);
-        _server.TooltipText = $"Developer info: the address this client sends requests to.\n{s.BaseUrl}";
+        _server.TooltipText = $"Developer info: the address this client sends requests to.\n{s.BaseUrl}\n{ShellServer.Transport(s.BaseUrl)}";
         UpdateClockCard();
         var last = Shell.LastSettingsRead;
         _readStatus.ThemeTypeVariation = Shell.SettingsRefreshing ? "Dim" : "Bad";

@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-05 — Safer sign-ins: they expire, Sign out really signs out, and the desktop client uses HTTPS
+
+- **Sign out now ends your sign-in on the server.** Before, it only forgot it on your PC; a copied token kept working. Now the old token stops working everywhere. If the server can't be reached, the desktop client still signs you out on your PC and tells you the old sign-in may keep working until it expires.
+- **Sign-ins expire after 30 days without use.** Play at least once a month and you stay signed in. If it expires, you'll see **Please sign in again** with a short reason. Guest accounts can't be recovered once their sign-in expires, so link Discord if you want to keep a guest's progress safe.
+- **One sign-in at a time per account.** Each time you sign in (Discord, or pasting a game token into the desktop client) you get a fresh token and the previous one stops working. So signing in on the desktop client signs the web game out, and signing in on the web game signs the desktop client out. Your account and the progress saved on the server stay: just sign in again where you want to play.
+- **Encrypted connection.** **Live** in the desktop client now connects over HTTPS, so your sign-in can't be read on the way. If you were signed in before, you stay signed in.
+
 ## 2026-12-05 — Pick your clock's time zone; server address tucked away (desktop client)
 
 - **Your time zone.** Open **Settings → Clock** and pick a time zone (EST, UTC, your PC's zone, US Eastern / Central / Mountain / Pacific, Brazil, UK, Central Europe, India, Japan, or Australia East). The top-bar clock switches right away and remembers your choice. If you never pick one (or if a saved zone isn't recognized), it falls back to EST.

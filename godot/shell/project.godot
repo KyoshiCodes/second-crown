@@ -25,3 +25,8 @@ window/stretch/aspect="expand"
 [dotnet]
 
 project/assembly_name="SecondCrownShell"
+
+[second_crown]
+
+live_server_url="https://129.153.17.72.sslip.io"
+live_server_aliases=PackedStringArray("http://129.153.17.72:8787")

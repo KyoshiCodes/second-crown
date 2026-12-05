@@ -1,4 +1,5 @@
 import http from "node:http";
+import https from "node:https";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -23,6 +24,8 @@ import { createHoldPresence, HOLD_PRESENCE_WINDOW_MS } from "./holdpresence.mjs"
 import { holdSummaryFromSave, HoldSummaryError } from "./holdsummary.mjs";
 import { CLIENT_NOTICE } from "./clientnotice.mjs";
 import { createDesktopLogins, desktopCodePage, DESKTOP_BUSY, DESKTOP_START_EXPIRED } from "./desktoplogin.mjs";
+import { findToken, issueToken, migrateTokens, refusal, revokeToken, tokenTtlFrom, touchToken } from "./session.mjs";
+import { clientAddressOf, listenOptions, secureCookies, tlsFiles } from "./transport.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -35,6 +38,12 @@ const DISCORD_REDIRECT = process.env.DISCORD_REDIRECT || `http://localhost:${POR
 const DISCORD_API = (process.env.DISCORD_API_BASE || "https://discord.com/api").replace(/\/+$/, "");
 const PUBLIC_APP = process.env.PUBLIC_APP_URL || `http://localhost:${PORT}`;
 const DIST = process.env.APP_DIST || path.join(__dirname, "../packages/app/dist");
+// Login tokens stop working this long after their last use (session.mjs). Default 30 days.
+const TOKEN_TTL_MS = tokenTtlFrom(process.env);
+// HTTPS: behind a reverse proxy (docs/HTTPS.md; later HOST=127.0.0.1) or with TLS_CERT_FILE / TLS_KEY_FILE (transport.mjs).
+const LISTEN = listenOptions(process.env);
+const TLS = tlsFiles(process.env);
+const SECURE_COOKIES = secureCookies(process.env, TLS);
 
 const USERS = path.join(DATA, "users.json");
 const SAVES = path.join(DATA, "saves");
@@ -43,6 +52,11 @@ const WATCH = path.join(DATA, "watch");
 fs.mkdirSync(SAVES, { recursive: true });
 fs.mkdirSync(WATCH, { recursive: true });
 if (!fs.existsSync(USERS)) fs.writeFileSync(USERS, "{}");
+{
+  // Tokens issued before tokens expired get a full lifetime from this start, once.
+  const users = JSON.parse(fs.readFileSync(USERS, "utf8"));
+  if (migrateTokens(users, Date.now(), TOKEN_TTL_MS) > 0) fs.writeFileSync(USERS, JSON.stringify(users, null, 2));
+}
 
 const serveStatic = createStaticServer({ dist: DIST });
 
@@ -74,21 +88,36 @@ function bearer(req) {
   const h = req.headers.authorization || "";
   return h.startsWith("Bearer ") ? h.slice(7) : "";
 }
+/** The account for a live token, or null (missing, unknown, expired or signed out). Slides the expiry on use. */
 function userFromToken(token) {
   if (!token) return null;
   const users = readUsers();
-  return Object.values(users).find((u) => u.token === token) || null;
+  const now = Date.now();
+  const { user, state } = findToken(users, token, now);
+  if (state !== "live") return null;
+  if (touchToken(user, now, TOKEN_TTL_MS)) writeUsers(users);
+  return user;
 }
-function newToken() {
-  return crypto.randomBytes(16).toString("hex");
+/** 401 for a request whose Bearer token was refused: { error, reason: "expired" | "unknown" }. */
+function refuse(res, req) {
+  const { state } = findToken(readUsers(), bearer(req), Date.now());
+  return json(res, 401, refusal(state), { "Cache-Control": "no-store", "WWW-Authenticate": "Bearer" });
+}
+/** What GET /me says about an account. POST /auth/renew answers the same, plus the new token. */
+function accountReply(u) {
+  // guild: { name, members, online } or null (not in a guild); left out when guild.json is not loaded. Read-only.
+  const guild = guilds.membershipOf(u.id);
+  return { id: u.id, name: u.name, kind: u.kind, watchCode: u.watchCode || null, motto: u.motto || "", crest: u.crest || "sun",
+    ...(guild !== undefined ? { guild } : {}) };
 }
 function holdKey(req) {
   const k = req.headers["x-hold-key"];
   return typeof k === "string" ? k.trim() : "";
 }
-// The network address of the caller. The server faces the internet directly, so a forwarded header is not trusted.
+// The network address of the caller, for the guest cap and the wrong-code limit. X-Forwarded-For is read only from a
+// request that came from this machine (the reverse proxy); a request from the internet uses its socket address.
 function clientAddress(req) {
-  return req.socket.remoteAddress || "";
+  return clientAddressOf(req, LISTEN.trustProxy);
 }
 function newCode() {
   return crypto.randomBytes(3).toString("hex");
@@ -178,20 +207,20 @@ async function discordMe(access) {
   if (!res.ok) throw new Error("discord me failed");
   return res.json();
 }
-/** Writes (or refreshes) the Discord account and returns its record. The token is kept if the account had one. */
+/** Writes (or refreshes) the Discord account and returns its record. Every Discord sign-in (web or desktop) issues a
+ * fresh token, so the account's previous token stops working. */
 function saveDiscordUser(discordId, name) {
   const users = readUsers();
   const id = `discord_${discordId}`;
-  const token = users[id]?.token || newToken();
   users[id] = {
     ...users[id],
     id,
     name,
-    token,
     kind: "discord",
     discordId,
     watchCode: users[id]?.watchCode,
   };
+  issueToken(users[id], Date.now(), TOKEN_TTL_MS);
   writeUsers(users);
   return users[id];
 }
@@ -275,7 +304,9 @@ async function serveGuildApi(req, res, pathname) {
     const token = /^Bearer (\S+)$/i.exec(authorization ?? "")?.[1];
     const account = token ? userFromToken(token) : null;
     if (authorization !== undefined && !account) {
-      return json(res, 401, guildApiError(pathname, 401, "Game sign-in was refused. Check the bearer token.").body,
+      // reason: "expired" | "unknown", as on every other route, so a client can say which.
+      const { reason } = refusal(findToken(readUsers(), token, Date.now()).state);
+      return json(res, 401, { ...guildApiError(pathname, 401, "Game sign-in was refused. Check the bearer token.").body, reason },
         { ...headers, "WWW-Authenticate": "Bearer" });
     }
     const body = req.method === "POST" ? await readBody(req, MAX_GUILD_BODY, false) : "";
@@ -294,8 +325,15 @@ async function serveGuildApi(req, res, pathname) {
   return json(res, reply.status, reply.body, headers);
 }
 
+// Plain HTTP unless TLS_CERT_FILE and TLS_KEY_FILE name a certificate (local HTTPS, e.g. from mkcert). In production
+// a reverse proxy (Caddy, nginx) holds the certificate and talks plain HTTP to this server on 127.0.0.1.
+function createServer(handler) {
+  if (!TLS) return http.createServer(handler);
+  return https.createServer({ key: fs.readFileSync(TLS.key), cert: fs.readFileSync(TLS.cert) }, handler);
+}
+
 // wave/realtime-guard: a route that throws or rejects is answered 500 by guardRoute, not left to end the process.
-const server = http.createServer(guardRoute(async (req, res) => {
+const server = createServer(guardRoute(async (req, res) => {
   let url;
   try { url = new URL(req.url || "/", `http://localhost:${PORT}`); } catch { return json(res, 400, { error: BAD_ADDRESS }); }
   if (req.method === "OPTIONS") return json(res, 204, {});
@@ -331,10 +369,10 @@ const server = http.createServer(guardRoute(async (req, res) => {
 
   if (req.method === "PUT" && url.pathname === "/profile") {
     const u = userFromToken(bearer(req));
-    if (!u) return json(res, 401, { error: "unauthorized" });
+    if (!u) return refuse(res, req);
     const users = readUsers();
     const rec = users[u.id];
-    if (!rec) return json(res, 401, { error: "unauthorized" });
+    if (!rec) return refuse(res, req);
     try {
       const body = JSON.parse(await readBody(req));
       if (typeof body.motto === "string") rec.motto = String(body.motto).slice(0, 80);
@@ -352,10 +390,10 @@ const server = http.createServer(guardRoute(async (req, res) => {
     // An id already issued, or one with a save file, is refused: a new guest never opens another's save.
     const id = claimGuestId((taken) => Object.hasOwn(users, taken) || fs.existsSync(path.join(SAVES, `${taken}.json`)));
     if (!id) return json(res, 503, { error: GUEST_ID_TAKEN });
-    const token = newToken();
-    users[id] = { id, name: url.searchParams.get("name") || "Guest", token, kind: "guest" };
+    users[id] = { id, name: url.searchParams.get("name") || "Guest", kind: "guest" };
+    const token = issueToken(users[id], Date.now(), TOKEN_TTL_MS);
     writeUsers(users);
-    return json(res, 200, { id, token, name: users[id].name });
+    return json(res, 200, { id, token, name: users[id].name }, { "Cache-Control": "no-store" });
   }
 
   if (req.method === "GET" && url.pathname === "/auth/discord") {
@@ -370,7 +408,7 @@ const server = http.createServer(guardRoute(async (req, res) => {
       scope: "identify",
       state,
     });
-    res.writeHead(302, { Location: `https://discord.com/oauth2/authorize?${qs}`, "Set-Cookie": nonceCookie(state) });
+    res.writeHead(302, { Location: `https://discord.com/oauth2/authorize?${qs}`, "Set-Cookie": nonceCookie(state, SECURE_COOKIES) });
     return res.end();
   }
 
@@ -388,7 +426,7 @@ const server = http.createServer(guardRoute(async (req, res) => {
       scope: "identify",
       state,
     });
-    res.writeHead(302, { Location: `https://discord.com/oauth2/authorize?${qs}`, "Set-Cookie": nonceCookie(state) });
+    res.writeHead(302, { Location: `https://discord.com/oauth2/authorize?${qs}`, "Set-Cookie": nonceCookie(state, SECURE_COOKIES) });
     return res.end();
   }
 
@@ -413,19 +451,19 @@ const server = http.createServer(guardRoute(async (req, res) => {
       // ends on a code page, not a token. It needs no cookie, so any browser window that reaches here can finish.
       const started = isNonce(state) ? desktopLogins.claimStart(state) : "none";
       if (started === "expired") {
-        res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": clearNonceCookie() });
+        res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": clearNonceCookie(SECURE_COOKIES) });
         return res.end(DESKTOP_START_EXPIRED);
       }
       const desktop = started === "live";
       // Web login: refuse a callback whose state is not the nonce this browser stored. Drop the nonce either way.
       if (!desktop && !stateMatches(state, req.headers.cookie)) {
-        res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8", "Set-Cookie": clearNonceCookie() });
+        res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8", "Set-Cookie": clearNonceCookie(SECURE_COOKIES) });
         return res.end(BAD_STATE);
       }
       const code = url.searchParams.get("code");
       if (!code) {
         if (!desktop) return text(res, 400, "missing code");
-        res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": clearNonceCookie() });
+        res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": clearNonceCookie(SECURE_COOKIES) });
         return res.end("Discord sign-in was cancelled or did not return a code. Press Sign in with Discord in the desktop client to try again.");
       }
       const tok = await discordToken(code);
@@ -435,33 +473,57 @@ const server = http.createServer(guardRoute(async (req, res) => {
         // Desktop sign-in, step 2: show a one-time code. Nothing is written until the shell redeems it.
         const oneTime = desktopLogins.issue({ discordId: me.id, name });
         if (!oneTime) return text(res, 503, DESKTOP_BUSY);
-        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": clearNonceCookie() });
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": clearNonceCookie(SECURE_COOKIES) });
         return res.end(desktopCodePage(oneTime, name));
       }
       const rec = saveDiscordUser(me.id, name);
       const back = new URL(PUBLIC_APP);
       back.hash = callbackHash(rec.token, rec.name, state);
-      res.writeHead(302, { Location: back.toString(), "Set-Cookie": clearNonceCookie() });
+      res.writeHead(302, { Location: back.toString(), "Set-Cookie": clearNonceCookie(SECURE_COOKIES) });
       return res.end();
     } catch (e) {
-      return text(res, 500, String(e));
+      console.error("Discord callback failed:", e);
+      return text(res, 500, "Discord sign-in failed on the server. Close this tab and try again.");
     }
   }
 
   if (req.method === "GET" && url.pathname === "/me") {
     const u = userFromToken(bearer(req));
-    if (!u) return json(res, 401, { error: "unauthorized" });
-    // guild: { name, members, online } or null (not in a guild); left out when guild.json is not loaded. Read-only.
-    const guild = guilds.membershipOf(u.id);
-    return json(res, 200, { id: u.id, name: u.name, kind: u.kind, watchCode: u.watchCode || null, motto: u.motto || "", crest: u.crest || "sun",
-      ...(guild !== undefined ? { guild } : {}) });
+    if (!u) return refuse(res, req);
+    return json(res, 200, accountReply(u));
+  }
+
+  // Sign in with a pasted token: swaps a live token for a fresh one (the pasted one stops working) and answers like
+  // GET /me plus { token }. An expired or unknown token is 401 and changes nothing.
+  if (url.pathname === "/auth/renew") {
+    if (req.method !== "POST") return json(res, 405, { error: "method not allowed" }, { Allow: "POST" });
+    const u = userFromToken(bearer(req));
+    if (!u) return refuse(res, req);
+    const users = readUsers();
+    const rec = users[u.id];
+    if (!rec) return refuse(res, req);
+    const token = issueToken(rec, Date.now(), TOKEN_TTL_MS);
+    writeUsers(users);
+    return json(res, 200, { ...accountReply(rec), token }, { "Cache-Control": "no-store" });
+  }
+
+  // Sign out: ends the Bearer token (live or expired) so a copy of it no longer works. The account and save stay.
+  // 401 for a token the server does not know (already signed out or replaced), which a client can treat as done.
+  if (url.pathname === "/auth/logout") {
+    if (req.method !== "POST") return json(res, 405, { error: "method not allowed" }, { Allow: "POST" });
+    const users = readUsers();
+    const { user } = findToken(users, bearer(req), Date.now());
+    if (!user) return refuse(res, req);
+    revokeToken(users[user.id]);
+    writeUsers(users);
+    return json(res, 200, { ok: true }, { "Cache-Control": "no-store" });
   }
 
   if (req.method === "GET" && url.pathname === "/hold/presence") {
     // Shared hold presence: { others, windowSeconds }. others = other signed-in accounts that asked within the window.
     // Notes the caller in a memory-only table; writes no file and touches no save, board, guild or presence.json.
     const u = userFromToken(bearer(req));
-    if (!u) return json(res, 401, { error: "unauthorized" });
+    if (!u) return refuse(res, req);
     const { others } = holdViewers.see(u.id);
     return json(res, 200, { others, windowSeconds: HOLD_PRESENCE_WINDOW_MS / 1000 }, { "Cache-Control": "no-store" });
   }
@@ -471,7 +533,7 @@ const server = http.createServer(guardRoute(async (req, res) => {
     // { hold: { name, tick, prestige, savedAt, resources, buildings: { total, building, types } } }. Reads the save
     // file only: never runs the sim, applies no offline progress and writes nothing.
     const u = userFromToken(bearer(req));
-    if (!u) return json(res, 401, { error: "unauthorized" });
+    if (!u) return refuse(res, req);
     const file = path.join(SAVES, `${u.id}.json`);
     if (!fs.existsSync(file)) return json(res, 200, { hold: null }, { "Cache-Control": "no-store" });
     try {
@@ -488,7 +550,7 @@ const server = http.createServer(guardRoute(async (req, res) => {
     // { guild: { name, members: [{ id, name, rank, online }] } }. 503 when guild.json is not loaded.
     // Settles no build or raid, touches no presence, marks no notice read, writes nothing.
     const u = userFromToken(bearer(req));
-    if (!u) return json(res, 401, { error: "unauthorized" });
+    if (!u) return refuse(res, req);
     const guild = guilds.rosterOf(u.id);
     if (guild === undefined) return json(res, 503, { error: "Guild data is not loaded on this server." });
     return json(res, 200, { guild }, { "Cache-Control": "no-store" });
@@ -496,10 +558,10 @@ const server = http.createServer(guardRoute(async (req, res) => {
 
   if (req.method === "POST" && url.pathname === "/watch") {
     const u = userFromToken(bearer(req));
-    if (!u) return json(res, 401, { error: "unauthorized" });
+    if (!u) return refuse(res, req);
     const users = readUsers();
     const rec = users[u.id];
-    if (!rec) return json(res, 401, { error: "unauthorized" });
+    if (!rec) return refuse(res, req);
     rec.watchCode = rec.watchCode || newCode();
     writeUsers(users);
     const saveFile = path.join(SAVES, `${u.id}.json`);
@@ -527,7 +589,7 @@ const server = http.createServer(guardRoute(async (req, res) => {
   if (url.pathname === "/join") {
     if (req.method !== "POST") return json(res, 405, { error: "method not allowed" });
     const u = userFromToken(bearer(req));
-    if (!u) return json(res, 401, { error: "unauthorized" });
+    if (!u) return refuse(res, req);
     try {
       let body;
       try { body = JSON.parse(await readBody(req, 1024)); } catch { return json(res, 400, { error: "Send a realm id to join, not a state." }); }
@@ -550,7 +612,7 @@ const server = http.createServer(guardRoute(async (req, res) => {
       }
       if (req.method === "POST" && realmHold[2] === "intent") {
         const u = userFromToken(bearer(req));
-        if (!u) return json(res, 401, { error: "unauthorized" });
+        if (!u) return refuse(res, req);
         let body;
         try { body = JSON.parse(await readBody(req, 1024)); } catch { return json(res, 400, { error: "Send one intent, not a state." }); }
         const view = await joinable.intent(realmId, u.id, body, holdKey(req), u.id);
@@ -572,7 +634,7 @@ const server = http.createServer(guardRoute(async (req, res) => {
 
   if (url.pathname === "/save") {
     const u = userFromToken(bearer(req));
-    if (!u) return json(res, 401, { error: "unauthorized" });
+    if (!u) return refuse(res, req);
     const file = path.join(SAVES, `${u.id}.json`);
     if (req.method === "GET") {
       if (!fs.existsSync(file)) return json(res, 404, { error: "no save" });
@@ -619,8 +681,9 @@ const server = http.createServer(guardRoute(async (req, res) => {
   return json(res, 404, { error: "not found" });
 }));
 
-server.listen(PORT, "0.0.0.0", () => {
+server.listen(PORT, LISTEN.host, () => {
   const port = server.address().port;
-  console.log(`second-crown cloud on :${port} discord=${Boolean(DISCORD_CLIENT_ID)} dist=${fs.existsSync(DIST)}`);
-  console.log(`Godot guild base URL: http://localhost:${port} (endpoint list: /api)`);
+  const scheme = TLS ? "https" : "http";
+  console.log(`second-crown cloud on ${LISTEN.host}:${port} ${scheme} discord=${Boolean(DISCORD_CLIENT_ID)} dist=${fs.existsSync(DIST)} trustProxy=${LISTEN.trustProxy}`);
+  console.log(`Godot guild base URL: ${scheme}://localhost:${port} (endpoint list: /api)`);
 });

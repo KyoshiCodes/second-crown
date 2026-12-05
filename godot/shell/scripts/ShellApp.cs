@@ -103,7 +103,7 @@ public partial class ShellApp : Control
     /// file could not be written. The caller decides what to show next.</summary>
     public bool ChooseServer(string url, string source)
     {
-        Session.BaseUrl = ShellApi.Normalize(url);
+        Session.BaseUrl = ShellServer.Canonical(url);
         Session.ServerChosen = true;
         Api.SetBase(Session.BaseUrl);
         SetServerSource(source);
@@ -114,7 +114,7 @@ public partial class ShellApp : Control
     /// (the account and its progress stay on the old server) and opens sign-in for the new one.</summary>
     public LoginScreen SwitchServer(string url)
     {
-        string next = ShellApi.Normalize(url);
+        string next = ShellServer.Canonical(url);
         if (!ShellApi.IsValidBase(next) || next == ShellApi.Normalize(Session.BaseUrl)) return null;
         Session.ForgetAccount();
         Api.Token = "";
@@ -179,7 +179,7 @@ public partial class ShellApp : Control
         login.SetBusy(false, "");
         if (r.Outcome == ApiOutcome.SignIn)
         {
-            SignOut(ShellErrors.SavedSignInExpired(Api.BaseUrl));
+            SignOut(ShellErrors.SavedSignInExpired(Api.BaseUrl, ShellApi.Str(r.Body, "reason")));
         }
         else login.ShowError(r);
     }
@@ -216,17 +216,51 @@ public partial class ShellApp : Control
         SwapScreen(shell);
     }
 
-    public void SignOut(string reason = null)
+    /// <summary>The sign-out the player asked for (Sign out → confirm), while it runs; null before the first.</summary>
+    public Task PendingSignOut { get; private set; }
+
+    /// <summary>The player's own Sign out: asks the server to end the token (POST /auth/logout), so a copy of it stops
+    /// working, then forgets it here (<see cref="SignOut"/>). Ok or a 401 (the server no longer knows it) both mean it
+    /// is ended. Anything else (offline, an older server) still signs out on this device and says the server did not
+    /// confirm. A 401 on any other route never comes here: that token is already dead, so it only signs out locally.</summary>
+    public Task SignOutEverywhere()
     {
+        PendingSignOut = EndSession();
+        return PendingSignOut;
+    }
+
+    private bool _endingSession;
+
+    private async Task EndSession()
+    {
+        string token = Session.Token;
+        _endingSession = true;
+        ApiResult r;
+        try { r = token.Length > 0 ? await Api.Logout(token) : null; }
+        finally { _endingSession = false; }
+        bool ended = r == null || r.IsOk || r.Outcome == ApiOutcome.SignIn;
+        // Another reply may have signed out meanwhile (a 401 elsewhere): then sign-in is already showing.
+        if (Session.Token != token) return;
+        if (ended) SignOut();
+        else SignOut(ShellErrors.LogoutNotConfirmed(Api.BaseUrl), ApiOutcome.Unavailable);
+    }
+
+    /// <summary>Forgets the token and account on this device and opens sign-in, with <paramref name="reason"/> above it
+    /// when there is one, titled by <paramref name="why"/> ("Please sign in again" for a refused token).</summary>
+    public void SignOut(string reason = null, ApiOutcome why = ApiOutcome.SignIn)
+    {
+        // A refresh that was already running when the player confirmed Sign out may come back 401 once the server has
+        // ended the token. That is the sign-out working, not an error: the player's own sign-out finishes it.
+        if (_endingSession && reason != null) return;
         Session.ForgetAccount();
         Api.Token = "";
         bool saved = Session.Save();
         ServerSource = "saved sign-in";
-        var login = ShowLogin(reason == null ? null : ApiOutcome.SignIn, reason);
+        var login = ShowLogin(reason == null ? null : why, reason);
         if (!saved)
         {
             string failure = "The session file could not be updated. A saved sign-in may still be present on this device.";
-            login.ShowError(reason == null ? ApiOutcome.Refused : ApiOutcome.SignIn,
+            login.ShowError(reason == null ? ApiOutcome.Refused : why,
                 reason == null ? failure : $"{reason}\n{failure}");
         }
     }

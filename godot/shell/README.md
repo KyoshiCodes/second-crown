@@ -95,7 +95,18 @@ or set `SC_SHELL_SERVER` (see [Choosing the server](#choosing-the-server)).
 | Server | Address |
 | --- | --- |
 | **Local** test server (`node server/index.mjs` on your PC) | `http://localhost:8787` |
-| **Live** Oracle playtest server | `http://129.153.17.72:8787` |
+| **Live** Oracle playtest server (HTTPS, through Caddy) | `https://129.153.17.72.sslip.io` |
+
+The live address is not in the code. It is the project setting `second_crown/live_server_url` in `godot/shell/project.godot`
+(`ShellServer.LiveUrl`). `second_crown/live_server_aliases` lists older addresses of the same server (today the plain-HTTP
+`http://129.153.17.72:8787`): they still count as **Live**, and a session saved on one is moved to the HTTPS address on
+the next start without signing out (`ShellServer.Canonical`). To repoint an exported build without re-exporting, put an
+`override.cfg` next to `SecondCrownShell.exe`:
+
+```ini
+[second_crown]
+live_server_url="https://play.example.org"
+```
 
 The shell picks its start address in this order (first match wins; `ShellServer.cs`):
 
@@ -120,7 +131,7 @@ typed or run yourself) still shows on Home and in error messages, but never on t
 **Point the shell at the live server** (PowerShell, in the repo folder):
 
 1. Build if you changed C# scripts: `dotnet build godot/shell/SecondCrownShell.csproj`.
-2. Choose one way to pick the live Oracle server (`http://129.153.17.72:8787`):
+2. Choose one way to pick the live Oracle server (`https://129.153.17.72.sslip.io`):
 
 ```powershell
 # a) launch flag
@@ -149,6 +160,48 @@ outage keeps the last confirmed values. If a local server is not running, the sh
 `node server/index.mjs` or picking **Live**. If an address redirects, returns non-JSON, or answers with a web page instead
 of the game API (wrong address, or a server older than the shell), sign-in shows **Not a Second Crown reply** (panels show
 **Server unavailable**) with a clear hint and changes nothing. See [Error messages](#error-messages). The self-check only runs against a loopback address, so it never touches the live server.
+
+## HTTPS (reverse proxy)
+
+A login token must never cross the internet in plain HTTP. The server itself stays plain HTTP on port 8787; a reverse
+proxy on the same VM holds the certificate and forwards to it. Full commands: [`docs/HTTPS.md`](../../docs/HTTPS.md).
+
+1. **A name and a certificate.** Let's Encrypt does not issue certificates for a bare IP, so the playtest uses
+   `129.153.17.72.sslip.io` (it always resolves to that IP; nothing to register). A real domain works the same way:
+   point its DNS `A` record at the VM.
+2. **Open 80 and 443** in the Oracle security list and the VM firewall (80 is only for the certificate check).
+3. **Caddy** in front of 8787 (`/etc/caddy/Caddyfile`), which gets and renews the certificate by itself:
+
+   ```
+   129.153.17.72.sslip.io {
+     reverse_proxy 127.0.0.1:8787
+   }
+   ```
+
+4. **Server settings** (where you set `DISCORD_CLIENT_ID` for `pm2`): `PUBLIC_APP_URL=https://129.153.17.72.sslip.io` and
+   `DISCORD_REDIRECT=https://129.153.17.72.sslip.io/auth/discord/callback` (add that redirect in the Discord Developer
+   Portal too). The server reads the player's address from Caddy's `X-Forwarded-For`, but only for requests that come
+   from the VM itself, so the guest cap is per player, not shared (`server/transport.mjs`; `TRUST_PROXY=0` turns it off).
+5. **Shell:** `second_crown/live_server_url` names the HTTPS address (done). Settings → **Address (developer info)** shows
+   **Encrypted (https)** or **Not encrypted (http)** on hover.
+6. **Last, once nobody uses the old address:** start the server with `HOST=127.0.0.1` and remove 8787 from the Oracle
+   security list, so plain HTTP is gone. Shell builds from before 2026-12-05 use `http://…:8787` and stop working then.
+
+Checked 2026-12-05: `https://129.153.17.72.sslip.io` already answers `/health`, `/client/notice` and `/me` (401 without a
+token), so step 1–3 are done on the VM.
+
+**Local HTTPS for development** (optional): with [mkcert](https://github.com/FiloSottile/mkcert),
+
+```powershell
+winget install FiloSottile.mkcert
+mkcert -install                      # trusts mkcert's local CA on this PC (the shell then trusts it too)
+mkcert localhost 127.0.0.1           # writes localhost+1.pem and localhost+1-key.pem
+$env:TLS_CERT_FILE = "localhost+1.pem"; $env:TLS_KEY_FILE = "localhost+1-key.pem"
+node server/index.mjs                # now https://localhost:8787
+```
+
+then launch the shell with `-- --server=https://localhost:8787`. The shell refuses a certificate it does not trust (a
+plain self-signed one): there is no bypass on purpose.
 
 ## Multiplayer status line
 
@@ -463,6 +516,8 @@ the token decides the account, so no request body names one.
 | `POST /guest?name=…` | creates a guest account, returns its token | Sign-in: **Play as guest** | in use since the sign-in screen shipped |
 | `GET /auth/discord/desktop` | opened in the **browser**, not by the shell: Discord login ending on a one-time code page | Sign-in: **Sign in with Discord** | new 2026-12-04 (`501` text when Discord is not configured) |
 | `POST /auth/discord/desktop` | `{ "code" }` → `{ id, token, name, kind: "discord" }`; writes the Discord account only for a live code | Sign-in: **Use code** | new 2026-12-04 (`400` wrong / used / expired code, `429` too many wrong codes, `501` no Discord) |
+| `POST /auth/renew` | swaps a pasted token for a fresh one (the pasted one stops working); answers like `GET /me` plus `token` | Sign-in: **Sign in** with a pasted token | new 2026-12-05 (`401` for an expired or unknown token; older servers `404` → the shell uses `GET /me`) |
+| `POST /auth/logout` | ends the token (live or expired); the account and save stay | **Sign out** | new 2026-12-05 (`{ ok: true }`; `401` when already ended) |
 | `GET /me` | read-only account check + optional `guild` summary | Sign-in, saved sign-in, Refresh on **Character, Combat, Skills, Guild, Quests, Events, Map, Settings**, and the **Guild presence** line | answers JSON (`401` without a token; includes `guild` when `guild.json` is loaded) |
 | `POST /api/research/fetch` | read-only stores + research | **Home** (Refresh stores), **Research** (Refresh research), **Inventory** (stores half) | answers JSON (`401` with an invalid token; `{ wire: 1, status: "Ok", … }`) |
 | `GET /guild` | read-only guild roster for the token's account | **Guild** (**Load roster**): **Guild roster** list | new 2026-12-04 (`{ guild: null }` or `{ guild: { name, members } }`; `401` without a token; `503` if `guild.json` is not loaded) |
@@ -774,6 +829,10 @@ The server has no `/api/auth` route. The shell has three ways in:
 
 Errors have a short title and one line saying what to do next. See [Error messages](#error-messages).
 
+Pasting a token signs in through `POST /auth/renew`: the server checks it and hands back a fresh token for the same
+account, and the pasted copy stops working (an older server without the route: `GET /me`, and the pasted token is
+kept). See [Sign-in lifetime and sign out](#sign-in-lifetime-and-sign-out).
+
 A saved token is checked with `GET /me` at startup. If the server refuses it, the shell clears the saved token
 and shows sign-in. Every way in (pasted token, **Play as guest**, **Sign in with Discord**) is saved the same way by
 `ShellApp.SignedIn`, so after a Discord sign-in the next launch goes straight to the menu (`ShellApp.StartScreen` →
@@ -781,9 +840,26 @@ and shows sign-in. Every way in (pasted token, **Play as guest**, **Sign in with
 address. See [Choosing the server](#choosing-the-server).
 
 The token is the identity. Every API call sends it as a Bearer header, and no body names an account.
-`user://shell_session.json` holds the server address, token, account name and id, and the Day/Night choice.
-**Sign out** in the top bar or Settings opens the same confirmation. **Stay signed in** is focused by default.
-Confirming clears the saved account and token and leaves the server address and style available next time.
+`user://shell_session.json` holds the server address, token, account name, id and kind, the Day/Night choice and the
+clock's time zone. **Sign out** in the top bar or Settings opens the same confirmation. **Stay signed in** is focused by
+default. Confirming ends the token on the server, then clears the saved account and token and leaves the server
+address and style available next time.
+
+## Sign-in lifetime and sign out
+
+- **One token per account.** Every sign-in issues a fresh token and ends the account's previous one: **Play as guest**,
+  **Sign in with Discord** (desktop or web game), and a pasted token (`POST /auth/renew`). So signing in on the desktop
+  client signs the web game out, and the reverse. Resuming a saved sign-in at startup (`GET /me`) does not swap it.
+- **Expiry.** A token stops working 30 days after its last use (`server/session.mjs`, `TOKEN_TTL_MS`). Each use moves the
+  expiry forward (written at most once a day).
+- **Sign out** (`ShellApp.SignOutEverywhere`): `POST /auth/logout` with the token, then the token and account are cleared
+  from `shell_session.json`. `200` or `401` (already ended) is a clean sign-out with no message. If the server cannot be
+  reached, the shell still signs out here and says *Signed out on this device. … did not confirm the sign-in was ended,
+  so a copy of the old token may keep working until it expires.*
+- **A refused token while signed in, or at startup:** the server answers `401 { reason: "expired" | "unknown" }`. The
+  shell clears the session file and opens sign-in with **Please sign in again** and the reason: *…has expired… Sign-ins
+  end after 30 days without use.* or *…has ended: it was signed out, or you signed in again on another device or in the
+  web game.* A reply that was already on its way when you pressed **Sign out** does not show either message.
 
 ## Top-bar clock
 
@@ -820,7 +896,9 @@ Sign-in and the welcome screen show a friendly title above a one-line next step 
 | **Can't reach the server** | no connection | Local: *…Start it with node server/index.mjs, or pick Live.* Others: *…Check your internet connection and try again.* |
 | **Server is slow to answer** | no reply in 8 s | *…took longer than 8 s to answer. It may be busy or restarting — try again in a moment.* |
 | **Token not accepted** | `401` on sign-in | *…didn't accept that token. Copy a fresh game token from that server, or play as a guest.* |
-| **Please sign in again** | a saved or in-use token stopped working | *Your saved sign-in has expired on … Sign in again to continue.* |
+| **Token not accepted** | `401` on a pasted token the server calls expired | *That token has expired on … Sign in with Discord, copy a fresh game token, or play as a guest.* |
+| **Please sign in again** | a saved or in-use token stopped working | expired: *…has expired on … Sign-ins end after 30 days without use.* ended: *…has ended: it was signed out, or you signed in again on another device or in the web game.* |
+| **Server unavailable** | **Sign out** could not reach the server | *Signed out on this device. … did not confirm the sign-in was ended…* |
 | **Discord isn't available here** | `501` (no Discord keys) or an older server without the desktop route | *Discord sign-in isn't set up on … Pick Live, paste a game token, or play as a guest.* |
 | **Code didn't work** | `400` from `POST /auth/discord/desktop` | *That code didn't work. Codes work once and expire quickly — press Sign in with Discord to get a new one.* |
 | **Server had a problem** | a `5xx` | the server's own error, or *…had a temporary problem (HTTP 5xx). Try again shortly.* |
@@ -851,8 +929,9 @@ The login card has **Sign in with Discord** (`LoginDiscord`) between the token a
 4. Type the code (any case; spaces and the dash are optional) and press **Use code** (or Enter). Submitting an empty
    code keeps focus in the code field. The shell sends `POST /auth/discord/desktop` with `{ "code": "K7QF-2M9X" }`.
    The server writes (or refreshes) the `discord_<id>` account and returns `{ id, token, name, kind: "discord" }`.
-   An existing Discord account keeps its token, so the web game and the desktop client share one account. From here
-   the login token is the identity, as for any sign-in.
+   The web game and the desktop client share one account, but every Discord sign-in issues a fresh token and ends the
+   previous one (see [Sign-in lifetime and sign out](#sign-in-lifetime-and-sign-out)). From here the login token is the
+   identity, as for any sign-in.
 
 Codes work once and expire after 5 minutes; a pending browser login expires after 10. A wrong, used or expired code is
 **Not signed in** with *That sign-in code is not valid or has expired…* (`400`); 10 wrong codes from one address in
@@ -1005,7 +1084,7 @@ and **Continue to sign in** saves the server and opens sign-in on it without a r
 with no address in the hint, its tooltip or the Live button's tooltip; pressing Live on sign-in fills `live` and the hint never previews the IP. After the guest sign-in it checks that an invalid saved token on startup is cleared and returns to sign-in with **Please sign in again**, and that a real Discord sign-in saves its token and reuses it on launch. a Discord sign-in is saved like a pasted
 token and reused on launch (a real `GET /me`), that the top-bar badge reads **Live (Oracle)** for the live address with no raw IP in its label or tooltip, and Home's account line, multiplayer line and tooltip have none either (a
 hidden throwaway menu; nothing is sent to the live server), and that the **top-bar clock** defaults to EST, reads well in
-both styles, ticks every second, shows the selected zone at once (US Pacific → **PT**, then UTC picked in **Settings → Clock**), saves the choice, and its hover text starts with EST server time; after sign out it checks the next launch opens sign-in. It checks the friendly
+both styles, ticks every second, shows the selected zone at once (US Pacific → **PT**, then UTC picked in **Settings → Clock**), saves the choice, and its hover text starts with EST server time; after sign out it checks the next launch opens sign-in. For sign-in safety it checks that a pasted token is swapped for a fresh one (`POST /auth/renew`) and the pasted copy is refused, that **Sign out** ends the token on the server (`POST /auth/logout`, then `GET /me` with it is `401`) without showing an error, and, against a disposable loopback socket, an expired saved token at startup, a token expired or ended while the menu is open, and a Sign out the server cannot confirm (each clears `shell_session.json` and shows its message); plus that **Live** is the HTTPS setting and the old plain-HTTP address still counts as Live and carries a saved sign-in over. It checks the friendly
 [error titles](#error-messages) for a bad address, a dead local server, a wrong token, a wrong Discord code (Discord not
 set up, or a bad code), loopback `501` / `400` / `404` Discord replies, a `5xx`, and a server that never answers (8 s
 timeout). In Settings it opens the panel from the top-bar gear, checks the guest's Discord row, previews Live and a bad

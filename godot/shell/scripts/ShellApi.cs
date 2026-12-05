@@ -26,13 +26,16 @@ public sealed record ApiResult(ApiOutcome Outcome, int Http, JsonObject Body, st
 
 /// <summary>How a route answers: account routes (/me, /guest), wire routes (/api/*), the practice ledger (/auction),
 /// the public standings board (/board), the read-only guild roster (/guild), shared hold presence (/hold/presence) or
-/// the player's own hold summary (/hold/summary).</summary>
-internal enum RouteKind { Account, Wire, Ledger, Board, Roster, HoldPresence, HoldSummary }
+/// the player's own hold summary (/hold/summary), or ending a sign-in (/auth/logout).</summary>
+internal enum RouteKind { Account, Wire, Ledger, Board, Roster, HoldPresence, HoldSummary, Session }
 
 /// <summary>
 /// The shell's only network code. It speaks the routes the Node server (server/index.mjs) already has:
 ///   POST /guest?name=…      → { id, token, name }      a new guest account and its token
 ///   GET  /me  (Bearer)      → { id, name, kind, … }     verifies the account for a login token
+///   POST /auth/renew  (Bearer)  → { id, name, kind, …, token }   sign in with a pasted token: the server swaps it for a
+///                           fresh one (the pasted one stops working). Older servers without it: GET /me instead
+///   POST /auth/logout (Bearer)  → { ok: true }          sign out: the server ends the token (401 = already ended)
 ///   POST /auth/discord/desktop  { "code": "ABCD-EFGH" }  → { id, token, name, kind }   Discord sign-in: the one-time
 ///                           code from the page GET /auth/discord/desktop ends on, swapped for the account's login token
 ///   POST /api/research/fetch|start|claim  (Bearer)  { "wire": 1, "tech": "…" }  → ResearchWire
@@ -42,7 +45,9 @@ internal enum RouteKind { Account, Wire, Ledger, Board, Roster, HoldPresence, Ho
 ///   GET  /hold/presence (Bearer) → { others, windowSeconds }   other signed-in players looking at the shared hold now
 ///   GET  /hold/summary  (Bearer) → { hold: null | { name, tick, prestige, savedAt, resources, buildings } }   your saved hold, read-only
 /// Every API call carries the login token as <c>Authorization: Bearer</c>; the token decides identity, so no body
-/// names an account. No request carries a time: server replies stamp their own.
+/// names an account. No request carries a time: server replies stamp their own. A 401 carries the server's
+/// <c>reason</c> when it gives one ("expired" after 30 days unused, "unknown" once signed out or replaced): see
+/// <see cref="ShellErrors.SessionEnded"/>.
 /// Calls never throw. The request runs off the main thread; a caller's <c>await</c> resumes on Godot's main thread.
 /// </summary>
 public sealed class ShellApi : IDisposable
@@ -82,6 +87,17 @@ public sealed class ShellApi : IDisposable
         u.Host.Length > 0 && u.UserInfo.Length == 0 && u.Query.Length == 0 && u.Fragment.Length == 0;
 
     public Task<ApiResult> Me(string token) => Send(HttpMethod.Get, "/me", null, token, RouteKind.Account);
+
+    public const string RenewPath = "/auth/renew";
+    public const string LogoutPath = "/auth/logout";
+
+    /// <summary>POST /auth/renew with a pasted token: the server checks it and hands back a fresh token for the same
+    /// account (the pasted one stops working), with the same account fields as GET /me.</summary>
+    public Task<ApiResult> Renew(string token) => Send(HttpMethod.Post, RenewPath, "", token, RouteKind.Account);
+
+    /// <summary>POST /auth/logout: asks the server to end this token, so a copy of it stops working. Ok, or SignIn (401)
+    /// when the server no longer knows the token (already ended); anything else means it was not confirmed.</summary>
+    public Task<ApiResult> Logout(string token) => Send(HttpMethod.Post, LogoutPath, "", token, RouteKind.Session);
 
     public Task<ApiResult> Guest(string name) =>
         Send(HttpMethod.Post, "/guest?name=" + Uri.EscapeDataString(name), "", null, RouteKind.Account);
@@ -170,9 +186,22 @@ public sealed class ShellApi : IDisposable
         try { json = JsonNode.Parse(text) as JsonObject; } catch { /* not JSON */ }
 
         if (status == 401)
-            return new ApiResult(ApiOutcome.SignIn, status, json, account
-                ? ShellErrors.TokenRejected(server)
-                : $"Your sign-in has expired on {target}. Sign in again to continue.") { Problem = ApiProblem.TokenRejected };
+        {
+            // The server says why when it can: "expired" (unused for 30 days) or "unknown" (signed out, or replaced by a
+            // newer sign-in). A pasted token that is wrong stays "didn't accept that token".
+            string reason = Str(json, "reason");
+            string refused = account
+                ? reason == "expired" ? ShellErrors.TokenExpired(server) : ShellErrors.TokenRejected(server)
+                : ShellErrors.SessionEnded(server, reason);
+            return new ApiResult(ApiOutcome.SignIn, status, json, refused) { Problem = ApiProblem.TokenRejected };
+        }
+
+        if (kind == RouteKind.Session)
+        {
+            if (status == 200 && json?["ok"] is JsonValue ok && ok.TryGetValue<bool>(out var done) && done)
+                return new ApiResult(ApiOutcome.Ok, status, json, "") { ServerDateMs = date };
+            return new ApiResult(ApiOutcome.Unavailable, status, null, ShellErrors.LogoutNotConfirmed(server));
+        }
 
         if (kind is RouteKind.Board or RouteKind.Roster or RouteKind.HoldPresence or RouteKind.HoldSummary)
         {

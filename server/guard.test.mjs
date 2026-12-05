@@ -143,7 +143,7 @@ test("a solo load does not join, and the guard marks no save shared", async () =
   const src = fs.readFileSync(path.join(here, "index.mjs"), "utf8");
   assert.match(src, /const SHARED_SAVES = new Set\(\);/);
   assert.doesNotMatch(src, /SHARED_SAVES\.add/);
-  assert.match(src, /http\.createServer\(guardRoute\(/);
+  assert.match(src, /const server = createServer\(guardRoute\(/, "every route, HTTP or HTTPS, goes through guardRoute");
   assert.doesNotMatch(src, /decodeURIComponent/, "every decode goes through safeDecode");
   const guard = fs.readFileSync(path.join(here, "guard.mjs"), "utf8");
   assert.doesNotMatch(guard, /node:fs|applyOfflineProgress|resolveBattle|realmPower|matchup|SHARED|packages\/sim/);

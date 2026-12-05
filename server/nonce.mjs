@@ -16,14 +16,14 @@ export function isNonce(value) {
   return typeof value === "string" && NONCE_RE.test(value);
 }
 
-/** Set-Cookie for the start of a Discord login. Scoped to /auth/discord only. */
-export function nonceCookie(nonce) {
-  return `${NONCE_COOKIE}=${nonce}; HttpOnly; SameSite=Lax; Path=/auth/discord; Max-Age=${NONCE_MAX_AGE_S}`;
+/** Set-Cookie for the start of a Discord login. Scoped to /auth/discord only. `secure` adds Secure (HTTPS only). */
+export function nonceCookie(nonce, secure = false) {
+  return `${NONCE_COOKIE}=${nonce}; HttpOnly; SameSite=Lax; Path=/auth/discord; Max-Age=${NONCE_MAX_AGE_S}${secure ? "; Secure" : ""}`;
 }
 
 /** Set-Cookie that drops the nonce. Sent on every callback, good or bad. */
-export function clearNonceCookie() {
-  return `${NONCE_COOKIE}=; HttpOnly; SameSite=Lax; Path=/auth/discord; Max-Age=0`;
+export function clearNonceCookie(secure = false) {
+  return `${NONCE_COOKIE}=; HttpOnly; SameSite=Lax; Path=/auth/discord; Max-Age=0${secure ? "; Secure" : ""}`;
 }
 
 export function readNonceCookie(cookieHeader) {

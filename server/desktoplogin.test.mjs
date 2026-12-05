@@ -179,14 +179,21 @@ test("live server: desktop Discord sign-in hands a login token only for a live o
   assert.match(html, /Wren/);
   assert.deepEqual(users(), before, "no account is written before the code is redeemed");
 
-  // Step 3: the code gives the account's existing login token, once.
+  // Step 3: the code gives the account a fresh login token, once. The account's previous token stops working.
   const ok = await redeem({ code: code.toLowerCase() });
   assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get("cache-control"), "no-store");
   const account = await ok.json();
-  assert.deepEqual(account, { id: "discord_777", token: "w".repeat(32), name: "Wren", kind: "discord" });
+  assert.match(account.token, /^[0-9a-f]{32}$/);
+  assert.notEqual(account.token, "w".repeat(32), "signing in again issues a new token");
+  assert.deepEqual({ ...account, token: "" }, { id: "discord_777", token: "", name: "Wren", kind: "discord" });
   assert.equal(users().discord_777.watchCode, "abc123", "the account keeps its watch code");
+  assert.equal(users().discord_777.token, account.token);
+  assert.ok(users().discord_777.tokenExpiresAt > Date.now(), "the new token has an expiry");
   const me = await (await fetch(base + "/me", { headers: { Authorization: `Bearer ${account.token}` } })).json();
   assert.equal(me.id, "discord_777");
+  const old = await fetch(base + "/me", { headers: { Authorization: `Bearer ${"w".repeat(32)}` } });
+  assert.equal(old.status, 401, "the previous token no longer works");
   assert.equal((await redeem({ code })).status, 400, "a code works once");
 
   // The same start cannot be replayed through the callback.
@@ -251,7 +258,10 @@ test("live server: the web client's Discord login still redirects to the game wi
   const to = new URL(back.headers.get("location"));
   assert.equal(to.origin, "http://game.test");
   const hash = new URLSearchParams(to.hash.slice(1));
-  assert.deepEqual([hash.get("cloud_token"), hash.get("cloud_name"), hash.get("cloud_nonce")], ["w".repeat(32), "Wren", nonce]);
+  assert.deepEqual([hash.get("cloud_name"), hash.get("cloud_nonce")], ["Wren", nonce]);
+  assert.match(hash.get("cloud_token"), /^[0-9a-f]{32}$/);
+  assert.notEqual(hash.get("cloud_token"), "w".repeat(32), "a web Discord sign-in also issues a new token");
+  assert.equal(users().discord_777.token, hash.get("cloud_token"));
   assert.equal(users().discord_777.name, "Wren");
   assert.equal(users().discord_777.watchCode, "abc123");
   // A callback without the browser's nonce is still refused.
