@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-05 — Army card focus glow and shell icon
+
+- A soft inner glow follows keyboard focus between Army unit cards. Reduced motion keeps it steady.
+- The Godot shell uses Second Crown's gold crown artwork as its application icon. Windows file and product versions are now **0.4.0.0**.
+
 ## 2026-12-05 — Barracks hourglass and Windows export polish
 
 - The browser Army tab shows a subtle, slowly turning hourglass beside the Barracks queue count while there are training orders. It never blocks clicks, hides cleanly via `@supports` if `clip-path` cannot draw, and stays still with reduced motion.

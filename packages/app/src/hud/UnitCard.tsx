@@ -19,6 +19,7 @@ import { ElitePayoffPip, resolveElitePayoffBadge } from "./ElitePayoffPip";
 import type { StarvationState } from "../projection";
 import { UnitStarvePip } from "./StarvationCue";
 import type { UnitWaitingBadgeKind } from "./UnitWaitingList";
+import "./army-unit-focus.css";
 
 export type UnitCardProps = {
   typeId: string;

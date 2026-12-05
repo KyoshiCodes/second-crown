@@ -1,3 +1,9 @@
+## 2026-12-05 — Army card focus glow and shell icon
+
+- `UnitCard` imports `hud/army-unit-focus.css`. A pointer-transparent pseudo-element follows `:focus-visible` and animates only opacity. It keeps the existing focus outline and uses a steady glow under `prefers-reduced-motion`.
+- `godot/shell/app-icon.svg` reuses the browser favicon art in a shell-local asset. `project.godot` uses it as the project icon and the Windows preset embeds it in the executable. `config/version`, `application/file_version`, and `application/product_version` are all `0.4.0.0`. The export helper already checks both executable versions against the preset. [Windows export steps](../godot/shell/README.md#early-access-windows-build).
+- Verified `npm test`, `npm run build -w @second-crown/app`, and the animated and reduced-motion focus styles in a headless browser. The extracted Windows ZIP reports both versions as `0.4.0.0`, yields the gold crown through the Windows icon extractor, and launches headless with a clean profile.
+
 ## 2026-12-05 — Barracks hourglass and Windows export polish
 
 - `ArmyTab` reuses the existing `listTraining` result to show one decorative hourglass beside the queue count. `hud/barracks-hourglass.css` uses an `@supports (clip-path: polygon(...))` guard (defaulting to `display: none;` if unsupported), `opacity: 0.85`, `pointer-events: none`, `user-select: none`, and `prefers-reduced-motion`. The existing fold unmounts the card when it closes.

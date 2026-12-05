@@ -12,6 +12,8 @@ config_version=5
 
 config/name="Second Crown Shell"
 config/description="New Second Crown app shell: login, menu and server test panels (Melvor-style layout)."
+config/version="0.4.0.0"
+config/icon="res://app-icon.svg"
 run/main_scene="res://scenes/app.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 

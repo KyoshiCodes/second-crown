@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-05 — Army card focus and the desktop crown
+
+- In the browser Army tab, press **Tab** to move between controls. The focused unit card gets a soft glow that stays steady when reduced motion is on.
+- Look for the gold crown on **SecondCrownShell.exe** in Windows. The new build shows **0.4.0.0** under **Properties → Details**. [Windows build instructions](../godot/shell/README.md#early-access-windows-build).
+
 ## 2026-12-05 — Barracks queue and Windows build
 
 - In the browser, open **Army → Barracks, posts & levies**. A small hourglass turns beside the Barracks queue count while there are orders in the queue. It never blocks clicks, stays still if your system uses reduced motion, and hides cleanly on browsers that cannot draw it.
