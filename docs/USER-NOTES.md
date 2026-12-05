@@ -4,7 +4,7 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-05 — Stay signed in with Discord, a clock, clearer server name (desktop client)
 
-- **Sign in with Discord once.** After you sign in with Discord, the desktop client remembers you. Next time you open it, it checks your sign-in with the server and goes straight to your hold. **Sign out** forgets it again.
+- **Sign in with Discord once.** After you sign in with Discord, the desktop client remembers you. Next time you open it, it checks your sign-in with the server and goes straight to your hold. If your saved sign-in has expired or is no longer valid, it shows **Please sign in again** and returns you to the sign-in screen. **Sign out** forgets it again.
 - **Clock.** The top bar now shows the current time in EST (for example **14:05:09 EST**). It ticks every second and is easy to read in both Day and Snowy night.
 - **Server name.** The welcome screen and the top bar say **Live (Oracle)** for the shared playtest server instead of a string of numbers. Hover to see the full address, or open **Settings**.
 

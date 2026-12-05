@@ -104,6 +104,7 @@ public partial class WelcomeScreen : Control
 
         _choiceHint = ShellTheme.Text("", "Dim", wrap: true);
         _choiceHint.Name = "WelcomeHint";
+        _choiceHint.MouseFilter = MouseFilterEnum.Pass;
         col.AddChild(_choiceHint);
 
         _errorBox = new PanelContainer { Name = "WelcomeError", ThemeTypeVariation = "ErrorBox", Visible = false };

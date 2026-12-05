@@ -782,8 +782,8 @@ Confirming clears the saved account and token and leaves the server address and 
 `EstClock.cs` (`EstClock` chip, `EstClockLabel`) sits in the top bar between the store chips and the style button. It shows
 the current time as **HH:mm:ss EST** — a fixed UTC−5, with no daylight-saving switch, so in summer it is one hour behind
 New York wall time but never shows EDT under an EST label. It reads this PC's clock (not the server), rewrites the label
-once per second, and uses the theme's `Chip` / `HudValue` styles: `9.4:1` contrast in Day, `10.4:1` in Snowy night. Hover
-for *Current time in EST (UTC−5)*.
+once per second, and uses the theme's `Chip` / `HudValue` styles (`108` px min width): `9.4:1` contrast in Day, `10.4:1` in Snowy night. Hover
+for *Current time in EST (UTC−5), from this PC's clock*.
 
 ## Error messages
 
@@ -978,7 +978,7 @@ It starts with the [welcome screen](#first-run-welcome): that it shows only with
 `SC_SHELL_SERVER`; that saving only the style keeps it; Live is preselected and stays pressed when clicked again (`AllowUnpress = false`); Local explains how to start the server; a bad
 custom address shows **Check the server address** and saves nothing; the card and error box read well in both Day and Snowy night;
 and **Continue to sign in** saves the server and opens sign-in on it without a request; the Live hint reads **Live (Oracle)**
-with the address only in its tooltip. After the guest sign-in it checks that a Discord sign-in is saved like a pasted
+with the address only in its tooltip (`MouseFilter.Pass`). After the guest sign-in it checks that an invalid saved token on startup is cleared and returns to sign-in with **Please sign in again**, and that a real Discord sign-in saves its token and reuses it on launch. a Discord sign-in is saved like a pasted
 token and reused on launch (a real `GET /me`), that the top-bar badge reads **Live (Oracle)** for the live address (a
 hidden throwaway menu; nothing is sent to the live server), and that the **EST clock** converts to UTC−5, reads well in
 both styles and ticks every second; after sign out it checks the next launch opens sign-in. It checks the friendly

@@ -7,7 +7,7 @@ namespace SecondCrownShell;
 /// <summary>
 /// The top bar's live clock: the current time in EST, a fixed UTC−5 (no daylight-saving switch), as "14:05:09 EST".
 /// It reads only this PC's clock, never the server, so it is not a confirmed value and changes no game state. The
-/// label is rewritten once per wall-clock second (not every frame); the chip uses the theme's Chip / Dim styles, so it
+/// label is rewritten once per wall-clock second (not every frame); the chip uses the theme's Chip / HudValue styles, so it
 /// reads in both Day and Snowy night.
 /// </summary>
 public partial class EstClock : PanelContainer
@@ -37,7 +37,7 @@ public partial class EstClock : PanelContainer
         _label.Name = "EstClockLabel";
         _label.MouseFilter = MouseFilterEnum.Ignore;
         // Monospace-like width: a fixed minimum keeps the top bar from shifting as digits change.
-        _label.CustomMinimumSize = new Vector2(96f, 0f);
+        _label.CustomMinimumSize = new Vector2(108f, 0f);
         _label.HorizontalAlignment = HorizontalAlignment.Center;
         AddChild(_label);
         Tick();

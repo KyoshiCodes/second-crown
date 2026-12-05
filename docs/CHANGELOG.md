@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-05 — Discord sign-in persistence, EST clock, Live (Oracle) labels polish (Godot shell)
+
+- **Wording, tooltips & clock sizing.** `WelcomeScreen.cs`: set `MouseFilter = MouseFilterEnum.Pass` on `WelcomeHint` so hovering the **Live (Oracle)** hint actually displays the full server URL tooltip. `EstClock.cs`: widened `_label.CustomMinimumSize` to `108` px to prevent horizontal jitter across `HH:mm:ss EST` digits and fixed its doc comment (`Chip / HudValue`). `ShellApi.cs`: aligned mid-session `401` copy (*Sign in again to continue.*).
+- **Self-check.** Extended `ShellCheck.cs` to verify `WelcomeHint` `MouseFilter.Pass` and that an invalid saved token on startup (`ShellApp.Resume()`) clears the token and returns to sign-in with **Please sign in again**. `dotnet build` (0 warnings, 0 errors) and `SHELL CHECK ok 1137/1137` on port 8785 (0 server errors) passed; `packages/*`, `server/`, `godot/buildings/`, and `godot/core/` untouched.
+
 ## 2026-12-05 — Discord sign-in persistence, EST clock, Live (Oracle) labels (Godot shell)
 
 - **Discord persistence.** Confirmed and made explicit: the one-time-code route (`POST /auth/discord/desktop`) hands its token to `ShellApp.SignedIn`, which saves it to `user://shell_session.json` exactly like a pasted or guest token. New `ShellApp.StartScreen` / `ShellApp.Start` names the launch decision (saved token → resume with `GET /me` and open the menu; first run → welcome; otherwise sign-in). **Sign out** still clears the token and returns to sign-in.

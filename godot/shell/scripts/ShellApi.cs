@@ -172,7 +172,7 @@ public sealed class ShellApi : IDisposable
         if (status == 401)
             return new ApiResult(ApiOutcome.SignIn, status, json, account
                 ? ShellErrors.TokenRejected(server)
-                : $"Your sign-in has expired on {target}. Sign in again to carry on.") { Problem = ApiProblem.TokenRejected };
+                : $"Your sign-in has expired on {target}. Sign in again to continue.") { Problem = ApiProblem.TokenRejected };
 
         if (kind is RouteKind.Board or RouteKind.Roster or RouteKind.HoldPresence or RouteKind.HoldSummary)
         {

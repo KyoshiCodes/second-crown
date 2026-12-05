@@ -490,6 +490,15 @@ public partial class ShellCheck : Node
             again.Hold.Headline(_app.Session.HasToken) == HoldSummaryView.SignedOut,
             "signed out: the Your hold summary is hidden and the view gives 'Sign in to see your hold'");
 
+        _app.Session.Token = "not-a-valid-saved-token";
+        _app.Session.Save();
+        await _app.Resume();
+        var afterInvalidResume = ShellSession.Load(_app.Session.FilePath);
+        Expect(_app.Screen is LoginScreen expiredLogin && !_app.Session.HasToken && !afterInvalidResume.HasToken &&
+            expiredLogin.ErrorTitle == "Please sign in again" &&
+            expiredLogin.FindChild("LoginError", recursive: true, owned: false) is Control { Visible: true },
+            "an invalid saved token on startup is cleared and returns to sign-in with 'Please sign in again'");
+
         await SwitchServer(token);
 
         string bankToken = OS.GetEnvironment("SECOND_CROWN_SHELL_TEST_BANK_TOKEN");
@@ -3205,7 +3214,7 @@ public partial class ShellCheck : Node
             welcome.FindChild("WelcomeContinue", recursive: true, owned: false) is Button { Disabled: false } &&
             welcome.FindChild("WelcomeIntro", recursive: true, owned: false) is Control { Visible: true },
             "welcome screen explains the shell and starts on Live (recommended)");
-        Expect(welcome.FindChild("WelcomeHint", recursive: true, owned: false) is Label { Text: var liveHint, TooltipText: var liveTip } &&
+        Expect(welcome.FindChild("WelcomeHint", recursive: true, owned: false) is Label { Text: var liveHint, TooltipText: var liveTip, MouseFilter: Control.MouseFilterEnum.Pass } &&
             liveHint.StartsWith("Live (Oracle)", StringComparison.Ordinal) &&
             !liveHint.Contains("129.153.17.72", StringComparison.Ordinal) && liveTip == ShellServer.LiveUrl,
             "welcome names the live server 'Live (Oracle)', with the address only in the tooltip");

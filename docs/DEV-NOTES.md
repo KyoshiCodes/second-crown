@@ -1,3 +1,8 @@
+## 2026-12-05 — Shell: Discord persistence, EST clock, Live (Oracle) polish
+
+- **`WelcomeScreen.cs` & `EstClock.cs`.** Set `MouseFilter = MouseFilterEnum.Pass` on `_choiceHint` (`WelcomeHint`) so its `TooltipText` (full URL) appears on hover (`Label` defaults to `Ignore`). Widened `EstClock` label minimum width from `96` to `108` px for `16` px `HudValue` text (`"22:00:00 EST"`) and fixed its doc comment (`Chip / HudValue`). Aligned `ShellApi.cs` non-account `401` wording (*Sign in again to continue.*).
+- **Check.** Extended `ShellCheck.cs` to assert `WelcomeHint` `MouseFilter.Pass` and invalid saved-token `Resume()` fallback (clears token, returns to sign-in with **Please sign in again**). `dotnet build` (0 warnings, 0 errors) and `SHELL CHECK ok 1137/1137` on port 8785 (0 server errors) passed.
+
 ## 2026-12-05 — Shell: Discord persistence, EST clock, Live (Oracle) labels
 
 - **Persistence was already there.** `LoginScreen.SubmitDiscordCode` → `ShellApp.SignedIn(token, reply, "discord", …)` → `Session.Save()`, the same path as a pasted token and a guest. No new storage; the change makes the launch decision a named, testable function (`ShellApp.StartScreen(session, source)` → `Start.Resume / Welcome / Login`) and documents it on `SignedIn`. On resume the shell still shows the sign-in card briefly with *Checking your saved sign-in…* while `GET /me` runs (unchanged); a refused token clears itself and shows **Please sign in again**.
