@@ -1,8 +1,8 @@
 # Old client sunset
 
-Plan for retiring the old web client (`packages/app`, served at `/` on the live server) once the Godot shell (`godot/shell/`) can replace it. Nothing here is switched off yet.
+Plan for retiring the old web client (`packages/app`, served at `/` on the live server) once the Godot shell (`godot/shell/`) can replace it. The [player-facing sunset notice](../SUNSET.md) explains the move, the 45-day grace period, and how to download the shell and sign in with Discord.
 
-Last updated 2026-12-04.
+Last updated 2026-12-05.
 
 ## At a glance
 

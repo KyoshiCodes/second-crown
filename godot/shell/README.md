@@ -411,8 +411,9 @@ used on the same account at the same time. Nothing in `packages/app`, `packages/
 5. **Distribution.** Players need a downloadable build (or a web export) and a page that says where to get it.
    *Started 2026-12-04:* the `Windows Early Access` preset and steps are in [Early-access Windows build](#early-access-windows-build)
    and the page stub is [`docs/early-access.md`](../../docs/early-access.md). No build is uploaded yet and the download link is a placeholder.
-6. **A switch-over plan.** Announce a date, keep the old web client reachable for a grace period, then retire it in a
-   separate, owner-approved change. Until then the banner keeps pointing players to it. The plan is written up in
+6. **A switch-over plan.** The [player-facing sunset notice](../../docs/SUNSET.md) explains the move to the Godot shell.
+   Announce the end date once a public build can play a full hold, keep the browser client reachable for 45 days, then
+   retire it in a separate, owner-approved change. The plan is written up in
    [`docs/obsidian/09 Old client sunset.md`](../../docs/obsidian/09%20Old%20client%20sunset.md); `GET /client/notice`
    (read-only, no token) reports its state for a later banner update.
 
@@ -925,7 +926,7 @@ request or changes game state.
 
 | Control | Node | What it does | Saved as |
 |---|---|---|---|
-| **Volume** | `SettingsVolume` (slider 0–100, step 1) + `SettingsVolumeValue` (e.g. **80%**) | Sets the volume of the shell's [sound](#sound) at once (ambient loop and button clicks): **100%** full, **0%** silent. | `volume` (default 80, clamped to 0–100) |
+| **Volume** | `SettingsVolume` (slider 0–100, step 1) + `SettingsVolumeValue` (e.g. **80%**) | Sets the volume of all [shell sounds](#sound) at once. **100%** is full, **0%** is silent. | `volume` (default 80, clamped to 0–100) |
 | **Language** | `SettingsLanguage` | **English**, **Spanish (soon)**, **French (soon)**. The choice is saved, but **translation is not wired yet**: the shell stays in English and the note under the card says so. | `language` (`en` / `es` / `fr`, default `en`) |
 | **Window mode** | `SettingsWindowMode` | **Windowed**, **Fullscreen** (Godot exclusive fullscreen) or **Borderless** (Godot's non-exclusive fullscreen window: fills the screen with no title bar). Switches the real window at once and is applied again at every start. | `windowMode` (`windowed` / `fullscreen` / `borderless`, default `windowed`) |
 
@@ -939,23 +940,27 @@ on this device.
 
 ## Sound
 
-The **audio foundation**: one ambient loop and a button click (`scripts/ShellAudio.cs`, node `Audio` under the app root).
-More music or effects can be added later, in the same node.
+`ShellAudio` (node `Audio` under the app root) is the **audio foundation**. More layers and effects can be added here later.
 
 | Sound | Player | What it is | When it plays |
 |---|---|---|---|
 | **Ambient** | `AmbientPlayer` | A 6-second seamless loop: soft wind that swells and settles, over a quiet low drone. | On outdoor scenes (welcome, sign-in, Home, Inventory, Events, Map, Skills, Combat). On indoor scenes (Research, Quests, Bank, Guild, Character, Settings) it fades out over 1.2 s and pauses; it fades back in outdoors. |
+| **Map water** | `MapWaterPlayer` | A quieter 6-second loop of gentle water. | Only while Map / Board is open. |
 | **Click** | `ClickPlayer` | A 50 ms soft wooden tick. | Every button press. |
+| **Train** | `TrainPlayer` | Two quick metallic clinks. | Ready for when a unit is queued. |
+| **Build** | `BuildPlayer` | Two low knocks. | Ready for when construction or an upgrade starts. |
+| **War** | `WarPlayer` | A short, low horn. | Ready for a declaration of war or the start of a march. |
 
-Both sounds are **generated in code** when the shell starts (`ShellAudio.BuildAmbient` / `BuildClick`: 16-bit mono
-22 kHz `AudioStreamWav`, about 258 KB and 2 KB in memory). There are no audio files to import or ship.
+The shell's hold summary and combat previews do not offer those commands yet. The self-check exercises the one-shots
+through `ShellAudio.PlayAction`. Future action handlers can call it once the corresponding action is accepted.
 
-**Volume.** **Settings → Volume** scales both players at once: gain = base gain × volume / 100 (base gains: ambient
-0.45, click 0.35, so both stay quiet at 100%). **0%** sets both to −80 dB (`ShellAudio.SilentDb`): nothing is heard and
-the click is skipped. The volume is saved in `user://shell_session.json`, and the shell applies it before its first
-screen, so sound always starts at the saved level. If a sound stream is missing or audio fails to start, `ShellAudio`
+All streams are **generated in code** as 16-bit mono 22,050 Hz `AudioStreamWav` resources when the shell starts.
+
+**Settings → Volume** scales each player's base gain by volume / 100. **0%** silences the loops and skips the
+one-shots. The shell saves the volume in `user://shell_session.json` and applies it before the first screen.
+If a sound stream is missing or audio fails to start, `ShellAudio`
 marks itself `Unavailable`, skips playback without crashing, and **Settings → Player controls** shows a short muted note
-(`SettingsVolumeNote` / `ShellAudio.MissingNote`). There is no music player UI beyond the slider.
+(`SettingsVolumeNote` / `ShellAudio.MissingNote`).
 
 ## Error messages
 
@@ -1218,10 +1223,9 @@ while the shell stays in English, that a bad saved volume / language / window mo
 mode really switches the Godot window (`DisplayServer.WindowGetMode`) and is saved, and that the window returns to its
 original mode and size afterwards. It measures the card in both styles (`exports/shell_settings_controls_{day,night}.png`),
 checks that no Settings control mentions weather and that the controls leave the weather alone, and that nothing is sent.
-For **Sound** it checks that the ambient player (looping) and click player exist with small generated streams, that a
-saved volume (35%) is applied before any sound plays, that moving the Volume slider changes both players' volume, that
-the ambient plays on Home and fades out and pauses on Settings, that a button press plays the click, that at volume 0
-both are silent and a press plays nothing, that no audio errors were counted, and that nothing is sent.
+For **Sound** it checks the generated loops, click and three action cues. It checks that water plays on Map / Board
+and stops on Skills, the wind fades out indoors, and a button press plays the click. It covers saved volume at startup,
+slider changes in both styles, one-shot playback, mute at 0%, and the missing-audio fallback. Sound sends no requests.
 It measures the active-style controls and confirmation row in both styles and covers both Log out entry points,
 keyboard cancellation, saved-session clearing and the backdrop redraw cap. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It builds five sample ledger cards (listing,

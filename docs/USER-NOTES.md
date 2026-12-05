@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-05 — Water on Map and the move to desktop
+
+- Open **Map** to hear quiet water under the wind. **Settings → Volume** controls both layers and the button click. **0%** is silent.
+- The shell has short sounds ready for training, construction and war. You'll hear them when those actions come to the desktop client. This is the audio foundation for more layers and effects.
+- The browser client is being retired. The Godot shell is the supported client going forward, and the 45-day grace period starts once a public desktop build can play a full hold. The notice explains how to download it and sign in with Discord. [Browser client sunset notice](SUNSET.md).
+
 ## 2026-12-05 — The desktop client has sound (desktop client)
 
 - **Ambient sound outdoors.** On outdoor screens (welcome, sign-in, Home, Inventory, Events, Map, Skills, Combat) you'll hear a soft, looping wind with a quiet low hum underneath. When you step indoors (Research, Quests, Bank, Guild, Character, Settings) it fades out, and it fades back in when you go outside again.

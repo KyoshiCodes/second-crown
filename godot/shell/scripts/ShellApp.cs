@@ -33,8 +33,7 @@ public partial class ShellApp : Control
     /// is no player setting.</summary>
     public WeatherLayer Weather { get; private set; }
 
-    /// <summary>The shell's sound (<see cref="ShellAudio"/>): one ambient loop outdoors and a click on button presses,
-    /// both scaled by the saved Volume.</summary>
+    /// <summary>The shell's ambient sound, button clicks and action cues, scaled by the saved Volume.</summary>
     public ShellAudio Audio { get; private set; }
 
     private SnowLayer _snow;
@@ -172,13 +171,13 @@ public partial class ShellApp : Control
         if (Screen is WelcomeScreen welcome) welcome.OnModeChanged();
     }
 
-    /// <summary>Switches the living background, and fades the ambient sound in outdoors and out indoors. It never touches
-    /// the session or the server view.</summary>
-    public void SetScene(BackdropScene scene, BackdropZone? zone = null)
+    /// <summary>Switches the living background and ambient layers. It never touches the session or the server view.</summary>
+    public void SetScene(BackdropScene scene, BackdropZone? zone = null, bool onMap = false)
     {
         Backdrop.ShowScene(scene, zone);
         UpdateSnow();
         Audio?.SetOutdoor(Backdrop.Outdoor);
+        Audio?.SetMap(onMap);
     }
 
     /// <summary>The shared snowfall shows on outdoor scenes at night (rain replaces it); indoor scenes show snow in
@@ -207,7 +206,7 @@ public partial class ShellApp : Control
         return saved;
     }
 
-    /// <summary>Saves the volume (0–100) and applies it at once to the ambient loop and the button click (0 is silent).
+    /// <summary>Saves the volume (0–100) and applies it at once to all shell sounds (0 is silent).
     /// Sends nothing.</summary>
     public bool SetVolume(int volume)
     {

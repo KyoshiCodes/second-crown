@@ -1,3 +1,11 @@
+## 2026-12-05 — Godot shell: Map water and action cues
+
+- `AppShell.Open` passes the active `MapPanel` to `ShellApp.SetScene` as a flag. `ShellAudio.SetMap` starts and stops `MapWaterPlayer` independently of the wind fade, since Map and Skills share a backdrop.
+- The water loop and the three one-shots are generated as mono 16-bit PCM at 22,050 Hz. `ShellAudio.PlayAction(ShellActionSound)` routes `Train`, `Build` and `War` to their own players. Call it after the corresponding action is accepted when the shell gains those commands. Map, hold summary and combat are still read-only or previews.
+- The existing saved Volume path scales every player. `ShellCheck.Sound` covers all streams, Map vs. Skills, playback at 40%, saved volume, mute and both styles. More layers and effects can go into the same audio foundation.
+- [`SUNSET.md`](SUNSET.md) is the player notice. The existing [retirement plan](obsidian/09%20Old%20client%20sunset.md) contains the operational steps and starts the 45-day clock at public full-hold availability.
+- Verification passed with `npm test`, the browser build to a temporary directory, `dotnet build` (0 warnings, 0 errors), and `SHELL CHECK ok 1346/1346` on port 18860 with a 60 FPS cap. The first complete run passed the audio checks and missed one Day snow contrast sample.
+
 ## 2026-12-05 — Godot shell: sound (audio foundation)
 
 - **Shape.** `ShellAudio` (Node, child `Audio` of `ShellApp`, created before the screen host) owns `AmbientPlayer` and `ClickPlayer` on the Master bus.

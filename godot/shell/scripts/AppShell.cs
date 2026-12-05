@@ -410,7 +410,7 @@ public partial class AppShell : Control
             : panel is QuestsPanel or EventsPanel or MapPanel ? "Confirm this account with the server (read-only)"
             : panel is CombatPanel or SkillsPanel or GuildPanel or SettingsPanel ? "Verify this account with the server"
             : "Fetch the confirmed stores and research from the server";
-        App.SetScene(SceneFor(id));
+        App.SetScene(SceneFor(id), onMap: panel is MapPanel);
         SetDetail(null);
         panel.OnShown();
     }

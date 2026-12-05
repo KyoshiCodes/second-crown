@@ -3306,24 +3306,38 @@ public partial class ShellCheck : Node
     }
 
     /// <summary>
-    /// The audio foundation (<see cref="ShellAudio"/>): an ambient player and a click player exist with their generated
-    /// streams (the ambient loops), the saved volume is applied before the first sound, the Volume slider changes both
-    /// players' volume, 0 silences both, any button press plays the click, the ambient plays outdoors and fades out
-    /// indoors, and nothing failed. Restores the volume afterwards and sends nothing.
+    /// Checks the generated loops and one-shots, their playback, and the saved Volume in both styles.
+    /// The wind follows outdoor scenes and the water follows Map / Board. Sends nothing and restores the volume.
     /// </summary>
     private async Task Sound(AppShell shell)
     {
         var audio = _app.Audio;
         var ambient = audio?.Ambient;
+        var mapWater = audio?.MapWater;
         var click = audio?.Click;
+        var actions = new[]
+        {
+            (Cue: ShellActionSound.Train, Player: audio?.Train, Gain: ShellAudio.TrainGain),
+            (Cue: ShellActionSound.Build, Player: audio?.Build, Gain: ShellAudio.BuildGain),
+            (Cue: ShellActionSound.War, Player: audio?.War, Gain: ShellAudio.WarGain),
+        };
+        static bool Generated(AudioStreamPlayer player, AudioStreamWav.LoopModeEnum loopMode, int maxBytes) =>
+            player is { Stream: AudioStreamWav wav } && player.IsInsideTree() &&
+            wav.LoopMode == loopMode && wav.Format == AudioStreamWav.FormatEnum.Format16Bits &&
+            wav.MixRate == ShellAudio.MixRate && !wav.Stereo &&
+            wav.Data is { Length: > 0 } data && data.Length <= maxBytes && data.Any(sampleByte => sampleByte != 0);
+        const AudioStreamWav.LoopModeEnum loop = AudioStreamWav.LoopModeEnum.Forward;
+        const AudioStreamWav.LoopModeEnum once = AudioStreamWav.LoopModeEnum.Disabled;
+        bool streamsReady = Generated(ambient, loop, 400_000) && Generated(mapWater, loop, 400_000) && Generated(click, once, 10_000);
         Expect(audio != null && _app.GetNodeOrNull<ShellAudio>("Audio") == audio &&
-            ambient is { Stream: AudioStreamWav { LoopMode: AudioStreamWav.LoopModeEnum.Forward } } && ambient.IsInsideTree() &&
-            click is { Stream: AudioStreamWav { LoopMode: AudioStreamWav.LoopModeEnum.Disabled } } && click.IsInsideTree(),
-            "an ambient player (looping) and a click player exist");
-        if (audio == null || ambient == null || click == null) return;
-        int ambientBytes = ((AudioStreamWav)ambient.Stream).Data.Length, clickBytes = ((AudioStreamWav)click.Stream).Data.Length;
-        Expect(ambientBytes <= 400_000 && clickBytes <= 10_000,
-            $"the sounds are small and built in code (ambient {ambientBytes / 1024} KB in memory, click {clickBytes} bytes; no audio files)");
+            streamsReady && !Equals(ambient.Stream, mapWater.Stream), "separate generated wind and water loops and a wooden click exist");
+        foreach (var (cue, player, _) in actions)
+            Expect(Generated(player, once, ShellAudio.MixRate), $"the {cue} cue has a short generated one-shot stream");
+        if (!streamsReady || actions.Any(action => !Generated(action.Player, once, ShellAudio.MixRate))) return;
+        Expect(actions.Select(action => action.Player.Stream).Distinct().Count() == actions.Length,
+            "the three action cues have separate streams");
+        bool GainAt(AudioStreamPlayer player, float gain, int volume) =>
+            Mathf.IsEqualApprox(player.VolumeDb, ShellAudio.ToDb(ShellAudio.Gain(gain, volume)));
         int requests = _app.Api.RequestsStarted;
         int failures = audio.Failures;
         int volumeBefore = _app.Session.Volume;
@@ -3335,8 +3349,9 @@ public partial class ShellCheck : Node
         var fresh = new ShellAudio { Name = "AudioProbe" };
         AddChild(fresh);
         fresh.SetVolume(ShellSession.Load(file).Volume);
-        Expect(fresh.Volume == 35 && Mathf.IsEqualApprox(fresh.Click.VolumeDb, ShellAudio.ToDb(ShellAudio.Gain(ShellAudio.ClickGain, 35))) &&
-            !fresh.Ambient.Playing && !fresh.Click.Playing,
+        Expect(fresh.Volume == 35 && GainAt(fresh.Click, ShellAudio.ClickGain, 35) &&
+            GainAt(fresh.Train, ShellAudio.TrainGain, 35) && GainAt(fresh.Build, ShellAudio.BuildGain, 35) &&
+            GainAt(fresh.War, ShellAudio.WarGain, 35) && !fresh.Ambient.Playing && !fresh.MapWater.Playing && !fresh.Click.Playing,
             "a shell opening with a saved volume of 35% sets its players to 35% before any sound plays");
         RemoveChild(fresh);
         fresh.QueueFree();
@@ -3345,10 +3360,10 @@ public partial class ShellCheck : Node
         shell.Open("home");
         ulong from = Time.GetTicksMsec();
         while (audio.Fade < 1f && Time.GetTicksMsec() - from < 4000) await Frames(1);
-        Expect(audio.Outdoor && ambient.Playing && !ambient.StreamPaused && audio.Fade >= 0.999f,
-            "the ambient loop plays on Home (outdoors)");
+        Expect(audio.Outdoor && ambient.Playing && !ambient.StreamPaused && audio.Fade >= 0.999f && !mapWater.Playing,
+            "the wind plays on Home (outdoors) and the Map water is off");
 
-        // The slider drives both players.
+        // The existing slider drives each player's gain.
         shell.Open("settings");
         await Frames();
         var slider = shell.FindChild("SettingsVolume", recursive: true, owned: false) as HSlider;
@@ -3357,6 +3372,14 @@ public partial class ShellCheck : Node
         slider.Value = 100;
         await Frames();
         float clickFull = click.VolumeDb;
+        shell.Open("map");
+        await Frames();
+        Expect(mapWater.Playing && GainAt(mapWater, ShellAudio.MapWaterGain, 100) &&
+            ShellAudio.MapWaterGain < ShellAudio.AmbientGain, "Map / Board starts a quieter ambient layer at 100% volume");
+        foreach (var (cue, player, gain) in actions)
+            Expect(GainAt(player, gain, 100), $"the {cue} cue uses its full gain at 100% volume");
+
+        shell.Open("settings");
         slider.Value = 40;
         await Frames();
         float clickMid = click.VolumeDb;
@@ -3372,6 +3395,22 @@ public partial class ShellCheck : Node
         Expect(!audio.Outdoor && audio.Fade <= 0f && ShellAudio.IsSilent(ambient) && ambient.StreamPaused,
             "the ambient fades out and pauses on Settings (indoors)");
 
+        shell.Open("map");
+        await Frames();
+        Expect(mapWater.Playing && GainAt(mapWater, ShellAudio.MapWaterGain, 40) && !ShellAudio.IsSilent(mapWater),
+            "the Map / Board layer follows the slider to 40%");
+        foreach (var (cue, player, gain) in actions)
+        {
+            audio.PlayAction(cue);
+            Expect(player.Playing && GainAt(player, gain, 40) && !ShellAudio.IsSilent(player),
+                $"the {cue} cue plays at the scaled 40% gain");
+            player.Stop();
+        }
+        shell.Open("skills");
+        await Frames();
+        Expect(audio.Outdoor && ambient.Playing && !mapWater.Playing && ShellAudio.IsSilent(mapWater),
+            "leaving Map / Board for Skills stops the water even though they share a backdrop");
+
         // Any button press plays the click.
         shell.Open("home");
         from = Time.GetTicksMsec();
@@ -3385,7 +3424,7 @@ public partial class ShellCheck : Node
         await Frames();
         Expect(nav != null && audio.Clicks == clicks + 1 && click.Playing, "pressing a button plays the click");
 
-        // Volume 0: both players silent, and a press makes no sound.
+        // Volume 0: the loops and one-shots are silent, and a press makes no sound.
         _app.SetVolume(0);
         await Frames();
         click.Stop();
@@ -3395,6 +3434,14 @@ public partial class ShellCheck : Node
         Expect(audio.Volume == 0 && ShellAudio.IsSilent(ambient) && ShellAudio.IsSilent(click) &&
             audio.Clicks == clicks + 1 && !click.Playing,
             $"at volume 0 the sounds are silent (ambient {ambient.VolumeDb:0} dB, click {click.VolumeDb:0} dB; a press plays nothing)");
+        shell.Open("map");
+        await Frames();
+        Expect(ShellAudio.IsSilent(mapWater), "the Map / Board layer is silent at 0% volume");
+        foreach (var (cue, player, _) in actions)
+        {
+            audio.PlayAction(cue);
+            Expect(ShellAudio.IsSilent(player) && !player.Playing, $"the {cue} cue is skipped at 0% volume");
+        }
 
         var modeBefore = _app.Mode;
         shell.Open("settings");
@@ -3404,8 +3451,12 @@ public partial class ShellCheck : Node
         _app.ApplyMode(ShellMode.Night);
         _app.SetVolume(55);
         await Frames();
-        Expect(audio.Volume == 55 && Mathf.IsEqualApprox(click.VolumeDb, ShellAudio.ToDb(ShellAudio.Gain(ShellAudio.ClickGain, 55))),
-            "Volume slider and players respect saved volume in Snowy night as well as Day");
+        shell.Open("map");
+        await Frames();
+        Expect(audio.Volume == 55 && GainAt(click, ShellAudio.ClickGain, 55) && GainAt(mapWater, ShellAudio.MapWaterGain, 55) &&
+            actions.All(action => GainAt(action.Player, action.Gain, 55)),
+            "the slider applies to the Map layer and one-shots in Snowy night as well as Day");
+        shell.Open("settings");
         audio.Unavailable = true;
         audio.StatusNote = ShellAudio.MissingNote;
         shell.Open("settings");
