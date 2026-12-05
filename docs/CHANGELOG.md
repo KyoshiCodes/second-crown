@@ -2,6 +2,9 @@
 
 ## 2026-12-05 — Sound: audio foundation (Godot shell)
 
+- **Audio foundation (`ShellAudio.cs`)**: generated ambient wind/drone loop on outdoor screens (fading out indoors) and soft button-click sound, wired to **Settings → Volume** across Day and Snowy night themes.
+- **Missing-sound resilience**: if a sound stream is missing or audio fails to start, the shell continues running muted and shows a short note in **Settings → Player controls** instead of crashing (`SHELL CHECK ok 1330/1330`).
+
 - **`ShellAudio.cs` (new).** Child `Audio` of `ShellApp` with `AmbientPlayer` and `ClickPlayer` (`AudioStreamPlayer`). Both streams are built in code at start (`BuildAmbient`, `BuildClick`: seeded, 16-bit mono 22 050 Hz `AudioStreamWav`, about 258 KB and 2 KB in memory; no audio files). Ambient: 6 s seamless forward loop of low-passed noise wind that swells twice per loop over a quiet 110/165 Hz drone. Click: 50 ms 1150 Hz tick with a fast decay.
 - **Outdoor / indoor.** `ShellApp.SetScene` calls `ShellAudio.SetOutdoor(Backdrop.Outdoor)`: the ambient plays and fades in (1.2 s) on outdoor scenes (Login, Hold, Combat, Skills backdrops) and fades out then pauses on indoor ones.
 - **Clicks.** Every `BaseButton` is hooked once (`SceneTree.NodeAdded` plus a walk of the tree at start) so its `Pressed` plays the click.

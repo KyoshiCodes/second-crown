@@ -953,7 +953,9 @@ Both sounds are **generated in code** when the shell starts (`ShellAudio.BuildAm
 **Volume.** **Settings → Volume** scales both players at once: gain = base gain × volume / 100 (base gains: ambient
 0.45, click 0.35, so both stay quiet at 100%). **0%** sets both to −80 dB (`ShellAudio.SilentDb`): nothing is heard and
 the click is skipped. The volume is saved in `user://shell_session.json`, and the shell applies it before its first
-screen, so sound always starts at the saved level. There is no music player UI beyond the slider.
+screen, so sound always starts at the saved level. If a sound stream is missing or audio fails to start, `ShellAudio`
+marks itself `Unavailable`, skips playback without crashing, and **Settings → Player controls** shows a short muted note
+(`SettingsVolumeNote` / `ShellAudio.MissingNote`). There is no music player UI beyond the slider.
 
 ## Error messages
 

@@ -6,7 +6,7 @@ Newest first. Plain language for playtesters.
 
 - **Ambient sound outdoors.** On outdoor screens (welcome, sign-in, Home, Inventory, Events, Map, Skills, Combat) you'll hear a soft, looping wind with a quiet low hum underneath. When you step indoors (Research, Quests, Bank, Guild, Character, Settings) it fades out, and it fades back in when you go outside again.
 - **Button clicks.** Pressing a button makes a quiet click.
-- **Settings → Volume now works.** It controls both sounds: **100%** is full, lower is quieter, and **0%** is completely silent. Your volume is saved and the client opens at that volume next time.
+- **Settings → Volume now works.** It controls both sounds: **100%** is full, lower is quieter, and **0%** is completely silent. Your volume is saved and the client opens at that volume next time. If audio cannot start on a device, Settings shows a short muted note and the client keeps working normally.
 - This is the first step for sound (one background loop and button clicks). More music and effects can come later.
 
 ## 2026-12-05 — Volume, language and window mode; easier-to-see weather (desktop client)

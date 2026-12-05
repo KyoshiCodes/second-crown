@@ -27,7 +27,7 @@ public partial class SettingsPanel : ShellPanel
     private OptionButton _zone;
     private Label _zoneNote;
     private HSlider _volume;
-    private Label _volumeValue, _languageNote, _windowNote;
+    private Label _volumeValue, _volumeNote, _languageNote, _windowNote;
     private OptionButton _language, _window;
     private Control _customRow, _switchRow;
     private PanelContainer _serverErrorBox;
@@ -215,6 +215,10 @@ public partial class SettingsPanel : ShellPanel
         };
         windowRow.AddChild(_window);
 
+        _volumeNote = ShellTheme.Text("", "Warn", wrap: true);
+        _volumeNote.Name = "SettingsVolumeNote";
+        _volumeNote.Visible = false;
+        body.AddChild(_volumeNote);
         _languageNote = ShellTheme.Text("", "Dim", wrap: true);
         _languageNote.Name = "SettingsLanguageNote";
         body.AddChild(_languageNote);
@@ -230,6 +234,11 @@ public partial class SettingsPanel : ShellPanel
         _volume.SetValueNoSignal(s.Volume);
         _volumeValue.Text = PlayerOptions.VolumeText(s.Volume);
         _volumeValue.TooltipText = $"Volume {_volumeValue.Text}";
+        bool audioMissing = Shell.App.Audio == null || Shell.App.Audio.Unavailable;
+        _volumeNote.Visible = audioMissing;
+        _volumeNote.Text = audioMissing
+            ? (Shell.App.Audio?.StatusNote is { Length: > 0 } note ? note : ShellAudio.MissingNote)
+            : "";
         _language.Select(PlayerOptions.LanguageIndex(s.Language));
         var language = PlayerOptions.GetLanguage(s.Language);
         if (s.LanguageFallback)

@@ -29,9 +29,20 @@ public partial class ShellAudio : Node
     public const float ClickGain = 0.35f;
     /// <summary>Volume in dB used for "off" (volume 0, or the ambient fully faded).</summary>
     public const float SilentDb = -80f;
+    public const string MissingNote = "A sound could not be loaded, so audio is muted. The client works normally without it.";
 
     public AudioStreamPlayer Ambient { get; private set; }
     public AudioStreamPlayer Click { get; private set; }
+
+    /// <summary>Stream builders (overridable in self-checks to simulate a missing sound).</summary>
+    public Func<AudioStream> AmbientSource { get; set; } = BuildAmbient;
+    public Func<AudioStream> ClickSource { get; set; } = BuildClick;
+
+    /// <summary>True when a sound stream could not be loaded or audio failed to start.</summary>
+    public bool Unavailable { get; internal set; }
+
+    /// <summary>Short player-facing note shown in Settings when <see cref="Unavailable"/> is true.</summary>
+    public string StatusNote { get; internal set; } = "";
 
     /// <summary>The volume last applied, 0–100.</summary>
     public int Volume { get; private set; } = PlayerOptions.DefaultVolume;
@@ -49,30 +60,49 @@ public partial class ShellAudio : Node
     public int Failures { get; private set; }
 
     private Tween _fadeTween;
+    private bool _hookedTree;
     private static readonly StringName Hooked = "sc_click_hooked";
 
     public override void _Ready()
     {
         try
         {
-            Ambient = new AudioStreamPlayer { Name = "AmbientPlayer", Stream = BuildAmbient(), VolumeDb = SilentDb };
-            Click = new AudioStreamPlayer { Name = "ClickPlayer", Stream = BuildClick(), VolumeDb = SilentDb, MaxPolyphony = 3 };
+            var ambientStream = AmbientSource?.Invoke();
+            var clickStream = ClickSource?.Invoke();
+            if (ambientStream == null || clickStream == null)
+            {
+                Unavailable = true;
+                StatusNote = MissingNote;
+                Failures++;
+                GD.PushWarning("A shell sound could not be loaded; continuing muted.");
+                return;
+            }
+            Ambient = new AudioStreamPlayer { Name = "AmbientPlayer", Stream = ambientStream, VolumeDb = SilentDb };
+            Click = new AudioStreamPlayer { Name = "ClickPlayer", Stream = clickStream, VolumeDb = SilentDb, MaxPolyphony = 3 };
             AddChild(Ambient);
             AddChild(Click);
         }
         catch (Exception ex)
         {
+            Unavailable = true;
+            StatusNote = MissingNote;
             Failures++;
-            GD.PushWarning($"Shell audio failed to start ({ex.Message}); continuing without sound.");
+            GD.PushWarning($"Shell audio failed to start ({ex.Message}); continuing muted.");
+            return;
         }
         ApplyVolume();
         GetTree().NodeAdded += OnNodeAdded;
+        _hookedTree = true;
         HookButtons(GetTree().Root);
     }
 
     public override void _ExitTree()
     {
-        if (GetTree() != null) GetTree().NodeAdded -= OnNodeAdded;
+        if (_hookedTree && GetTree() != null)
+        {
+            GetTree().NodeAdded -= OnNodeAdded;
+            _hookedTree = false;
+        }
     }
 
     /// <summary>Sets the volume (0–100) on both players at once. Called at start with the saved value and on every move
@@ -86,7 +116,7 @@ public partial class ShellAudio : Node
     /// <summary>The scene changed: fade the ambient in outdoors, out indoors.</summary>
     public void SetOutdoor(bool outdoor, bool instant = false)
     {
-        if (Ambient == null) return;
+        if (Ambient?.Stream == null) return;
         bool changed = outdoor != Outdoor;
         Outdoor = outdoor;
         if (outdoor && (!Ambient.Playing || Ambient.StreamPaused))
@@ -118,7 +148,7 @@ public partial class ShellAudio : Node
     /// <summary>Plays the click once (any button press lands here).</summary>
     public void PlayClick()
     {
-        if (Click == null) return;
+        if (Click?.Stream == null) return;
         Clicks++;
         if (Volume == 0) return;
         try { Click.Play(); }

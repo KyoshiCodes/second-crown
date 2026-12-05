@@ -3396,6 +3396,34 @@ public partial class ShellCheck : Node
             audio.Clicks == clicks + 1 && !click.Playing,
             $"at volume 0 the sounds are silent (ambient {ambient.VolumeDb:0} dB, click {click.VolumeDb:0} dB; a press plays nothing)");
 
+        var modeBefore = _app.Mode;
+        shell.Open("settings");
+        await Frames();
+        var volNote = shell.FindChild("SettingsVolumeNote", recursive: true, owned: false) as Label;
+        Expect(volNote != null && !volNote.Visible, "SettingsVolumeNote is hidden when audio is healthy");
+        _app.ApplyMode(ShellMode.Night);
+        _app.SetVolume(55);
+        await Frames();
+        Expect(audio.Volume == 55 && Mathf.IsEqualApprox(click.VolumeDb, ShellAudio.ToDb(ShellAudio.Gain(ShellAudio.ClickGain, 55))),
+            "Volume slider and players respect saved volume in Snowy night as well as Day");
+        audio.Unavailable = true;
+        audio.StatusNote = ShellAudio.MissingNote;
+        shell.Open("settings");
+        await Frames();
+        Expect(volNote != null && volNote.Visible && volNote.Text == ShellAudio.MissingNote,
+            "Settings shows a short warning note when audio is unavailable");
+        audio.Unavailable = false;
+        audio.StatusNote = "";
+        _app.ApplyMode(modeBefore);
+
+        var missing = new ShellAudio { Name = "MissingAudio", AmbientSource = () => null };
+        AddChild(missing);
+        await Frames();
+        Expect(missing.Unavailable && missing.StatusNote == ShellAudio.MissingNote && missing.Ambient == null,
+            "a missing sound stream marks audio unavailable with a short note instead of crashing");
+        RemoveChild(missing);
+        missing.QueueFree();
+
         _app.SetVolume(volumeBefore);
         await Frames();
         Expect(audio.Volume == volumeBefore && audio.Failures == failures && audio.Failures == 0,

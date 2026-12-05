@@ -80,9 +80,17 @@ public partial class ShellApp : Control
             Weather = null;
         }
         // Sound starts at the saved volume, before the first screen (and its first scene) appears.
-        Audio = new ShellAudio { Name = "Audio" };
-        AddChild(Audio);
-        Audio.SetVolume(Session.Volume);
+        try
+        {
+            Audio = new ShellAudio { Name = "Audio" };
+            AddChild(Audio);
+            Audio.SetVolume(Session.Volume);
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Shell audio failed to start ({ex.Message}); continuing without sound.");
+            Audio = null;
+        }
         _screenHost = new Control { Name = "Screen", MouseFilter = MouseFilterEnum.Ignore };
         _screenHost.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(_screenHost);
