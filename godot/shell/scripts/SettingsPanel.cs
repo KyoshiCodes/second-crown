@@ -20,6 +20,7 @@ public partial class SettingsPanel : ShellPanel
     private Label _serverNow, _switchNote, _serverError;
     private LineEdit _customUrl;
     private Control _customRow, _switchRow;
+    private PanelContainer _serverErrorBox;
 
     /// <summary>The server choice previewed in the Server card: null = the signed-in server, else Local / Live / Custom.</summary>
     public string PendingKind { get; private set; }
@@ -91,8 +92,8 @@ public partial class SettingsPanel : ShellPanel
         page.AddChild(styleCard);
         var row = ShellTheme.RowBox(8);
         var group = new ButtonGroup();
-        _day = ShellTheme.Btn("Day", () => Shell.App.SetMode(ShellMode.Day), "StyleChoice");
-        _night = ShellTheme.Btn("Snowy night", () => Shell.App.SetMode(ShellMode.Night), "StyleChoice");
+        _day = ShellTheme.Btn("Day", () => Shell.App.SetMode(ShellMode.Day), "StyleChoice", "Warm dusk-brown panels");
+        _night = ShellTheme.Btn("Snowy night", () => Shell.App.SetMode(ShellMode.Night), "StyleChoice", "Night-slate panels with falling snow");
         _day.Name = "StyleDay";
         _night.Name = "StyleNight";
         foreach (var b in new[] { _day, _night })
@@ -173,9 +174,11 @@ public partial class SettingsPanel : ShellPanel
         _customUrl.TextChanged += _ => UpdateServerCard();
         customRow.AddChild(_customUrl);
         body.AddChild(customRow);
-        _serverError = ShellTheme.Text("", "Bad", wrap: true);
+        _serverErrorBox = new PanelContainer { Name = "SettingsServerErrorBox", ThemeTypeVariation = "ErrorBox", Visible = false };
+        _serverError = ShellTheme.Text("", null, wrap: true);
         _serverError.Name = "SettingsServerError";
-        body.AddChild(_serverError);
+        _serverErrorBox.AddChild(_serverError);
+        body.AddChild(_serverErrorBox);
 
         var switchPanel = new PanelContainer { Name = "SettingsServerSwitchRow", ThemeTypeVariation = "Row" };
         _switchRow = switchPanel;
@@ -244,11 +247,13 @@ public partial class SettingsPanel : ShellPanel
         _serverError.Text = PendingKind == "Custom" && url == null && (_customUrl.Text ?? "").Trim().Length > 0
             ? ShellErrors.BadAddress
             : "";
-        _serverError.Visible = _serverError.Text.Length > 0;
+        bool hasError = _serverError.Text.Length > 0;
+        _serverError.Visible = hasError;
+        _serverErrorBox.Visible = hasError;
         _switchRow.Visible = PendingKind != null;
         _switch.Disabled = url == null || same || Shell.Busy;
         _switchNote.Text = PendingKind == null ? ""
-            : url == null ? "Type the server address you want to use."
+            : url == null ? (_serverError.Visible ? "Fix the server address above to enable switching." : "Type the server address you want to use.")
             : same ? "This is the server you are signed in to."
             : $"Switching to {ShellServer.ShortName(url)} signs you out here. Your account and progress stay on {ShellServer.ShortName(s.BaseUrl)}.";
     }

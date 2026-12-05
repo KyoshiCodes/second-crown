@@ -217,7 +217,7 @@ public partial class AppShell : Control
         _mode = ShellTheme.Btn("", () => App.ToggleMode(), tooltip: "Switch between the Day and Snowy night styles");
         _mode.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         row.AddChild(_mode);
-        var gear = new GearButton { Name = "SettingsGear", TooltipText = "Settings: server, Discord, sign out and style" };
+        var gear = new GearButton { Name = "SettingsGear", TooltipText = "Settings: server, Discord, sign out, and style" };
         gear.Pressed += () => Open("settings");
         gear.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         row.AddChild(gear);

@@ -31,7 +31,13 @@ public partial class GearButton : Button
 
     public override void _Draw()
     {
-        var ink = GetThemeColor(IsHovered() ? "font_hover_color" : HasFocus() ? "font_focus_color" : "font_color", "Button");
+        var ink = GetThemeColor(
+            Disabled ? "font_disabled_color"
+            : IsPressed() ? "font_pressed_color"
+            : IsHovered() ? "font_hover_color"
+            : HasFocus() ? "font_focus_color"
+            : "font_color",
+            "Button");
         var c = Size / 2f;
         float r = Mathf.Min(Size.X, Size.Y) * 0.26f;
         var teeth = new Vector2[Teeth * 4];
@@ -46,7 +52,12 @@ public partial class GearButton : Button
         }
         DrawColoredPolygon(teeth, ink);
         DrawCircle(c, r * 1.02f, ink);
-        var hole = GetThemeStylebox(IsHovered() ? "hover" : "normal", "Button") is StyleBoxFlat box ? box.BgColor : new Color(0, 0, 0, 0.6f);
+        var hole = GetThemeStylebox(
+            Disabled ? "disabled"
+            : IsPressed() ? "pressed"
+            : IsHovered() ? "hover"
+            : "normal",
+            "Button") is StyleBoxFlat box ? box.BgColor : new Color(0, 0, 0, 0.6f);
         hole.A = 1f;
         DrawCircle(c, r * 0.42f, hole);
     }

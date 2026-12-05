@@ -1,3 +1,9 @@
+## 2026-12-04 — Shell: early-access polish follow-up
+
+- **`GearButton.cs` & `WelcomeScreen.cs`.** `GearButton._Draw()` now handles `Disabled` and `IsPressed()` alongside hover/focus for both `ink` and `hole`. `WelcomeScreen` sets `AllowUnpress = false` on its server `ButtonGroup` (matching `SettingsPanel`'s Server card), wraps `_errorTitle` and the footer note, and centers the footer note vertically.
+- **`SettingsPanel.cs` (`SettingsServerErrorBox`).** Bare `"Bad"` label text directly on `PanelAlt` (`SettingsServerCard`) measured `4.7:1` (Day) / `5.2:1` (Night), below `ExpectReadable`'s `7:1` panel threshold. Wrapping `SettingsServerError` in a `PanelContainer` with `ThemeTypeVariation = "ErrorBox"` (matching `WelcomeError` / `LoginError`) keeps `SettingsServerCard`, `SettingsServerErrorBox`, and `SettingsServerSwitchRow` all above `7:1` in both Day and Snowy night, and adds a dedicated switch-row hint (*Fix the server address above to enable switching.*) when a bad custom address is entered.
+- **Check.** `ExpectReadable` measures `_lastShot`, so `ShellCheck.cs` captures `Shot("welcome_error_day")` and `Shot($"settings_server_error_{style}")` before sampling error boxes. `dotnet build` clean (0 warnings, 0 errors); `SHELL CHECK ok 1109/1109` on port 8785 (0 server errors).
+
 ## 2026-12-04 — Docs: old client sunset plan polish
 
 - **`docs/obsidian/09 Old client sunset.md`.** Added the 4-phase **At a glance** table, read-only multiplayer routes list, and exact grace/post-sunset/rollback commands.

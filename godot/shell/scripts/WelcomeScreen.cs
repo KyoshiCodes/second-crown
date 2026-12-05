@@ -57,8 +57,8 @@ public partial class WelcomeScreen : Control
         intro.Name = "WelcomeIntro";
         foreach (string line in new[]
         {
-            "Your hold lives on a Second Crown server. This client shows it: stores, research, the bank and more.",
-            "Pick the server to connect to, then sign in with Discord, a game token or as a guest.",
+            "Your hold lives on a Second Crown server. This client shows it: stores, research, the bank, and more.",
+            "Pick the server to connect to, then sign in with Discord, a game token, or as a guest.",
             "You can change this any time in Settings.",
         })
             intro.AddChild(ShellTheme.Text(line, null, wrap: true));
@@ -66,7 +66,7 @@ public partial class WelcomeScreen : Control
 
         col.AddChild(ShellTheme.Text("Server", "FieldLabel"));
         var choices = ShellTheme.RowBox(8);
-        var group = new ButtonGroup();
+        var group = new ButtonGroup { AllowUnpress = false };
         Button Option(string name, string text, Choice choice, string tooltip)
         {
             var b = ShellTheme.Btn(text, () => Pick(choice), "StyleChoice", tooltip);
@@ -107,7 +107,7 @@ public partial class WelcomeScreen : Control
 
         _errorBox = new PanelContainer { Name = "WelcomeError", ThemeTypeVariation = "ErrorBox", Visible = false };
         var errCol = ShellTheme.Column(4);
-        _errorTitle = ShellTheme.Text("", "ErrorTitle");
+        _errorTitle = ShellTheme.Text("", "ErrorTitle", wrap: true);
         _errorBody = ShellTheme.Text("", null, wrap: true);
         _errorBody.CustomMinimumSize = new Vector2(420f, 0f);
         errCol.AddChild(_errorTitle);
@@ -122,11 +122,13 @@ public partial class WelcomeScreen : Control
 
         col.AddChild(new HSeparator());
         var foot = ShellTheme.RowBox(8);
-        var note = ShellTheme.Text("Nothing is sent until you sign in.", "Dim");
+        var note = ShellTheme.Text("Nothing is sent until you sign in.", "Dim", wrap: true);
         note.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        note.VerticalAlignment = VerticalAlignment.Center;
         foot.AddChild(note);
         _mode = ShellTheme.Btn("", () => App.ToggleMode(), tooltip: "Switch between the Day and Snowy night styles");
         _mode.Name = "WelcomeStyle";
+        _mode.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         foot.AddChild(_mode);
         col.AddChild(foot);
 

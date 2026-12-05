@@ -639,9 +639,9 @@ On the very first start (no saved server address, no saved token, no `--server` 
 `ShellApp.NeedsWelcome`) the shell opens `WelcomeScreen.cs` instead of sign-in. It is a card on the dusk login scene:
 
 - **Welcome to Second Crown** · *The new desktop client*, then three short lines: your hold lives on a server and this
-  client shows it; pick a server, then sign in with Discord, a game token or as a guest; you can change it in Settings.
+  client shows it; pick a server, then sign in with Discord, a game token, or as a guest; you can change it in Settings.
 - **Server**: **Live** (selected, *Recommended*, the shared playtest), **Local** (*Start it first with node server/index.mjs*)
-  and **Custom** (shows an address field, `WelcomeCustomUrl`). The line under the buttons explains the current choice.
+  and **Custom** (shows an address field, `WelcomeCustomUrl`). Clicking the active choice keeps it pressed (`AllowUnpress = false`), and the line under the buttons explains the current choice.
 - **Continue to sign in** (`WelcomeContinue`) saves the address (`ShellApp.ChooseServer`) and opens sign-in on it. The
   sign-in hint then says *chosen on the welcome screen*. A bad custom address shows **Check the server address** and
   saves nothing.
@@ -682,7 +682,7 @@ Sign-in and the welcome screen show a friendly title above a one-line next step 
 | **Can't reach the server** | no connection | Local: *…Start it with node server/index.mjs, or pick Live.* Others: *…Check your internet connection and try again.* |
 | **Server is slow to answer** | no reply in 8 s | *…took longer than 8 s to answer. It may be busy or restarting — try again in a moment.* |
 | **Token not accepted** | `401` on sign-in | *…didn't accept that token. Copy a fresh game token from that server, or play as a guest.* |
-| **Please sign in again** | a saved or in-use token stopped working | *Your saved sign-in has expired on … Sign in again to carry on.* |
+| **Please sign in again** | a saved or in-use token stopped working | *Your saved sign-in has expired on … Sign in again to continue.* |
 | **Discord isn't available here** | `501` (no Discord keys) or an older server without the desktop route | *Discord sign-in isn't set up on … Pick Live, paste a game token, or play as a guest.* |
 | **Code didn't work** | `400` from `POST /auth/discord/desktop` | *That code didn't work. Codes work once and expire quickly — press Sign in with Discord to get a new one.* |
 | **Server had a problem** | a `5xx` | the server's own error, or *…had a temporary problem (HTTP 5xx). Try again shortly.* |
@@ -830,7 +830,7 @@ in **Multiplayer readiness**.
   Picking another server only previews it: a row says *Switching to the live server signs you out here. Your account and
   progress stay on the local server.* with **Switch and sign in** and **Cancel**. **Switch and sign in** signs out, saves
   the new address and opens sign-in for it (`ShellApp.SwitchServer`); nothing is sent. A bad custom address is caught
-  under the field. Opening Settings sends no request.
+  in a themed `SettingsServerErrorBox` under the field (and the switch row explains *Fix the server address above to enable switching.* while **Switch and sign in** stays disabled). Opening Settings sends no request.
   The time comes from sign-in or a later check. **Check sign-in** in either card or the footer sends the login
   Bearer token on read-only `GET /me`. An HTTP 200 reply for the same account ID with a name, type and server `Date`
   updates the summary. Pending, failed or incomplete reads keep the previous summary visible. A 401 returns to sign-in.
@@ -859,13 +859,13 @@ dotnet build godot/shell/SecondCrownShell.csproj
 ```
 
 It starts with the [welcome screen](#first-run-welcome): that it shows only with no saved server, token, flag or
-`SC_SHELL_SERVER`; that saving only the style keeps it; Live is preselected; Local explains how to start the server; a bad
-custom address shows **Check the server address** and saves nothing; the card and error box read well in both styles;
+`SC_SHELL_SERVER`; that saving only the style keeps it; Live is preselected and stays pressed when clicked again (`AllowUnpress = false`); Local explains how to start the server; a bad
+custom address shows **Check the server address** and saves nothing; the card and error box read well in both Day and Snowy night;
 and **Continue to sign in** saves the server and opens sign-in on it without a request. It checks the friendly
 [error titles](#error-messages) for a bad address, a dead local server, a wrong token, a wrong Discord code (Discord not
 set up, or a bad code), loopback `501` / `400` / `404` Discord replies, a `5xx`, and a server that never answers (8 s
 timeout). In Settings it opens the panel from the top-bar gear, checks the guest's Discord row, previews Live and a bad
-Custom address in the Server card (nothing sent or saved, readable in both styles), and finally uses **Switch and sign
+Custom address in the Server card (nothing sent or saved, `SettingsServerCard` / `SettingsServerErrorBox` / `SettingsServerSwitchRow` readable in both Day and Snowy night), and finally uses **Switch and sign
 in** to check that it signs out, saves the new server and opens sign-in on it.
 
 The windowed check captures every background in both styles after the scene fade settles. It checks panel, multiplayer-chip, and server-badge contrast

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-04 — Early-access polish follow-up: consistency, GearButton states, error-box contrast (Godot shell)
+
+- **Welcome & Settings polish.** `WelcomeScreen.cs`: set `AllowUnpress = false` on the Live / Local / Custom choice group so clicking the active choice keeps it pressed, enabled wrapping on `_errorTitle` and the footer note (with vertical centering alongside `WelcomeStyle`), and aligned Oxford-comma phrasing. `GearButton.cs`: added `Disabled` and `IsPressed()` states to `_Draw()` so the gear matches themed buttons in Day and Snowy night. `SettingsPanel.cs`: wrapped `SettingsServerError` in a themed `SettingsServerErrorBox` (`ErrorBox` variation) matching `WelcomeError` / `LoginError`, added a clear switch-row hint (*Fix the server address above to enable switching.*) when a bad custom address is entered, and added tooltips to **Day** / **Snowy night**. `AppShell.cs` & `ShellErrors.cs`: aligned punctuation in `SettingsGear` tooltip and `SavedSignInExpired` (*Sign in again to continue.*).
+- **Self-check.** Extended `ShellCheck.cs` to verify `AllowUnpress` on `WelcomeLive`, Day + Snowy night contrast on `WelcomeError`, and Day + Snowy night contrast on `SettingsServerCard` / `SettingsServerErrorBox` / `SettingsServerSwitchRow` with a bad custom address. `dotnet build` (0 warnings, 0 errors) and `SHELL CHECK ok 1109/1109` on port 8785 (0 server errors) passed. Only `godot/shell/` and docs changed; `server/`, `packages/*`, `godot/buildings/`, and `godot/core/` untouched.
+
 ## 2026-12-04 — Early-access polish: welcome screen, Settings server card, friendlier errors (Godot shell)
 
 - **First-run welcome.** New `WelcomeScreen.cs`: shown when no server is saved and no token, `--server` or `SC_SHELL_SERVER` picked one (`ShellApp.NeedsWelcome`). Explains the shell in three lines, offers **Live** (preselected, recommended) / **Local** / **Custom** (address field), and **Continue to sign in** saves the choice (`ShellApp.ChooseServer`) and opens sign-in. Sends nothing. `ShellSession` writes `baseUrl` only once a server was chosen (`ServerChosen`), so a style change alone keeps the welcome for next time.

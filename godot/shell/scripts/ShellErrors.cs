@@ -40,7 +40,7 @@ public static class ShellErrors
 
     /// <summary>Signed out because the saved token stopped working (a 401 after sign-in).</summary>
     public static string SavedSignInExpired(string url) =>
-        $"Your saved sign-in has expired on {ShellServer.Describe(url)}. Sign in again to carry on.";
+        $"Your saved sign-in has expired on {ShellServer.Describe(url)}. Sign in again to continue.";
 
     /// <summary>The heading above an error on the sign-in or welcome screen.</summary>
     public static string Title(ApiOutcome outcome, ApiProblem problem = ApiProblem.None) => problem switch

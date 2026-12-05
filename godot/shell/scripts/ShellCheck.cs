@@ -1895,8 +1895,22 @@ public partial class ShellCheck : Node
         await Frames();
         Expect(customUrl.IsVisibleInTree() && switchButton.Disabled &&
             shell.FindChild("SettingsServerError", recursive: true, owned: false) is Label { Visible: true } error &&
-            error.Text == ShellErrors.BadAddress && _app.Api.RequestsStarted == requests,
-            "a bad custom address in Settings is caught and Switch stays disabled");
+            error.Text == ShellErrors.BadAddress &&
+            note.Text.Contains("Fix the server address", StringComparison.Ordinal) &&
+            _app.Api.RequestsStarted == requests,
+            "a bad custom address in Settings is caught, explains how to enable Switch, and keeps Switch disabled");
+        foreach (var mode in new[] { ShellMode.Day, ShellMode.Night })
+        {
+            _app.ApplyMode(mode);
+            scroll.EnsureControlVisible(card);
+            await Frames();
+            string style = mode == ShellMode.Day ? "day" : "night";
+            await Shot($"settings_server_error_{style}");
+            ExpectReadable(shell, "SettingsServerCard", $"Settings server card with error ({style})");
+            ExpectReadable(shell, "SettingsServerErrorBox", $"Settings server error box ({style})", inset: 4f);
+            ExpectReadable(shell, "SettingsServerSwitchRow", $"Settings server switch row with error ({style})", inset: 5f);
+        }
+        _app.ApplyMode(ShellMode.Day);
         Click(shell, "SettingsServerCancel");
         scroll.ScrollVertical = 0;
         await Frames();
@@ -2975,6 +2989,10 @@ public partial class ShellCheck : Node
         await Shot("welcome_day");
         ExpectReadable(welcome, "WelcomeCard", "welcome (Day)");
         ExpectReadableButtons(welcome, "welcome (Day)");
+        ((Button)welcome.FindChild("WelcomeLive", recursive: true, owned: false)).EmitSignal(Button.SignalName.Pressed);
+        await Frames();
+        Expect(welcome.FindChild("WelcomeLive", recursive: true, owned: false) is Button { ButtonPressed: true },
+            "clicking the active welcome server choice keeps it pressed");
 
         ((Button)welcome.FindChild("WelcomeLocal", recursive: true, owned: false)).EmitSignal(Button.SignalName.Pressed);
         Expect(welcome.Selected == WelcomeScreen.Choice.Local && welcome.ChosenUrl == ShellServer.LocalUrl &&
@@ -2987,6 +3005,8 @@ public partial class ShellCheck : Node
         Expect(welcome.Continue() == null && _app.Screen == welcome && welcome.ErrorTitle == "Check the server address" &&
             !_app.Session.ServerChosen && _app.Api.RequestsStarted == requests,
             "a bad custom address shows 'Check the server address', saves nothing and stays on the welcome screen");
+        await Shot("welcome_error_day");
+        ExpectReadable(welcome, "WelcomeError", "welcome error box (Day)", inset: 4f);
         _app.ApplyMode(ShellMode.Night);
         await Shot("welcome_night");
         ExpectReadable(welcome, "WelcomeCard", "welcome with an error (Snowy night)");
