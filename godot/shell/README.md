@@ -4,7 +4,7 @@ A fresh Godot 4.7.2 (.NET / C#) client shell. It has a first-run welcome screen,
 that talk to the existing Node server. It is a separate Godot project. It does not load or change `godot/buildings/`
 (the old prototype), `godot/core/`, `packages/*` or `server/`.
 
-**Day** uses dusk-brown panels over dusk scenes. **Snowy night** uses slate panels over night scenes, with snow outside and in the windows. Both styles
+**Day** uses dusk-brown panels over dusk scenes. **Snowy night** uses slate panels over night scenes, with snow outside and in the windows. System-driven [weather](#weather) (clear, clouds, rain, snow) plays over both. Both styles
 use gold keyboard focus and selection accents, with a green primary action. The top bar shows the account and
 confirmed balances. Open **Home**, **Research**, **Bank** or **Inventory** under **Hold**, **Character** or **Skills** under **Training**, or **Guild**, **Quests**, **Events** and **Map** under **Realm**, and **Settings** under **Other**, on the left. Research details sit to the right,
 with actions and server messages along the bottom.
@@ -549,7 +549,7 @@ have no game route of their own yet: their Refresh is a sign-in check through `G
 
 | Scene | Script | What it is |
 |---|---|---|
-| `scenes/app.tscn` (main) | `ShellApp.cs` | Root. Owns the session, API client, theme, living backdrop (`SceneBackdrop.cs`) and snow, and swaps the two screens below. |
+| `scenes/app.tscn` (main) | `ShellApp.cs` | Root. Owns the session, API client, theme, living backdrop (`SceneBackdrop.cs`), snow and weather (`WeatherLayer.cs`), and swaps the two screens below. |
 | `scenes/login.tscn` | `LoginScreen.cs` | Centred sign-in modal: server address (Local / Live presets), game token, or guest. |
 | `scenes/shell.tscn` | `AppShell.cs` | Main menu: top bar, sidebar, content, detail, bottom bar. |
 
@@ -581,6 +581,32 @@ Snowy night palette. Each sidebar section has its own scene.
 - **Purely visual.** Switching backgrounds never calls the server or changes the confirmed view.
 - **Snow.** Outdoor night scenes use 72 small flakes in the shared `SnowLayer`. The layer stops processing in Day
   and indoors. Indoor night scenes draw snow inside their windows.
+
+## Weather
+
+`WeatherLayer.cs` (node `Weather`, `ShellApp.Weather`) draws the sky's mood over the living background, above the night
+snow and below every panel. **Weather is system-controlled: players cannot choose it, and there is no setting to turn
+it off.**
+
+| State | Day | Snowy night |
+|---|---|---|
+| **Clear** | The backdrop as drawn | The backdrop and its night snow as drawn |
+| **Clouds** | A soft dusk-grey veil darkens the scene | A deeper blue-black veil; night snow keeps falling |
+| **Rain** | The veil plus 90 light, slightly slanted rain streaks | The veil plus cool-blue rain; the ambient night snow stops while it rains |
+| **Snow** | A lighter veil plus 60 soft, swaying warm-white flakes | The same flakes in cold white, on top of the night snow (heavier snowfall) |
+
+- **Who decides.** The shell's wall clock, in 5-minute slots (`WeatherLayer.ForSlot` / `ForTime`: a fixed hash of the
+  slot number, Clear 40%, Clouds 30%, Rain 15%, Snow 15%). Every shell shows the same weather at the same time with no
+  server call. A 10-second `WeatherClock` timer notices the next slot; the change fades in over about 3 seconds.
+- **Indoors** (Research, Quests, Guild, Character, Settings, Bank) the veil shows at half strength and no rain or snow
+  falls in the room.
+- **Light on performance.** Motion advances at most 30 times per second (`SceneBackdrop.MotionStep`) and the layer
+  stops processing in Clear and Clouds and indoors. Particles sit behind the panels, so text contrast is unchanged.
+- **Purely visual.** Nothing is saved, nothing is sent, and no game state changes.
+- **Self-check.** `--shell-check` pins Clear from launch (so every other screenshot matches run to run), then checks the
+  layer exists, the schedule reaches all four states, each state on Home in Day and Snowy night
+  (`exports/shell_weather_{clear,clouds,rain,snow}_{day,night}.png`, panel contrast, rain and snow animate, night snow
+  hidden under rain), no falling rain indoors, no weather button anywhere, and no requests.
 
 ## Living hero portrait
 

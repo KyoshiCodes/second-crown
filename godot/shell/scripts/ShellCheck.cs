@@ -29,7 +29,9 @@ namespace SecondCrownShell;
 ///   summary, sign-in check, Style card active marker and confirmed status line (Refresh waits for GET /me), the top-bar gear,
 ///   the Discord status row, the Server card (Local / Live / Custom preview, then Switch and sign in) and confirmed sign out.
 /// A local Discord test token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN also checks confirmed reads and outage retention.
-/// It also checks contrast on every living background in both styles and measures decorative redraws.
+/// It also checks contrast on every living background in both styles and measures decorative redraws, and that the
+/// system-driven weather layer exists, steps through Clear / Clouds / Rain / Snow on Home in both styles without error,
+/// sends nothing, and has no player toggle.
 /// It reports test stores (POST /api/guild/stores) to the loopback server so a start can be paid.
 /// Screenshots go to godot/shell/exports/shell_*.png. Prints "SHELL CHECK ok n/n" and quits (exit 1 on any failure).
 /// </summary>
@@ -452,6 +454,7 @@ public partial class ShellCheck : Node
         await Map(shell);
         await Settings(shell);
         await Backgrounds(shell);
+        await Weather(shell);
 
         _app.Api.Token = "not-a-real-token";
         var rejected = await shell.Refresh();
@@ -3175,6 +3178,75 @@ public partial class ShellCheck : Node
                 lowest = Mathf.Min(lowest, (text + 0.05f) / (Luminance(background) + 0.05f));
             }
         Expect(lowest >= 4.5f, $"{style}: enabled button labels {lowest:0.0}:1 or better");
+    }
+
+    /// <summary>
+    /// The weather layer is the shell's own: it exists, is held at Clear for the check, the clock schedule is stable and
+    /// reaches every state, each state shows on Home in both styles (rain and snow animate outdoors, Clear and Clouds
+    /// stay still, rain replaces the night snow), indoor scenes get no rain, nothing is sent, and no button anywhere lets
+    /// the player change it.
+    /// </summary>
+    private async Task Weather(AppShell shell)
+    {
+        var weather = _app.GetNodeOrNull<WeatherLayer>("Weather");
+        Expect(weather != null && _app.Weather == weather && weather.Pinned && weather.Kind == WeatherKind.Clear,
+            "weather layer exists and is held at Clear for the check");
+        if (weather == null) return;
+        var snow = _app.GetNode<SnowLayer>("Snow");
+        var seen = new System.Collections.Generic.HashSet<WeatherKind>();
+        bool stable = true;
+        for (long slot = 0; slot < 200; slot++)
+        {
+            seen.Add(WeatherLayer.ForSlot(slot));
+            stable &= WeatherLayer.ForSlot(slot) == WeatherLayer.ForTime(slot * WeatherLayer.SlotSeconds + 7);
+        }
+        Expect(seen.Count == 4 && stable, $"weather clock reaches all four states and is the same on every call ({seen.Count} seen)");
+        var modeBefore = _app.Mode;
+        int requests = _app.Api.RequestsStarted;
+        Click(shell, "Navhome");
+        await Frames();
+        foreach (var mode in new[] { ShellMode.Day, ShellMode.Night })
+        {
+            _app.ApplyMode(mode);
+            string style = mode == ShellMode.Day ? "day" : "night";
+            string label = mode == ShellMode.Day ? "Day" : "Snowy night";
+            foreach (var kind in new[] { WeatherKind.Clear, WeatherKind.Clouds, WeatherKind.Rain, WeatherKind.Snow })
+            {
+                weather.Pin(kind);
+                await Frames();
+                bool falling = kind is WeatherKind.Rain or WeatherKind.Snow;
+                bool nightSnow = mode == ShellMode.Night && kind != WeatherKind.Rain;
+                Expect(weather.Kind == kind && weather.Visible && weather.Mode == mode && weather.Outdoor &&
+                    weather.IsProcessing() == falling && snow.IsProcessing() == nightSnow,
+                    $"Home weather {kind} ({label}): {(falling ? "animates" : "still")}, night snow {(nightSnow ? "on" : "off")}");
+                await Shot($"weather_{kind.ToString().ToLowerInvariant()}_{style}");
+                ExpectReadable(shell, "Content", $"Home under {kind} ({label})");
+            }
+        }
+        Click(shell, "Navresearch");
+        await Frames();
+        weather.Pin(WeatherKind.Rain);
+        await Frames();
+        Expect(weather.Kind == WeatherKind.Rain && !weather.Outdoor && !weather.IsProcessing(),
+            "indoor scenes show the rain veil only, with no falling rain");
+        Click(shell, "Navsettings");
+        await Frames();
+        bool toggle = false;
+        void Scan(Node n)
+        {
+            if (n is BaseButton b && ((b is Button { Text: var t } && t.Contains("weather", StringComparison.OrdinalIgnoreCase)) ||
+                b.Name.ToString().Contains("weather", StringComparison.OrdinalIgnoreCase)))
+                toggle = true;
+            foreach (var c in n.GetChildren()) Scan(c);
+        }
+        Scan(shell);
+        Expect(!toggle, "no player control changes the weather (system-driven)");
+        weather.Pin(WeatherKind.Clear);
+        _app.ApplyMode(modeBefore);
+        Click(shell, "Navhome");
+        await Frames();
+        Expect(_app.Api.RequestsStarted == requests && weather.Kind == WeatherKind.Clear && !weather.IsProcessing(),
+            "weather sends nothing and returns to Clear");
     }
 
     private async Task ExpectMotionCadence(string scene, bool outdoorSnow)

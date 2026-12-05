@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-05 — Weather over the hold (desktop client)
+
+- The desktop client now has weather behind the panels: **clear skies**, **clouds** (the scene darkens a little), **light rain**, or **light snow**. It works in both **Day** and **Snowy night**.
+- The game picks the weather on its own and changes it every few minutes, with a soft fade. Everyone sees the same weather at the same time. There is no button or setting to change it or turn it off.
+- Rain and snow fall on outdoor scenes (Home, Events, Combat, Skills, Map, sign-in). Indoors (Research, Bank, Guild, Settings…) you only see the sky darken a little.
+- It's only for looks: it doesn't change your resources or anything else in the game.
+
 ## 2026-12-05 — Updated project roadmap
 
 - Added a clearer, up-to-date project roadmap in `docs/ROADMAP.md` (plus a short summary in `docs/obsidian/11 Roadmap.md`) covering what is live today, what the desktop client can do, and what is coming next.

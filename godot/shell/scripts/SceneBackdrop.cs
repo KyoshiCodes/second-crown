@@ -10,7 +10,7 @@ public enum BackdropScene { Login, Hold, Research, Guild, Combat, Skills, Settin
 public enum BackdropZone { Forest, Mountain }
 
 /// <summary>
-/// The living background behind every screen (child of <see cref="ShellApp"/>, below the snow and the screen).
+/// The living background behind every screen (child of <see cref="ShellApp"/>, below the snow, the weather and the screen).
 /// Each sidebar section has its own scene, with a Day (dusk) and a Snowy night palette:
 ///
 ///   Login    · dusk/night valley, distant keep, lantern posts · leaves (day) or snow (night), twinkling stars

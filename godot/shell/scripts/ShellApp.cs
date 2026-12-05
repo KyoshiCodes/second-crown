@@ -29,6 +29,10 @@ public partial class ShellApp : Control
     /// <summary>The living background behind every screen; screens pick its scene with <see cref="SetScene"/>.</summary>
     public SceneBackdrop Backdrop { get; private set; }
 
+    /// <summary>System-driven weather over the backdrop (<see cref="WeatherLayer"/>). The shell's clock picks it; there
+    /// is no player setting.</summary>
+    public WeatherLayer Weather { get; private set; }
+
     private SnowLayer _snow;
     private Control _screenHost;
 
@@ -58,6 +62,11 @@ public partial class ShellApp : Control
         _snow = new SnowLayer { Name = "Snow" };
         _snow.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(_snow);
+        Weather = new WeatherLayer { Name = "Weather" };
+        AddChild(Weather);
+        // The self-check holds Clear so its screenshots and contrast samples match run to run.
+        if (check != null) Weather.Pin(WeatherKind.Clear);
+        Weather.Changed += UpdateSnow;
         _screenHost = new Control { Name = "Screen", MouseFilter = MouseFilterEnum.Ignore };
         _screenHost.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(_screenHost);
@@ -125,7 +134,7 @@ public partial class ShellApp : Control
         return login;
     }
 
-    /// <summary>Restyles every screen: theme, backdrop palette, snow on or off.</summary>
+    /// <summary>Restyles every screen: theme, backdrop palette, snow on or off, weather colours.</summary>
     public void ApplyMode(ShellMode mode)
     {
         Mode = mode;
@@ -144,8 +153,13 @@ public partial class ShellApp : Control
         UpdateSnow();
     }
 
-    /// <summary>The shared snowfall shows on outdoor scenes at night; indoor scenes show snow in their windows.</summary>
-    private void UpdateSnow() => _snow.SetActive(Mode == ShellMode.Night && Backdrop.Outdoor);
+    /// <summary>The shared snowfall shows on outdoor scenes at night (rain replaces it); indoor scenes show snow in
+    /// their windows. The weather follows the same style and scene.</summary>
+    private void UpdateSnow()
+    {
+        _snow.SetActive(Mode == ShellMode.Night && Backdrop.Outdoor && Weather.Kind != WeatherKind.Rain);
+        Weather.SetSurroundings(Mode, Backdrop.Outdoor);
+    }
 
     public void SetMode(ShellMode mode)
     {

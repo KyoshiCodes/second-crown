@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-05 — System-driven weather in the Godot shell (Godot shell)
+
+- **Weather layer (`godot/shell/scripts/WeatherLayer.cs`).** New `WeatherLayer` (node `Weather`, `ShellApp.Weather`) between the night `SnowLayer` and the screen. States: **Clear** (no change), **Clouds** (overcast veil: dusk grey by Day, blue-black at night), **Rain** (veil + 90 light slanted streaks; outdoors at night it hides the ambient night snow), **Snow** (lighter veil + 60 soft swaying flakes over the night snow). Indoor scenes get the veil at half strength, no particles.
+- **System-controlled.** The weather follows the wall clock in 5-minute slots (`ForSlot` / `ForTime`, a fixed hash: Clear 40%, Clouds 30%, Rain 15%, Snow 15%); a 10 s `WeatherClock` timer picks up the next slot and changes fade over about 3 s. No player toggle, no setting, nothing saved or sent.
+- **Performance.** Motion uses `SceneBackdrop.MotionStep` (≤ 30 updates/s) and the layer stops processing in Clear and Clouds and indoors.
+- **Self-check.** `ShellCheck` pins Clear at start so earlier screenshots and contrast samples are unchanged, then `Weather()` checks the layer, the schedule, all four states on Home in Day and Snowy night (`shell_weather_{clear,clouds,rain,snow}_{day,night}.png` + panel contrast), no indoor rain, no weather button, no requests. `SHELL CHECK ok 1182/1182`.
+
 ## 2026-12-05 — Living roadmap polish & Obsidian summary (docs)
 
 - **Roadmap (`docs/ROADMAP.md`).** Polished wording, Oxford commas, and scannability across all six sections (*Already shipped*, *What the Godot shell can do today*, *Currently building*, *Near-term*, *Longer-term*, *How we work*), and linked referenced docs (`HANDOFF.md`, `CHANGELOG.md`, `USER-NOTES.md`, `OVERWORLD.md`, `SPEC-AUCTION-PVP.md`).

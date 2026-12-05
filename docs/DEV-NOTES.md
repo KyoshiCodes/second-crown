@@ -1,3 +1,12 @@
+## 2026-12-05 — Godot shell: system-driven weather
+
+- **Where.** `godot/shell/scripts/WeatherLayer.cs`, added by `ShellApp._Ready` after `Snow` and before `Screen` (draw order: backdrop → night snow → weather → screen). `ShellApp.UpdateSnow` now also calls `Weather.SetSurroundings(Mode, Backdrop.Outdoor)` and hides the night snow while `Weather.Kind == Rain`; `Weather.Changed` re-runs it.
+- **Schedule.** `ForSlot(slot)` = splitmix-style hash of `unix / 300` mod 100 → Clear < 40 ≤ Clouds < 70 ≤ Rain < 85 ≤ Snow. Pure, no RNG state, same on every PC; no server value and no sim involvement (decorative only, so INVARIANT 17 is untouched). A child `Timer` (`WeatherClock`, 10 s) re-reads the clock.
+- **Blending.** Three amounts (`_cloud`, `_rain`, `_snow`) move toward per-state targets at `1 / FadeSeconds` (3 s) per motion step. `_Process` runs only while rain/snow is visible outdoors or a fade is unfinished; Clear/Clouds settle and stop.
+- **No player control on purpose.** `Pin(kind)` / `Unpin()` exist only for `ShellCheck` (pinned Clear from launch when `--shell-check` is given, so every earlier screenshot and contrast sample is unchanged). Do not wire them to any button or setting; the check fails if a `BaseButton` named or labelled “weather” appears.
+- **Contrast.** Particles are drawn behind panels at ≤ 0.6 alpha; Home `Content` contrast still passes in all eight weather/style combinations.
+- **Verify.** `dotnet build godot/shell/SecondCrownShell.csproj` (0/0), then `node server/index.mjs` and `Godot_v4.7.2-stable_mono_win64_console.exe --path godot/shell --resolution 1280x720 -- --shell-check` → `SHELL CHECK ok 1182/1182`.
+
 ## 2026-12-05 — Docs: living roadmap polish & Obsidian summary
 
 - Polished `docs/ROADMAP.md` (clickable relative doc links, Oxford commas, crisp Section 2 phrasing) without changing any sections or meaning.
