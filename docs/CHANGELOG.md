@@ -2,9 +2,9 @@
 
 ## 2026-12-05 — Browser sunset notice and more shell audio
 
-- Published the [browser client sunset notice](SUNSET.md) with the 45-day grace period and Windows download and Discord sign-in steps.
+- Published the [browser client sunset notice](SUNSET.md) with the 45-day grace period, account/save carry-over, and Windows download and Discord sign-in steps.
 - Added quiet water ambience on Map / Board and generated cues for training, building or upgrading, and declaring war or starting a march. The cues are ready for the corresponding shell actions, which are still browser-only.
-- Extended the shell self-check for Map-only playback, the three cues, saved volume and mute. This remains the audio foundation for more layers and effects.
+- Extended `ShellAudio` missing-stream resilience across all six sound streams (`AmbientSource`, `ClickSource`, `MapWaterSource`, `TrainSource`, `BuildSource`, `WarSource`) and loop playback guards; extended `ShellCheck.Sound` (`SHELL CHECK ok 1347/1347`). This remains the audio foundation for more layers and effects.
 
 ## 2026-12-05 — Sound: audio foundation (Godot shell)
 

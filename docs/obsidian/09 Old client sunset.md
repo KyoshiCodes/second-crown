@@ -1,6 +1,6 @@
 # Old client sunset
 
-Plan for retiring the old web client (`packages/app`, served at `/` on the live server) once the Godot shell (`godot/shell/`) can replace it. The [player-facing sunset notice](../SUNSET.md) explains the move, the 45-day grace period, and how to download the shell and sign in with Discord.
+Plan for retiring the old web client (`packages/app`, served at `/` on the live server) once the Godot shell (`godot/shell/`) can replace it. The [player-facing sunset notice](../SUNSET.md) explains the move, account and save carry-over, the 45-day grace period before closing, and how to download the shell and sign in with Discord.
 
 Last updated 2026-12-05.
 

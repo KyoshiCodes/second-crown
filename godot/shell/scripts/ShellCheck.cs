@@ -3475,6 +3475,15 @@ public partial class ShellCheck : Node
         RemoveChild(missing);
         missing.QueueFree();
 
+        var missingExtra = new ShellAudio { Name = "MissingExtraAudio", MapWaterSource = () => null, WarSource = () => null };
+        AddChild(missingExtra);
+        await Frames();
+        Expect(missingExtra.Unavailable && missingExtra.StatusNote == ShellAudio.MissingNote &&
+            missingExtra.Ambient == null && missingExtra.MapWater == null && missingExtra.War == null,
+            "a missing Map water or action cue also marks audio unavailable with a short note instead of crashing");
+        RemoveChild(missingExtra);
+        missingExtra.QueueFree();
+
         _app.SetVolume(volumeBefore);
         await Frames();
         Expect(audio.Volume == volumeBefore && audio.Failures == failures && audio.Failures == 0,

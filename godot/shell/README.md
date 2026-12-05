@@ -958,7 +958,7 @@ All streams are **generated in code** as 16-bit mono 22,050 Hz `AudioStreamWav` 
 
 **Settings → Volume** scales each player's base gain by volume / 100. **0%** silences the loops and skips the
 one-shots. The shell saves the volume in `user://shell_session.json` and applies it before the first screen.
-If a sound stream is missing or audio fails to start, `ShellAudio`
+If any of the six sound streams fails to load or audio fails to start, `ShellAudio`
 marks itself `Unavailable`, skips playback without crashing, and **Settings → Player controls** shows a short muted note
 (`SettingsVolumeNote` / `ShellAudio.MissingNote`).
 

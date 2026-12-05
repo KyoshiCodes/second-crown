@@ -4,9 +4,9 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-05 — Water on Map and the move to desktop
 
-- Open **Map** to hear quiet water under the wind. **Settings → Volume** controls both layers and the button click. **0%** is silent.
+- Open **Map** to hear quiet water under the wind. **Settings → Volume** controls both layers and the button click, and **0%** is silent. If any sound fails to load, **Settings** shows a short muted note while the client keeps working normally.
 - The shell has short sounds ready for training, construction and war. You'll hear them when those actions come to the desktop client. This is the audio foundation for more layers and effects.
-- The browser client is being retired. The Godot shell is the supported client going forward, and the 45-day grace period starts once a public desktop build can play a full hold. The notice explains how to download it and sign in with Discord. [Browser client sunset notice](SUNSET.md).
+- The browser client is being retired. The Godot shell is the supported client going forward, your account and save carry over, and the 45-day grace period starts once a public desktop build can play a full hold. The notice explains how to download it and sign in with Discord. [Browser client sunset notice](SUNSET.md).
 
 ## 2026-12-05 — The desktop client has sound (desktop client)
 

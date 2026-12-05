@@ -49,6 +49,10 @@ public partial class ShellAudio : Node
     /// <summary>Stream builders (overridable in self-checks to simulate a missing sound).</summary>
     public Func<AudioStream> AmbientSource { get; set; } = BuildAmbient;
     public Func<AudioStream> ClickSource { get; set; } = BuildClick;
+    public Func<AudioStream> MapWaterSource { get; set; } = BuildMapWater;
+    public Func<AudioStream> TrainSource { get; set; } = BuildTrain;
+    public Func<AudioStream> BuildSource { get; set; } = BuildConstruction;
+    public Func<AudioStream> WarSource { get; set; } = BuildWar;
 
     /// <summary>True when a sound stream could not be loaded or audio failed to start.</summary>
     public bool Unavailable { get; internal set; }
@@ -82,7 +86,12 @@ public partial class ShellAudio : Node
         {
             var ambientStream = AmbientSource?.Invoke();
             var clickStream = ClickSource?.Invoke();
-            if (ambientStream == null || clickStream == null)
+            var mapWaterStream = MapWaterSource?.Invoke();
+            var trainStream = TrainSource?.Invoke();
+            var buildStream = BuildSource?.Invoke();
+            var warStream = WarSource?.Invoke();
+            if (ambientStream == null || clickStream == null || mapWaterStream == null ||
+                trainStream == null || buildStream == null || warStream == null)
             {
                 Unavailable = true;
                 StatusNote = MissingNote;
@@ -92,10 +101,10 @@ public partial class ShellAudio : Node
             }
             Ambient = AddPlayer("AmbientPlayer", ambientStream);
             Click = AddPlayer("ClickPlayer", clickStream, polyphony: 3);
-            MapWater = AddPlayer("MapWaterPlayer", BuildMapWater());
-            Train = AddPlayer("TrainPlayer", BuildTrain());
-            Build = AddPlayer("BuildPlayer", BuildConstruction());
-            War = AddPlayer("WarPlayer", BuildWar());
+            MapWater = AddPlayer("MapWaterPlayer", mapWaterStream);
+            Train = AddPlayer("TrainPlayer", trainStream);
+            Build = AddPlayer("BuildPlayer", buildStream);
+            War = AddPlayer("WarPlayer", warStream);
         }
         catch (Exception ex)
         {
@@ -144,7 +153,7 @@ public partial class ShellAudio : Node
         if (outdoor && (!Ambient.Playing || Ambient.StreamPaused))
         {
             Ambient.StreamPaused = false;
-            if (!Ambient.Playing) Ambient.Play();
+            if (!Ambient.Playing) TryPlay(Ambient);
         }
         if (!changed && !instant) return;
         _fadeTween?.Kill();
@@ -164,7 +173,7 @@ public partial class ShellAudio : Node
         if (Unavailable || MapWater?.Stream == null || onMap == _onMap) return;
         _onMap = onMap;
         ApplyVolume();
-        if (onMap) MapWater.Play();
+        if (onMap) TryPlay(MapWater);
         else MapWater.Stop();
     }
 
@@ -197,6 +206,11 @@ public partial class ShellAudio : Node
     private void PlayOneShot(AudioStreamPlayer player)
     {
         if (Unavailable || Volume == 0 || player?.Stream == null) return;
+        TryPlay(player);
+    }
+
+    private void TryPlay(AudioStreamPlayer player)
+    {
         try { player.Play(); }
         catch (Exception ex)
         {
