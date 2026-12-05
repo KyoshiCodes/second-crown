@@ -69,10 +69,22 @@ public partial class ShellApp : Control
             AddChild(new ShellCheck(this, ShellApi.Normalize(url)));
             return;
         }
-        if (Session.HasToken) _ = Resume();
-        else if (NeedsWelcome(Session, source)) ShowWelcome();
-        else ShowLogin();
+        switch (StartScreen(Session, source))
+        {
+            case Start.Resume: _ = Resume(); break;
+            case Start.Welcome: ShowWelcome(); break;
+            default: ShowLogin(); break;
+        }
     }
+
+    /// <summary>What a launch opens first.</summary>
+    public enum Start { Resume, Welcome, Login }
+
+    /// <summary>A saved token (pasted, guest or Discord: all are saved the same way by <see cref="SignedIn"/>) is
+    /// checked with GET /me and, if the server still accepts it, opens the menu without the sign-in form. Otherwise a
+    /// first run shows the welcome screen and everyone else gets sign-in.</summary>
+    public static Start StartScreen(ShellSession session, string source) =>
+        session.HasToken ? Start.Resume : NeedsWelcome(session, source) ? Start.Welcome : Start.Login;
 
     /// <summary>First run: no saved server, no token, and no launch flag or SC_SHELL_SERVER picked one.</summary>
     public static bool NeedsWelcome(ShellSession session, string source) =>
@@ -171,7 +183,9 @@ public partial class ShellApp : Control
         return login;
     }
 
-    /// <summary>Called by the login screen once the server accepted a token (from /me, /guest or /auth/discord/desktop).</summary>
+    /// <summary>Called by the login screen once the server accepted a token (from /me, /guest or /auth/discord/desktop).
+    /// Every route saves the token, account and server to the session file the same way, so the next launch resumes
+    /// a Discord sign-in exactly like a pasted token (<see cref="StartScreen"/>). Sign out clears it again.</summary>
     public void SignedIn(string token, ApiResult reply, string fallbackKind, string route = null)
     {
         var account = reply.Body;

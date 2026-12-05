@@ -14,7 +14,7 @@ namespace SecondCrownShell;
 /// PC is untouched. Walks the real screens against the real server:
 ///   first-run welcome (shown only with no saved server; Local / Live / Custom, bad custom address, readable in both styles, choice saved) ·
 ///   login (day + night) · friendly error titles (bad address, can't reach, token not accepted, Discord unavailable or bad code, timeout) · server address setting (resolve order, Local / Live presets) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
-///   saved-token sign-in · Home resource cards with role lines, living icons and a confirmed-change glow (card Refresh waits for the server) · Home's Your hold card
+///   saved-token sign-in · a Discord sign-in saved and reused on launch · "Live (Oracle)" on the top bar · the EST clock (readable, ticking each second) · Home resource cards with role lines, living icons and a confirmed-change glow (card Refresh waits for the server) · Home's Your hold card
 ///   (Refresh hold waits for GET /hold/summary; no save, a real saved hold, outage, both styles, hidden when signed out) · Inventory item
 ///   cards with living icons (one Refresh reads stores and vault; each card waits for its own confirmed source) · Research desk (Refresh research waits for the confirmed read) and typed research cards with living icons (book, scroll, lens…): card Start · early claim refused ·
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
@@ -196,6 +196,9 @@ public partial class ShellCheck : Node
         shell = resumed;
         Expect(_app.Session.AccountId == id && _app.Api.Token == token, "saved token resolves to the same confirmed account");
         await WaitForIdle(shell);
+        shell = await DiscordPersistence(id, token);
+        if (shell == null || _app.Screen != shell) return;
+        await LiveBadge();
 
         // ---- Home
         r = await shell.Refresh();
@@ -261,6 +264,7 @@ public partial class ShellCheck : Node
         ExpectReadable(shell, "NewClientBanner", "New client banner on Home (Day)", inset: 4f);
         ExpectNewClientBanner(shell, "Home, after confirmed replies");
         ExpectReadable(shell, "ServerBadge", "server badge (Day)", inset: 4f);
+        ExpectReadable(shell, "EstClock", "EST clock (Day)", inset: 4f);
         ExpectReadableResources(shell, "Day");
         ExpectReadableButtons(shell, "Home (Day)");
         await ExpectIconCadence(ServerView.StoreNames.Select(s => shell.FindChild("ResourceIcon_" + s, recursive: true, owned: false) as Control).ToArray(),
@@ -271,6 +275,8 @@ public partial class ShellCheck : Node
         ExpectReadable(shell, "ServerLink", "multiplayer status line (Snowy night)", inset: 4f);
         ExpectReadable(shell, "NewClientBanner", "New client banner on Home (Snowy night)", inset: 4f);
         ExpectReadable(shell, "ServerBadge", "server badge (Snowy night)", inset: 4f);
+        ExpectReadable(shell, "EstClock", "EST clock (Snowy night)", inset: 4f);
+        await EstClockTicks(shell);
         ExpectReadableResources(shell, "Snowy night");
         ExpectReadableButtons(shell, "Home (Snowy night)");
         await ExpectIconCadence(ServerView.StoreNames.Select(s => shell.FindChild("ResourceIcon_" + s, recursive: true, owned: false) as Control).ToArray(),
@@ -473,6 +479,8 @@ public partial class ShellCheck : Node
         Expect(_app.Screen is LoginScreen && !_app.Session.HasToken && _app.Api.Token == "" &&
             !savedSession.HasToken && savedSession.AccountId == "" && savedSession.BaseUrl == _url &&
             savedSession.Night, "confirmed log out clears the saved account and keeps server and style preferences");
+        Expect(ShellApp.StartScreen(savedSession, ShellServer.Resolve(null, null, savedSession.SavedUrl).Source) == ShellApp.Start.Login,
+            "after sign out the next launch opens sign-in instead of reusing a token");
         Expect(_app.Screen is LoginScreen loggedOut && loggedOut.FindChild("HoldPresence", recursive: true, owned: false) == null &&
             loggedOut.FindChild("HoldCheck", recursive: true, owned: false) == null &&
             again.HoldPresence.Line(_app.Session.HasToken) == HoldPresenceView.SignedOut,
@@ -3079,6 +3087,87 @@ public partial class ShellCheck : Node
         return 0.2126f * Lin(c.R) + 0.7152f * Lin(c.G) + 0.0722f * Lin(c.B);
     }
 
+    /// <summary>
+    /// A Discord sign-in is saved like any other: the one-time-code route hands its token to <see cref="ShellApp.SignedIn"/>,
+    /// which writes it to the session file, and the next launch resumes it with GET /me instead of showing sign-in. The
+    /// Discord reply is a local fixture (a loopback server has no Discord keys) carrying the real guest token, so the
+    /// resume below is a real GET /me. Returns the resumed menu, or null.
+    /// </summary>
+    private async Task<AppShell> DiscordPersistence(string id, string token)
+    {
+        var reply = new ApiResult(ApiOutcome.Ok, 200, new JsonObject { ["id"] = id, ["name"] = _app.Session.Name, ["kind"] = "discord" }, "")
+        {
+            ServerDateMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+        };
+        _app.SignedIn(token, reply, "discord", "POST " + ShellApi.DiscordDesktopPath);
+        if (_app.Screen is AppShell viaDiscord) await WaitForIdle(viaDiscord);
+        var saved = ShellSession.Load(_app.Session.FilePath);
+        var start = ShellApp.StartScreen(saved, ShellServer.Resolve(null, null, saved.SavedUrl).Source);
+        Expect(saved.Token == token && saved.Kind == "discord" && saved.AccountId == id && saved.BaseUrl == _url &&
+            start == ShellApp.Start.Resume,
+            "a Discord sign-in saves its token like a pasted one, so the next launch resumes instead of showing sign-in");
+        int before = _app.Api.RequestsStarted;
+        await _app.Resume();
+        Expect(_app.Screen is AppShell && _app.Api.Token == token && _app.Session.AccountId == id &&
+            _app.Api.RequestsStarted > before,
+            "the saved Discord token is reused on launch: GET /me confirms it and the menu opens");
+        if (_app.Screen is not AppShell resumed) return null;
+        await WaitForIdle(resumed);
+        return resumed;
+    }
+
+    /// <summary>The top bar names the live server "Live (Oracle)", never its raw address (that stays in the tooltip and
+    /// Settings). Builds a hidden second menu with the live address in the session but the API still on the loopback
+    /// server, so nothing is sent to the live server; the throwaway menu is freed and the address restored.</summary>
+    private async Task LiveBadge()
+    {
+        string real = _app.Session.BaseUrl;
+        _app.Session.BaseUrl = ShellServer.LiveUrl;
+        var live = GD.Load<PackedScene>("res://scenes/shell.tscn").Instantiate<AppShell>();
+        live.App = _app;
+        live.Visible = false;
+        AddChild(live);
+        try
+        {
+            // Not the active screen, so its startup read is dropped on arrival (AppShell checks App.Screen): no waiting.
+            await Frames();
+            var label = live.FindChild("ServerBadgeLabel", recursive: true, owned: false) as Label;
+            var badge = live.FindChild("ServerBadge", recursive: true, owned: false) as Control;
+            Expect(label?.Text == "Live (Oracle)" && !label.Text.Contains("129.153.17.72", StringComparison.Ordinal) &&
+                badge?.TooltipText.Contains(ShellServer.LiveUrl, StringComparison.Ordinal) == true &&
+                _app.Api.BaseUrl == _url,
+                $"the live server shows as 'Live (Oracle)' on the top bar, with the address in the tooltip ({label?.Text})");
+        }
+        finally
+        {
+            RemoveChild(live);
+            live.QueueFree();
+            _app.Session.BaseUrl = real;
+        }
+    }
+
+    /// <summary>The top-bar EST clock: present, formatted as fixed UTC−5, and ticking once per wall-clock second.</summary>
+    private async Task EstClockTicks(AppShell shell)
+    {
+        Expect(EstClock.Format(new DateTimeOffset(2026, 7, 1, 17, 4, 9, TimeSpan.Zero)) == "12:04:09 EST" &&
+            EstClock.Format(new DateTimeOffset(2026, 1, 1, 3, 0, 0, TimeSpan.Zero)) == "22:00:00 EST",
+            "EST clock converts to a fixed UTC−5 in summer and across midnight");
+        if (shell.FindChild("EstClock", recursive: true, owned: false) is not EstClock { Visible: true } clock || !clock.IsVisibleInTree())
+        {
+            Expect(false, "the top bar shows the EST clock");
+            return;
+        }
+        string first = clock.Text;
+        int ticks = clock.Ticks;
+        ulong from = Time.GetTicksMsec();
+        while (clock.Ticks < ticks + 2 && Time.GetTicksMsec() - from < 4000) await Frames(1);
+        var estNow = DateTimeOffset.UtcNow.ToOffset(EstClock.Offset).TimeOfDay;
+        bool close = clock.Text.Length == 12 && TimeSpan.TryParseExact(clock.Text[..8], @"hh\:mm\:ss", null, out var shown) &&
+            Math.Abs(((estNow - shown).TotalSeconds % 86400 + 86400 + 43200) % 86400 - 43200) < 3;
+        Expect(first.EndsWith(" EST", StringComparison.Ordinal) && clock.Text != first && clock.Ticks >= ticks + 2 && close,
+            $"the top bar shows the EST clock and it updates every second ({first} → {clock.Text})");
+    }
+
     private async Task WaitForIdle(AppShell shell)
     {
         while (shell.Busy) await Frames(1);
@@ -3116,6 +3205,10 @@ public partial class ShellCheck : Node
             welcome.FindChild("WelcomeContinue", recursive: true, owned: false) is Button { Disabled: false } &&
             welcome.FindChild("WelcomeIntro", recursive: true, owned: false) is Control { Visible: true },
             "welcome screen explains the shell and starts on Live (recommended)");
+        Expect(welcome.FindChild("WelcomeHint", recursive: true, owned: false) is Label { Text: var liveHint, TooltipText: var liveTip } &&
+            liveHint.StartsWith("Live (Oracle)", StringComparison.Ordinal) &&
+            !liveHint.Contains("129.153.17.72", StringComparison.Ordinal) && liveTip == ShellServer.LiveUrl,
+            "welcome names the live server 'Live (Oracle)', with the address only in the tooltip");
         await Shot("welcome_day");
         ExpectReadable(welcome, "WelcomeCard", "welcome (Day)");
         ExpectReadableButtons(welcome, "welcome (Day)");

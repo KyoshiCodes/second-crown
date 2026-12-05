@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-05 — Discord sign-in persistence, EST clock, Live (Oracle) labels (Godot shell)
+
+- **Discord persistence.** Confirmed and made explicit: the one-time-code route (`POST /auth/discord/desktop`) hands its token to `ShellApp.SignedIn`, which saves it to `user://shell_session.json` exactly like a pasted or guest token. New `ShellApp.StartScreen` / `ShellApp.Start` names the launch decision (saved token → resume with `GET /me` and open the menu; first run → welcome; otherwise sign-in). **Sign out** still clears the token and returns to sign-in.
+- **EST clock.** New `EstClock.cs` chip (`EstClock` / `EstClockLabel`) in the top bar between the stores and the style button: **HH:mm:ss EST**, fixed UTC−5 (no daylight-saving switch), from this PC's clock, rewritten once per second. Contrast `9.4:1` Day / `10.4:1` Snowy night.
+- **Server labels.** The welcome screen's Live hint now reads **Live (Oracle) · Recommended…** without the raw IP; the address moved to the hint's tooltip. A custom address that is the live server also reads **Live (Oracle) server**. The top-bar badge already read **Live (Oracle)** (address in its tooltip); Settings still shows the full address.
+- **Self-check.** `ShellCheck` adds: a Discord sign-in is saved and reused on launch (real `GET /me`), sign out leads to sign-in on next launch, the welcome Live hint and top-bar badge read **Live (Oracle)** without the IP (hidden throwaway menu; nothing sent to the live server), and the EST clock converts correctly, is readable in both styles and ticks every second. `dotnet build` (0 warnings, 0 errors), `SHELL CHECK ok 1136/1136` on port 8799 (0 server errors). `packages/*`, `server/`, `godot/buildings/`, `godot/core/` untouched.
+
 ## 2026-12-04 — Core hold state polish (Godot shell)
 
 - **Friendly errors & wording.** `ShellApi.cs` now returns short, friendly messages (*Could not read your hold right now…*) for `RouteKind.HoldSummary` `3xx`/`5xx`/unexpected replies without raw `/hold/summary` or HTTP status codes. `AppShell.RefreshHold` avoids duplicating *"Could not read your hold"* in the status bar and distinguishes retained hold vs retained empty/unavailable status. `HoldSummaryView.SavedLine` drops the duplicate confirmation clock (already in `HoldSummaryConfirmed`), and `HomePanel.UpdateHold` distinguishes *Showing the last confirmed hold* vs *Keeping the last confirmed status*.

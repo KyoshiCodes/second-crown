@@ -744,6 +744,8 @@ On the very first start (no saved server address, no saved token, no `--server` 
   client shows it; pick a server, then sign in with Discord, a game token, or as a guest; you can change it in Settings.
 - **Server**: **Live** (selected, *Recommended*, the shared playtest), **Local** (*Start it first with node server/index.mjs*)
   and **Custom** (shows an address field, `WelcomeCustomUrl`). Clicking the active choice keeps it pressed (`AllowUnpress = false`), and the line under the buttons explains the current choice.
+  With Live selected it reads **Live (Oracle) · Recommended…** without the raw IP; the full address is in that line's tooltip
+  (and in the Live button's tooltip).
 - **Continue to sign in** (`WelcomeContinue`) saves the address (`ShellApp.ChooseServer`) and opens sign-in on it. The
   sign-in hint then says *chosen on the welcome screen*. A bad custom address shows **Check the server address** and
   saves nothing.
@@ -765,13 +767,23 @@ The server has no `/api/auth` route. The shell has three ways in:
 Errors have a short title and one line saying what to do next. See [Error messages](#error-messages).
 
 A saved token is checked with `GET /me` at startup. If the server refuses it, the shell clears the saved token
-and shows sign-in. Starting on a different address (launch flag, `SC_SHELL_SERVER`) opens sign-in for that
+and shows sign-in. Every way in (pasted token, **Play as guest**, **Sign in with Discord**) is saved the same way by
+`ShellApp.SignedIn`, so after a Discord sign-in the next launch goes straight to the menu (`ShellApp.StartScreen` →
+`Start.Resume`; the sign-in card shows *Checking your saved sign-in…* only while `GET /me` runs). Starting on a different address (launch flag, `SC_SHELL_SERVER`) opens sign-in for that
 address. See [Choosing the server](#choosing-the-server).
 
 The token is the identity. Every API call sends it as a Bearer header, and no body names an account.
 `user://shell_session.json` holds the server address, token, account name and id, and the Day/Night choice.
 **Sign out** in the top bar or Settings opens the same confirmation. **Stay signed in** is focused by default.
 Confirming clears the saved account and token and leaves the server address and style available next time.
+
+## Top-bar clock
+
+`EstClock.cs` (`EstClock` chip, `EstClockLabel`) sits in the top bar between the store chips and the style button. It shows
+the current time as **HH:mm:ss EST** — a fixed UTC−5, with no daylight-saving switch, so in summer it is one hour behind
+New York wall time but never shows EDT under an EST label. It reads this PC's clock (not the server), rewrites the label
+once per second, and uses the theme's `Chip` / `HudValue` styles: `9.4:1` contrast in Day, `10.4:1` in Snowy night. Hover
+for *Current time in EST (UTC−5)*.
 
 ## Error messages
 
@@ -965,7 +977,11 @@ dotnet build godot/shell/SecondCrownShell.csproj
 It starts with the [welcome screen](#first-run-welcome): that it shows only with no saved server, token, flag or
 `SC_SHELL_SERVER`; that saving only the style keeps it; Live is preselected and stays pressed when clicked again (`AllowUnpress = false`); Local explains how to start the server; a bad
 custom address shows **Check the server address** and saves nothing; the card and error box read well in both Day and Snowy night;
-and **Continue to sign in** saves the server and opens sign-in on it without a request. It checks the friendly
+and **Continue to sign in** saves the server and opens sign-in on it without a request; the Live hint reads **Live (Oracle)**
+with the address only in its tooltip. After the guest sign-in it checks that a Discord sign-in is saved like a pasted
+token and reused on launch (a real `GET /me`), that the top-bar badge reads **Live (Oracle)** for the live address (a
+hidden throwaway menu; nothing is sent to the live server), and that the **EST clock** converts to UTC−5, reads well in
+both styles and ticks every second; after sign out it checks the next launch opens sign-in. It checks the friendly
 [error titles](#error-messages) for a bad address, a dead local server, a wrong token, a wrong Discord code (Discord not
 set up, or a bad code), loopback `501` / `400` / `404` Discord replies, a `5xx`, and a server that never answers (8 s
 timeout). In Settings it opens the panel from the top-bar gear, checks the guest's Discord row, previews Live and a bad

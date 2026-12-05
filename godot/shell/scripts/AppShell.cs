@@ -217,6 +217,7 @@ public partial class AppShell : Control
             chips.AddChild(chip);
         }
         row.AddChild(_storeChipRow);
+        row.AddChild(new EstClock { Name = "EstClock" });
 
         _mode = ShellTheme.Btn("", () => App.ToggleMode(), tooltip: "Switch between the Day and Snowy night styles");
         _mode.SizeFlagsVertical = SizeFlags.ShrinkCenter;
