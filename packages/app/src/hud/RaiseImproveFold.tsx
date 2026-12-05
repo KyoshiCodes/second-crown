@@ -23,6 +23,7 @@ import { SavingPip } from "./SavingPip";
 import { hasWarehouseBlocker, projectPartialCost } from "./blockerAccents";
 import { BlockerPip } from "./BlockerPip";
 import "../kingdom-flow.css";
+import "./kingdom-build-picked.css";
 
 /** One row in the works-in-progress strip: a raise or an improvement, already read from the sim. */
 export interface WorkInProgress {

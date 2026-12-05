@@ -59,10 +59,11 @@ public partial class WelcomeScreen : Control
         foreach (string line in new[]
         {
             "Your hold lives on a Second Crown server. This client shows it: stores, research, the bank, and more.",
-            "Pick the server to connect to, then sign in with Discord, a game token, or as a guest.",
+            "Pick the server to connect to before you sign in.",
             "You can change this any time in Settings.",
         })
             intro.AddChild(ShellTheme.Text(line, null, wrap: true));
+        if (App.TakeWelcomeNote() is { } firstRunNote) intro.AddChild(firstRunNote);
         col.AddChild(intro);
 
         col.AddChild(ShellTheme.Text("Server", "FieldLabel"));

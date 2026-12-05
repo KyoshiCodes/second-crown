@@ -113,6 +113,7 @@ public partial class LoginScreen : Control
         col.AddChild(or);
 
         var discordGroup = ShellTheme.Column(5);
+        if (App.TakeWelcomeNote() is { } firstRunNote) discordGroup.AddChild(firstRunNote);
         _discord = ShellTheme.Btn("Sign in with Discord", () => StartDiscord(), tooltip:
             "Opens Discord in your browser (GET /auth/discord/desktop). The page then shows a one-time code to type here.");
         _discord.Name = "LoginDiscord";

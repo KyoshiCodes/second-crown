@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-05 — Pick a building and find your hold
+
+- In the browser, pick a building in **Kingdom → Raise / Improve**. The dot beside its name pulses while you choose a plot. It stays still with reduced motion.
+- The first time you open the desktop shell, a short note points you to **Sign in with Discord** and **Home → Your hold → Refresh hold** to see your saved hold. The shell remembers that it showed the note.
+
 ## 2026-12-05 — Army card focus and the desktop crown
 
 - In the browser Army tab, press **Tab** to move between controls. The focused unit card gets a soft glow that never blocks clicks, stays readable in both themes, and stays steady when reduced motion is on.

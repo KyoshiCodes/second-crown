@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-05 — Kingdom build marker and shell first-run note
+
+- The chosen building in **Kingdom → Raise / Improve** gets a gently pulsing dot while it waits for a plot. Reduced motion keeps the dot steady.
+- A fresh Godot shell profile gets a short tip about Discord sign-in and **Home → Your hold → Refresh hold**. The shell remembers showing the tip on that device.
+
 ## 2026-12-05 — Army card focus glow and shell icon
 
 - A soft inner glow follows keyboard focus between Army unit cards (`--chrome-accent` with `currentColor` theme fallback, pointer- and selection-transparent). Reduced motion keeps it steady.

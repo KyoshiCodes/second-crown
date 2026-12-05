@@ -25,6 +25,9 @@ public sealed class ShellSession
     public string Kind { get; set; } = "";
     public bool Night { get; set; }
 
+    /// <summary>True once the first-run Discord and hold note has been shown on this device.</summary>
+    public bool WelcomeNoteSeen { get; set; }
+
     /// <summary>The top-bar clock's zone id (<see cref="ClockZones"/>); EST until the player picks one.</summary>
     public string TimeZone { get; set; } = ClockZones.DefaultId;
 
@@ -72,6 +75,7 @@ public sealed class ShellSession
             s.Name = ShellApi.Str(o, "name") ?? "";
             s.Kind = ShellApi.Str(o, "kind") ?? "";
             s.Night = o["night"] is JsonValue v && v.TryGetValue<bool>(out var n) && n;
+            s.WelcomeNoteSeen = o["welcomeNoteSeen"] is JsonValue seen && seen.TryGetValue<bool>(out var shown) && shown;
             string rawZone = ShellApi.Str(o, "timeZone");
             bool knownZone = string.IsNullOrWhiteSpace(rawZone) || ClockZones.TryGet(rawZone, out _);
             s.TimeZone = ClockZones.Get(rawZone).Id;
@@ -91,15 +95,16 @@ public sealed class ShellSession
         return s;
     }
 
-    public bool Save()
+    public bool Save(bool includeServerChoice = true)
     {
         var o = new JsonObject();
-        if (ServerChosen) o["baseUrl"] = BaseUrl;
+        if (ServerChosen && includeServerChoice) o["baseUrl"] = BaseUrl;
         o["token"] = Token;
         o["accountId"] = AccountId;
         o["name"] = Name;
         o["kind"] = Kind;
         o["night"] = Night;
+        o["welcomeNoteSeen"] = WelcomeNoteSeen;
         o["timeZone"] = TimeZone;
         o["volume"] = PlayerOptions.ClampVolume(Volume);
         o["language"] = Language;

@@ -3889,12 +3889,22 @@ public partial class ShellCheck : Node
         var fresh = new ShellSession { FilePath = "user://shell_check_welcome.json", Night = true };
         fresh.Save();
         var reread = ShellSession.Load(fresh.FilePath);
-        Expect(reread.SavedUrl == null && !reread.ServerChosen && reread.Night &&
+        Expect(reread.SavedUrl == null && !reread.ServerChosen && reread.Night && !reread.WelcomeNoteSeen &&
             ShellApp.NeedsWelcome(reread, ShellServer.Resolve(null, null, reread.SavedUrl).Source),
             "saving only the style keeps the welcome screen for the next start");
         DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(fresh.FilePath));
 
         int requests = _app.Api.RequestsStarted;
+        // A launch override can skip the server picker on a fresh profile.
+        _app.Session.ServerChosen = true;
+        var directLogin = _app.ShowLogin();
+        var directSession = ShellSession.Load(_app.Session.FilePath);
+        Expect(directLogin.FindChild("FirstRunWelcomeNote", recursive: true, owned: false) is Label { Visible: true } &&
+            directSession.WelcomeNoteSeen && !directSession.ServerChosen && _app.Api.RequestsStarted == requests,
+            "first-run sign-in shows and remembers the note without saving a launch override");
+
+        // Restore a fresh profile for the standard first-run route.
+        _app.Session.WelcomeNoteSeen = false;
         _app.Session.ServerChosen = false;
         var welcome = _app.ShowWelcome();
         await Frames();
@@ -3904,6 +3914,12 @@ public partial class ShellCheck : Node
             welcome.FindChild("WelcomeContinue", recursive: true, owned: false) is Button { Disabled: false } &&
             welcome.FindChild("WelcomeIntro", recursive: true, owned: false) is Control { Visible: true },
             "welcome screen explains the shell and starts on Live (recommended)");
+        var seen = ShellSession.Load(_app.Session.FilePath);
+        Expect(welcome.FindChild("FirstRunWelcomeNote", recursive: true, owned: false) is Label { Visible: true, Text: var welcomeTip } &&
+            welcomeTip.Contains("Sign in with Discord", StringComparison.Ordinal) &&
+            welcomeTip.Contains("Refresh hold", StringComparison.Ordinal) && seen.WelcomeNoteSeen &&
+            ShellApp.NeedsWelcome(seen, ShellServer.Resolve(null, null, seen.SavedUrl).Source) && _app.Api.RequestsStarted == requests,
+            "the first launch shows and remembers the Discord and hold note without choosing a server or sending a request");
         Expect(welcome.FindChild("WelcomeHint", recursive: true, owned: false) is Label { Text: var liveHint, TooltipText: var liveTip, MouseFilter: Control.MouseFilterEnum.Pass } &&
             liveHint.StartsWith("Live (Oracle)", StringComparison.Ordinal) &&
             !liveHint.Contains(LiveIp, StringComparison.Ordinal) && !liveTip.Contains(LiveIp, StringComparison.Ordinal) &&
@@ -3938,14 +3954,21 @@ public partial class ShellCheck : Node
         ExpectReadableButtons(welcome, "welcome (Snowy night)");
         _app.ApplyMode(ShellMode.Day);
 
+        welcome = _app.ShowWelcome();
+        Expect(welcome.FindChild("FirstRunWelcomeNote", recursive: true, owned: false) == null,
+            "reopening the welcome screen before a server is chosen skips the note once seen");
+        welcome.Pick(WelcomeScreen.Choice.Custom);
+        await Frames();
+        custom = (LineEdit)welcome.FindChild("WelcomeCustomUrl", recursive: true, owned: false);
         custom.Text = _url;
         custom.EmitSignal(LineEdit.SignalName.TextChanged, custom.Text);
         var next = welcome.Continue();
         await Frames();
         var saved = ShellSession.Load(_app.Session.FilePath);
         Expect(next != null && _app.Screen == next && _app.Session.ServerChosen && _app.Api.BaseUrl == _url &&
-            saved.ServerChosen && saved.BaseUrl == _url && !saved.HasToken &&
+            saved.ServerChosen && saved.BaseUrl == _url && !saved.HasToken && saved.WelcomeNoteSeen &&
             !ShellApp.NeedsWelcome(saved, ShellServer.Resolve(null, null, saved.SavedUrl).Source) &&
+            next.FindChild("FirstRunWelcomeNote", recursive: true, owned: false) == null &&
             next.FindChild("LoginServer", recursive: true, owned: false) is LineEdit { Text: var field } && field == _url &&
             next.FindChild("LoginServerHint", recursive: true, owned: false) is Label { Text: var hint } &&
             hint.Contains("welcome screen", StringComparison.Ordinal) && _app.Api.RequestsStarted == requests,
