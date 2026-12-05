@@ -1,13 +1,21 @@
 .sc-barracks-hourglass {
-  display: inline-block;
-  width: 10px;
-  height: 12px;
-  margin-inline-end: 5px;
-  vertical-align: -2px;
-  pointer-events: none;
-  background: currentColor;
-  clip-path: polygon(0 0, 100% 0, 100% 16%, 84% 16%, 60% 50%, 84% 84%, 100% 84%, 100% 100%, 0 100%, 0 84%, 16% 84%, 40% 50%, 16% 16%, 0 16%);
-  animation: sc-barracks-hourglass-turn 6s ease-in-out infinite;
+  display: none;
+}
+
+@supports (clip-path: polygon(0 0, 100% 0, 50% 50%)) {
+  .sc-barracks-hourglass {
+    display: inline-block;
+    width: 10px;
+    height: 12px;
+    margin-inline-end: 5px;
+    vertical-align: -2px;
+    opacity: 0.85;
+    pointer-events: none;
+    user-select: none;
+    background: currentColor;
+    clip-path: polygon(0 0, 100% 0, 100% 16%, 84% 16%, 60% 50%, 84% 84%, 100% 84%, 100% 100%, 0 100%, 0 84%, 16% 84%, 40% 50%, 16% 16%, 0 16%);
+    animation: sc-barracks-hourglass-turn 6s ease-in-out infinite;
+  }
 }
 
 @keyframes sc-barracks-hourglass-turn {

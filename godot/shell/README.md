@@ -79,8 +79,9 @@ Zip these three entries as `SecondCrownShell-windows.zip` (Option C writes it to
 and upload that where [`docs/early-access.md`](../../docs/early-access.md) links. Players unzip it anywhere and run the `.exe`.
 
 **What players see.** In File Explorer, right-click `SecondCrownShell.exe` → **Properties → Details**. The product is
-**Second Crown Shell**, the file and product versions are **0.3.0.0**, the company is **KyoshiCodes**, and the copyright
-reads **Copyright (c) 2026 KyoshiCodes**. Double-clicking the executable opens the shell window.
+**Second Crown Shell**, the file description is **Second Crown early-access desktop client**, the file and product
+versions are **0.3.0.0**, the company is **KyoshiCodes**, and the copyright reads **Copyright (c) 2026 KyoshiCodes**.
+Double-clicking the executable opens the shell window.
 
 **Which server it opens.** On a fresh PC (no saved `shell_session.json`), it opens the
 [first-run welcome](#first-run-welcome) with **Live** already selected, so testers just press

@@ -1,9 +1,9 @@
 ## 2026-12-05 — Barracks hourglass and Windows export polish
 
-- `ArmyTab` reuses the existing `listTraining` result to show one decorative hourglass beside the queue count. `hud/barracks-hourglass.css` uses a CSS transform and `prefers-reduced-motion`. The existing fold unmounts the card when it closes.
+- `ArmyTab` reuses the existing `listTraining` result to show one decorative hourglass beside the queue count. `hud/barracks-hourglass.css` uses an `@supports (clip-path: polygon(...))` guard (defaulting to `display: none;` if unsupported), `opacity: 0.85`, `pointer-events: none`, `user-select: none`, and `prefers-reduced-motion`. The existing fold unmounts the card when it closes.
 - `Windows Early Access` sets product, description, file version, product version, company and copyright in the executable. The preset omits the console wrapper, debug symbols, and the `exports/` and `build/` trees from the PCK. `SecondCrownShell.sln` is required for Godot to publish the .NET payload.
 - `export-windows.ps1` checks for the expected top-level payload, including a .NET folder with the game assembly and CLR, and compares `VersionInfo` from the built `.exe` to the preset before compressing. These checks run on the exported artifact. [Windows export steps](../godot/shell/README.md#early-access-windows-build).
-- Verified `npm test` and `npm run build -w @second-crown/app`. Built the release ZIP, confirmed the extracted executable's Windows metadata, and launched it headless from the extracted folder with a clean profile.
+- Verified `npm test` (254 server tests passed, 1 symlink test skipped; sim and app Vitest passed), `npm run build -w @second-crown/app`, `dotnet build` (`0 Warning(s)`, `0 Error(s)`), and `SHELL CHECK ok 1347/1347` on port 8785 (`0` server errors).
 
 ## 2026-12-05 — Godot shell: Map water and action cues
 

@@ -2,8 +2,8 @@
 
 ## 2026-12-05 — Barracks hourglass and Windows export polish
 
-- The browser Army tab shows a slowly turning hourglass beside the Barracks queue count when there are training orders. Reduced motion keeps the icon still.
-- The Godot Windows release identifies itself as **Second Crown Shell 0.3.0.0** by **KyoshiCodes**. The helper verifies the Windows file details and packages the executable, resource pack, and bundled .NET runtime. The shell solution file lets Godot publish the C# project from a fresh checkout.
+- The browser Army tab shows a subtle, slowly turning hourglass beside the Barracks queue count while there are training orders. It never blocks clicks, hides cleanly via `@supports` if `clip-path` cannot draw, and stays still with reduced motion.
+- The Godot Windows release identifies itself as **Second Crown Shell 0.3.0.0** (**Second Crown early-access desktop client**) by **KyoshiCodes**. The helper verifies the Windows file details and packages the executable, resource pack, and bundled .NET runtime. The shell solution file lets Godot publish the C# project from a fresh checkout (`SHELL CHECK ok 1347/1347`).
 
 ## 2026-12-05 — Browser sunset notice and more shell audio
 

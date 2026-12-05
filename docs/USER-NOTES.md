@@ -4,8 +4,8 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-05 — Barracks queue and Windows build
 
-- In the browser, open **Army → Barracks, posts & levies**. A small hourglass turns beside the Barracks queue count while there are orders in the queue. It stays still if your system uses reduced motion.
-- The Windows early-access build shows **Second Crown Shell 0.3.0.0** by **KyoshiCodes** in File Explorer under **Properties → Details**. The ZIP contains the files needed to run it together. [Windows build instructions](../godot/shell/README.md#early-access-windows-build).
+- In the browser, open **Army → Barracks, posts & levies**. A small hourglass turns beside the Barracks queue count while there are orders in the queue. It never blocks clicks, stays still if your system uses reduced motion, and hides cleanly on browsers that cannot draw it.
+- The Windows early-access build shows **Second Crown Shell 0.3.0.0** (**Second Crown early-access desktop client**) by **KyoshiCodes** in File Explorer under **Properties → Details**. The ZIP contains the files needed to run it together. [Windows build instructions](../godot/shell/README.md#early-access-windows-build).
 
 ## 2026-12-05 — Water on Map and the move to desktop
 
