@@ -68,6 +68,10 @@ public partial class AppShell : Control
     public bool HoldPresenceRefreshing { get; private set; }
     /// <summary>The shared hold presence line as shown now: the sign-in prompt when there is no login token.</summary>
     public string HoldPresenceLine => HoldPresence.Line(App.Session.HasToken);
+    /// <summary>Home's Your hold card: the last confirmed read-only GET /hold/summary.</summary>
+    public HoldSummaryView Hold { get; } = new();
+    public ApiResult LastHoldRead { get; private set; }
+    public bool HoldRefreshing { get; private set; }
     /// <summary>The Character hero summary: empty until a confirmed GET /me, refreshed only by one.</summary>
     public CharacterView Character { get; } = new();
     public ApiResult LastCharacterRead { get; private set; }
@@ -669,6 +673,39 @@ public partial class AppShell : Control
             SetStatus($"{HoldPresenceLine} · {ServerTag()}", HoldPresence.Known ? Tone.Good : Tone.Neutral);
         }
         else SetStatus("Could not check hold presence: " + r.Message + retained, Tone.Bad);
+        foreach (var p in _panels.Values) p.OnViewChanged();
+        return r;
+    }
+
+    /// <summary>Refresh hold: one read-only GET /hold/summary with the login token. Only a dated server reply moves
+    /// Home's Your hold card (a hold, no save yet, or a server without the route → "not available yet"); outages and a
+    /// 503 keep the last confirmed card. It never touches the stores, so Refresh stores stays a single research fetch.</summary>
+    public async Task<ApiResult> RefreshHold()
+    {
+        if (Busy) return null;
+        HoldRefreshing = true;
+        SetBusy(true);
+        SetStatus($"Reading your hold from {ServerTarget()}…");
+        var r = await App.Api.HoldSummary();
+        if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
+        HoldRefreshing = false;
+        SetBusy(false);
+        if (r.Outcome == ApiOutcome.SignIn)
+        {
+            App.SignOut(r.Message);
+            return r;
+        }
+        bool applied = Hold.Apply(r);
+        if (r.IsOk && !applied)
+            r = new ApiResult(ApiOutcome.Unavailable, r.Http, null, "The server reply did not confirm a hold summary.");
+        LastHoldRead = r;
+        string retained = Hold.HasView ? "\nShowing the last confirmed hold." : "";
+        if (applied)
+        {
+            Confirmed("GET /hold/summary", Hold.ConfirmedAtMs);
+            SetStatus($"Hold: {Hold.Headline(App.Session.HasToken)} · {ServerTag()}", Hold.HasHold ? Tone.Good : Tone.Neutral);
+        }
+        else SetStatus("Could not read your hold: " + r.Message + retained, Tone.Bad);
         foreach (var p in _panels.Values) p.OnViewChanged();
         return r;
     }

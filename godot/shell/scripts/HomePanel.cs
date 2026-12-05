@@ -13,6 +13,11 @@ namespace SecondCrownShell;
 /// cards are drawn only from the confirmed <see cref="ServerView"/>, so a pending, refused or failed read leaves them
 /// as they were. The delta compares the two latest confirmed store snapshots, including Research replies. A fixed
 /// <see cref="NewClientBanner"/> sits at the top of the page.
+/// Under the stores, the <b>Your hold</b> card (<c>HoldSummaryCard</c>) digests the player's own saved hold from
+/// read-only <c>GET /hold/summary</c> (<see cref="AppShell.RefreshHold"/>, <see cref="HoldSummaryView"/>): a headline
+/// with name and prestige, a resources line, a buildings line and when it was saved. <b>Refresh hold</b>
+/// (<c>HoldSummaryRefresh</c>) sends one read; nothing else does. Without a login token the card shows only
+/// "Sign in to see your hold".
 /// </summary>
 public partial class HomePanel : ShellPanel
 {
@@ -34,6 +39,8 @@ public partial class HomePanel : ShellPanel
     private readonly Dictionary<string, ResourceIcon> _icons = new();
     private readonly StoreTrend _trend = new();
     private Label _confirmed, _storesNote, _research, _account, _link;
+    private Label _holdHeadline, _holdResources, _holdBuildings, _holdNote, _holdConfirmed;
+    private Button _holdRefresh;
     private PanelContainer _linkBox;
     private ColorRect _linkDot;
     private Button _refresh;
@@ -104,6 +111,9 @@ public partial class HomePanel : ShellPanel
         foot.AddChild(_storesNote);
         page.AddChild(foot);
 
+        // ---- Your hold: the player's own saved hold, read-only GET /hold/summary
+        page.AddChild(BuildHoldCard());
+
         // ---- research and account side by side under the cards
         var cols = ShellTheme.RowBox(12);
         cols.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -123,6 +133,75 @@ public partial class HomePanel : ShellPanel
         _account = ShellTheme.Text("", "Dim", wrap: true);
         _account.Name = "HomeAccountSummary";
         account.AddChild(_account);
+    }
+
+    private Control BuildHoldCard()
+    {
+        var (card, body) = Card(null);
+        card.Name = "HoldSummaryCard";
+        card.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        card.TooltipText = "Your own hold as the web game last saved it on the server (read-only GET /hold/summary).";
+        var head = ShellTheme.RowBox(10);
+        var title = ShellTheme.Text("Your hold", "Subheading");
+        title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        head.AddChild(title);
+        _holdConfirmed = ShellTheme.Text("Not confirmed yet", "Dim");
+        _holdConfirmed.Name = "HoldSummaryConfirmed";
+        _holdConfirmed.VerticalAlignment = VerticalAlignment.Center;
+        head.AddChild(_holdConfirmed);
+        body.AddChild(head);
+        _holdHeadline = ShellTheme.Text("", "TechTitle", wrap: true);
+        _holdHeadline.Name = "HoldSummaryHeadline";
+        body.AddChild(_holdHeadline);
+        _holdResources = ShellTheme.Text("", null, wrap: true);
+        _holdResources.Name = "HoldSummaryResources";
+        body.AddChild(_holdResources);
+        _holdBuildings = ShellTheme.Text("", null, wrap: true);
+        _holdBuildings.Name = "HoldSummaryBuildings";
+        body.AddChild(_holdBuildings);
+        var foot = ShellTheme.RowBox(12);
+        _holdRefresh = ShellTheme.Btn("Refresh hold", () => _ = Shell.RefreshHold(), null,
+            "Read your saved hold from the server (read-only GET /hold/summary)");
+        _holdRefresh.Name = "HoldSummaryRefresh";
+        _holdRefresh.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        _holdRefresh.CustomMinimumSize = new Vector2(140f, 36f);
+        foot.AddChild(_holdRefresh);
+        _holdNote = ShellTheme.Text("", "Dim", wrap: true);
+        _holdNote.Name = "HoldSummaryNote";
+        _holdNote.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _holdNote.VerticalAlignment = VerticalAlignment.Center;
+        foot.AddChild(_holdNote);
+        body.AddChild(foot);
+        foreach (var l in new Control[] { title, _holdConfirmed, _holdHeadline, _holdResources, _holdBuildings, _holdNote })
+            l.MouseFilter = MouseFilterEnum.Ignore;
+        return card;
+    }
+
+    /// <summary>Draws the Your hold card from the last confirmed <see cref="HoldSummaryView"/> only.</summary>
+    private void UpdateHold()
+    {
+        var h = Shell.Hold;
+        bool signedIn = Shell.App.Session.HasToken;
+        _holdHeadline.Text = h.Headline(signedIn);
+        _holdHeadline.ThemeTypeVariation = signedIn && h.HasHold ? "TechTitle" : "Dim";
+        _holdResources.Text = signedIn ? h.ResourcesLine : "";
+        _holdResources.Visible = _holdResources.Text.Length > 0;
+        _holdBuildings.Text = signedIn ? h.BuildingsLine : "";
+        _holdBuildings.Visible = _holdBuildings.Text.Length > 0;
+        _holdConfirmed.Visible = signedIn;
+        _holdConfirmed.Text = !h.HasView ? "Not confirmed yet" : $"Server confirmed at {ShellTheme.Clock(h.ConfirmedAtMs)}";
+        _holdRefresh.Visible = signedIn;
+        _holdRefresh.Disabled = Shell.Busy;
+        _holdRefresh.Text = Shell.HoldRefreshing ? "Reading…" : "Refresh hold";
+        var last = Shell.LastHoldRead;
+        bool failed = !Shell.HoldRefreshing && last is { IsOk: false } && last.Outcome != ApiOutcome.Refused;
+        _holdNote.Text = !signedIn ? ""
+            : Shell.HoldRefreshing ? "Reading your hold from the server…"
+            : failed ? "Could not read your hold right now." + (h.HasView ? " Showing the last confirmed hold." : "")
+            : h.HasHold ? h.SavedLine
+            : "";
+        _holdNote.ThemeTypeVariation = failed ? "Bad" : "Dim";
+        _holdNote.Visible = _holdNote.Text.Length > 0;
     }
 
     private Control ResourceCard(string store)
@@ -235,6 +314,7 @@ public partial class HomePanel : ShellPanel
         _link.Text = link.Line(s.BaseUrl);
         _link.ThemeTypeVariation = link.HasReply ? "Good" : "Dim";
         _linkBox.TooltipText = $"{link.Tooltip(s.BaseUrl)}\nGuild presence: {Shell.Guild.PresenceLine}\nBoard presence: {Shell.Board.PresenceLine}\nBoard count: {Shell.Board.CountLine}\n{Shell.HoldPresenceLine}";
+        UpdateHold();
         _account.Text = $"{s.Name}\n{(s.Kind.Length > 0 ? s.Kind : "account")} · {s.AccountId}\n{ShellServer.Label(s.BaseUrl)} · Server: {s.BaseUrl}";
     }
 

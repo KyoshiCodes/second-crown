@@ -267,6 +267,41 @@ now…* / *Could not check hold presence: …* message without raw route or HTTP
 that it is showing the last confirmed hold presence. The line uses the inset's `Dim` / default / `Good` (others here)
 colours, so it sits inside the `BoardPresenceInset` contrast check (`9.4:1` Day, `10.4:1` Snowy night).
 
+## Your hold summary
+
+**Home** has a **Your hold** card (`HoldSummaryCard`) under the stores. It shows your own hold as the web game last
+saved it on the server. Text comes from `HoldSummaryView.cs`; the labels are `HoldSummaryHeadline`,
+`HoldSummaryResources`, `HoldSummaryBuildings`, `HoldSummaryNote` and `HoldSummaryConfirmed`, and the button is
+**Refresh hold** (`HoldSummaryRefresh`).
+
+- **Route.** No existing route gave a short hold digest (`GET /save` returns the whole save, and the board only has
+  counts), so the server gained the smallest read-only one: `GET /hold/summary` with the login token
+  (`Authorization: Bearer`). `server/holdsummary.mjs` reads the token account's save file (`DATA/saves/<id>.json`,
+  written by the web game's `PUT /save`) and returns only fields the save already has. It never runs `packages/sim`,
+  applies no offline progress and writes nothing, so the numbers are the hold **as last saved**, not a live projection.
+  `401` without a valid token.
+- **Reply.** `{ "hold": null }` when the account has no save yet, else
+  `{ "hold": { "name", "tick", "prestige", "savedAt", "resources": { "food": "1250.7", … }, "buildings": { "total", "building", "types": [ { "type", "count" } ] } } }`.
+  `name` is the save's settlement name (or `null`), `prestige` is `flags.prestige_level`, `savedAt` is when the server
+  accepted the save. Resources keep the save's number strings, Food / Wood / Stone / Gold / Mana first. Buildings count
+  only your own realm's buildings; `building` counts the ones whose `completesAtTick` is after the save's tick, and
+  `types` lists at most 20 types, most common first. An unreadable save file answers `503 { "error" }`.
+- **When it reads.** Only **Refresh hold** sends `GET /hold/summary`. Opening Home, **Refresh stores** and the footer
+  Refresh never send it, and a hold read never changes the store cards.
+
+| State | What the card shows |
+| --- | --- |
+| no login token (signed out) | **Sign in to see your hold** (and the sign-in screen has no hold card at all) |
+| before any confirmed read | **Hold not loaded yet. Press Refresh hold to read your saved hold.** |
+| `{ "hold": null }` | **No saved hold yet. Play the web game once and your hold appears here.** |
+| a saved hold | **Ashford · Prestige 2** (or **Your hold · Prestige N** without a name), then **Food 1,250 · Wood 80 · Stone 45 · Gold 310**, **3 buildings (1 under construction) · 2 Farm, 1 Lumber camp**, and *Saved by the web game 2026-12-04 18:20 · server confirmed at HH:MM:SS…* |
+| no `hold` key, an unreadable amount or count, or a server answering `404` / a web page | **Hold summary not available from this server yet.** |
+| outage, timeout, `401`→ sign-in, `5xx` (including `503`) | the last confirmed card stays, with *Could not read your hold right now. Showing the last confirmed hold.* in red |
+
+The card moves only after a dated server reply (HTTP `Date`). Amounts show as whole numbers with separators; very large
+ones show short (`3e21`). The card uses the normal `Card` panel and `Dim` / default / `TechTitle` text, and the
+self-check measures it at `7.6:1` (Day) and `8.3:1` (Snowy night).
+
 ## New client banner
 
 `NewClientBanner.cs` is a fixed `Chip` inset shown under the title on the sign-in card and at the top of **Home**:
@@ -424,6 +459,7 @@ the token decides the account, so no request body names one.
 | `GET /me` | read-only account check + optional `guild` summary | Sign-in, saved sign-in, Refresh on **Character, Combat, Skills, Guild, Quests, Events, Map, Settings**, and the **Guild presence** line | answers JSON (`401` without a token; includes `guild` when `guild.json` is loaded) |
 | `POST /api/research/fetch` | read-only stores + research | **Home** (Refresh stores), **Research** (Refresh research), **Inventory** (stores half) | answers JSON (`401` with an invalid token; `{ wire: 1, status: "Ok", … }`) |
 | `GET /guild` | read-only guild roster for the token's account | **Guild** (**Load roster**): **Guild roster** list | new 2026-12-04 (`{ guild: null }` or `{ guild: { name, members } }`; `401` without a token; `503` if `guild.json` is not loaded) |
+| `GET /hold/summary` | read-only digest of your own saved hold (resources, buildings, prestige, name); reads the save file only | **Home** (**Refresh hold**): **Your hold** card | new 2026-12-04 (`{ hold: null }` or `{ hold: { … } }`; `401` without a token; `503` if the save cannot be read) |
 | `GET /hold/presence` | read-only count of other signed-in players looking at the shared hold (memory only, 60 s window) | **Map** (**Who's here**): **shared hold presence** line + Home tooltip | new 2026-12-04 (`{ others, windowSeconds }`; `401` without a token) |
 | `GET /board` | read-only standings board (top 50) | **Map** (**Check board**): **Board presence** + **Board count** | answers JSON with `{ board: [...] }` (checked 2026-12-04; no token needed, the shell sends it anyway) |
 | `GET /auction` | read-only practice ledger | **Bank** (Refresh ledger), **Inventory** (vault half) | answers JSON (`401` without a token; `403` for guest accounts, by design) |
@@ -802,6 +838,8 @@ in **Multiplayer readiness**.
   cards or in the footer sends the login Bearer token on read-only `POST /api/research/fetch`. The cards keep
   their amounts, changes and last confirmation time while the request runs or if it fails. Home shows a pending message beside the button, the footer shows the request outcome, and
   Home explains when the account has no server stores yet. `/api/guild/fetch` can mark defender notices as read.
+  Under the stores, the **Your hold** card shows your saved hold (name, prestige, resources, buildings) from
+  read-only `GET /hold/summary`; press **Refresh hold** to read it. See [Your hold summary](#your-hold-summary).
 - **Research** opens with a **Research desk**: **Last confirmed at**, how many of the six techs are complete, the
   active tech, and a green **Refresh research** button (the footer button reads the same). Both send the login Bearer
   token on read-only `POST /api/research/fetch`. The desk shows **Refreshing research…** in a separate inset.
@@ -937,7 +975,11 @@ in** to check that it signs out, saves the new server and opens sign-in on it.
 The windowed check captures every background in both styles after the scene fade settles. It checks panel, multiplayer-chip, and server-badge contrast
 of at least 7:1, enabled button labels of at least 4.5:1, and the motion redraw cap. It also checks preset toggles, shorthand preview, loopback HTML / 302 / plain-text / 502 / board `401` and dated HTML error handling, wrong-token and
 connection errors, guest and saved-token sign-in, and that the multiplayer status line updates only on confirmed replies (staying unchanged while pending or refused). For Home it checks pending reads, confirmed Stone gains and
-spending, rim clearing when Home is hidden, equal-timestamp replies, and a footer refresh outage. It measures the
+spending, rim clearing when Home is hidden, equal-timestamp replies, and a footer refresh outage. For the **Your hold**
+card it checks that it is unread until **Refresh hold**, that one press sends one `GET /hold/summary` and keeps the card
+while pending, **No saved hold yet** for the fresh guest, the real summary after a disposable loopback `PUT /save`
+(name, prestige, resources, buildings), outage retention, contrast in Day and Snowy night, odd replies, and that after
+sign-out the card is gone and the view gives **Sign in to see your hold**. It measures the
 card, balance inset and icon contrast and the icon redraw cap in both styles.
 For Inventory it checks that the shared Gold balance waits through both requests, then updates even if the guest
 vault is refused. It checks confirmation times, pending and incomplete feedback, the confirmed Gold rim highlight,

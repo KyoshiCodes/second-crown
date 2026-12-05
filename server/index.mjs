@@ -20,6 +20,7 @@ import { createTextFileStore, monotonicClock } from "./guildstore.mjs";
 import { createPlayerStores } from "./playerstores.mjs";
 import { createResearchService } from "./research.mjs";
 import { createHoldPresence, HOLD_PRESENCE_WINDOW_MS } from "./holdpresence.mjs";
+import { holdSummaryFromSave, HoldSummaryError } from "./holdsummary.mjs";
 import { CLIENT_NOTICE } from "./clientnotice.mjs";
 import { createDesktopLogins, desktopCodePage, DESKTOP_BUSY, DESKTOP_START_EXPIRED } from "./desktoplogin.mjs";
 
@@ -463,6 +464,23 @@ const server = http.createServer(guardRoute(async (req, res) => {
     if (!u) return json(res, 401, { error: "unauthorized" });
     const { others } = holdViewers.see(u.id);
     return json(res, 200, { others, windowSeconds: HOLD_PRESENCE_WINDOW_MS / 1000 }, { "Cache-Control": "no-store" });
+  }
+
+  if (req.method === "GET" && url.pathname === "/hold/summary") {
+    // Read-only digest of the token account's own saved hold (holdsummary.mjs): { hold: null } before any save, else
+    // { hold: { name, tick, prestige, savedAt, resources, buildings: { total, building, types } } }. Reads the save
+    // file only: never runs the sim, applies no offline progress and writes nothing.
+    const u = userFromToken(bearer(req));
+    if (!u) return json(res, 401, { error: "unauthorized" });
+    const file = path.join(SAVES, `${u.id}.json`);
+    if (!fs.existsSync(file)) return json(res, 200, { hold: null }, { "Cache-Control": "no-store" });
+    try {
+      const savedAt = Number.isFinite(u.saveAt) ? u.saveAt : fs.statSync(file).mtimeMs;
+      return json(res, 200, { hold: holdSummaryFromSave(fs.readFileSync(file, "utf8"), savedAt) }, { "Cache-Control": "no-store" });
+    } catch (e) {
+      if (e instanceof HoldSummaryError) return json(res, 503, { error: e.message });
+      throw e;
+    }
   }
 
   if (req.method === "GET" && url.pathname === "/guild") {

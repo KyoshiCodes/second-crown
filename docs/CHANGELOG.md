@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-04 — Core hold state: Your hold card on Home (Godot shell + read-only server route)
+
+- **Server.** New read-only `GET /hold/summary` (`server/index.mjs`, logic in new `server/holdsummary.mjs`). With the login token it reads the account's own save file and answers `{ hold: null }` (no save yet) or `{ hold: { name, tick, prestige, savedAt, resources, buildings: { total, building, types } } }`. Only fields the save already has; no sim, no offline progress, nothing written. `401` without a token, `503` for an unreadable save. Tests: new `server/holdsummary.test.mjs`.
+- **Shell.** New `HoldSummaryView.cs`; `ShellApi.HoldSummary()`, `AppShell.RefreshHold()` / `Hold` / `LastHoldRead` / `HoldRefreshing`; Home's **Your hold** card (`HoldSummaryCard`, **Refresh hold** `HoldSummaryRefresh`) shows name and prestige, resources, buildings and saved time. Signed out: **Sign in to see your hold**. Only a dated reply moves the card; outages keep it with a red note.
+- **Self-check.** `ShellCheck.HoldSummary` covers unread → one read → **No saved hold yet** → real summary after a disposable loopback `PUT /save` → outage retention → contrast in Day (`7.6:1`) and Snowy night (`8.3:1`) → odd replies; after sign-out the card is gone and the view gives the sign-in prompt. `SHELL CHECK ok 1126/1126`.
+- **Docs.** `godot/shell/README.md` (*Your hold summary*, endpoint table, Home, Self-check), `docs/obsidian/08 Godot prototype.md`.
+
 ## 2026-12-04 — Early-access packaging & download page polish (Godot shell + docs)
 
 - **Packaging instructions & script.** `godot/shell/export-windows.ps1` now verifies all three required outputs (`SecondCrownShell.exe`, `SecondCrownShell.pck`, `data_SecondCrownShell_windows_x86_64`) before zipping. `godot/shell/README.md` adds `New-Item -ItemType Directory -Force godot/shell/build/windows` to Option B, notes `$env:GODOT` in Option C, clarifies default **Live** (`http://129.153.17.72:8787`) welcome behavior vs `-- --server=live` / `SC_SHELL_SERVER`, and formats the pre-upload checks as a 4-step checklist.

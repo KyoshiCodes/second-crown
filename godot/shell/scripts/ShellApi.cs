@@ -25,8 +25,9 @@ public sealed record ApiResult(ApiOutcome Outcome, int Http, JsonObject Body, st
 }
 
 /// <summary>How a route answers: account routes (/me, /guest), wire routes (/api/*), the practice ledger (/auction),
-/// the public standings board (/board), the read-only guild roster (/guild) or shared hold presence (/hold/presence).</summary>
-internal enum RouteKind { Account, Wire, Ledger, Board, Roster, HoldPresence }
+/// the public standings board (/board), the read-only guild roster (/guild), shared hold presence (/hold/presence) or
+/// the player's own hold summary (/hold/summary).</summary>
+internal enum RouteKind { Account, Wire, Ledger, Board, Roster, HoldPresence, HoldSummary }
 
 /// <summary>
 /// The shell's only network code. It speaks the routes the Node server (server/index.mjs) already has:
@@ -39,6 +40,7 @@ internal enum RouteKind { Account, Wire, Ledger, Board, Roster, HoldPresence }
 ///   GET  /board   (Bearer)  → { board: [ { id, name, prestige, wins, … } ] }   the standings board, read-only
 ///   GET  /guild   (Bearer)  → { guild: null | { name, members: [ { id, name, rank, online } ] } }   the guild roster, read-only
 ///   GET  /hold/presence (Bearer) → { others, windowSeconds }   other signed-in players looking at the shared hold now
+///   GET  /hold/summary  (Bearer) → { hold: null | { name, tick, prestige, savedAt, resources, buildings } }   your saved hold, read-only
 /// Every API call carries the login token as <c>Authorization: Bearer</c>; the token decides identity, so no body
 /// names an account. No request carries a time: server replies stamp their own.
 /// Calls never throw. The request runs off the main thread; a caller's <c>await</c> resumes on Godot's main thread.
@@ -116,6 +118,13 @@ public sealed class ShellApi : IDisposable
     /// Refused with the server's <c>Date</c>, so <see cref="HoldPresenceView"/> can say it is not available yet.</summary>
     public Task<ApiResult> HoldPresence() => Send(HttpMethod.Get, "/hold/presence", null, Token, RouteKind.HoldPresence);
 
+    /// <summary>GET /hold/summary with the login token: a digest of the token account's own saved hold (resources,
+    /// buildings, prestige, name), read from the save the web game last sent. Read-only; the server runs no sim and
+    /// writes nothing. A 404 or a web page (a server without the route) comes back Refused with the server's
+    /// <c>Date</c>, so <see cref="HoldSummaryView"/> can say it is not available yet. A 503 (unreadable save) is
+    /// Unavailable and keeps the last confirmed card.</summary>
+    public Task<ApiResult> HoldSummary() => Send(HttpMethod.Get, "/hold/summary", null, Token, RouteKind.HoldSummary);
+
     /// <summary>POSTs <c>{ "wire": 1, …extra }</c> to a guild / raid / research route with the login token.</summary>
     public Task<ApiResult> Call(string path, JsonObject extra = null)
     {
@@ -165,9 +174,12 @@ public sealed class ShellApi : IDisposable
                 ? ShellErrors.TokenRejected(server)
                 : $"Your sign-in has expired on {target}. Sign in again to carry on.") { Problem = ApiProblem.TokenRejected };
 
-        if (kind is RouteKind.Board or RouteKind.Roster or RouteKind.HoldPresence)
+        if (kind is RouteKind.Board or RouteKind.Roster or RouteKind.HoldPresence or RouteKind.HoldSummary)
         {
-            string what = kind switch { RouteKind.Board => "board data", RouteKind.Roster => "a guild roster", _ => "hold presence" };
+            string what = kind switch
+            {
+                RouteKind.Board => "board data", RouteKind.Roster => "a guild roster", RouteKind.HoldSummary => "a hold summary", _ => "hold presence",
+            };
             if (status == 200 && json != null) return new ApiResult(ApiOutcome.Ok, status, json, "") { ServerDateMs = date };
             if (status == 404 || (status == 200 && LooksLikePage(text)))
                 return new ApiResult(ApiOutcome.Refused, status, null, $"{targetCap} does not share {what} yet.") { ServerDateMs = date };

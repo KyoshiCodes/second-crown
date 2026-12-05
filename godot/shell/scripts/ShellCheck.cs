@@ -14,7 +14,8 @@ namespace SecondCrownShell;
 /// PC is untouched. Walks the real screens against the real server:
 ///   first-run welcome (shown only with no saved server; Local / Live / Custom, bad custom address, readable in both styles, choice saved) ·
 ///   login (day + night) · friendly error titles (bad address, can't reach, token not accepted, Discord unavailable or bad code, timeout) · server address setting (resolve order, Local / Live presets) · wrong token → "Wrong token" · dead address → "Server unavailable" · guest sign-in ·
-///   saved-token sign-in · Home resource cards with role lines, living icons and a confirmed-change glow (card Refresh waits for the server) · Inventory item
+///   saved-token sign-in · Home resource cards with role lines, living icons and a confirmed-change glow (card Refresh waits for the server) · Home's Your hold card
+///   (Refresh hold waits for GET /hold/summary; no save, a real saved hold, outage, both styles, hidden when signed out) · Inventory item
 ///   cards with living icons (one Refresh reads stores and vault; each card waits for its own confirmed source) · Research desk (Refresh research waits for the confirmed read) and typed research cards with living icons (book, scroll, lens…): card Start · early claim refused ·
 ///   card Claim (each waits for the server before its card changes) · Bank ledger read
 ///   (guest refusal and fixture replies through the confirmation gate; typed ledger cards with living ledger icons) · Combat zone cards and sword/shield/banner fight cards with living icons (Select sends nothing;
@@ -303,6 +304,7 @@ public partial class ShellCheck : Node
         Expect(shell.Link.Confirmed == linkCount && linkLine?.Text == linkBefore && shell.Link.ConfirmedAtMs == homeAt,
             "an unavailable Refresh leaves the multiplayer line unchanged");
 
+        await HoldSummary(shell);
         await Inventory(shell);
 
         // ---- Research
@@ -475,11 +477,139 @@ public partial class ShellCheck : Node
             loggedOut.FindChild("HoldCheck", recursive: true, owned: false) == null &&
             again.HoldPresence.Line(_app.Session.HasToken) == HoldPresenceView.SignedOut,
             "signed out: the shared hold presence line is hidden and the view gives the sign-in prompt");
+        Expect(_app.Screen is LoginScreen loggedOutHold && loggedOutHold.FindChild("HoldSummaryCard", recursive: true, owned: false) == null &&
+            loggedOutHold.FindChild("HoldSummaryRefresh", recursive: true, owned: false) == null &&
+            again.Hold.Headline(_app.Session.HasToken) == HoldSummaryView.SignedOut,
+            "signed out: the Your hold summary is hidden and the view gives 'Sign in to see your hold'");
 
         await SwitchServer(token);
 
         string bankToken = OS.GetEnvironment("SECOND_CROWN_SHELL_TEST_BANK_TOKEN");
         if (!string.IsNullOrWhiteSpace(bankToken)) await SignedInBank(bankToken);
+    }
+
+    /// <summary>
+    /// Home's Your hold card against the real server: unread until Refresh hold, one read-only GET /hold/summary per
+    /// press, "No saved hold yet" for the fresh guest, then the real summary after a disposable loopback save
+    /// (PUT /save), an outage that keeps the last confirmed card, contrast in Day and Snowy night, and the view's
+    /// parsing of odd replies. Leaves the style on Snowy night.
+    /// </summary>
+    private async Task HoldSummary(AppShell shell)
+    {
+        Click(shell, "Navhome");
+        await Frames();
+        Label L(string name) => shell.FindChild(name, recursive: true, owned: false) as Label;
+        Button HoldButton() => shell.FindChild("HoldSummaryRefresh", recursive: true, owned: false) as Button;
+        var card = shell.FindChild("HoldSummaryCard", recursive: true, owned: false) as Control;
+        var headline = L("HoldSummaryHeadline");
+        Expect(_app.Session.HasToken && card != null && card.IsVisibleInTree() && headline != null &&
+            !shell.Hold.HasView && shell.LastHoldRead == null && headline.Text == HoldSummaryView.NotChecked &&
+            L("HoldSummaryResources") is { Visible: false } && L("HoldSummaryBuildings") is { Visible: false } &&
+            HoldButton() is { Visible: true, Disabled: false, Text: "Refresh hold" },
+            "signed in: Home shows the Your hold card, unread until Refresh hold");
+        if (card == null || headline == null) return;
+
+        long storesAt = shell.View.ConfirmedAtMs;
+        int requests = _app.Api.RequestsStarted;
+        Click(shell, "HoldSummaryRefresh");
+        Expect(shell.HoldRefreshing && _app.Api.RequestsStarted == requests + 1 && headline.Text == HoldSummaryView.NotChecked &&
+            HoldButton() is { Disabled: true, Text: "Reading…" },
+            "Refresh hold sends one read and keeps the card until the server replies");
+        await WaitForIdle(shell);
+        Expect(shell.LastHoldRead is { IsOk: true, ServerDateMs: > 0 } && shell.Hold.Known && !shell.Hold.HasHold &&
+            headline.Text == HoldSummaryView.NoHold && _app.Api.RequestsStarted == requests + 1 &&
+            shell.View.ConfirmedAtMs == storesAt && shell.Link.Route == "GET /hold/summary",
+            $"a confirmed GET /hold/summary for a guest with no save says '{HoldSummaryView.NoHold}' and leaves the stores alone");
+
+        // A disposable hold for the loopback guest, saved the way the web game saves (PUT /save).
+        var fixture = new JsonObject
+        {
+            ["meta"] = new JsonObject { ["version"] = 1, ["seed"] = 7, ["tick"] = 120, ["lastRealTime"] = 0, ["playTimeMs"] = 12000 },
+            ["resources"] = new JsonObject { ["gold"] = "310", ["food"] = "1250.7", ["wood"] = "80", ["stone"] = "45" },
+            ["buildings"] = new JsonArray
+            {
+                new JsonObject { ["id"] = "b1", ["typeId"] = "farm", ["realmId"] = "player", ["x"] = 1, ["y"] = 1, ["level"] = 1, ["completesAtTick"] = null },
+                new JsonObject { ["id"] = "b2", ["typeId"] = "farm", ["realmId"] = "player", ["x"] = 2, ["y"] = 1, ["level"] = 1, ["completesAtTick"] = 50 },
+                new JsonObject { ["id"] = "b3", ["typeId"] = "lumber_camp", ["realmId"] = "player", ["x"] = 3, ["y"] = 1, ["level"] = 1, ["completesAtTick"] = 200 },
+            },
+            ["units"] = new JsonArray(), ["citizens"] = new JsonArray(), ["realms"] = new JsonArray(), ["characters"] = new JsonArray(),
+            ["opinions"] = new JsonArray(), ["wars"] = new JsonArray(), ["factions"] = new JsonArray(), ["inputLog"] = new JsonArray(),
+            ["unlocks"] = new JsonArray(),
+            ["flags"] = new JsonObject { ["prestige_level"] = 1, ["settlement_name"] = "Shellcheck Hold" },
+            ["board"] = new JsonObject(),
+        };
+        using (var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) })
+        using (var put = new HttpRequestMessage(HttpMethod.Put, _url + "/save"))
+        {
+            put.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _app.Api.Token);
+            put.Content = new StringContent(fixture.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
+            using var saved = await client.SendAsync(put);
+            Expect(saved.IsSuccessStatusCode, $"the disposable loopback hold was saved on Node (HTTP {(int)saved.StatusCode})");
+        }
+        Expect(headline.Text == HoldSummaryView.NoHold, "a new save on the server leaves the card alone until Refresh hold");
+        Click(shell, "HoldSummaryRefresh");
+        await WaitForIdle(shell);
+        Expect(shell.Hold.HasHold && headline.Text == "Shellcheck Hold · Prestige 1" && headline.ThemeTypeVariation == "TechTitle" &&
+            L("HoldSummaryResources") is { Visible: true, Text: "Food 1,250 · Wood 80 · Stone 45 · Gold 310" } &&
+            L("HoldSummaryBuildings") is { Visible: true, Text: "3 buildings (1 under construction) · 2 Farm, 1 Lumber camp" } &&
+            L("HoldSummaryNote") is { Visible: true } note && note.Text.StartsWith("Saved by the web game ", StringComparison.Ordinal) &&
+            L("HoldSummaryConfirmed")?.Text.StartsWith("Server confirmed at ", StringComparison.Ordinal) == true &&
+            shell.View.ConfirmedAtMs == storesAt,
+            $"the confirmed hold summary shows name, prestige, resources and buildings ({headline.Text})");
+
+        string[] kept = { headline.Text, L("HoldSummaryResources").Text, L("HoldSummaryBuildings").Text };
+        _app.Api.SetBase("http://127.0.0.1:9");
+        var down = await shell.RefreshHold();
+        _app.Api.SetBase(_url);
+        Expect(down?.Outcome == ApiOutcome.Unavailable && shell.Hold.HasHold &&
+            kept.SequenceEqual(new[] { headline.Text, L("HoldSummaryResources").Text, L("HoldSummaryBuildings").Text }) &&
+            L("HoldSummaryNote") is { Visible: true } downNote && downNote.ThemeTypeVariation == "Bad" &&
+            downNote.Text.Contains("Showing the last confirmed hold", StringComparison.Ordinal) &&
+            HoldButton() is { Disabled: false, Text: "Refresh hold" },
+            "an outage keeps the last confirmed hold and says why");
+
+        // Readable in both styles: scroll the card into view, measure, then scroll back to the top.
+        ScrollContainer scroll = null;
+        for (Node n = card.GetParent(); n != null && scroll == null; n = n.GetParent()) scroll = n as ScrollContainer;
+        scroll?.EnsureControlVisible(card);
+        _app.ApplyMode(ShellMode.Day);
+        await Shot("home_hold_day");
+        ExpectReadable(shell, "HoldSummaryCard", "Your hold card (Day)");
+        ExpectReadableButtons(shell, "Your hold (Day)");
+        _app.ApplyMode(ShellMode.Night);
+        await Shot("home_hold_night");
+        ExpectReadable(shell, "HoldSummaryCard", "Your hold card (Snowy night)");
+        ExpectReadableButtons(shell, "Your hold (Snowy night)");
+        if (scroll != null) scroll.ScrollVertical = 0;
+        await Frames();
+
+        var hv = new HoldSummaryView();
+        ApiResult Reply(long at, JsonObject body, ApiOutcome outcome = ApiOutcome.Ok, int http = 200) =>
+            new(outcome, http, body, "") { ServerDateMs = at };
+        JsonObject Hold(JsonNode resources, JsonNode types = null, long total = 1, long building = 0) => new()
+        {
+            ["hold"] = new JsonObject
+            {
+                ["name"] = null, ["prestige"] = 0, ["tick"] = 5, ["savedAt"] = 0, ["resources"] = resources,
+                ["buildings"] = new JsonObject { ["total"] = total, ["building"] = building, ["types"] = types ?? new JsonArray() },
+            },
+        };
+        long now = shell.Hold.ConfirmedAtMs;
+        Expect(hv.Headline(false) == HoldSummaryView.SignedOut && hv.Headline(true) == HoldSummaryView.NotChecked &&
+            !hv.Apply(Reply(0, Hold(new JsonObject()))) && !hv.Apply(Reply(now, null, ApiOutcome.Unavailable, 0)) &&
+            !hv.Apply(Reply(now, null, ApiOutcome.Unavailable, 503)) && !hv.Apply(Reply(now, null, ApiOutcome.Refused, 403)) &&
+            hv.ResourcesLine == "" && hv.BuildingsLine == "",
+            "the hold view moves only for a dated reply and gives the sign-in prompt when signed out");
+        Expect(hv.Apply(Reply(now + 1, new JsonObject { ["hold"] = null })) && hv.Headline(true) == HoldSummaryView.NoHold &&
+            hv.Headline(false) == HoldSummaryView.SignedOut &&
+            hv.Apply(Reply(now + 2, Hold(new JsonObject { ["gold"] = "3e21" }, new JsonArray(new JsonObject { ["type"] = "keep", ["count"] = 1L })))) &&
+            hv.Headline(true) == "Your hold · Prestige 0" && hv.ResourcesLine == "Gold 3e21" && hv.BuildingsLine == "1 building · 1 Keep",
+            "no save says so; a hold without a name reads 'Your hold' and very large amounts stay short");
+        Expect(hv.Apply(Reply(now + 3, new JsonObject { ["ok"] = true })) && hv.Headline(true) == HoldSummaryView.NotAvailable &&
+            hv.Apply(Reply(now + 4, Hold(new JsonObject { ["gold"] = "lots" }))) && hv.Headline(true) == HoldSummaryView.NotAvailable &&
+            hv.Apply(Reply(now + 5, Hold(new JsonObject(), total: 1, building: 2))) && hv.Headline(true) == HoldSummaryView.NotAvailable &&
+            hv.Apply(Reply(now + 6, null, ApiOutcome.Refused, 404)) && hv.Headline(true) == HoldSummaryView.NotAvailable,
+            "an unreadable hold or a server without /hold/summary falls back to not available yet");
     }
 
     /// <summary>
