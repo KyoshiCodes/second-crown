@@ -7,7 +7,7 @@ namespace SecondCrownShell;
 /// The player controls on Settings → Player controls: volume, language and window mode. Saved on this device in
 /// <see cref="ShellSession"/>; none of them touch game state or send anything.
 ///
-///   Volume      · 0–100, stored and shown only. No sound plays yet (audio is not wired).
+///   Volume      · 0–100. Scales the shell's sound (<see cref="ShellAudio"/>: ambient loop and button click); 0 is silent.
 ///   Language    · English, plus placeholders for later translations. The shell stays in English for now.
 ///   Window mode · Windowed, Fullscreen or Borderless. Applied to the Godot window at once and on every start.
 ///

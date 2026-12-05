@@ -925,17 +925,35 @@ request or changes game state.
 
 | Control | Node | What it does | Saved as |
 |---|---|---|---|
-| **Volume** | `SettingsVolume` (slider 0–100, step 1) + `SettingsVolumeValue` (e.g. **80%**) | Stores and shows the percentage. **Foundation only: no audio is wired yet**, so nothing gets louder or quieter. | `volume` (default 80, clamped to 0–100) |
+| **Volume** | `SettingsVolume` (slider 0–100, step 1) + `SettingsVolumeValue` (e.g. **80%**) | Sets the volume of the shell's [sound](#sound) at once (ambient loop and button clicks): **100%** full, **0%** silent. | `volume` (default 80, clamped to 0–100) |
 | **Language** | `SettingsLanguage` | **English**, **Spanish (soon)**, **French (soon)**. The choice is saved, but **translation is not wired yet**: the shell stays in English and the note under the card says so. | `language` (`en` / `es` / `fr`, default `en`) |
 | **Window mode** | `SettingsWindowMode` | **Windowed**, **Fullscreen** (Godot exclusive fullscreen) or **Borderless** (Godot's non-exclusive fullscreen window: fills the screen with no title bar). Switches the real window at once and is applied again at every start. | `windowMode` (`windowed` / `fullscreen` / `borderless`, default `windowed`) |
 
 An unrecognized saved language or window mode falls back to English / Windowed and shows a short warning note in **Settings → Player controls** until you pick a new one; an out-of-range volume is clamped.
-`ShellApp.SetVolume`, `SetLanguage` and `SetWindowMode` save; only `SetWindowMode` touches the window
+`ShellApp.SetVolume`, `SetLanguage` and `SetWindowMode` save; `SetVolume` also sets the sound (`ShellAudio.SetVolume`) and only `SetWindowMode` touches the window
 (`PlayerOptions.ApplyWindowMode`, skipped in headless runs).
 
 Weather stays **system-controlled**: there is no weather control here or anywhere else, and the self-check fails if a
 Settings control mentions weather. The time zone above and the Day / Snowy night style are other display choices saved
 on this device.
+
+## Sound
+
+The **audio foundation**: one ambient loop and a button click (`scripts/ShellAudio.cs`, node `Audio` under the app root).
+More music or effects can be added later, in the same node.
+
+| Sound | Player | What it is | When it plays |
+|---|---|---|---|
+| **Ambient** | `AmbientPlayer` | A 6-second seamless loop: soft wind that swells and settles, over a quiet low drone. | On outdoor scenes (welcome, sign-in, Home, Inventory, Events, Map, Skills, Combat). On indoor scenes (Research, Quests, Bank, Guild, Character, Settings) it fades out over 1.2 s and pauses; it fades back in outdoors. |
+| **Click** | `ClickPlayer` | A 50 ms soft wooden tick. | Every button press. |
+
+Both sounds are **generated in code** when the shell starts (`ShellAudio.BuildAmbient` / `BuildClick`: 16-bit mono
+22 kHz `AudioStreamWav`, about 258 KB and 2 KB in memory). There are no audio files to import or ship.
+
+**Volume.** **Settings → Volume** scales both players at once: gain = base gain × volume / 100 (base gains: ambient
+0.45, click 0.35, so both stay quiet at 100%). **0%** sets both to −80 dB (`ShellAudio.SilentDb`): nothing is heard and
+the click is skipped. The volume is saved in `user://shell_session.json`, and the shell applies it before its first
+screen, so sound always starts at the saved level. There is no music player UI beyond the slider.
 
 ## Error messages
 
@@ -1198,6 +1216,10 @@ while the shell stays in English, that a bad saved volume / language / window mo
 mode really switches the Godot window (`DisplayServer.WindowGetMode`) and is saved, and that the window returns to its
 original mode and size afterwards. It measures the card in both styles (`exports/shell_settings_controls_{day,night}.png`),
 checks that no Settings control mentions weather and that the controls leave the weather alone, and that nothing is sent.
+For **Sound** it checks that the ambient player (looping) and click player exist with small generated streams, that a
+saved volume (35%) is applied before any sound plays, that moving the Volume slider changes both players' volume, that
+the ambient plays on Home and fades out and pauses on Settings, that a button press plays the click, that at volume 0
+both are silent and a press plays nothing, that no audio errors were counted, and that nothing is sent.
 It measures the active-style controls and confirmation row in both styles and covers both Log out entry points,
 keyboard cancellation, saved-session clearing and the backdrop redraw cap. For Bank it checks the guest's 403 refusal and rejects
 fixture replies with a wrong account, missing `Date` or invalid listing. It builds five sample ledger cards (listing,

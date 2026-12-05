@@ -33,6 +33,10 @@ public partial class ShellApp : Control
     /// is no player setting.</summary>
     public WeatherLayer Weather { get; private set; }
 
+    /// <summary>The shell's sound (<see cref="ShellAudio"/>): one ambient loop outdoors and a click on button presses,
+    /// both scaled by the saved Volume.</summary>
+    public ShellAudio Audio { get; private set; }
+
     private SnowLayer _snow;
     private Control _screenHost;
 
@@ -75,6 +79,10 @@ public partial class ShellApp : Control
             GD.PushWarning($"Weather controller failed to start ({ex.Message}); continuing with Clear fallback.");
             Weather = null;
         }
+        // Sound starts at the saved volume, before the first screen (and its first scene) appears.
+        Audio = new ShellAudio { Name = "Audio" };
+        AddChild(Audio);
+        Audio.SetVolume(Session.Volume);
         _screenHost = new Control { Name = "Screen", MouseFilter = MouseFilterEnum.Ignore };
         _screenHost.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(_screenHost);
@@ -156,11 +164,13 @@ public partial class ShellApp : Control
         if (Screen is WelcomeScreen welcome) welcome.OnModeChanged();
     }
 
-    /// <summary>Switches the living background. Purely visual: it never touches the session or the server view.</summary>
+    /// <summary>Switches the living background, and fades the ambient sound in outdoors and out indoors. It never touches
+    /// the session or the server view.</summary>
     public void SetScene(BackdropScene scene, BackdropZone? zone = null)
     {
         Backdrop.ShowScene(scene, zone);
         UpdateSnow();
+        Audio?.SetOutdoor(Backdrop.Outdoor);
     }
 
     /// <summary>The shared snowfall shows on outdoor scenes at night (rain replaces it); indoor scenes show snow in
@@ -189,10 +199,12 @@ public partial class ShellApp : Control
         return saved;
     }
 
-    /// <summary>Saves the volume (0–100). Stored and shown only: no audio is wired yet. Sends nothing.</summary>
+    /// <summary>Saves the volume (0–100) and applies it at once to the ambient loop and the button click (0 is silent).
+    /// Sends nothing.</summary>
     public bool SetVolume(int volume)
     {
         Session.Volume = PlayerOptions.ClampVolume(volume);
+        Audio?.SetVolume(Session.Volume);
         return Session.Save();
     }
 

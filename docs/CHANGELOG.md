@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-05 — Sound: audio foundation (Godot shell)
+
+- **`ShellAudio.cs` (new).** Child `Audio` of `ShellApp` with `AmbientPlayer` and `ClickPlayer` (`AudioStreamPlayer`). Both streams are built in code at start (`BuildAmbient`, `BuildClick`: seeded, 16-bit mono 22 050 Hz `AudioStreamWav`, about 258 KB and 2 KB in memory; no audio files). Ambient: 6 s seamless forward loop of low-passed noise wind that swells twice per loop over a quiet 110/165 Hz drone. Click: 50 ms 1150 Hz tick with a fast decay.
+- **Outdoor / indoor.** `ShellApp.SetScene` calls `ShellAudio.SetOutdoor(Backdrop.Outdoor)`: the ambient plays and fades in (1.2 s) on outdoor scenes (Login, Hold, Combat, Skills backdrops) and fades out then pauses on indoor ones.
+- **Clicks.** Every `BaseButton` is hooked once (`SceneTree.NodeAdded` plus a walk of the tree at start) so its `Pressed` plays the click.
+- **Volume.** `ShellApp.SetVolume` now also calls `ShellAudio.SetVolume`; player dB = `LinearToDb(baseGain × volume/100 × fade)`, with 0 → −80 dB (`SilentDb`) and the click skipped. Base gains: ambient 0.45, click 0.35. `ShellApp._Ready` applies `Session.Volume` before the first screen. Settings slider tooltip and note now say Volume sets the ambient sound and clicks.
+- **Checks.** New `ShellCheck.Sound` (13 checks): players exist, ambient loops, small generated streams, saved volume applied before first sound, slider changes both players, ambient on Home / faded and paused on Settings, button press clicks, volume 0 silent, `ShellAudio.Failures == 0`, no requests. `dotnet build` clean (0 warnings, 0 errors), `SHELL CHECK ok 1326/1326` on port 8787 (0 server errors); `packages/*`, `server/`, `godot/buildings/` and `godot/core/` untouched.
+
 ## 2026-12-05 — Player controls & stronger weather polish (Godot shell)
 
 - **Invalid-value fallbacks & tooltips.** Added `ShellSession.LanguageFallback` and `ShellSession.WindowModeFallback` (`ShellSession.cs`, cleared by `ShellApp.SetLanguage` / `SetWindowMode`) so unrecognized saved `language` or `windowMode` values fall back to English / Windowed and show short `"Warn"` notes in **Settings → Player controls** (`SettingsPanel.cs`). Enabled `MouseFilter.Pass` on `SettingsVolumeValue` so its `"Volume N%"` tooltip appears on hover, and aligned `SettingsWindowMode` tooltip punctuation.

@@ -11,7 +11,7 @@ namespace SecondCrownShell;
 /// (<see cref="ShellApp.SwitchServer"/>), because a login token belongs to one server. Opening Settings sends nothing.
 /// The Style card marks the local selection on its button. Its account status displays only
 /// <see cref="SettingsView.ConfirmedAtMs"/>. Pending and failed reads are explained separately.
-/// A Player controls card holds Volume (0–100, stored only: no audio yet), Language (English plus "(soon)" placeholders;
+/// A Player controls card holds Volume (0–100: the ambient loop and button clicks; 0 is silent), Language (English plus "(soon)" placeholders;
 /// the shell stays in English) and Window mode (Windowed / Fullscreen / Borderless, applied at once). All three are
 /// saved on this device (<see cref="PlayerOptions"/>). There is no weather control: weather is system-driven.
 /// A Clock card picks the top-bar clock's time zone (saved on this device, default EST; server time stays EST).
@@ -142,7 +142,7 @@ public partial class SettingsPanel : ShellPanel
     }
 
     /// <summary>The Player controls card: volume, language and window mode. Saved on this device; sends nothing.
-    /// Volume and language are foundations (no audio or translations yet); window mode switches the window at once.</summary>
+    /// Volume sets the sound at once; language is a foundation (no translations yet); window mode switches the window at once.</summary>
     private void BuildControls(Container page)
     {
         var (card, body) = Card("Player controls");
@@ -170,7 +170,7 @@ public partial class SettingsPanel : ShellPanel
             CustomMinimumSize = new Vector2(300f, 36f),
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
             FocusMode = FocusModeEnum.All,
-            TooltipText = "Master volume. Saved now; sound arrives in a later update.",
+            TooltipText = "Master volume for the ambient sound and button clicks. 0 is silent.",
         };
         _volume.ValueChanged += v =>
         {
@@ -241,7 +241,7 @@ public partial class SettingsPanel : ShellPanel
         {
             _languageNote.ThemeTypeVariation = "Dim";
             _languageNote.Text = language.Ready
-                ? "Volume and language are saved on this device. Sound and translations are not wired yet."
+                ? "Volume and language are saved on this device. Volume sets the ambient sound and button clicks; translations are not wired yet."
                 : $"{language.Name.Replace(" (soon)", "")} is saved for later. The shell stays in English until translations arrive.";
         }
         int window = PlayerOptions.WindowIndex(s.WindowMode);

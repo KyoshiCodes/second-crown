@@ -31,7 +31,8 @@ namespace SecondCrownShell;
 /// A local Discord test token in SECOND_CROWN_SHELL_TEST_BANK_TOKEN also checks confirmed reads and outage retention.
 /// It also checks contrast on every living background in both styles and measures decorative redraws, and that the
 /// system-driven weather layer exists, steps through Clear / Clouds / Rain / Snow on Home in both styles without error,
-/// sends nothing, and has no player toggle.
+/// sends nothing, and has no player toggle. The sound (one ambient loop outdoors, a click on button presses) exists,
+/// starts at the saved volume, follows the Volume slider, is silent at 0 and fades out indoors.
 /// It reports test stores (POST /api/guild/stores) to the loopback server so a start can be paid.
 /// Screenshots go to godot/shell/exports/shell_*.png. Prints "SHELL CHECK ok n/n" and quits (exit 1 on any failure).
 /// </summary>
@@ -456,6 +457,7 @@ public partial class ShellCheck : Node
         await Backgrounds(shell);
         await Weather(shell);
         await PlayerControls(shell);
+        await Sound(shell);
 
         _app.Api.Token = "not-a-real-token";
         var rejected = await shell.Refresh();
@@ -3304,6 +3306,104 @@ public partial class ShellCheck : Node
     }
 
     /// <summary>
+    /// The audio foundation (<see cref="ShellAudio"/>): an ambient player and a click player exist with their generated
+    /// streams (the ambient loops), the saved volume is applied before the first sound, the Volume slider changes both
+    /// players' volume, 0 silences both, any button press plays the click, the ambient plays outdoors and fades out
+    /// indoors, and nothing failed. Restores the volume afterwards and sends nothing.
+    /// </summary>
+    private async Task Sound(AppShell shell)
+    {
+        var audio = _app.Audio;
+        var ambient = audio?.Ambient;
+        var click = audio?.Click;
+        Expect(audio != null && _app.GetNodeOrNull<ShellAudio>("Audio") == audio &&
+            ambient is { Stream: AudioStreamWav { LoopMode: AudioStreamWav.LoopModeEnum.Forward } } && ambient.IsInsideTree() &&
+            click is { Stream: AudioStreamWav { LoopMode: AudioStreamWav.LoopModeEnum.Disabled } } && click.IsInsideTree(),
+            "an ambient player (looping) and a click player exist");
+        if (audio == null || ambient == null || click == null) return;
+        int ambientBytes = ((AudioStreamWav)ambient.Stream).Data.Length, clickBytes = ((AudioStreamWav)click.Stream).Data.Length;
+        Expect(ambientBytes <= 400_000 && clickBytes <= 10_000,
+            $"the sounds are small and built in code (ambient {ambientBytes / 1024} KB in memory, click {clickBytes} bytes; no audio files)");
+        int requests = _app.Api.RequestsStarted;
+        int failures = audio.Failures;
+        int volumeBefore = _app.Session.Volume;
+        string file = _app.Session.FilePath;
+
+        // The saved volume is what the sound starts at: the shell applies it before its first screen.
+        Expect(audio.Volume == _app.Session.Volume, $"the sound runs at the saved volume ({audio.Volume}%)");
+        _app.SetVolume(35);
+        var fresh = new ShellAudio { Name = "AudioProbe" };
+        AddChild(fresh);
+        fresh.SetVolume(ShellSession.Load(file).Volume);
+        Expect(fresh.Volume == 35 && Mathf.IsEqualApprox(fresh.Click.VolumeDb, ShellAudio.ToDb(ShellAudio.Gain(ShellAudio.ClickGain, 35))) &&
+            !fresh.Ambient.Playing && !fresh.Click.Playing,
+            "a shell opening with a saved volume of 35% sets its players to 35% before any sound plays");
+        RemoveChild(fresh);
+        fresh.QueueFree();
+
+        // Home is outdoors: the ambient plays and fades in.
+        shell.Open("home");
+        ulong from = Time.GetTicksMsec();
+        while (audio.Fade < 1f && Time.GetTicksMsec() - from < 4000) await Frames(1);
+        Expect(audio.Outdoor && ambient.Playing && !ambient.StreamPaused && audio.Fade >= 0.999f,
+            "the ambient loop plays on Home (outdoors)");
+
+        // The slider drives both players.
+        shell.Open("settings");
+        await Frames();
+        var slider = shell.FindChild("SettingsVolume", recursive: true, owned: false) as HSlider;
+        Expect(slider != null, "Settings has the Volume slider");
+        if (slider == null) return;
+        slider.Value = 100;
+        await Frames();
+        float clickFull = click.VolumeDb;
+        slider.Value = 40;
+        await Frames();
+        float clickMid = click.VolumeDb;
+        Expect(audio.Volume == 40 && clickMid < clickFull && !ShellAudio.IsSilent(click) &&
+            Mathf.IsEqualApprox(clickFull, ShellAudio.ToDb(ShellAudio.ClickGain)) &&
+            Mathf.IsEqualApprox(clickMid, ShellAudio.ToDb(ShellAudio.Gain(ShellAudio.ClickGain, 40))),
+            $"moving the Volume slider changes the sound volume (click {clickFull:0.0} dB at 100% → {clickMid:0.0} dB at 40%)");
+
+        // Settings is indoors: the ambient fades out and pauses.
+        from = Time.GetTicksMsec();
+        while (audio.Fade > 0f && Time.GetTicksMsec() - from < 4000) await Frames(1);
+        await Frames();
+        Expect(!audio.Outdoor && audio.Fade <= 0f && ShellAudio.IsSilent(ambient) && ambient.StreamPaused,
+            "the ambient fades out and pauses on Settings (indoors)");
+
+        // Any button press plays the click.
+        shell.Open("home");
+        from = Time.GetTicksMsec();
+        while (audio.Fade < 1f && Time.GetTicksMsec() - from < 4000) await Frames(1);
+        float ambientMid = ambient.VolumeDb;
+        Expect(Mathf.IsEqualApprox(ambientMid, ShellAudio.ToDb(ShellAudio.Gain(ShellAudio.AmbientGain, 40))) && !ShellAudio.IsSilent(ambient),
+            $"the ambient follows the slider too ({ambientMid:0.0} dB at 40%)");
+        var nav = shell.FindChild("Navhome", recursive: true, owned: false) as Button;
+        int clicks = audio.Clicks;
+        nav?.EmitSignal(BaseButton.SignalName.Pressed);
+        await Frames();
+        Expect(nav != null && audio.Clicks == clicks + 1 && click.Playing, "pressing a button plays the click");
+
+        // Volume 0: both players silent, and a press makes no sound.
+        _app.SetVolume(0);
+        await Frames();
+        click.Stop();
+        clicks = audio.Clicks;
+        nav?.EmitSignal(BaseButton.SignalName.Pressed);
+        await Frames();
+        Expect(audio.Volume == 0 && ShellAudio.IsSilent(ambient) && ShellAudio.IsSilent(click) &&
+            audio.Clicks == clicks + 1 && !click.Playing,
+            $"at volume 0 the sounds are silent (ambient {ambient.VolumeDb:0} dB, click {click.VolumeDb:0} dB; a press plays nothing)");
+
+        _app.SetVolume(volumeBefore);
+        await Frames();
+        Expect(audio.Volume == volumeBefore && audio.Failures == failures && audio.Failures == 0,
+            $"the sound reports no errors, and the volume is back to {volumeBefore}%");
+        Expect(_app.Api.RequestsStarted == requests, "the sound sends no request");
+    }
+
+    /// <summary>
     /// Settings → Player controls: Volume (0–100, stored only), Language (English plus placeholders, saved; the shell stays
     /// English) and Window mode (switches the real window and is saved). All three read back from the session file,
     /// send nothing, leave the weather alone, and stay readable in both styles. Restores the window afterwards.
@@ -3368,7 +3468,7 @@ public partial class ShellCheck : Node
         await Frames();
         Expect(_app.Session.Language == "en" && ShellSession.Load(file).Language == "en" &&
             languageNote.Text.Contains("not wired yet", StringComparison.Ordinal),
-            "picking English saves it and notes that sound and translations are not wired yet");
+            "picking English saves it and notes that translations are not wired yet");
         _app.SetLanguage(languageBefore);
 
         // The session file rejects nonsense: unknown language and window mode fall back, volume clamps.

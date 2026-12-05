@@ -31,7 +31,7 @@ public sealed class ShellSession
     /// <summary>True when <see cref="Load"/> saw an unrecognized non-blank <c>timeZone</c> and fell back to EST.</summary>
     public bool TimeZoneFallback { get; set; }
 
-    /// <summary>Volume 0–100 (<see cref="PlayerOptions"/>). Stored and shown only: no audio plays yet.</summary>
+    /// <summary>Volume 0–100 (<see cref="PlayerOptions"/>). Applied to <see cref="ShellAudio"/> at start and on every change.</summary>
     public int Volume { get; set; } = PlayerOptions.DefaultVolume;
 
     /// <summary>The chosen language id. Placeholders are saved, but the shell stays in English for now.</summary>
