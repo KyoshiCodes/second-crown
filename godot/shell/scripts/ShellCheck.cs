@@ -3377,8 +3377,24 @@ public partial class ShellCheck : Node
             f?.StoreString("{\"volume\": 250, \"language\": \"xx\", \"windowMode\": \"huge\"}");
         var probe = ShellSession.Load(probePath);
         DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(probePath));
-        Expect(probe.Volume == 100 && probe.Language == "en" && probe.WindowMode == PlayerOptions.Windowed,
-            "a bad saved volume, language or window mode is read back as 100%, English and Windowed");
+        Expect(probe.Volume == 100 && probe.Language == "en" && probe.LanguageFallback &&
+            probe.WindowMode == PlayerOptions.Windowed && probe.WindowModeFallback,
+            "a bad saved volume, language or window mode is read back as 100%, English and Windowed with fallback flags");
+        _app.Session.LanguageFallback = true;
+        _app.Session.WindowModeFallback = true;
+        shell.Open("settings");
+        await Frames();
+        Expect(languageNote.ThemeTypeVariation == "Warn" && languageNote.Text.Contains("fell back to English", StringComparison.Ordinal) &&
+            windowNote.ThemeTypeVariation == "Warn" && windowNote.Text.Contains("fell back to Windowed", StringComparison.Ordinal),
+            "invalid saved language and window mode show short fallback warnings in Settings");
+        language.Select(0);
+        language.EmitSignal(OptionButton.SignalName.ItemSelected, 0);
+        window.Select(0);
+        window.EmitSignal(OptionButton.SignalName.ItemSelected, 0);
+        await Frames();
+        Expect(!_app.Session.LanguageFallback && !_app.Session.WindowModeFallback &&
+            languageNote.ThemeTypeVariation == "Dim" && windowNote.ThemeTypeVariation == "Dim",
+            "picking a language and window mode clears the fallback warnings");
 
         // Window mode: each choice switches the real Godot window and is saved; then the window is restored.
         bool hasWindow = DisplayServer.GetName() != "headless";

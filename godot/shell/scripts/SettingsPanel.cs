@@ -182,6 +182,7 @@ public partial class SettingsPanel : ShellPanel
         _volumeValue.Name = "SettingsVolumeValue";
         _volumeValue.CustomMinimumSize = new Vector2(56f, 0f);
         _volumeValue.VerticalAlignment = VerticalAlignment.Center;
+        _volumeValue.MouseFilter = MouseFilterEnum.Pass;
         volumeRow.AddChild(_volumeValue);
 
         var languageRow = Row("Language");
@@ -204,7 +205,7 @@ public partial class SettingsPanel : ShellPanel
         {
             Name = "SettingsWindowMode",
             CustomMinimumSize = new Vector2(300f, 36f),
-            TooltipText = "Windowed, Fullscreen or Borderless. Changes at once.",
+            TooltipText = "Windowed, Fullscreen, or Borderless. Changes at once.",
         };
         foreach (var w in PlayerOptions.WindowModes) _window.AddItem(w.Name);
         _window.ItemSelected += i =>
@@ -231,13 +232,31 @@ public partial class SettingsPanel : ShellPanel
         _volumeValue.TooltipText = $"Volume {_volumeValue.Text}";
         _language.Select(PlayerOptions.LanguageIndex(s.Language));
         var language = PlayerOptions.GetLanguage(s.Language);
-        _languageNote.Text = language.Ready
-            ? "Volume and language are saved on this device. Sound and translations are not wired yet."
-            : $"{language.Name.Replace(" (soon)", "")} is saved for later. The shell stays in English until translations arrive.";
+        if (s.LanguageFallback)
+        {
+            _languageNote.ThemeTypeVariation = "Warn";
+            _languageNote.Text = "Your saved language wasn't recognized, so the shell fell back to English. Pick a language above to save a new one.";
+        }
+        else
+        {
+            _languageNote.ThemeTypeVariation = "Dim";
+            _languageNote.Text = language.Ready
+                ? "Volume and language are saved on this device. Sound and translations are not wired yet."
+                : $"{language.Name.Replace(" (soon)", "")} is saved for later. The shell stays in English until translations arrive.";
+        }
         int window = PlayerOptions.WindowIndex(s.WindowMode);
         _window.Select(window);
         _window.TooltipText = PlayerOptions.WindowModes[window].Tooltip;
-        _windowNote.Text = $"Window mode: {PlayerOptions.WindowModes[window].Name}. Saved on this device and used the next time you start.";
+        if (s.WindowModeFallback)
+        {
+            _windowNote.ThemeTypeVariation = "Warn";
+            _windowNote.Text = "Your saved window mode wasn't recognized, so the shell fell back to Windowed. Pick a window mode above to save a new one.";
+        }
+        else
+        {
+            _windowNote.ThemeTypeVariation = "Dim";
+            _windowNote.Text = $"Window mode: {PlayerOptions.WindowModes[window].Name}. Saved on this device and used the next time you start.";
+        }
     }
 
     /// <summary>The Clock card: which time zone the top-bar clock shows. Display only: saved on this device, sends

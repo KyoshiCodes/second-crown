@@ -929,7 +929,7 @@ request or changes game state.
 | **Language** | `SettingsLanguage` | **English**, **Spanish (soon)**, **French (soon)**. The choice is saved, but **translation is not wired yet**: the shell stays in English and the note under the card says so. | `language` (`en` / `es` / `fr`, default `en`) |
 | **Window mode** | `SettingsWindowMode` | **Windowed**, **Fullscreen** (Godot exclusive fullscreen) or **Borderless** (Godot's non-exclusive fullscreen window: fills the screen with no title bar). Switches the real window at once and is applied again at every start. | `windowMode` (`windowed` / `fullscreen` / `borderless`, default `windowed`) |
 
-An unknown saved language or window mode falls back to English / Windowed, and an out-of-range volume is clamped.
+An unrecognized saved language or window mode falls back to English / Windowed and shows a short warning note in **Settings → Player controls** until you pick a new one; an out-of-range volume is clamped.
 `ShellApp.SetVolume`, `SetLanguage` and `SetWindowMode` save; only `SetWindowMode` touches the window
 (`PlayerOptions.ApplyWindowMode`, skipped in headless runs).
 

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-05 — Player controls & stronger weather polish (Godot shell)
+
+- **Invalid-value fallbacks & tooltips.** Added `ShellSession.LanguageFallback` and `ShellSession.WindowModeFallback` (`ShellSession.cs`, cleared by `ShellApp.SetLanguage` / `SetWindowMode`) so unrecognized saved `language` or `windowMode` values fall back to English / Windowed and show short `"Warn"` notes in **Settings → Player controls** (`SettingsPanel.cs`). Enabled `MouseFilter.Pass` on `SettingsVolumeValue` so its `"Volume N%"` tooltip appears on hover, and aligned `SettingsWindowMode` tooltip punctuation.
+- **Checks.** Extended `ShellCheck.PlayerControls` to verify `LanguageFallback` / `WindowModeFallback` flags and `"Warn"` notes in Settings. `dotnet build` (0 warnings, 0 errors) and `SHELL CHECK ok 1313/1313` on port 8785 (0 server errors) passed; `packages/*`, `server/`, `godot/buildings/`, and `godot/core/` untouched.
+
 ## 2026-12-05 — Player controls and stronger weather (Godot shell)
 
 - **Player controls (`PlayerOptions.cs`, `SettingsPanel.BuildControls`).** New **Settings → Player controls** card: **Volume** `HSlider` 0–100 with a percentage label, **Language** `OptionButton` (English, Spanish (soon), French (soon)) and **Window mode** `OptionButton` (Windowed / Fullscreen / Borderless). `ShellSession` saves `volume` (clamped, default 80), `language` (default `en`) and `windowMode` (default `windowed`), with safe fallbacks for unknown values. `ShellApp.SetVolume` / `SetLanguage` / `SetWindowMode`; window mode calls `DisplayServer.WindowSetMode` and is re-applied at start. Volume and language are foundations: no audio or translation is wired; the shell stays in English. `ShellTheme` styles `HSlider` (gold fill, gold focus ring).

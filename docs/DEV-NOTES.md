@@ -1,3 +1,8 @@
+## 2026-12-05 — Godot shell: player controls & stronger weather polish
+
+- **Invalid-value fallbacks & hover.** Added `LanguageFallback` and `WindowModeFallback` in `ShellSession.cs` (in-memory only, cleared by `ShellApp.SetLanguage` / `SetWindowMode`) so unrecognized non-blank `language` or `windowMode` entries fall back to English / Windowed and display `"Warn"` notes in `SettingsPanel.UpdateControlsCard`. Set `MouseFilter.Pass` on `SettingsVolumeValue` for its hover tooltip.
+- **Check.** Extended `ShellCheck.PlayerControls` to verify fallback flags and Settings `"Warn"` notes. `dotnet build` (0 warnings, 0 errors) and `SHELL CHECK ok 1313/1313` on port 8785 (0 server errors) passed.
+
 ## 2026-12-05 — Godot shell: player controls and stronger weather
 
 - **Controls.** `PlayerOptions.cs` is the catalog (languages with a `Ready` flag, window modes, clamp/index helpers, `GodotMode`, `CurrentWindowMode`, `ApplyWindowMode`). Mapping: Fullscreen → `WindowMode.ExclusiveFullscreen`, Borderless → `WindowMode.Fullscreen` (Godot 4's borderless fullscreen window), Windowed → `Windowed`. `ApplyWindowMode` is a no-op under the headless display server. `ShellApp._Ready` re-applies the saved mode except in `--shell-check` (fresh session, Windowed). The Settings card is `SettingsControls` with `SettingsVolume`, `SettingsVolumeValue`, `SettingsLanguage`, `SettingsLanguageNote`, `SettingsWindowMode`, `SettingsWindowNote`; it refreshes in `OnViewChanged` via `UpdateControlsCard` (uses `SetValueNoSignal` / `Select`, so refreshes don't re-save).

@@ -200,6 +200,7 @@ public partial class ShellApp : Control
     public bool SetLanguage(string id)
     {
         Session.Language = PlayerOptions.GetLanguage(id).Id;
+        Session.LanguageFallback = false;
         return Session.Save();
     }
 
@@ -207,6 +208,7 @@ public partial class ShellApp : Control
     public bool SetWindowMode(string id)
     {
         Session.WindowMode = PlayerOptions.WindowModes[PlayerOptions.WindowIndex(id)].Id;
+        Session.WindowModeFallback = false;
         PlayerOptions.ApplyWindowMode(Session.WindowMode);
         return Session.Save();
     }

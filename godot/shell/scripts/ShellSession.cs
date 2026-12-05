@@ -37,8 +37,14 @@ public sealed class ShellSession
     /// <summary>The chosen language id. Placeholders are saved, but the shell stays in English for now.</summary>
     public string Language { get; set; } = PlayerOptions.DefaultLanguage;
 
+    /// <summary>True when <see cref="Load"/> saw an unrecognized non-blank <c>language</c> and fell back to English.</summary>
+    public bool LanguageFallback { get; set; }
+
     /// <summary>Windowed, Fullscreen or Borderless (<see cref="PlayerOptions.WindowModes"/>); applied at start.</summary>
     public string WindowMode { get; set; } = PlayerOptions.DefaultWindowMode;
+
+    /// <summary>True when <see cref="Load"/> saw an unrecognized non-blank <c>windowMode</c> and fell back to Windowed.</summary>
+    public bool WindowModeFallback { get; set; }
 
     /// <summary>The address read from the session file, or null when there was no readable file.</summary>
     public string SavedUrl { get; private set; }
@@ -73,8 +79,10 @@ public sealed class ShellSession
             if (o["volume"] is JsonValue vol && vol.TryGetValue<int>(out var level)) s.Volume = PlayerOptions.ClampVolume(level);
             string language = ShellApi.Str(o, "language");
             if (PlayerOptions.IsLanguage(language)) s.Language = language;
+            else s.LanguageFallback = !string.IsNullOrWhiteSpace(language);
             string window = ShellApi.Str(o, "windowMode");
             if (PlayerOptions.IsWindowMode(window)) s.WindowMode = window;
+            else s.WindowModeFallback = !string.IsNullOrWhiteSpace(window);
         }
         catch
         {
