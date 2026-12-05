@@ -17,7 +17,7 @@ Last updated 2026-12-04.
 
 - **The web client still works** and is still the full game: it runs `packages/sim` in the browser and saves with `PUT /save`. Players can keep using it.
 - **The Godot shell is the future client.** It signs in to the same server and account (token, guest, or **Sign in with Discord**), and its **New client banner** already points players back to the web game when they need it.
-- **Not ready to retire yet.** The shell still lacks the hold game loop, compatible saves, several write actions and a downloadable build. The full list is *Before the old web client can be removed* in [`godot/shell/README.md`](../../godot/shell/README.md#replacing-the-old-client). The grace clock below does not start until that list is done.
+- **Not ready to retire yet.** The shell still lacks the hold game loop, compatible saves, several write actions and a published downloadable build. Packaging instructions now exist (preset **Windows Early Access**, steps in [`godot/shell/README.md`](../../godot/shell/README.md#early-access-windows-build), page stub [`docs/early-access.md`](../early-access.md)), but no build is uploaded yet. The full list is *Before the old web client can be removed* in [`godot/shell/README.md`](../../godot/shell/README.md#replacing-the-old-client). The grace clock below does not start until that list is done.
 
 ## Grace period
 
@@ -43,6 +43,7 @@ Last updated 2026-12-04.
 
 **2. Start the grace period.**
 
+- Build the download with the steps in [`godot/shell/README.md` → Early-access Windows build](../../godot/shell/README.md#early-access-windows-build), upload the zip, and fill the link in [`docs/early-access.md`](../early-access.md).
 - Publish the early-access download and a short page or Discord post: where to download, that accounts and saves carry over, and the date the web game closes.
 - On the server, edit `server/clientnotice.mjs`: `web: "grace"`, `downloadUrl` = the download page, `sunsetDate` = the end date. Verify with `npm run test:server` and `curl http://129.153.17.72:8787/client/notice` after deploy.
 - Remind players in Discord at the halfway point and again 7 days and 1 day before the end.

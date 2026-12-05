@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-04 — Desktop client download is being prepared
+
+- The desktop client can now be packaged as a Windows download. There is no public download yet; when there is, the page will say where to get it, how to sign in with Discord, and what is still missing. A draft of that page is `docs/early-access.md`.
+- When it arrives: unzip, run **SecondCrownShell.exe**, keep **Live** selected on the welcome screen, and sign in with Discord. Windows may warn the first time because the build is not signed yet (**More info → Run anyway**).
+- It is still a shell, not the full game: keep playing your hold in the web game for now. Your account is shared.
+
 ## 2026-12-04 — Welcome screen, easier server switching, clearer errors (Godot client)
 
 - **First start:** the desktop client now opens with a short welcome. Pick **Live** (the shared playtest, recommended), **Local** (a test server on your PC), or **Custom** (type an address), then press **Continue to sign in**. It remembers your choice.

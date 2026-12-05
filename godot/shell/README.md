@@ -26,6 +26,63 @@ dotnet build godot/shell/SecondCrownShell.csproj
 Launch flags (after `--`): `--server=URL` (or `--server=live` / `--server=local`), `--day`, `--night`,
 `--shell-check[=URL]`.
 
+## Early-access Windows build
+
+This makes the downloadable `.exe` for testers. The player-facing page is [`docs/early-access.md`](../../docs/early-access.md).
+
+**Export preset:** `Windows Early Access` (in `godot/shell/export_presets.cfg`, committed). Platform **Windows Desktop**,
+x86_64, release, no code signing. It skips the `exports/` screenshot folder and writes to
+`godot/shell/build/windows/SecondCrownShell.exe` (`build/` is git-ignored — never commit the `.exe`).
+
+**One-time setup**
+
+1. Install **Godot 4.7.2 – .NET** and the **.NET 8 SDK** (see [Open and run](#open-and-run)).
+2. Open the shell in Godot → **Editor → Manage Export Templates → Download and Install**. It must say **4.7.2.stable.mono**.
+   Without templates the export stops with *No export template found at the expected path*.
+
+**Option A — Godot editor**
+
+1. `dotnet build godot/shell/SecondCrownShell.csproj` (0 errors).
+2. Godot → **Project → Export…** → pick **Windows Early Access** → **Export Project**.
+3. Keep the suggested path `build/windows/SecondCrownShell.exe`, untick **Export With Debug**, press **Save**.
+
+**Option B — command line** (PowerShell, repo folder)
+
+```powershell
+dotnet build godot/shell/SecondCrownShell.csproj
+& "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe" --headless --path godot/shell --export-release "Windows Early Access" build/windows/SecondCrownShell.exe
+```
+
+The output path is relative to `godot/shell`. Godot can exit with code 0 even when the export fails, so check that the
+`.exe` exists.
+
+**Option C — helper script** (does B and zips the result)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File godot/shell/export-windows.ps1 -Godot "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe"
+```
+
+**What the build contains** (`godot/shell/build/windows/`) — ship all of it together, in one folder:
+
+| File | What it is |
+| --- | --- |
+| `SecondCrownShell.exe` | the game; double-click to run |
+| `SecondCrownShell.pck` | scenes and resources |
+| `data_SecondCrownShell_windows_x86_64/` | C# code and the bundled .NET runtime (players do not install .NET or Godot) |
+
+Zip the whole folder as `SecondCrownShell-windows.zip` (the helper writes it to `godot/shell/build/`) and upload that
+where [`docs/early-access.md`](../../docs/early-access.md) links. Players unzip it anywhere and run the `.exe`.
+
+**Which server it opens.** The build has no server baked in. On a PC that has never run the shell it opens the
+[first-run welcome](#first-run-welcome) with **Live** already selected, so a tester presses **Continue to sign in**. A PC
+that already ran the shell from the editor shares the same saved session (`%APPDATA%\Godot\app_userdata\Second Crown Shell\`)
+and skips the welcome screen; delete `shell_session.json` there to see it as a new player would. A shortcut can also force
+Live: `SecondCrownShell.exe -- --server=live`.
+
+**Before uploading, check:** run the exported `.exe` on a clean user folder → welcome screen shows → **Live** →
+**Continue to sign in** → **Sign in with Discord** works → Home loads. Windows SmartScreen will warn (the build is
+unsigned): **More info → Run anyway**.
+
 ## Choosing the server
 
 | Server | Address |
@@ -250,6 +307,8 @@ used on the same account at the same time. Nothing in `packages/app`, `packages/
    the server has read routes for them (see [Not done yet](#not-done-yet)).
 4. **Write actions.** Bank (enrol, list, buy, cancel), guild and raid actions are read-only or missing in the shell.
 5. **Distribution.** Players need a downloadable build (or a web export) and a page that says where to get it.
+   *Started 2026-12-04:* the `Windows Early Access` preset and steps are in [Early-access Windows build](#early-access-windows-build)
+   and the page stub is [`docs/early-access.md`](../../docs/early-access.md). No build is uploaded yet and the download link is a placeholder.
 6. **A switch-over plan.** Announce a date, keep the old web client reachable for a grace period, then retire it in a
    separate, owner-approved change. Until then the banner keeps pointing players to it. The plan is written up in
    [`docs/obsidian/09 Old client sunset.md`](../../docs/obsidian/09%20Old%20client%20sunset.md); `GET /client/notice`

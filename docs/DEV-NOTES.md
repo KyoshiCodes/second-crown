@@ -1,3 +1,11 @@
+## 2026-12-04 — Shell: early-access packaging
+
+- **`godot/shell/export_presets.cfg` (new, committed).** One preset `Windows Early Access` (index 0). `script_export_mode=2`, `binary_format/embed_pck=false`, `dotnet/embed_build_outputs=false` (experimental; .NET exports need the `data_SecondCrownShell_windows_x86_64/` folder anyway), `debug/export_console_wrapper=1` (debug only). `exclude_filter="exports/*"` keeps the ~10 MB of check screenshots (they have `.import` files, so `all_resources` would pack them) out of the `.pck`. `export_path` is relative to `godot/shell`.
+- **Verified locally:** `Godot_v4.7.2-stable_mono_win64_console.exe --headless --path godot/shell --export-release "Windows Early Access" build/windows/SecondCrownShell.exe` recognises the preset and stops only on *No export template found … 4.7.2.stable.mono/windows_release_x86_64.exe* (templates are not installed on this PC); a wrong preset name fails differently. Godot did not rewrite the file. **No `.exe` was produced yet** — the first real export needs the templates.
+- **Footgun:** Godot's headless export can exit `0` after `ERROR: Project export … failed`. `export-windows.ps1` checks `Test-Path` on the `.exe` instead of `$LASTEXITCODE`. Its error paths (no Godot, no templates) were run; its `dotnet build` step passed.
+- **Server default unchanged.** No compile-time default to Live: the exported build reaches `ShellApp.NeedsWelcome` on a fresh user folder, and the welcome preselects Live. Exported builds share `user://` with the editor (`%APPDATA%\Godot\app_userdata\Second Crown Shell\`, no `use_custom_user_dir`), so a dev PC skips the welcome; delete `shell_session.json` to test as a new player.
+- **`docs/early-access.md`** is a player page stub; `DOWNLOAD_LINK_PLACEHOLDER` is the one string to replace. When a build is public, also set `downloadUrl` in `server/clientnotice.mjs` (sunset phase 2, owner approval).
+
 ## 2026-12-04 — Shell: early-access polish follow-up
 
 - **`GearButton.cs` & `WelcomeScreen.cs`.** `GearButton._Draw()` now handles `Disabled` and `IsPressed()` alongside hover/focus for both `ink` and `hole`. `WelcomeScreen` sets `AllowUnpress = false` on its server `ButtonGroup` (matching `SettingsPanel`'s Server card), wraps `_errorTitle` and the footer note, and centers the footer note vertically.

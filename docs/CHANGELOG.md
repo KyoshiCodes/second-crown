@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-04 — Early-access packaging: Windows export preset, build steps, download page stub (Godot shell)
+
+- **Export preset.** New `godot/shell/export_presets.cfg` with one preset, **Windows Early Access** (Windows Desktop, x86_64, release, unsigned, `exclude_filter="exports/*"` so the screenshot folder is not shipped). Output `godot/shell/build/windows/SecondCrownShell.exe` + `.pck` + `data_SecondCrownShell_windows_x86_64/`; `build/` added to `godot/shell/.gitignore`.
+- **Build steps.** `godot/shell/README.md` gains **Early-access Windows build**: one-time export-template install, editor, command-line (`--headless --export-release "Windows Early Access"`) and helper-script routes, the output files to ship, and how the build picks a server (no server baked in; a fresh PC opens the welcome screen with **Live** preselected; `-- --server=live` forces it). *Replacing the old client* item 5 (Distribution) marked started.
+- **Helper (optional).** New `godot/shell/export-windows.ps1`: `dotnet build`, headless export, checks the `.exe` exists (Godot can exit 0 on a failed export), zips to `godot/shell/build/SecondCrownShell-windows.zip`.
+- **Download page stub.** New `docs/early-access.md`: what the client is, download link placeholder, unzip/run and SmartScreen steps, Windows requirements, Discord sign-in steps, known limitations (still a shell), pointer to the sunset plan.
+- **Not done.** No build is uploaded; the download link and `downloadUrl` in `server/clientnotice.mjs` stay empty. No game code changed.
+
 ## 2026-12-04 — Early-access polish follow-up: consistency, GearButton states, error-box contrast (Godot shell)
 
 - **Welcome & Settings polish.** `WelcomeScreen.cs`: set `AllowUnpress = false` on the Live / Local / Custom choice group so clicking the active choice keeps it pressed, enabled wrapping on `_errorTitle` and the footer note (with vertical centering alongside `WelcomeStyle`), and aligned Oxford-comma phrasing. `GearButton.cs`: added `Disabled` and `IsPressed()` states to `_Draw()` so the gear matches themed buttons in Day and Snowy night. `SettingsPanel.cs`: wrapped `SettingsServerError` in a themed `SettingsServerErrorBox` (`ErrorBox` variation) matching `WelcomeError` / `LoginError`, added a clear switch-row hint (*Fix the server address above to enable switching.*) when a bad custom address is entered, and added tooltips to **Day** / **Snowy night**. `AppShell.cs` & `ShellErrors.cs`: aligned punctuation in `SettingsGear` tooltip and `SavedSignInExpired` (*Sign in again to continue.*).

@@ -6,3 +6,6 @@ obj/
 *.user
 # Exported glTF / sprite PNGs (regenerate with F9 / F10)
 exports/
+
+# Early-access Windows export output (export-windows.ps1 / Project -> Export)
+build/
