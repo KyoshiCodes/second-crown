@@ -31,7 +31,8 @@ Launch flags (after `--`): `--server=URL` (or `--server=live` / `--server=local`
 This makes the downloadable `.exe` for testers. The player-facing page is [`docs/early-access.md`](../../docs/early-access.md).
 
 **Export preset:** `Windows Early Access` (in `godot/shell/export_presets.cfg`, committed). Platform **Windows Desktop**,
-x86_64, release, no code signing. It skips the `exports/` screenshot folder and writes to
+x86_64, unsigned release. It skips the screenshot and build folders, the console wrapper and debug symbols. The committed
+`SecondCrownShell.sln` lets Godot publish the C# payload from a fresh checkout. The preset writes to
 `godot/shell/build/windows/SecondCrownShell.exe` (`build/` is git-ignored — never commit the `.exe`).
 
 **One-time setup**
@@ -57,7 +58,7 @@ New-Item -ItemType Directory -Force godot/shell/build/windows | Out-Null
 The output path is relative to `godot/shell`. Godot can exit with code `0` even when the export fails, so check that
 `SecondCrownShell.exe`, `SecondCrownShell.pck`, and `data_SecondCrownShell_windows_x86_64/` all exist afterward.
 
-**Option C — helper script** (cleans `build/windows/`, runs Option B, verifies all three outputs, and zips)
+**Option C — helper script** (starts with a clean `build/windows/`, verifies the payload and Windows file details, and zips)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File godot/shell/export-windows.ps1 -Godot "C:\path\to\Godot_v4.7.2-stable_mono_win64_console.exe"
@@ -74,18 +75,22 @@ omit `-Godot`.
 | `SecondCrownShell.pck` | scenes and resources |
 | `data_SecondCrownShell_windows_x86_64/` | C# code and the bundled .NET runtime (players do not install .NET or Godot) |
 
-Zip the whole folder as `SecondCrownShell-windows.zip` (Option C writes it to `godot/shell/build/SecondCrownShell-windows.zip`)
+Zip these three entries as `SecondCrownShell-windows.zip` (Option C writes it to `godot/shell/build/SecondCrownShell-windows.zip`)
 and upload that where [`docs/early-access.md`](../../docs/early-access.md) links. Players unzip it anywhere and run the `.exe`.
 
-**Which server it opens.** The build has no server baked in. On a fresh PC (no saved `shell_session.json`), it opens the
-[first-run welcome](#first-run-welcome) with **Live** (`http://129.153.17.72:8787`) already selected, so testers just press
+**What players see.** In File Explorer, right-click `SecondCrownShell.exe` → **Properties → Details**. The product is
+**Second Crown Shell**, the file and product versions are **0.3.0.0**, the company is **KyoshiCodes**, and the copyright
+reads **Copyright (c) 2026 KyoshiCodes**. Double-clicking the executable opens the shell window.
+
+**Which server it opens.** On a fresh PC (no saved `shell_session.json`), it opens the
+[first-run welcome](#first-run-welcome) with **Live** already selected, so testers just press
 **Continue to sign in**. A dev PC that already ran the shell from the editor shares `%APPDATA%\Godot\app_userdata\Second Crown Shell\`
 and skips the welcome screen. To force a server without the welcome screen, pass `-- --server=live` (or `-- --server=local`)
 or set `SC_SHELL_SERVER` (see [Choosing the server](#choosing-the-server)).
 
 **Before uploading, check:**
 
-1. Confirm `SecondCrownShell-windows.zip` contains `SecondCrownShell.exe`, `SecondCrownShell.pck`, and `data_SecondCrownShell_windows_x86_64/`.
+1. Confirm `SecondCrownShell-windows.zip` contains only `SecondCrownShell.exe`, `SecondCrownShell.pck`, and `data_SecondCrownShell_windows_x86_64/` at the top level. If you exported without the helper, check the executable's **Properties → Details** too.
 2. Unzip into a test folder and run `SecondCrownShell.exe` with no saved session (if testing on a dev PC, temporarily rename or remove `$env:APPDATA\Godot\app_userdata\Second Crown Shell\shell_session.json`).
 3. Confirm **Welcome to Second Crown** opens with **Live** selected → **Continue to sign in** → **Sign in with Discord** works → **Home** loads.
 4. Expect Windows SmartScreen to warn on first run because the build is unsigned (**More info → Run anyway**).

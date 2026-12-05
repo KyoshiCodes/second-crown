@@ -45,6 +45,7 @@ import { UnitUnlockExpander } from "../hud/UnitUnlockExpander";
 import { UnitWaitingList, resolveUnitWaiting, resolveUnitWaitingBadge } from "../hud/UnitWaitingList";
 import { Fold } from "../hud/Fold";
 import { UpkeepPace } from "../UpkeepPace";
+import "../hud/barracks-hourglass.css";
 import { InfirmaryHealLine } from "../InfirmaryHealLine";
 import { BandagePip } from "../hud/BandagePip";
 import { starvationNote } from "../projection";
@@ -179,6 +180,7 @@ export function ArmyTab(props: {
           <div className="sc-work-head">
             <span className="sc-work-name">Barracks queue</span>
             <span className="sc-work-level">
+              {queue.length > 0 && <span className="sc-barracks-hourglass" aria-hidden="true" />}
               {queue.length}/{cap}
             </span>
           </div>
