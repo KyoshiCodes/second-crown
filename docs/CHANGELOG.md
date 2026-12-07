@@ -2,8 +2,8 @@
 
 ## 2026-12-05 — Kingdom build marker and shell first-run note
 
-- The chosen building in **Kingdom → Raise / Improve** gets a gently pulsing dot while it waits for a plot. Reduced motion keeps the dot steady.
-- A fresh Godot shell profile gets a short tip about Discord sign-in and **Home → Your hold → Refresh hold**. The shell remembers showing the tip on that device.
+- The chosen building in **Kingdom → Raise / Improve** gets a gently pulsing dot while it waits for a plot (`pointer-events: none` so it never blocks clicks). Reduced motion keeps the dot steady.
+- A fresh Godot shell profile gets a short tip about Discord sign-in and **Home → Your hold → Refresh hold**. The shell remembers showing the tip on that device, and if the flag cannot be saved it still shows once for the session without interrupting startup (`SHELL CHECK ok 1351/1351`).
 
 ## 2026-12-05 — Army card focus glow and shell icon
 

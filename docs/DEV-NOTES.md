@@ -1,9 +1,9 @@
 ## 2026-12-05 — Kingdom build marker and shell first-run note
 
-- `RaiseImproveFold` imports `hud/kingdom-build-picked.css`. It animates opacity and scale on the picker's existing selected-build dot, and only when the browser reports `prefers-reduced-motion: no-preference`.
-- `ShellApp.TakeWelcomeNote()` places the same note on Welcome or on direct sign-in for a fresh profile that supplied a server at launch. `welcomeNoteSeen` persists in `shell_session.json`. That write leaves the server choice unset, and the usual session saves carry the flag forward. The note sends no request.
-- `ShellCheck.Welcome` covers the fresh profile, the persisted flag, repeat Welcome, and the launch override path. [Shell first-run welcome](../godot/shell/README.md#first-run-welcome).
-- `npm test`, the app build, the two browser motion styles, and fresh-profile relaunches passed. Godot reported `SHELL CHECK ok 1350/1350` on port 18862 with `--max-fps 120 --disable-vsync`. The first run passed the welcome checks and missed the existing short button-click playback assertion.
+- `RaiseImproveFold` imports `hud/kingdom-build-picked.css`. It sets `pointer-events: none` and `transform-origin: center` on the picker's existing selected-build dot, animating opacity and `scale(1.25)` only when the browser reports `prefers-reduced-motion: no-preference`.
+- `ShellApp.TakeWelcomeNote(ShellSession session = null)` places the same note on Welcome or on direct sign-in for a fresh profile that supplied a server at launch. `welcomeNoteSeen` persists in `shell_session.json` (wrapped in `try/catch` so an unwritable path logs a warning while keeping `WelcomeNoteSeen = true` in memory so the note still shows once). That write leaves the server choice unset, and the usual session saves carry the flag forward. The note sends no request.
+- `ShellCheck.Welcome` covers the fresh profile, the persisted flag, repeat Welcome, the launch override path, and an unwritable-path save failure. [Shell first-run welcome](../godot/shell/README.md#first-run-welcome).
+- Verified `npm test` (254 server tests passed, 1 symlink test skipped on Windows; sim and app Vitest passed), `npm run build -w @second-crown/app`, `dotnet build` (`0 Warning(s)`, `0 Error(s)`), and `SHELL CHECK ok 1351/1351` on port 8785 (`--max-fps 120 --disable-vsync`, `0` server errors).
 
 ## 2026-12-05 — Army card focus glow and shell icon
 

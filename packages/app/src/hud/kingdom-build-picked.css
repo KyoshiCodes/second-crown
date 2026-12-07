@@ -1,3 +1,8 @@
+.sc-raise-grid > .sc-plain-pick.is-picked .sc-work-name::before {
+  pointer-events: none;
+  transform-origin: center;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .sc-raise-grid > .sc-plain-pick.is-picked .sc-work-name::before {
     animation: sc-kingdom-build-picked-pulse 4.8s ease-in-out infinite;
@@ -6,5 +11,5 @@
 
 @keyframes sc-kingdom-build-picked-pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.72; transform: scale(1.3); }
+  50% { opacity: 0.72; transform: scale(1.25); }
 }

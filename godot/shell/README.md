@@ -849,9 +849,9 @@ stays fully drawn through every loop, and the self-check holds it to 4.5:1 again
 On the very first start (no saved server address, no saved token, no `--server` flag and no `SC_SHELL_SERVER`;
 `ShellApp.NeedsWelcome`) the shell opens `WelcomeScreen.cs` instead of sign-in. It is a card on the dusk login scene:
 
-- On the first launch of a fresh profile, a one-time note points to Discord sign-in and **Home → Your hold → Refresh hold**. If a launch override skips the server picker, the note appears on sign-in.
+- On the first launch of a fresh profile, a one-time note points to Discord sign-in and **Home → Your hold → Refresh hold**. If a launch override skips the server picker, the note appears on sign-in. If `welcomeNoteSeen` cannot be saved on the device, the note still appears once for the session and the shell continues.
 - **Welcome to Second Crown** · *The new desktop client*, then three short lines: your hold lives on a server and this
-  client shows it; pick a server, then sign in with Discord, a game token, or as a guest; you can change it in Settings.
+  client shows it; pick the server to connect to before you sign in; you can change it in Settings.
 - **Server**: **Live** (selected, *Recommended*, the shared playtest), **Local** (*Start it first with node server/index.mjs*)
   and **Custom** (shows an address field, `WelcomeCustomUrl`). Clicking the active choice keeps it pressed (`AllowUnpress = false`), and the line under the buttons explains the current choice.
   With Live selected it reads **Live (Oracle) · Recommended…**. No address is shown anywhere on this screen, including

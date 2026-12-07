@@ -3903,6 +3903,13 @@ public partial class ShellCheck : Node
             directSession.WelcomeNoteSeen && !directSession.ServerChosen && _app.Api.RequestsStarted == requests,
             "first-run sign-in shows and remembers the note without saving a launch override");
 
+        var unsavedSession = new ShellSession { FilePath = "user://no_such_dir_for_check/shell_session.json" };
+        var unsavedNote = _app.TakeWelcomeNote(unsavedSession);
+        var repeatNote = _app.TakeWelcomeNote(unsavedSession);
+        Expect(unsavedNote != null && repeatNote == null && unsavedSession.WelcomeNoteSeen,
+            "if the first-run flag cannot be saved, the note still appears once and the shell continues");
+        unsavedNote?.QueueFree();
+
         // Restore a fresh profile for the standard first-run route.
         _app.Session.WelcomeNoteSeen = false;
         _app.Session.ServerChosen = false;

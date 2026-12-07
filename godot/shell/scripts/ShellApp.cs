@@ -134,13 +134,22 @@ public partial class ShellApp : Control
     }
 
     /// <summary>Shows the first-run tip on welcome, or on sign-in if the server was supplied at launch.</summary>
-    internal Label TakeWelcomeNote()
+    internal Label TakeWelcomeNote(ShellSession session = null)
     {
-        if (Session.WelcomeNoteSeen || Session.SavedUrl != null || Session.HasToken) return null;
+        var target = session ?? Session;
+        if (target.WelcomeNoteSeen || target.SavedUrl != null || target.HasToken) return null;
 
-        Session.WelcomeNoteSeen = true;
+        target.WelcomeNoteSeen = true;
         // The note can appear before a chosen address has been saved, even with a launch override.
-        if (!Session.Save(includeServerChoice: false)) GD.PushWarning("The first-run note could not be marked as seen on this device.");
+        try
+        {
+            if (!target.Save(includeServerChoice: false))
+                GD.PushWarning("The first-run note could not be marked as seen on this device.");
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"The first-run note could not be marked as seen on this device ({ex.Message}).");
+        }
 
         var note = ShellTheme.Text("Sign in with Discord to get started. On Home, choose Refresh hold under Your hold to see your saved hold.",
             null, wrap: true);

@@ -4,8 +4,8 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-05 — Pick a building and find your hold
 
-- In the browser, pick a building in **Kingdom → Raise / Improve**. The dot beside its name pulses while you choose a plot. It stays still with reduced motion.
-- The first time you open the desktop shell, a short note points you to **Sign in with Discord** and **Home → Your hold → Refresh hold** to see your saved hold. The shell remembers that it showed the note.
+- In the browser, pick a building in **Kingdom → Raise / Improve**. The dot beside its name pulses gently while you choose a plot, never blocks clicks, and stays still with reduced motion.
+- The first time you open the desktop shell, a short note points you to **Sign in with Discord** and **Home → Your hold → Refresh hold** to see your saved hold. The shell remembers that it showed the note (and still shows it only once if device settings cannot be saved).
 
 ## 2026-12-05 — Army card focus and the desktop crown
 
