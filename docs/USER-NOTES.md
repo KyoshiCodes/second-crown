@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-07 — Open auction listings and an easier Discord sign-in
+
+- In the browser, open **World → Auction**. Listings you can still buy or cancel have a small softly breathing dot beside them. It never blocks clicks and stays still with reduced motion.
+- In the desktop shell, a short line under **Sign in with Discord** tells you where you are: step 1 opens Discord in your browser, step 2 is typing the code it shows, then the shell says it is checking. If a code doesn't work, the line tells you to check it or ask Discord for a fresh one.
+
 ## 2026-12-05 — Pick a building and find your hold
 
 - In the browser, pick a building in **Kingdom → Raise / Improve**. The dot beside its name pulses gently while you choose a plot, never blocks clicks, and stays still with reduced motion.

@@ -3,6 +3,7 @@ import { D, formatLetterSuffix, realmPower, type GameState } from "@second-crown
 import { cloudToken, cloudUrl } from "./net/cloud";
 import { ledgerRequest, LedgerRequestError, type AuctionView, type PvpView, type LedgerRequest } from "./net/ledger";
 import { ledgerText as t } from "./content/ledger";
+import "./hud/auction-open-listing.css";
 
 const validAmount = (value: string) => /^[1-9]\d{0,9}$/.test(value) && D(value).lte("1000000000");
 export function AuctionPanel({ state }: { state: GameState | undefined }) {
@@ -95,7 +96,7 @@ export function AuctionPanel({ state }: { state: GameState | undefined }) {
       </>}
       <h4>{t.listings}</h4>
       {auction.listings.length === 0 && <p>{t.empty}</p>}
-      <ul>{auction.listings.map((listing) => <li key={listing.id}>
+      <ul>{auction.listings.map((listing) => <li key={listing.id} className={listing.status === "open" ? "sc-auction-listing is-open" : "sc-auction-listing"}>
         {formatLetterSuffix(listing.quantity)} {t[listing.item]} {t.priceFor} {formatLetterSuffix(listing.price)} {t.gold} · {t.seller}: {listing.sellerName} · {t.status[listing.status]}{" "}
         {listing.status === "open" && <button type="button" disabled={disabled || !auction.account} onClick={() => send("auction", {
           action: listing.sellerId === auction.userId ? "cancel" : "buy", listingId: listing.id,

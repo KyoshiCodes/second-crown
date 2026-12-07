@@ -142,6 +142,9 @@ public partial class ShellCheck : Node
         // ---- Discord sign-in: button + code-entry readability in Day and Snowy night, and a wrong code signs nobody in
         Expect(login.FindChild("LoginDiscord", recursive: true, owned: false) is Button { Disabled: false, Text: "Sign in with Discord" },
             "sign-in shows a Sign in with Discord button");
+        Expect(login.FindChild("LoginDiscordStep", recursive: true, owned: false) is Label { Visible: true } &&
+            login.DiscordStep == LoginScreen.DiscordStepOpen,
+            "sign-in shows the calm Discord step line (Step 1 of 2) before anything is sent");
         var discordCodeRow = (Control)login.FindChild("LoginDiscordCodeRow", recursive: true, owned: false);
         var discordHint = (Label)login.FindChild("LoginDiscordHint", recursive: true, owned: false);
         discordCodeRow.Visible = true;
@@ -164,6 +167,8 @@ public partial class ShellCheck : Node
             login.FindChild("LoginError", recursive: true, owned: false) is Control { Visible: true } &&
             _app.Screen == login && _app.Api.Token.Length == 0,
             $"a wrong Discord code does not sign in ({discordBad?.Message})");
+        Expect(login.DiscordStep == LoginScreen.DiscordStepRetry,
+            $"a wrong Discord code turns the step line into a calm retry hint ({login.DiscordStep})");
         Expect(discordBad?.Problem switch
             {
                 ApiProblem.DiscordNotSetUp => login.ErrorTitle == "Discord isn't available here" &&

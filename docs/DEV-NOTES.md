@@ -1,3 +1,10 @@
+## 2026-12-07 — Auction open-listing dot and Discord step line
+
+- `AuctionPanel` imports `hud/auction-open-listing.css` and tags each listing `li` with `sc-auction-listing` (plus `is-open` when `status === "open"`). A `::before` dot uses `var(--chrome-accent, currentColor)`, `pointer-events: none`, `user-select: none`, and animates opacity and scale only under `prefers-reduced-motion: no-preference`. No sim, server or theme.css change.
+- `LoginScreen` adds `LoginDiscordStep` (a `Dim` label under **Sign in with Discord**) driven by four constants: `DiscordStepOpen` (initial and after a server preset change), `DiscordStepCode` (after `StartDiscord`), `DiscordStepChecking` (while `SubmitDiscordCode` waits), `DiscordStepRetry` (after a failed code). `DiscordStep` exposes the text for the self-check. No new request, no flow change.
+- `ShellCheck` adds two assertions: the step line shows Step 1 before anything is sent, and a wrong code leaves the retry hint.
+- `npm test` (254 server tests passed, 1 skipped on Windows; sim and app Vitest green), `npm run build -w @second-crown/app` clean, `dotnet build` (0 errors), and `SHELL CHECK ok 1353/1353` on port 18871 (`--max-fps 120 --disable-vsync`, fresh data folder). The first shell run missed the existing Home-under-Snow contrast sample at 7.0:1 (just under the 7:1 bar); the rerun passed.
+
 ## 2026-12-05 — Kingdom build marker and shell first-run note
 
 - `RaiseImproveFold` imports `hud/kingdom-build-picked.css`. It sets `pointer-events: none` and `transform-origin: center` on the picker's existing selected-build dot, animating opacity and `scale(1.25)` only when the browser reports `prefers-reduced-motion: no-preference`.

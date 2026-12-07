@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-07 — Auction open-listing dot and clearer Discord sign-in
+
+- Each listing still open in **World → Auction** gets a small breathing dot (`--chrome-accent` with `currentColor` fallback, pointer- and selection-transparent). Reduced motion keeps it steady.
+- The Godot shell's Discord sign-in shows a calm step line under the button: **Step 1 of 2** (open Discord), **Step 2 of 2** (approve, then type the code), **Checking your code…**, and a gentle retry hint after a wrong code. Wording only; the flow is unchanged.
+
 ## 2026-12-05 — Kingdom build marker and shell first-run note
 
 - The chosen building in **Kingdom → Raise / Improve** gets a gently pulsing dot while it waits for a plot (`pointer-events: none` so it never blocks clicks). Reduced motion keeps the dot steady.

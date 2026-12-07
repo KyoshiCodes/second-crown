@@ -8,7 +8,8 @@ namespace SecondCrownShell;
 ///   * Token: paste a game token. POST /auth/renew (Bearer) checks it and swaps it for a fresh one, so the pasted copy
 ///     stops working (an older server without the route: GET /me). 401 = wrong or expired token.
 ///   * Discord: "Sign in with Discord" opens GET /auth/discord/desktop in the browser. After Discord, that page shows a
-///     one-time code; typed here, POST /auth/discord/desktop swaps it for the account's login token.
+///     one-time code; typed here, POST /auth/discord/desktop swaps it for the account's login token. A calm step line
+///     under the button (LoginDiscordStep) reads Step 1 of 2 → Step 2 of 2 → Checking… so the player knows what comes next.
 ///   * Guest: POST /guest?name=… makes a guest account and hands back its token.
 /// Either way the shell keeps only the token; the server decides who it is. The address field has Local and Live
 /// presets (<see cref="ShellServer"/>) and a hint naming where the address came from.
@@ -23,7 +24,7 @@ public partial class LoginScreen : Control
     private LineEdit _server, _token, _guestName, _discordCode;
     private Button _signIn, _guest, _mode, _reveal, _local, _live, _discord, _discordUse;
     private PanelContainer _errorBox;
-    private Label _errorTitle, _errorBody, _status, _serverHint, _discordHint;
+    private Label _errorTitle, _errorBody, _status, _serverHint, _discordHint, _discordStep;
     private Control _discordCodeRow;
     private string _hintSource;
     private bool _busy;
@@ -34,6 +35,14 @@ public partial class LoginScreen : Control
     /// <summary>The heading of the error box as shown (read by the self-check).</summary>
     public string ErrorTitle => _errorBox is { Visible: true } ? _errorTitle.Text : "";
     public string ErrorBody => _errorBox is { Visible: true } ? _errorBody.Text : "";
+
+    /// <summary>The calm progress line under Sign in with Discord (read by the self-check).</summary>
+    public string DiscordStep => _discordStep?.Text ?? "";
+
+    public const string DiscordStepOpen = "Step 1 of 2 · Press Sign in with Discord. Your browser opens the Discord page.";
+    public const string DiscordStepCode = "Step 2 of 2 · Approve Second Crown in your browser, then type the code it shows here. Take your time.";
+    public const string DiscordStepChecking = "Checking your code with the server… this usually takes a few seconds.";
+    public const string DiscordStepRetry = "Step 2 of 2 · Check the code on the Discord page and try again, or press Sign in with Discord for a fresh one.";
 
     public override void _Ready()
     {
@@ -119,6 +128,9 @@ public partial class LoginScreen : Control
         _discord.Name = "LoginDiscord";
         _discord.CustomMinimumSize = new Vector2(0f, 38f);
         discordGroup.AddChild(_discord);
+        _discordStep = ShellTheme.Text(DiscordStepOpen, "Dim", wrap: true);
+        _discordStep.Name = "LoginDiscordStep";
+        discordGroup.AddChild(_discordStep);
         var codeRow = ShellTheme.RowBox(6);
         codeRow.Name = "LoginDiscordCodeRow";
         codeRow.Visible = false;
@@ -196,6 +208,7 @@ public partial class LoginScreen : Control
         _discordCodeRow.Visible = false;
         _discordHint.Visible = false;
         _discordCode.Text = "";
+        _discordStep.Text = DiscordStepOpen;
         ClearError();
         UpdateServerHint("chosen here");
     }
@@ -336,6 +349,7 @@ public partial class LoginScreen : Control
         _discordCodeRow.Visible = true;
         _discordHint.Text = hint;
         _discordHint.Visible = true;
+        _discordStep.Text = DiscordStepCode;
         _discordCode.CallDeferred(Control.MethodName.GrabFocus);
     }
 
@@ -353,12 +367,17 @@ public partial class LoginScreen : Control
         }
         if (!UseServer()) return null;
         SetBusy(true, $"Checking your Discord code with {ShellServer.Describe(App.Api.BaseUrl)}…");
+        _discordStep.Text = DiscordStepChecking;
         var r = await App.Api.DiscordDesktop(code);
         if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
         SetBusy(false, "");
         LastOutcome = r.Outcome;
         if (r.IsOk) App.SignedIn(ShellApi.Str(r.Body, "token"), r, "discord", "POST " + ShellApi.DiscordDesktopPath);
-        else ShowError(r);
+        else
+        {
+            _discordStep.Text = DiscordStepRetry;
+            ShowError(r);
+        }
         return r;
     }
 
