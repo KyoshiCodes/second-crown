@@ -5,7 +5,7 @@ Newest first. Plain language for playtesters.
 ## 2026-12-08 — A swaying dispatch scroll and a clearer Refresh hold
 
 - In the browser, when a World Dispatch arrives, the **World** chip in the top bar shows it with a little scroll that now sways gently. It never blocks clicks and stays still with reduced motion.
-- In the desktop shell, the **Refresh hold** button on **Home → Your hold** is clearer: hovering it says it only reads your hold and changes nothing, and while it works it says **Refreshing hold…**, fades softly, and tells you it is asking the server (and that it can take a few seconds if it is slow).
+- In the desktop shell, the **Refresh hold** button on **Home → Your hold** is clearer: hovering it says it only reads your hold and changes nothing, and while it works it says **Refreshing hold…**, fades softly, and tells you it is asking the server (and that it can take a few seconds if it is slow; if the note cannot be shown, **Refresh hold** still works normally).
 
 ## 2026-12-08 — The Board leader shines and a clearer hold list
 

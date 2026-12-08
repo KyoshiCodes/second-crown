@@ -368,7 +368,7 @@ saved it on the server. Text comes from `HoldSummaryView.cs`; the labels are `Ho
 
 A calm hint (`HoldSummaryHint`) under the hold list makes it clearer: *Your stores and buildings are listed here after one Refresh hold.* before the first read, *Gathering your stores and buildings… this takes a moment.* while it loads, and *The list is empty for now. It fills in once the web game saves your hold.* with no saved hold; it hides once the hold is shown. If `HoldSummaryHint` cannot be shown, the **Your hold** card and list continue normally without it.
 
-**Refresh hold** is clearer: its tooltip says it only reads your hold, and while it works it reads *Refreshing hold…*, softly breathes, and the note beside it says *Asking the server for your saved hold…* (then *Still reading your hold… the server can take a few seconds.* after 3 s).
+**Refresh hold** is clearer: its tooltip says it only reads your hold, and while it works it reads *Refreshing hold…*, softly breathes, and the note beside it says *Asking the server for your saved hold…* (then *Still reading your hold… the server can take a few seconds.* after 3 s). If `HoldSummaryNote` cannot be shown, the **Refresh hold** flow continues normally without it.
 
 The card moves only after a dated server reply (HTTP `Date`). Amounts show as whole numbers with separators; very large
 ones show short (`3e21`). The card uses the normal `Card` panel and `Dim` / default / `TechTitle` text, and the

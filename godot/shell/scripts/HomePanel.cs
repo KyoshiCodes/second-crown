@@ -178,11 +178,19 @@ public partial class HomePanel : ShellPanel
         _holdRefresh.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         _holdRefresh.CustomMinimumSize = new Vector2(140f, 36f);
         foot.AddChild(_holdRefresh);
-        _holdNote = ShellTheme.Text("", "Dim", wrap: true);
-        _holdNote.Name = "HoldSummaryNote";
-        _holdNote.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _holdNote.VerticalAlignment = VerticalAlignment.Center;
-        foot.AddChild(_holdNote);
+        try
+        {
+            _holdNote = ShellTheme.Text("", "Dim", wrap: true);
+            _holdNote.Name = "HoldSummaryNote";
+            _holdNote.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            _holdNote.VerticalAlignment = VerticalAlignment.Center;
+            foot.AddChild(_holdNote);
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not show the refresh hold note ({ex.Message}).");
+            _holdNote = null;
+        }
         body.AddChild(foot);
         foreach (var l in new Control[] { title, _holdConfirmed, _holdHeadline, _holdResources, _holdBuildings, _holdHint, _holdNote })
             if (l != null) l.MouseFilter = MouseFilterEnum.Ignore;
@@ -190,6 +198,7 @@ public partial class HomePanel : ShellPanel
     }
 
     internal void SetHoldHintForCheck(Label label) => _holdHint = label;
+    internal void SetHoldNoteForCheck(Label label) => _holdNote = label;
 
     private ulong _holdRefreshStartedMs;
     private double _holdPulse;
@@ -207,6 +216,8 @@ public partial class HomePanel : ShellPanel
         _holdPulse += delta;
         float a = 0.8f + 0.2f * Mathf.Cos((float)(_holdPulse * Mathf.Tau / 1.6));
         _holdRefresh.Modulate = new Color(1f, 1f, 1f, a);
+        if (_holdRefreshStartedMs > 0 && (Time.GetTicksMsec() - _holdRefreshStartedMs) >= 3000)
+            SetHoldNote(HoldSummaryView.RefreshSlow, failed: false);
     }
 
     private void SetHoldHint(string text)
@@ -220,6 +231,21 @@ public partial class HomePanel : ShellPanel
         catch (System.Exception ex)
         {
             GD.PushWarning($"Could not update the hold list hint ({ex.Message}).");
+        }
+    }
+
+    private void SetHoldNote(string text, bool failed)
+    {
+        if (_holdNote == null || !IsInstanceValid(_holdNote)) return;
+        try
+        {
+            _holdNote.Text = text;
+            _holdNote.ThemeTypeVariation = failed ? "Bad" : "Dim";
+            _holdNote.Visible = text.Length > 0;
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not update the refresh hold note ({ex.Message}).");
         }
     }
 
@@ -246,13 +272,12 @@ public partial class HomePanel : ShellPanel
         double waited = _holdRefreshStartedMs == 0 ? 0 : (Time.GetTicksMsec() - _holdRefreshStartedMs) / 1000.0;
         var last = Shell.LastHoldRead;
         bool failed = !Shell.HoldRefreshing && last is { IsOk: false } && last.Outcome != ApiOutcome.Refused;
-        _holdNote.Text = !signedIn ? ""
+        string noteText = !signedIn ? ""
             : Shell.HoldRefreshing ? HoldSummaryView.RefreshProgress(waited)
             : failed ? "Could not read your hold right now." + (h.HasHold ? " Showing the last confirmed hold." : h.HasView ? " Keeping the last confirmed status." : "")
             : h.HasHold ? h.SavedLine
             : "";
-        _holdNote.ThemeTypeVariation = failed ? "Bad" : "Dim";
-        _holdNote.Visible = _holdNote.Text.Length > 0;
+        SetHoldNote(noteText, failed);
     }
 
     private Control ResourceCard(string store)
