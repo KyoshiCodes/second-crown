@@ -207,6 +207,7 @@ import {
   paintBoardProvinces,
   paintBoardMarches,
   paintBoardUnitLabels,
+  type BoardUnitLabelOptions,
   listBoardUnitLabels,
   drawBoardUnitLabel,
   boardUnitLabelWidth,
@@ -355,7 +356,7 @@ export interface MapRenderer {
 /** Board march paint options: the unit label layer shows ETAs, so the meeples skip their own pills. */
 const BOARD_MARCH_PAINT = { etaBadges: false } as const;
 
-export type { BoardUnitLabel, BoardUnitLabelKind, BoardMarchPaintOptions } from "./tokens.js";
+export type { BoardUnitLabel, BoardUnitLabelKind, BoardMarchPaintOptions, BoardUnitLabelOptions } from "./tokens.js";
 
 export async function createMapRenderer(canvas: HTMLCanvasElement): Promise<MapRenderer> {
   const app = new Application();
@@ -626,12 +627,17 @@ export async function createMapRenderer(canvas: HTMLCanvasElement): Promise<MapR
   let panY = 0;
   let currentBand: CameraBand = "hold";
 
+  // Readability: unit labels read the board zoom (never write it) so zoomed-out views can
+  // drop the seconds on non-critical labels. Camera math and hit-testing are unchanged.
+  function boardLabelOptions(): BoardUnitLabelOptions {
+    return { zoomRatio: zoom / BOARD_DEFAULT_ZOOM };
+  }
+
   function updateBand(nextBand: CameraBand): void {
     if (currentBand !== nextBand) {
       currentBand = nextBand;
       updateBoardStatic(lastState);
       if (currentBand === "board" && lastState) {
-        paintBoardRoadTraffic(boardRoadsTrafficLayer, lastState, phase);
         paintBoardRoadTraffic(boardRoadsTrafficLayer, lastState, phase);
         paintBoardDynamicTokens(boardProvincesLayer, lastState, phase, selectedProvinceId, visuals);
         paintBoardNodePiles(boardNodePilesLayer, lastState, phase);
@@ -639,7 +645,7 @@ export async function createMapRenderer(canvas: HTMLCanvasElement): Promise<MapR
         paintBoardStatusMarks(boardStatusMarksLayer, lastState, phase);
         paintBoardKeeps(boardKeepsLayer, lastState, phase);
         paintBoardMarches(boardRoutesLayer, boardPawnsLayer, lastState, phase, BOARD_MARCH_PAINT);
-        paintBoardUnitLabels(boardUnitLabelsLayer, lastState);
+        paintBoardUnitLabels(boardUnitLabelsLayer, lastState, boardLabelOptions());
         renderBoardSelection(lastState);
         updateBoardWeather(phase);
       }
@@ -1038,7 +1044,7 @@ export async function createMapRenderer(canvas: HTMLCanvasElement): Promise<MapR
   }
 
   function updateBoardWeather(t: number): void {
-    drawBoardWeather(lastState, boardWeatherGraphic, t, CANVAS_W, CANVAS_H);
+    drawBoardWeather(lastState, boardWeatherGraphic, t, CANVAS_W, CANVAS_H, selectedProvinceId);
     paintBoardAlmanac(boardAlmanacLayer, lastState, t);
   }
 
@@ -1186,7 +1192,7 @@ export async function createMapRenderer(canvas: HTMLCanvasElement): Promise<MapR
       paintBoardStatusMarks(boardStatusMarksLayer, state, phase);
       paintBoardKeeps(boardKeepsLayer, state, phase);
       paintBoardMarches(boardRoutesLayer, boardPawnsLayer, state, phase, BOARD_MARCH_PAINT);
-      paintBoardUnitLabels(boardUnitLabelsLayer, state);
+      paintBoardUnitLabels(boardUnitLabelsLayer, state, boardLabelOptions());
       renderBoardSelection(state);
       updateBoardWeather(phase);
       if (hoveredProvinceCoord) {
@@ -1217,7 +1223,7 @@ export async function createMapRenderer(canvas: HTMLCanvasElement): Promise<MapR
         paintBoardStatusMarks(boardStatusMarksLayer, lastState, phase);
         paintBoardKeeps(boardKeepsLayer, lastState, phase);
         paintBoardMarches(boardRoutesLayer, boardPawnsLayer, lastState, phase, BOARD_MARCH_PAINT);
-        paintBoardUnitLabels(boardUnitLabelsLayer, lastState);
+        paintBoardUnitLabels(boardUnitLabelsLayer, lastState, boardLabelOptions());
         renderBoardSelection(lastState);
       }
     }
@@ -1252,7 +1258,7 @@ export async function createMapRenderer(canvas: HTMLCanvasElement): Promise<MapR
         paintBoardStatusMarks(boardStatusMarksLayer, lastState, phase);
         paintBoardKeeps(boardKeepsLayer, lastState, phase);
         paintBoardMarches(boardRoutesLayer, boardPawnsLayer, lastState, phase, BOARD_MARCH_PAINT);
-        paintBoardUnitLabels(boardUnitLabelsLayer, lastState);
+        paintBoardUnitLabels(boardUnitLabelsLayer, lastState, boardLabelOptions());
         renderBoardSelection(lastState);
         renderBoardHoverTip(lastState);
       }

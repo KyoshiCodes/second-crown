@@ -11445,6 +11445,22 @@ export const BOARD_UNIT_LABEL_GAP = 2;
 export const BOARD_UNIT_LABEL_MAX_NUDGE = 4;
 /** Posted garrison label border (garrison blue). */
 export const BOARD_UNIT_LABEL_POSTED_COLOR = BOARD_MARCH_ROLE_COLORS.garrison;
+/**
+ * Readability: board zoom ratio (zoom / BOARD_DEFAULT_ZOOM) below which non-critical labels
+ * go short (pip + count, no seconds). Hostile columns always keep their full label.
+ */
+export const BOARD_UNIT_LABEL_FAR_ZOOM_RATIO = 0.85;
+/**
+ * Readability: alpha for a non-critical label whose unit stands on an unseen (fogged) tile.
+ * Still legible, but it no longer competes with labels on known ground. Hostile never fades.
+ */
+export const BOARD_UNIT_LABEL_FOG_ALPHA = 0.55;
+
+/** Optional view context for the labels. Read-only: it never changes camera math. */
+export interface BoardUnitLabelOptions {
+  /** Current board zoom divided by BOARD_DEFAULT_ZOOM (1 = default framing). */
+  zoomRatio?: number;
+}
 
 export type BoardUnitLabelKind = BoardMarchRole | "posted";
 
@@ -11468,6 +11484,15 @@ export interface BoardUnitLabel {
   h: number;
   /** How many times this plate was nudged up to clear another label. */
   nudged: number;
+  /** Zoomed out and not critical: the seconds are dropped (pip + count only). */
+  short: boolean;
+  /** Not critical and the unit stands on an unseen tile: drawn at BOARD_UNIT_LABEL_FOG_ALPHA. */
+  faded: boolean;
+}
+
+/** Hostile columns are the critical label: never shortened, never faded. */
+function isCriticalUnitLabel(kind: BoardUnitLabelKind): boolean {
+  return kind === "hostile";
 }
 
 function clampLabelNumber(n: number): number {
@@ -11501,10 +11526,11 @@ function sumLabelForce(force: Record<string, unknown> | undefined | null): numbe
  * Labels sit above the unit and are nudged up (never sideways) when they would
  * overlap one placed before them. Same state in, same labels out.
  */
-export function listBoardUnitLabels(state: GameState | null): BoardUnitLabel[] {
+export function listBoardUnitLabels(state: GameState | null, opts: BoardUnitLabelOptions = {}): BoardUnitLabel[] {
   if (!state?.board) return [];
   const tick = state.meta?.tick ?? 0;
-  type Raw = Omit<BoardUnitLabel, "x" | "y" | "w" | "h" | "nudged">;
+  const far = typeof opts.zoomRatio === "number" && opts.zoomRatio < BOARD_UNIT_LABEL_FAR_ZOOM_RATIO;
+  type Raw = Omit<BoardUnitLabel, "x" | "y" | "w" | "h" | "nudged" | "short">;
   const raw: Raw[] = [];
 
   for (const m of listMarches(state)) {
@@ -11530,6 +11556,7 @@ export function listBoardUnitLabels(state: GameState | null): BoardUnitLabel[] {
       anchorY: fromB.cy + (toB.cy - fromB.cy) * progress,
       count,
       secs,
+      faded: !isCriticalUnitLabel(role) && !isProvinceSeen(state, progress < 0.5 ? fromProv.id : toProv.id),
     });
   }
 
@@ -11555,6 +11582,7 @@ export function listBoardUnitLabels(state: GameState | null): BoardUnitLabel[] {
       anchorY: fromB.cy + (toB.cy - fromB.cy) * progress,
       count,
       secs,
+      faded: !isProvinceSeen(state, progress < 0.5 ? fromProv.id : toProv.id),
     });
   }
 
@@ -11572,6 +11600,7 @@ export function listBoardUnitLabels(state: GameState | null): BoardUnitLabel[] {
       anchorY: b.cy,
       count: Math.max(0, Math.floor(posted.power)),
       secs: null,
+      faded: false,
     });
   }
 
@@ -11582,7 +11611,9 @@ export function listBoardUnitLabels(state: GameState | null): BoardUnitLabel[] {
   const gap = BOARD_UNIT_LABEL_GAP;
   const placed: BoardUnitLabel[] = [];
   for (const r of raw) {
-    const w = boardUnitLabelWidth(r.count, r.secs);
+    // Short form keeps the count; a label with no count keeps its seconds so it still says something.
+    const short = far && !isCriticalUnitLabel(r.kind) && r.secs !== null && r.count !== null;
+    const w = boardUnitLabelWidth(r.count, short ? null : r.secs);
     const x = Math.round(r.anchorX - w / 2);
     let y = Math.round(r.anchorY - BOARD_UNIT_LABEL_LIFT - h);
     let nudged = 0;
@@ -11593,7 +11624,7 @@ export function listBoardUnitLabels(state: GameState | null): BoardUnitLabel[] {
       y -= h + gap;
       nudged++;
     }
-    placed.push({ ...r, x, y, w, h, nudged });
+    placed.push({ ...r, x, y, w, h, nudged, short });
   }
   return placed;
 }
@@ -11634,6 +11665,8 @@ function addLabelPip(g: Graphics, kind: BoardUnitLabelKind, x: number, y: number
  */
 export function drawBoardUnitLabel(g: Graphics, l: BoardUnitLabel): void {
   const { x, y, w, h, color } = l;
+  // Fogged, non-critical labels draw every part at one lower alpha (still legible, less loud).
+  const a = l.faded ? BOARD_UNIT_LABEL_FOG_ALPHA : 1;
   const ax = Math.round(l.anchorX);
   const restY = Math.round(l.anchorY - BOARD_UNIT_LABEL_LIFT);
 
@@ -11641,52 +11674,55 @@ export function drawBoardUnitLabel(g: Graphics, l: BoardUnitLabel): void {
   if (l.nudged > 0) {
     g.moveTo(ax, y + h);
     g.lineTo(ax, restY);
-    g.stroke({ width: 2.5, color: BOARD_UNIT_LABEL_INK, alpha: 0.7 });
+    g.stroke({ width: 2.5, color: BOARD_UNIT_LABEL_INK, alpha: 0.7 * a });
     g.moveTo(ax, y + h);
     g.lineTo(ax, restY);
-    g.stroke({ width: 1, color, alpha: 0.9 });
+    g.stroke({ width: 1, color, alpha: 0.9 * a });
   }
 
   // 2. Pointer under the plate toward the unit.
   g.poly([ax - 2.5, y + h, ax + 2.5, y + h, ax, y + h + 3]);
-  g.fill({ color: BOARD_UNIT_LABEL_INK, alpha: BOARD_UNIT_LABEL_INK_ALPHA });
+  g.fill({ color: BOARD_UNIT_LABEL_INK, alpha: BOARD_UNIT_LABEL_INK_ALPHA * a });
 
   // 3. Pale halo, then dark plate with role border.
   g.rect(x - 1, y - 1, w + 2, h + 2);
-  g.fill({ color: BOARD_UNIT_LABEL_HALO, alpha: BOARD_UNIT_LABEL_HALO_ALPHA });
+  g.fill({ color: BOARD_UNIT_LABEL_HALO, alpha: BOARD_UNIT_LABEL_HALO_ALPHA * a });
   g.rect(x, y, w, h);
-  g.fill({ color: BOARD_UNIT_LABEL_INK, alpha: BOARD_UNIT_LABEL_INK_ALPHA });
-  g.stroke({ width: 1, color, alpha: 0.95 });
+  g.fill({ color: BOARD_UNIT_LABEL_INK, alpha: BOARD_UNIT_LABEL_INK_ALPHA * a });
+  g.stroke({ width: 1, color, alpha: 0.95 * a });
 
   // 4. Role pip.
   let cx = x + 2;
   const ty = y + 2;
   addLabelPip(g, l.kind, cx, ty);
-  g.fill({ color });
+  g.fill({ color, alpha: a });
   cx += 3;
 
   // 5. Count / power.
   if (l.count !== null) {
     cx += 2;
     cx = addLabelGlyphs(g, String(clampLabelNumber(l.count)), cx, ty);
-    g.fill({ color: BOARD_UNIT_LABEL_TEXT });
+    g.fill({ color: BOARD_UNIT_LABEL_TEXT, alpha: a });
   }
 
-  // 6. Hourglass + seconds.
-  if (l.secs !== null) {
+  // 6. Hourglass + seconds (dropped in the short, zoomed-out form).
+  if (l.secs !== null && !l.short) {
     cx += 3;
     g.rect(cx, ty, 3, 1);
     g.rect(cx + 1, ty + 1, 1, 3);
     g.rect(cx, ty + 4, 3, 1);
-    g.fill({ color: BOARD_UNIT_LABEL_HOURGLASS });
+    g.fill({ color: BOARD_UNIT_LABEL_HOURGLASS, alpha: a });
     cx += 3 + 2;
     addLabelGlyphs(g, `${clampLabelNumber(l.secs)}s`, cx, ty);
-    g.fill({ color: BOARD_UNIT_LABEL_TEXT });
+    g.fill({ color: BOARD_UNIT_LABEL_TEXT, alpha: a });
   }
 }
 
-/** Clears `g` and draws every board unit / march label. Runs every frame next to the marches. */
-export function paintBoardUnitLabels(g: Graphics, state: GameState | null): void {
+/**
+ * Clears `g` and draws every board unit / march label. Runs every frame next to the marches.
+ * `opts.zoomRatio` lets zoomed-out views drop the seconds on non-critical labels.
+ */
+export function paintBoardUnitLabels(g: Graphics, state: GameState | null, opts: BoardUnitLabelOptions = {}): void {
   g.clear();
-  for (const l of listBoardUnitLabels(state)) drawBoardUnitLabel(g, l);
+  for (const l of listBoardUnitLabels(state, opts)) drawBoardUnitLabel(g, l);
 }

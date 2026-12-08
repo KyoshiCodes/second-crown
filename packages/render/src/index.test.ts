@@ -4680,10 +4680,128 @@ describe("packages/render two-band camera and tabletop board helpers", () => {
             expect(labels).toBeGreaterThan(at(below));
           }
           const marches = code.match(/paintBoardMarches\(boardRoutesLayer, boardPawnsLayer, (\w+), phase, BOARD_MARCH_PAINT\);/g) ?? [];
-          const paints = code.match(/paintBoardUnitLabels\(boardUnitLabelsLayer, \w+\);/g) ?? [];
+          const paints = code.match(/paintBoardUnitLabels\(boardUnitLabelsLayer, \w+, boardLabelOptions\(\)\);/g) ?? [];
           expect(marches.length).toBeGreaterThan(0);
           expect(paints.length).toBe(marches.length);
           expect(code).not.toMatch(/paintBoardMarches\(boardRoutesLayer, boardPawnsLayer, \w+, phase\);/);
+        });
+      });
+
+      describe("board readability pass (labels, weather, fog)", () => {
+        function readState(): GameState {
+          const state = createMockState();
+          state.meta.tick = 0;
+          state.board = {
+            homeProvinceId: "p_home",
+            provinces: [
+              { id: "p_home", x: 1, y: 1, terrain: "plain", node: "hold", occupantRealmId: "player" },
+              { id: "p_flag", x: 2, y: 1, terrain: "plain", node: "none", occupantRealmId: "player" },
+              { id: "p_far", x: 6, y: 5, terrain: "hill", node: "none" },
+              { id: "p_enemy", x: 7, y: 5, terrain: "hill", node: "hold", occupantRealmId: "rival" },
+            ],
+          } as any;
+          state.flags["fog_seen"] = JSON.stringify(["p_home", "p_flag"]);
+          state.flags["marches_json"] = JSON.stringify([
+            // Nearly there: the column stands on unseen p_far.
+            { id: "m_scout", realmId: "player", fromId: "p_home", toId: "p_far", kind: "hold", arrivesTick: 1, force: { knight: 3 } },
+            { id: "m_raid", realmId: "rival", fromId: "p_enemy", toId: "p_far", kind: "hold", arrivesTick: 1, force: { spearman: 4 } },
+            { id: "m_home", realmId: "player", fromId: "p_home", toId: "p_flag", kind: "hold", arrivesTick: 400, force: { knight: 2 } },
+          ]);
+          return state;
+        }
+
+        it("non-critical labels on unseen ground fade; hostile labels never fade", async () => {
+          const { listBoardUnitLabels } = await import("./tokens.js");
+          const byId = Object.fromEntries(listBoardUnitLabels(readState()).map((l) => [l.id, l]));
+          expect(byId.m_scout.faded).toBe(true);
+          expect(byId.m_home.faded).toBe(false);
+          if (byId.m_raid) expect(byId.m_raid.faded).toBe(false);
+        });
+
+        it("zoomed out, non-critical labels drop their seconds and get narrower; default zoom keeps them", async () => {
+          const { listBoardUnitLabels, BOARD_UNIT_LABEL_FAR_ZOOM_RATIO } = await import("./tokens.js");
+          const near = Object.fromEntries(listBoardUnitLabels(readState(), { zoomRatio: 1 }).map((l) => [l.id, l]));
+          const far = Object.fromEntries(
+            listBoardUnitLabels(readState(), { zoomRatio: BOARD_UNIT_LABEL_FAR_ZOOM_RATIO - 0.1 }).map((l) => [l.id, l])
+          );
+          expect(near.m_home.short).toBe(false);
+          expect(far.m_home.short).toBe(true);
+          expect(far.m_home.secs).toBe(near.m_home.secs); // data kept, only the drawing is shorter
+          expect(far.m_home.w).toBeLessThan(near.m_home.w);
+          if (far.m_raid) expect(far.m_raid.short).toBe(false);
+          // No options = the old full labels.
+          expect(listBoardUnitLabels(readState()).every((l) => !l.short)).toBe(true);
+        });
+
+        it("drawBoardUnitLabel skips the hourglass when short and lowers alpha when faded", async () => {
+          const {
+            listBoardUnitLabels, drawBoardUnitLabel, BOARD_UNIT_LABEL_HOURGLASS, BOARD_UNIT_LABEL_TEXT, BOARD_UNIT_LABEL_FOG_ALPHA,
+          } = await import("./tokens.js");
+          const far = listBoardUnitLabels(readState(), { zoomRatio: 0.5 }).find((l) => l.id === "m_home")!;
+          const g = createMockGraphics();
+          drawBoardUnitLabel(g, far);
+          const fills = g.calls.filter((c: any) => c.method === "fill").map((c: any) => c.args[0]);
+          expect(fills.some((f: any) => f.color === BOARD_UNIT_LABEL_HOURGLASS)).toBe(false);
+          expect(fills.some((f: any) => f.color === BOARD_UNIT_LABEL_TEXT)).toBe(true);
+
+          const fogged = listBoardUnitLabels(readState()).find((l) => l.id === "m_scout")!;
+          const g2 = createMockGraphics();
+          drawBoardUnitLabel(g2, fogged);
+          const text = g2.calls.filter((c: any) => c.method === "fill").map((c: any) => c.args[0]).filter((f: any) => f.color === BOARD_UNIT_LABEL_TEXT);
+          expect(text.length).toBeGreaterThan(0);
+          for (const f of text) expect(f.alpha).toBeCloseTo(BOARD_UNIT_LABEL_FOG_ALPHA);
+        });
+
+        it("boardWeatherQuietAt keeps fogged tiles and the selected tile clear of weather, deterministically", async () => {
+          const { boardWeatherQuietAt } = await import("./atmosphere.js");
+          const { boardGridToWorld } = await import("./camera.js");
+          const state = readState();
+          const quiet = boardWeatherQuietAt(state, "p_home")!;
+          expect(quiet).toBeTypeOf("function");
+          const at = (bx: number, by: number) => {
+            const { wx, wy } = boardGridToWorld(bx + 0.5, by + 0.5);
+            return quiet(wx, wy);
+          };
+          expect(at(1, 1)).toBe(true); // selected
+          expect(at(6, 5)).toBe(true); // unseen
+          expect(at(2, 1)).toBe(false); // seen, not selected
+          expect(boardWeatherQuietAt(null)).toBeUndefined();
+        });
+
+        it("board weather draws fewer marks when tiles are fogged, the same marks with the same state", async () => {
+          const { drawBoardWeather } = await import("./atmosphere.js");
+          const { BOARD_W, BOARD_H } = await import("@second-crown/shared");
+          const grid = (): GameState => {
+            const st = createMockState();
+            const provinces: any[] = [];
+            for (let y = 0; y < BOARD_H; y++) {
+              for (let x = 0; x < BOARD_W; x++) provinces.push({ id: `g_${x}_${y}`, x, y, terrain: "plain", node: "none" });
+            }
+            st.board = { homeProvinceId: "g_0_0", provinces } as any;
+            (st as any).flags["weather"] = "rain";
+            return st;
+          };
+          const state = grid();
+          state.flags["fog_seen"] = JSON.stringify(["g_0_0"]);
+          const open = grid();
+          open.flags["fog_seen"] = JSON.stringify(open.board!.provinces.map((p) => p.id));
+          const g1 = createMockGraphics();
+          const g2 = createMockGraphics();
+          const g3 = createMockGraphics();
+          drawBoardWeather(state, g1, 0.7);
+          drawBoardWeather(state, g2, 0.7);
+          drawBoardWeather(open, g3, 0.7);
+          expect(JSON.stringify(g1.calls)).toBe(JSON.stringify(g2.calls));
+          expect(g1.calls.length).toBeLessThan(g3.calls.length);
+        });
+
+        it("index wires label zoom read-only, the selected province into weather, and paints road traffic once per band switch", async () => {
+          const fs = await import("node:fs");
+          const path = await import("node:path");
+          const code = fs.readFileSync(path.resolve(__dirname, "index.ts"), "utf-8");
+          expect(code).toContain("return { zoomRatio: zoom / BOARD_DEFAULT_ZOOM };");
+          expect(code).toContain("drawBoardWeather(lastState, boardWeatherGraphic, t, CANVAS_W, CANVAS_H, selectedProvinceId);");
+          expect(code).not.toMatch(/paintBoardRoadTraffic\(boardRoadsTrafficLayer, lastState, phase\);\s*paintBoardRoadTraffic\(boardRoadsTrafficLayer, lastState, phase\);/);
         });
       });
 

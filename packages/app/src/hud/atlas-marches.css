@@ -12,6 +12,15 @@
   pointer-events: none !important;
 }
 
+/* Readability pass: a dark stroke halo behind the ETA seconds so the digits stay
+   legible over rain, snow, fog wisps and pale tiles. paint-order keeps the fill on top. */
+.sc-atlas-march-eta-badge text {
+  paint-order: stroke;
+  stroke: #090d16;
+  stroke-width: 1.6px;
+  stroke-linejoin: round;
+}
+
 .sc-atlas-march-meeple {
   animation: sc-atlas-march-bob 0.8s ease-in-out infinite;
   transform-origin: center bottom;

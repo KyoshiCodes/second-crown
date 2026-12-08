@@ -62,16 +62,18 @@
   }
 }
 
+/* Readability pass: drop, flake and leaf peaks are capped lower (were 0.9-0.95) so
+   weather reads as atmosphere and never out-shouts province marks, keeps or labels. */
 @keyframes sc-atlas-rain-fall {
   0% {
-    opacity: 0.5;
+    opacity: 0.45;
     transform: translateY(-1.5px) translateX(0.5px);
   }
   50% {
-    opacity: 0.9;
+    opacity: 0.72;
   }
   100% {
-    opacity: 0.5;
+    opacity: 0.45;
     transform: translateY(1.5px) translateX(-0.5px);
   }
 }
@@ -79,22 +81,22 @@
 @keyframes sc-atlas-snow-drift {
   0%, 100% {
     transform: translateX(0) translateY(-0.8px);
-    opacity: 0.7;
+    opacity: 0.6;
   }
   50% {
     transform: translateX(1.2px) translateY(0.8px);
-    opacity: 0.95;
+    opacity: 0.8;
   }
 }
 
 @keyframes sc-atlas-leaf-flutter {
   0%, 100% {
     transform: translateX(0) translateY(-0.8px) rotate(-4deg);
-    opacity: 0.75;
+    opacity: 0.62;
   }
   50% {
     transform: translateX(1.8px) translateY(1.0px) rotate(6deg);
-    opacity: 0.95;
+    opacity: 0.8;
   }
 }
 
@@ -106,5 +108,11 @@
   .sc-atlas-weather-flakes,
   .sc-atlas-weather-leaves {
     animation: none !important;
+  }
+  /* Steady, quiet particles when motion is off. */
+  .sc-atlas-weather-drops,
+  .sc-atlas-weather-flakes,
+  .sc-atlas-weather-leaves {
+    opacity: 0.6;
   }
 }

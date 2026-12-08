@@ -60,12 +60,14 @@
   }
 }
 
+/* Readability pass: the mist shimmer peak is lower (was 0.85) so the veil's edge
+   flickers less against the seen provinces and labels next to it. */
 @keyframes sc-atlas-fog-mist-shimmer {
   0%, 100% {
-    opacity: 0.5;
+    opacity: 0.45;
   }
   50% {
-    opacity: 0.85;
+    opacity: 0.7;
   }
 }
 

@@ -7,13 +7,15 @@
   pointer-events: none !important;
 }
 
+/* Readability pass: the pulse floor is raised (was 0.42) so the selected province
+   never dims below the weather drops and fog wisps around it. */
 @keyframes sc-atlas-select-pulse {
   0%, 100% {
-    opacity: 0.42;
+    opacity: 0.58;
     stroke-width: 3.2px;
   }
   50% {
-    opacity: 0.72;
+    opacity: 0.8;
     stroke-width: 4.0px;
   }
 }
@@ -42,5 +44,9 @@
   .sc-atlas-select-glow,
   .sc-atlas-select-brackets {
     animation: none !important;
+  }
+  /* Steady, readable rim when motion is off. */
+  .sc-atlas-select-glow {
+    opacity: 0.7;
   }
 }

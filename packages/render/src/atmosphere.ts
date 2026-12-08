@@ -1,7 +1,7 @@
 import { Graphics } from "pixi.js";
 import { BOARD_W, BOARD_H, type GameState } from "@second-crown/shared";
 import * as sim from "@second-crown/sim";
-import { CANVAS_W, CANVAS_H, RIM_SIZE, boardGridToWorld } from "./camera.js";
+import { CANVAS_W, CANVAS_H, RIM_SIZE, boardGridToWorld, boardWorldToGrid } from "./camera.js";
 
 export type AtmosphereWeather = "clear" | "rain" | "storm" | "snow" | "leaves";
 export type DayPhase = "dawn" | "day" | "dusk" | "night";
@@ -469,6 +469,38 @@ export const BOARD_WEATHER_GLYPH_H = 20;
 export interface AtmosphereDrawOptions {
   /** Lay a dark ink stroke/halo under each weather mark (diamond board readability). */
   ink?: boolean;
+  /**
+   * Optional "keep this spot clear" test on a particle's landing point (board world coords).
+   * A particle whose landing point returns true is not drawn at all, so rain, snow and leaves
+   * never stack on top of the fog veil or the selected province. Deterministic: same in, same out.
+   */
+  quietAt?: (x: number, y: number) => boolean;
+}
+
+/**
+ * Board weather readability: the landing spots weather skips. A drop is skipped when it would
+ * land on an unseen (fogged) province, where the veil already reads as "unknown" and particles
+ * only add noise, or on the selected province, so its rim and marks stay crisp in any weather.
+ * Returns undefined when there is nothing to keep clear. Pure; no sim writes.
+ */
+export function boardWeatherQuietAt(
+  state: GameState | null | undefined,
+  selectedProvinceId?: string | null
+): ((x: number, y: number) => boolean) | undefined {
+  const provinces = state?.board?.provinces;
+  if (!state || !provinces || provinces.length === 0) return undefined;
+  const safeState = state.meta
+    ? state
+    : ({ ...state, meta: { version: 1, seed: 0, tick: 0, lastRealTime: 0, playTimeMs: 0 } } as GameState);
+  const quiet = new Set<string>();
+  for (const p of provinces) {
+    if (p.id === selectedProvinceId || !sim.isProvinceSeen(safeState, p.id)) quiet.add(`${p.x},${p.y}`);
+  }
+  if (quiet.size === 0) return undefined;
+  return (x: number, y: number) => {
+    const { bx, by } = boardWorldToGrid(x, y);
+    return quiet.has(`${bx},${by}`);
+  };
 }
 
 /**
@@ -501,6 +533,7 @@ export function drawAtmosphere(
   const weatherDim =
     weather === "storm" ? 0.55 : weather === "rain" || weather === "snow" ? 0.78 : weather === "leaves" ? 0.88 : 1.0;
   const ink = opts.ink === true;
+  const quietAt = opts.quietAt;
   // Inked marks can carry a brighter core without adding any area wash.
   const markBoost = ink ? 1.3 : 1.0;
 
@@ -540,6 +573,7 @@ export function drawAtmosphere(
       const windDx = -8;
       for (let i = 0; i < count; i++) {
         const { startX, startY, landX, landY } = weatherDropTarget(i, windDx);
+        if (quietAt && quietAt(landX, landY)) continue;
         const progress = (((phase * 0.85 + i * (1 / count) * 1.7) % 1) + 1) % 1;
         if (progress < 0.88) {
           const t = progress / 0.88;
@@ -575,6 +609,7 @@ export function drawAtmosphere(
       const windDx = -15;
       for (let i = 0; i < count; i++) {
         const { startX, startY, landX, landY } = weatherDropTarget(i, windDx);
+        if (quietAt && quietAt(landX, landY)) continue;
         const progress = (((phase * 1.35 + i * (1 / count) * 1.9) % 1) + 1) % 1;
         if (progress < 0.86) {
           const t = progress / 0.86;
@@ -630,6 +665,7 @@ export function drawAtmosphere(
       const count = 16;
       for (let i = 0; i < count; i++) {
         const { startY, landX, landY } = weatherDropTarget(i, 0);
+        if (quietAt && quietAt(landX, landY)) continue;
         const progress = (((phase * 0.28 + i * (1 / count) * 1.3) % 1) + 1) % 1;
         if (progress < 0.88) {
           const t = progress / 0.88;
@@ -664,6 +700,7 @@ export function drawAtmosphere(
       const windDx = -12;
       for (let i = 0; i < count; i++) {
         const { startX, startY, landX, landY } = weatherDropTarget(i, windDx);
+        if (quietAt && quietAt(landX, landY)) continue;
         const progress = (((phase * 0.42 + i * (1 / count) * 1.5) % 1) + 1) % 1;
         if (progress < 0.88) {
           const t = progress / 0.88;
@@ -801,8 +838,10 @@ export function drawBoardWeather(
   g: Graphics,
   phase: number = 0,
   width: number = CANVAS_W,
-  height: number = CANVAS_H
+  height: number = CANVAS_H,
+  selectedProvinceId?: string | null
 ): void {
   if (!g) return;
-  drawAtmosphere(state, g, phase, width, height, { ink: true });
+  // Readability: no drops on fogged tiles or the selected province (see boardWeatherQuietAt).
+  drawAtmosphere(state, g, phase, width, height, { ink: true, quietAt: boardWeatherQuietAt(state, selectedProvinceId) });
 }
