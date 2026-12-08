@@ -16,7 +16,8 @@ namespace SecondCrownShell;
 /// Under the stores, the <b>Your hold</b> card (<c>HoldSummaryCard</c>) digests the player's own saved hold from
 /// read-only <c>GET /hold/summary</c> (<see cref="AppShell.RefreshHold"/>, <see cref="HoldSummaryView"/>): a headline
 /// with name and prestige, a resources line, a buildings line and when it was saved. <b>Refresh hold</b>
-/// (<c>HoldSummaryRefresh</c>) sends one read; nothing else does. Without a login token the card shows only
+/// (<c>HoldSummaryRefresh</c>) sends one read; nothing else does. <b>Build farm</b> (<c>HoldBuildFarm</c>) sits beside
+/// it, always disabled: building stays in the web game (no server build route; Invariant 17). Without a login token the card shows only
 /// "Sign in to see your hold".
 /// </summary>
 public partial class HomePanel : ShellPanel
@@ -40,7 +41,7 @@ public partial class HomePanel : ShellPanel
     private readonly StoreTrend _trend = new();
     private Label _confirmed, _storesNote, _research, _account, _link;
     private Label _holdHeadline, _holdResources, _holdBuildings, _holdHint, _holdNote, _holdConfirmed;
-    private Button _holdRefresh;
+    private Button _holdRefresh, _holdBuildFarm;
     private PanelContainer _linkBox;
     private ColorRect _linkDot;
     private Button _refresh;
@@ -178,6 +179,13 @@ public partial class HomePanel : ShellPanel
         _holdRefresh.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         _holdRefresh.CustomMinimumSize = new Vector2(140f, 36f);
         foot.AddChild(_holdRefresh);
+        // Build farm: shown, never enabled. No server route builds for a solo hold (see BuildFarmTooltip).
+        _holdBuildFarm = ShellTheme.Btn(HoldSummaryView.BuildFarmLabel, () => { }, null, HoldSummaryView.BuildFarmTooltip);
+        _holdBuildFarm.Name = "HoldBuildFarm";
+        _holdBuildFarm.Disabled = true;
+        _holdBuildFarm.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        _holdBuildFarm.CustomMinimumSize = new Vector2(120f, 36f);
+        foot.AddChild(_holdBuildFarm);
         try
         {
             _holdNote = ShellTheme.Text("", "Dim", wrap: true);
@@ -267,6 +275,8 @@ public partial class HomePanel : ShellPanel
         _holdRefresh.Visible = signedIn;
         _holdRefresh.Disabled = Shell.Busy;
         _holdRefresh.Text = Shell.HoldRefreshing ? HoldSummaryView.RefreshBusyLabel : HoldSummaryView.RefreshLabel;
+        _holdBuildFarm.Visible = signedIn;
+        _holdBuildFarm.Disabled = true;
         if (Shell.HoldRefreshing && _holdRefreshStartedMs == 0) _holdRefreshStartedMs = Time.GetTicksMsec();
         else if (!Shell.HoldRefreshing) _holdRefreshStartedMs = 0;
         double waited = _holdRefreshStartedMs == 0 ? 0 : (Time.GetTicksMsec() - _holdRefreshStartedMs) / 1000.0;

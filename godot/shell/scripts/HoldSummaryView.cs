@@ -36,6 +36,12 @@ public sealed class HoldSummaryView
     public const string RefreshStarted = "Asking the server for your saved hold…";
     public const string RefreshSlow = "Still reading your hold… the server can take a few seconds.";
 
+    /// <summary>Build farm button wording (<c>HoldBuildFarm</c>). The button is always disabled and sends nothing:
+    /// the server has no build action (it stores whole saves from <c>PUT /save</c>), and Invariant 17 keeps the solo
+    /// sim off the server, so building stays in the web game until an owner-approved intent route exists.</summary>
+    public const string BuildFarmLabel = "Build farm";
+    public const string BuildFarmTooltip = "Building comes to the desktop client later. For now, build in the web game, then press Refresh hold.";
+
     /// <summary>The progress note while Refresh hold runs: a start line, then a calmer one after three seconds.</summary>
     public static string RefreshProgress(double elapsedSeconds) => elapsedSeconds >= 3.0 ? RefreshSlow : RefreshStarted;
 

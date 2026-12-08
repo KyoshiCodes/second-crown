@@ -518,6 +518,7 @@ public partial class ShellCheck : Node
             "signed out: the shared hold presence line is hidden and the view gives the sign-in prompt");
         Expect(_app.Screen is LoginScreen loggedOutHold && loggedOutHold.FindChild("HoldSummaryCard", recursive: true, owned: false) == null &&
             loggedOutHold.FindChild("HoldSummaryRefresh", recursive: true, owned: false) == null &&
+            loggedOutHold.FindChild("HoldBuildFarm", recursive: true, owned: false) == null &&
             again.Hold.Headline(_app.Session.HasToken) == HoldSummaryView.SignedOut,
             "signed out: the Your hold summary is hidden and the view gives 'Sign in to see your hold'");
 
@@ -559,6 +560,16 @@ public partial class ShellCheck : Node
         Expect(L("HoldSummaryHint") is { Visible: true, Text: HoldSummaryView.HintUnread },
             "the unread hold list shows a calm hint to press Refresh hold once");
         if (card == null || headline == null) return;
+
+        // Build farm: shown beside Refresh hold, always disabled, and a forced press sends nothing.
+        var buildFarm = shell.FindChild("HoldBuildFarm", recursive: true, owned: false) as Button;
+        int beforeFarm = _app.Api.RequestsStarted;
+        buildFarm?.EmitSignal(Button.SignalName.Pressed);
+        await Frames();
+        Expect(buildFarm is { Disabled: true, Text: HoldSummaryView.BuildFarmLabel, TooltipText: HoldSummaryView.BuildFarmTooltip } &&
+            buildFarm.IsVisibleInTree() && _app.Api.RequestsStarted == beforeFarm && !shell.Busy &&
+            headline.Text == HoldSummaryView.NotChecked,
+            "Build farm sits on the Your hold card, disabled with a 'build in the web game' tooltip, and a press sends no request");
 
         long storesAt = shell.View.ConfirmedAtMs;
         int requests = _app.Api.RequestsStarted;
@@ -615,6 +626,8 @@ public partial class ShellCheck : Node
             shell.View.ConfirmedAtMs == storesAt,
             $"the confirmed hold summary shows name, prestige, resources and buildings ({headline.Text})");
         Expect(L("HoldSummaryHint") is { Visible: false }, "a shown hold list hides the hint");
+        Expect(shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true },
+            "with a loaded hold, Build farm stays disabled: the server has no build route for a solo hold");
         Node cur = card;
         while (cur != null && cur is not HomePanel) cur = cur.GetParent();
         var home = cur as HomePanel;

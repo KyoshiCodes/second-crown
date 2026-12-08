@@ -370,6 +370,27 @@ A calm hint (`HoldSummaryHint`) under the hold list makes it clearer: *Your stor
 
 **Refresh hold** is clearer: its tooltip says it only reads your hold, and while it works it reads *Refreshing hold…*, softly breathes, and the note beside it says *Asking the server for your saved hold…* (then *Still reading your hold… the server can take a few seconds.* after 3 s). If `HoldSummaryNote` cannot be shown, the **Refresh hold** flow continues normally without it.
 
+### Minimal hold loop (first shell hold-loop slice, 2026-12-08)
+
+The first shell hold-loop slice. Browser client work is frozen, so new hold work lands here.
+
+- **Load.** Home → **Your hold** → **Refresh hold** sends one `GET /hold/summary` (Bearer) and shows Food / Wood /
+  Stone / Gold and the standing buildings by type (the card above). A failed read keeps the last confirmed card and
+  shows a calm red note. The shell never crashes on a bad reply.
+- **Build farm** (`HoldBuildFarm`) sits beside **Refresh hold** and is **always disabled** for now. Its tooltip reads
+  *Building comes to the desktop client later. For now, build in the web game, then press Refresh hold.* Pressing it
+  sends nothing.
+- **Why no build yet.** The server has no build action. Its only hold write is `PUT /save`, which takes a whole save
+  that the web game produced by running `packages/sim` in the browser. `server/savegate.mjs` refuses resource or
+  building changes without a matching input-log entry and elapsed time. [Invariant 17](../../docs/INVARIANTS.md)
+  keeps the solo sim off the server, and the shell must not copy sim rules (costs, placement) into C#. A real
+  **Build farm** needs an owner-approved ADR for a server intent route (shell → `POST` intent → `packages/sim` on the
+  server → save). Until then the shell only reads.
+- **Self-check.** `ShellCheck.HoldSummary` checks that **Build farm** is visible when signed in, disabled, has the
+  tooltip, and sends no request when pressed (before and after the hold loads). It also checks that the sign-in
+  screen has no **Build farm**. The existing load checks still run: no save → **No saved hold yet**, then a
+  disposable `PUT /save` fixture → the real summary, then an outage that keeps the card.
+
 The card moves only after a dated server reply (HTTP `Date`). Amounts show as whole numbers with separators; very large
 ones show short (`3e21`). The card uses the normal `Card` panel and `Dim` / default / `TechTitle` text, and the
 self-check measures it at `7.6:1` (Day) and `8.3:1` (Snowy night).
