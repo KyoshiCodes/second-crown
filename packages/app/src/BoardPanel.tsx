@@ -1,6 +1,7 @@
 import React from "react";
 import { cloudToken, fetchBoard, saveProfile, type BoardRow } from "./net/cloud";
 import "./hud/plain-buttons.css";
+import "./hud/board-leader-glint.css";
 
 export function BoardPanel() {
   const [rows, setRows] = React.useState<BoardRow[]>([]);
@@ -44,8 +45,8 @@ export function BoardPanel() {
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={r.id}>
-              <td>{i + 1}</td>
+            <tr key={r.id} className={i === 0 ? "sc-board-row is-leader" : "sc-board-row"}>
+              <td className="sc-board-rank">{i + 1}</td>
               <td>{r.name}{r.motto ? ` - ${r.motto}` : ""}</td>
               <td>{r.crest}</td>
               <td>{r.prestige}</td>

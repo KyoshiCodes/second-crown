@@ -1,0 +1,26 @@
+/* Board (chrome dock) ranks: a small softly glinting gem beside the leader's rank. Decorative only. Do not touch theme.css. */
+.sc-board-row.is-leader .sc-board-rank::after {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-inline-start: 6px;
+  vertical-align: 2px;
+  background: var(--chrome-accent, currentColor);
+  opacity: 0.85;
+  transform: rotate(45deg);
+  transform-origin: center;
+  pointer-events: none;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sc-board-row.is-leader .sc-board-rank::after {
+    animation: sc-board-leader-glint 6s ease-in-out infinite;
+  }
+}
+
+@keyframes sc-board-leader-glint {
+  0%, 100% { opacity: 0.85; transform: rotate(45deg) scale(1); }
+  50% { opacity: 0.4; transform: rotate(45deg) scale(0.75); }
+}

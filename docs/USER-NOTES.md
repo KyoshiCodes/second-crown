@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-08 — The Board leader shines and a clearer hold list
+
+- In the browser, open **Board** in the bottom dock. The ruler in first place has a small gem beside their rank that softly glints. It never blocks clicks and stays still with reduced motion.
+- In the desktop shell, the **Your hold** card on **Home** now tells you what is going on with your list: press **Refresh hold** once to see it, it says it is gathering your stores and buildings while it loads, and if there is no saved hold yet it says the list fills in after the web game saves.
+
 ## 2026-12-07 — Open auction listings and an easier Discord sign-in
 
 - In the browser, open **World → Auction**. Listings you can still buy or cancel have a small softly breathing dot beside them. It never blocks clicks and stays still with reduced motion.

@@ -556,6 +556,8 @@ public partial class ShellCheck : Node
             L("HoldSummaryResources") is { Visible: false } && L("HoldSummaryBuildings") is { Visible: false } &&
             HoldButton() is { Visible: true, Disabled: false, Text: "Refresh hold" },
             "signed in: Home shows the Your hold card, unread until Refresh hold");
+        Expect(L("HoldSummaryHint") is { Visible: true, Text: HoldSummaryView.HintUnread },
+            "the unread hold list shows a calm hint to press Refresh hold once");
         if (card == null || headline == null) return;
 
         long storesAt = shell.View.ConfirmedAtMs;
@@ -564,11 +566,15 @@ public partial class ShellCheck : Node
         Expect(shell.HoldRefreshing && _app.Api.RequestsStarted == requests + 1 && headline.Text == HoldSummaryView.NotChecked &&
             HoldButton() is { Disabled: true, Text: "Reading…" },
             "Refresh hold sends one read and keeps the card until the server replies");
+        Expect(L("HoldSummaryHint") is { Visible: true, Text: HoldSummaryView.HintLoading },
+            "while the hold list loads, the hint says it is gathering stores and buildings");
         await WaitForIdle(shell);
         Expect(shell.LastHoldRead is { IsOk: true, ServerDateMs: > 0 } && shell.Hold.Known && !shell.Hold.HasHold &&
             headline.Text == HoldSummaryView.NoHold && _app.Api.RequestsStarted == requests + 1 &&
             shell.View.ConfirmedAtMs == storesAt && shell.Link.Route == "GET /hold/summary",
             $"a confirmed GET /hold/summary for a guest with no save says '{HoldSummaryView.NoHold}' and leaves the stores alone");
+        Expect(L("HoldSummaryHint") is { Visible: true, Text: HoldSummaryView.HintEmpty },
+            "an empty hold list shows the calm empty-list hint");
 
         // A disposable hold for the loopback guest, saved the way the web game saves (PUT /save).
         var fixture = new JsonObject
@@ -605,6 +611,7 @@ public partial class ShellCheck : Node
             L("HoldSummaryConfirmed")?.Text.StartsWith("Server confirmed at ", StringComparison.Ordinal) == true &&
             shell.View.ConfirmedAtMs == storesAt,
             $"the confirmed hold summary shows name, prestige, resources and buildings ({headline.Text})");
+        Expect(L("HoldSummaryHint") is { Visible: false }, "a shown hold list hides the hint");
 
         string[] kept = { headline.Text, L("HoldSummaryResources").Text, L("HoldSummaryBuildings").Text };
         _app.Api.SetBase("http://127.0.0.1:9");

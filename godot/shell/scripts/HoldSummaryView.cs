@@ -25,6 +25,10 @@ public sealed class HoldSummaryView
     public const string NotChecked = "Hold not loaded yet. Press Refresh hold to read your saved hold.";
     public const string NoHold = "No saved hold yet. Play the web game once and your hold appears here.";
     public const string NotAvailable = "Hold summary not available from this server yet.";
+    /// <summary>Calm hint lines under the hold list (<c>HoldSummaryHint</c>). Wording only; they never send a request.</summary>
+    public const string HintLoading = "Gathering your stores and buildings… this takes a moment.";
+    public const string HintUnread = "Your stores and buildings are listed here after one Refresh hold.";
+    public const string HintEmpty = "The list is empty for now. It fills in once the web game saves your hold.";
 
     public sealed record Store(string Id, string Name, string Amount);
     public sealed record BuildingType(string Type, string Name, long Count);
@@ -125,6 +129,16 @@ public sealed class HoldSummaryView
         : !Known ? NotAvailable
         : !HasHold ? NoHold
         : $"{Name ?? "Your hold"} · Prestige {Prestige}";
+
+    /// <summary>The calm hint under the hold list: a loading line while a read is in flight, else a short
+    /// unread or empty-list line ("" when signed out, when the server lacks the route, or when the list is shown).</summary>
+    public string ListHint(bool signedIn, bool refreshing) =>
+        !signedIn ? ""
+        : refreshing ? HintLoading
+        : !HasView ? HintUnread
+        : !Known ? ""
+        : !HasHold ? HintEmpty
+        : "";
 
     /// <summary>"Food 1,200 · Wood 75 · Stone 40 · Gold 300" ("" when there is no hold to show).</summary>
     public string ResourcesLine =>

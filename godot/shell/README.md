@@ -366,6 +366,8 @@ saved it on the server. Text comes from `HoldSummaryView.cs`; the labels are `Ho
 | no `hold` key, an unreadable amount or count, or a server answering `404` / a web page | **Hold summary not available from this server yet.** |
 | outage, timeout, `401`→ sign-in, `5xx` (including `503`) | the last confirmed card stays (or status if **No saved hold yet** / **not available**), with a friendly red note (*Could not read your hold right now. Showing the last confirmed hold.* / *Keeping the last confirmed status.*) and no raw route or HTTP codes |
 
+A calm hint (`HoldSummaryHint`) under the hold list makes it clearer: *Your stores and buildings are listed here after one Refresh hold.* before the first read, *Gathering your stores and buildings… this takes a moment.* while it loads, and *The list is empty for now. It fills in once the web game saves your hold.* with no saved hold; it hides once the hold is shown.
+
 The card moves only after a dated server reply (HTTP `Date`). Amounts show as whole numbers with separators; very large
 ones show short (`3e21`). The card uses the normal `Card` panel and `Dim` / default / `TechTitle` text, and the
 self-check measures it at `7.6:1` (Day) and `8.3:1` (Snowy night).

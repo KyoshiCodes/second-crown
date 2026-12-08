@@ -39,7 +39,7 @@ public partial class HomePanel : ShellPanel
     private readonly Dictionary<string, ResourceIcon> _icons = new();
     private readonly StoreTrend _trend = new();
     private Label _confirmed, _storesNote, _research, _account, _link;
-    private Label _holdHeadline, _holdResources, _holdBuildings, _holdNote, _holdConfirmed;
+    private Label _holdHeadline, _holdResources, _holdBuildings, _holdHint, _holdNote, _holdConfirmed;
     private Button _holdRefresh;
     private PanelContainer _linkBox;
     private ColorRect _linkDot;
@@ -159,6 +159,10 @@ public partial class HomePanel : ShellPanel
         _holdBuildings = ShellTheme.Text("", null, wrap: true);
         _holdBuildings.Name = "HoldSummaryBuildings";
         body.AddChild(_holdBuildings);
+        _holdHint = ShellTheme.Text("", "Dim", wrap: true);
+        _holdHint.Name = "HoldSummaryHint";
+        _holdHint.Visible = false;
+        body.AddChild(_holdHint);
         var foot = ShellTheme.RowBox(12);
         _holdRefresh = ShellTheme.Btn("Refresh hold", () => _ = Shell.RefreshHold(), null,
             "Read your saved hold from the server (read-only GET /hold/summary)");
@@ -172,7 +176,7 @@ public partial class HomePanel : ShellPanel
         _holdNote.VerticalAlignment = VerticalAlignment.Center;
         foot.AddChild(_holdNote);
         body.AddChild(foot);
-        foreach (var l in new Control[] { title, _holdConfirmed, _holdHeadline, _holdResources, _holdBuildings, _holdNote })
+        foreach (var l in new Control[] { title, _holdConfirmed, _holdHeadline, _holdResources, _holdBuildings, _holdHint, _holdNote })
             l.MouseFilter = MouseFilterEnum.Ignore;
         return card;
     }
@@ -189,6 +193,9 @@ public partial class HomePanel : ShellPanel
         _holdBuildings.Text = signedIn ? h.BuildingsLine : "";
         _holdBuildings.Visible = _holdBuildings.Text.Length > 0;
         _holdConfirmed.Visible = signedIn;
+        // The calm list hint: a loading line while Refresh hold waits, else unread / empty-list wording.
+        _holdHint.Text = h.ListHint(signedIn, Shell.HoldRefreshing);
+        _holdHint.Visible = _holdHint.Text.Length > 0;
         _holdConfirmed.Text = !h.HasView ? "Not confirmed yet" : $"Server confirmed at {ShellTheme.Clock(h.ConfirmedAtMs)}";
         _holdRefresh.Visible = signedIn;
         _holdRefresh.Disabled = Shell.Busy;

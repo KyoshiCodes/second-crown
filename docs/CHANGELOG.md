@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-08 — Board leader glint and clearer hold list
+
+- The **Board** ranks in the chrome dock give the current leader (rank 1) a small softly glinting gem beside the rank number (`--chrome-accent` with `currentColor` fallback, pointer- and selection-transparent, `transform-origin: center`). Reduced motion keeps it steady.
+- The Godot shell's **Home → Your hold** card shows a calm hint under the hold list: **Your stores and buildings are listed here after one Refresh hold.** before the first read, **Gathering your stores and buildings… this takes a moment.** while it loads, and **The list is empty for now. It fills in once the web game saves your hold.** when there is no saved hold. Wording only; the flow is unchanged (`SHELL CHECK ok 1358/1358`).
+
 ## 2026-12-07 — Auction open-listing dot and clearer Discord sign-in
 
 - Each listing still open in **World → Auction** gets a small breathing dot (`--chrome-accent` with `currentColor` fallback, pointer- and selection-transparent, `transform-origin: center`). Reduced motion keeps it steady.
