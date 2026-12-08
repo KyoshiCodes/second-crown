@@ -1,0 +1,19 @@
+/* Chrome dock World dispatch chip: the little scroll sways gently, like a letter in a breeze. Decorative only. Do not touch theme.css. */
+.sc-world-dispatch-scroll {
+  display: inline-block;
+  transform-origin: 50% 15%;
+  pointer-events: none;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sc-world-dispatch-scroll {
+    animation: sc-world-dispatch-sway 5s ease-in-out infinite;
+  }
+}
+
+@keyframes sc-world-dispatch-sway {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-7deg); }
+  75% { transform: rotate(5deg); }
+}

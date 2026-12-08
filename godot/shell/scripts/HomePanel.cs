@@ -172,8 +172,8 @@ public partial class HomePanel : ShellPanel
             _holdHint = null;
         }
         var foot = ShellTheme.RowBox(12);
-        _holdRefresh = ShellTheme.Btn("Refresh hold", () => _ = Shell.RefreshHold(), null,
-            "Read your saved hold from the server (read-only GET /hold/summary)");
+        _holdRefresh = ShellTheme.Btn(HoldSummaryView.RefreshLabel, () => _ = Shell.RefreshHold(), null,
+            HoldSummaryView.RefreshTooltip);
         _holdRefresh.Name = "HoldSummaryRefresh";
         _holdRefresh.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         _holdRefresh.CustomMinimumSize = new Vector2(140f, 36f);
@@ -190,6 +190,24 @@ public partial class HomePanel : ShellPanel
     }
 
     internal void SetHoldHintForCheck(Label label) => _holdHint = label;
+
+    private ulong _holdRefreshStartedMs;
+    private double _holdPulse;
+
+    /// <summary>A soft breathing fade on Refresh hold while it reads; full strength again once the reply lands.</summary>
+    private void PulseHoldRefresh(double delta)
+    {
+        if (_holdRefresh == null || !IsInstanceValid(_holdRefresh)) return;
+        if (!Shell.HoldRefreshing)
+        {
+            _holdPulse = 0;
+            if (_holdRefresh.Modulate.A < 1f) _holdRefresh.Modulate = Colors.White;
+            return;
+        }
+        _holdPulse += delta;
+        float a = 0.8f + 0.2f * Mathf.Cos((float)(_holdPulse * Mathf.Tau / 1.6));
+        _holdRefresh.Modulate = new Color(1f, 1f, 1f, a);
+    }
 
     private void SetHoldHint(string text)
     {
@@ -222,11 +240,14 @@ public partial class HomePanel : ShellPanel
         _holdConfirmed.Text = !h.HasView ? "Not confirmed yet" : $"Server confirmed at {ShellTheme.Clock(h.ConfirmedAtMs)}";
         _holdRefresh.Visible = signedIn;
         _holdRefresh.Disabled = Shell.Busy;
-        _holdRefresh.Text = Shell.HoldRefreshing ? "Reading…" : "Refresh hold";
+        _holdRefresh.Text = Shell.HoldRefreshing ? HoldSummaryView.RefreshBusyLabel : HoldSummaryView.RefreshLabel;
+        if (Shell.HoldRefreshing && _holdRefreshStartedMs == 0) _holdRefreshStartedMs = Time.GetTicksMsec();
+        else if (!Shell.HoldRefreshing) _holdRefreshStartedMs = 0;
+        double waited = _holdRefreshStartedMs == 0 ? 0 : (Time.GetTicksMsec() - _holdRefreshStartedMs) / 1000.0;
         var last = Shell.LastHoldRead;
         bool failed = !Shell.HoldRefreshing && last is { IsOk: false } && last.Outcome != ApiOutcome.Refused;
         _holdNote.Text = !signedIn ? ""
-            : Shell.HoldRefreshing ? "Reading your hold from the server…"
+            : Shell.HoldRefreshing ? HoldSummaryView.RefreshProgress(waited)
             : failed ? "Could not read your hold right now." + (h.HasHold ? " Showing the last confirmed hold." : h.HasView ? " Keeping the last confirmed status." : "")
             : h.HasHold ? h.SavedLine
             : "";
@@ -352,7 +373,9 @@ public partial class HomePanel : ShellPanel
 
     public override void _Process(double delta)
     {
-        if (!Visible || Shell?.View.ActiveId == null) return;
+        if (!Visible || Shell == null) return;
+        PulseHoldRefresh(delta);
+        if (Shell.View.ActiveId == null) return;
         _tick += delta;
         if (_tick < 0.5) return;
         _tick = 0;

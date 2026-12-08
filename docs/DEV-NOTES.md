@@ -1,3 +1,10 @@
+## 2026-12-08 — World dispatch scroll sway and Refresh hold polish
+
+- `ChromeDock` imports `hud/world-dispatch-scroll.css`, tags the World dispatch chip `sc-world-dispatch` and its 📜 span `sc-world-dispatch-scroll`. The span is `inline-block`, `transform-origin: 50% 15%`, `pointer-events: none`, `user-select: none`, and rotates (−7° / +5°, 5 s) only under `prefers-reduced-motion: no-preference`. `hud/WorldDispatchScroll.test.tsx` checks the wiring, that theme.css is untouched and that no animation sits outside the motion query. No sim, server or theme.css change.
+- `HoldSummaryView` gains `RefreshLabel`, `RefreshBusyLabel` (**Refreshing hold…**, was **Reading…**), `RefreshTooltip`, `RefreshStarted`, `RefreshSlow` and `RefreshProgress(elapsedSeconds)` (slow line from 3 s). `HomePanel.UpdateHold` records when `HoldRefreshing` turns on (`Time.GetTicksMsec`) and shows the progress line in `HoldSummaryNote`; `PulseHoldRefresh` (called from `_Process` before the `ActiveId` gate) fades the button's `Modulate.A` between 0.6 and 1.0 on a 1.6 s cycle while reading and restores white afterwards. No new request, no flow change.
+- `ShellCheck.HoldSummary` now expects the tooltip and constants on the idle button, **Refreshing hold…** while pending, the `RefreshStarted` note, and `RefreshProgress(4) == RefreshSlow`.
+- `npm test` (254 server tests passed, 1 skipped on Windows; sim and app Vitest green), `npm run build -w @second-crown/app` clean, `dotnet build` (0 errors; 2 NU1900 warnings only because nuget.org was unreachable), and `SHELL CHECK ok 1360/1360` on port 18872 (`--max-fps 120 --disable-vsync`, fresh data folder).
+
 ## 2026-12-08 — Board leader glint and hold-list hint
 
 - `BoardPanel` imports `hud/board-leader-glint.css`, tags each rank row `sc-board-row` (plus `is-leader` on index 0) and the rank cell `sc-board-rank`. A rotated-square `::after` gem uses `var(--chrome-accent, currentColor)`, `pointer-events: none`, `user-select: none`, `transform-origin: center`, and animates opacity and scale only under `prefers-reduced-motion: no-preference`. No sim, server or theme.css change.

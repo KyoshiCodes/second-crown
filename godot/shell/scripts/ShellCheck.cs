@@ -554,7 +554,7 @@ public partial class ShellCheck : Node
         Expect(_app.Session.HasToken && card != null && card.IsVisibleInTree() && headline != null &&
             !shell.Hold.HasView && shell.LastHoldRead == null && headline.Text == HoldSummaryView.NotChecked &&
             L("HoldSummaryResources") is { Visible: false } && L("HoldSummaryBuildings") is { Visible: false } &&
-            HoldButton() is { Visible: true, Disabled: false, Text: "Refresh hold" },
+            HoldButton() is { Visible: true, Disabled: false, Text: HoldSummaryView.RefreshLabel, TooltipText: HoldSummaryView.RefreshTooltip },
             "signed in: Home shows the Your hold card, unread until Refresh hold");
         Expect(L("HoldSummaryHint") is { Visible: true, Text: HoldSummaryView.HintUnread },
             "the unread hold list shows a calm hint to press Refresh hold once");
@@ -564,8 +564,11 @@ public partial class ShellCheck : Node
         int requests = _app.Api.RequestsStarted;
         Click(shell, "HoldSummaryRefresh");
         Expect(shell.HoldRefreshing && _app.Api.RequestsStarted == requests + 1 && headline.Text == HoldSummaryView.NotChecked &&
-            HoldButton() is { Disabled: true, Text: "Reading…" },
+            HoldButton() is { Disabled: true, Text: HoldSummaryView.RefreshBusyLabel },
             "Refresh hold sends one read and keeps the card until the server replies");
+        Expect(L("HoldSummaryNote") is { Visible: true, Text: HoldSummaryView.RefreshStarted } &&
+            HoldSummaryView.RefreshProgress(4) == HoldSummaryView.RefreshSlow,
+            "while Refresh hold runs, a calm progress note says it is asking the server");
         Expect(L("HoldSummaryHint") is { Visible: true, Text: HoldSummaryView.HintLoading },
             "while the hold list loads, the hint says it is gathering stores and buildings");
         await WaitForIdle(shell);

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-08 — World dispatch scroll sway and clearer Refresh hold
+
+- The **World** dispatch chip in the browser's top chrome dock (shown after a World Dispatch arrives) gives its little 📜 scroll a gentle sway, like a letter in a breeze (`hud/world-dispatch-scroll.css`, pointer- and selection-transparent). Reduced motion keeps it still.
+- The Godot shell's **Home → Your hold → Refresh hold** button is clearer: its tooltip says **Read your saved hold from the server. Read-only: nothing in your hold changes.**, it reads **Refreshing hold…** while it works and softly breathes (alpha fade), and the note beside it says **Asking the server for your saved hold…**, then **Still reading your hold… the server can take a few seconds.** after three seconds. Wording and light feedback only; the flow is unchanged (`SHELL CHECK ok 1360/1360`).
+
 ## 2026-12-08 — Board leader glint and clearer hold list
 
 - The **Board** ranks in the chrome dock give the current leader (rank 1) a small softly glinting gem beside the rank number (`--chrome-accent` with `currentColor` fallback, pointer- and selection-transparent, `transform-origin: center`). Reduced motion keeps it steady.

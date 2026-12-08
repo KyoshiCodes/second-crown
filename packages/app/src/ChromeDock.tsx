@@ -6,6 +6,7 @@ import { ThemeDock } from "./ThemeDock";
 import { MusicPanel } from "./MusicPanel";
 import { getHolidayOverride, setHolidayOverride } from "./seasons/holidays";
 import "./hud/plain-buttons.css";
+import "./hud/world-dispatch-scroll.css";
 import { setCompact, useCompact } from "./hud/Fold";
 import { SharedRealmSeal } from "./hud/SharedRealmSeal";
 
@@ -138,6 +139,7 @@ export function ChromeDock() {
         <ThemeDock />
         {lastWorld ? (
           <div
+            className="sc-world-dispatch"
             title={`Latest World Dispatch: ${lastWorld}`}
             style={{
               display: "flex",
@@ -155,7 +157,7 @@ export function ChromeDock() {
               whiteSpace: "nowrap",
             }}
           >
-            <span style={{ fontSize: 13 }} aria-hidden="true">📜</span>
+            <span className="sc-world-dispatch-scroll" style={{ fontSize: 13 }} aria-hidden="true">📜</span>
             <span style={{ color: "#d4a72c", fontWeight: 700, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.5px" }}>World:</span>
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {lastWorld}

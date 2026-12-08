@@ -29,6 +29,15 @@ public sealed class HoldSummaryView
     public const string HintLoading = "Gathering your stores and buildings… this takes a moment.";
     public const string HintUnread = "Your stores and buildings are listed here after one Refresh hold.";
     public const string HintEmpty = "The list is empty for now. It fills in once the web game saves your hold.";
+    /// <summary>Refresh hold button wording (<c>HoldSummaryRefresh</c>) and its calm progress note. Wording only.</summary>
+    public const string RefreshLabel = "Refresh hold";
+    public const string RefreshBusyLabel = "Refreshing hold…";
+    public const string RefreshTooltip = "Read your saved hold from the server. Read-only: nothing in your hold changes.";
+    public const string RefreshStarted = "Asking the server for your saved hold…";
+    public const string RefreshSlow = "Still reading your hold… the server can take a few seconds.";
+
+    /// <summary>The progress note while Refresh hold runs: a start line, then a calmer one after three seconds.</summary>
+    public static string RefreshProgress(double elapsedSeconds) => elapsedSeconds >= 3.0 ? RefreshSlow : RefreshStarted;
 
     public sealed record Store(string Id, string Name, string Amount);
     public sealed record BuildingType(string Type, string Name, long Count);
