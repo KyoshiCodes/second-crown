@@ -11723,6 +11723,17 @@ export function drawBoardUnitLabel(g: Graphics, l: BoardUnitLabel): void {
  * `opts.zoomRatio` lets zoomed-out views drop the seconds on non-critical labels.
  */
 export function paintBoardUnitLabels(g: Graphics, state: GameState | null, opts: BoardUnitLabelOptions = {}): void {
-  g.clear();
-  for (const l of listBoardUnitLabels(state, opts)) drawBoardUnitLabel(g, l);
+  if (!g) return;
+  try {
+    g.clear();
+    for (const l of listBoardUnitLabels(state, opts)) {
+      try {
+        drawBoardUnitLabel(g, l);
+      } catch {
+        // Non-blocking: a single label draw failure must not abort the board ticker.
+      }
+    }
+  } catch {
+    // Non-blocking: keep the board interactive even if unit labels fail to draw.
+  }
 }

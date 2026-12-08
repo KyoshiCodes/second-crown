@@ -487,20 +487,28 @@ export function boardWeatherQuietAt(
   state: GameState | null | undefined,
   selectedProvinceId?: string | null
 ): ((x: number, y: number) => boolean) | undefined {
-  const provinces = state?.board?.provinces;
-  if (!state || !provinces || provinces.length === 0) return undefined;
-  const safeState = state.meta
-    ? state
-    : ({ ...state, meta: { version: 1, seed: 0, tick: 0, lastRealTime: 0, playTimeMs: 0 } } as GameState);
-  const quiet = new Set<string>();
-  for (const p of provinces) {
-    if (p.id === selectedProvinceId || !sim.isProvinceSeen(safeState, p.id)) quiet.add(`${p.x},${p.y}`);
+  try {
+    const provinces = state?.board?.provinces;
+    if (!state || !provinces || provinces.length === 0) return undefined;
+    const safeState = state.meta
+      ? state
+      : ({ ...state, meta: { version: 1, seed: 0, tick: 0, lastRealTime: 0, playTimeMs: 0 } } as GameState);
+    const quiet = new Set<string>();
+    for (const p of provinces) {
+      if (p.id === selectedProvinceId || !sim.isProvinceSeen(safeState, p.id)) quiet.add(`${p.x},${p.y}`);
+    }
+    if (quiet.size === 0) return undefined;
+    return (x: number, y: number) => {
+      try {
+        const { bx, by } = boardWorldToGrid(x, y);
+        return quiet.has(`${bx},${by}`);
+      } catch {
+        return false;
+      }
+    };
+  } catch {
+    return undefined;
   }
-  if (quiet.size === 0) return undefined;
-  return (x: number, y: number) => {
-    const { bx, by } = boardWorldToGrid(x, y);
-    return quiet.has(`${bx},${by}`);
-  };
 }
 
 /**
@@ -842,6 +850,10 @@ export function drawBoardWeather(
   selectedProvinceId?: string | null
 ): void {
   if (!g) return;
-  // Readability: no drops on fogged tiles or the selected province (see boardWeatherQuietAt).
-  drawAtmosphere(state, g, phase, width, height, { ink: true, quietAt: boardWeatherQuietAt(state, selectedProvinceId) });
+  try {
+    // Readability: no drops on fogged tiles or the selected province (see boardWeatherQuietAt).
+    drawAtmosphere(state, g, phase, width, height, { ink: true, quietAt: boardWeatherQuietAt(state, selectedProvinceId) });
+  } catch {
+    // Non-blocking: weather draw failures must not crash the board or block clicks.
+  }
 }

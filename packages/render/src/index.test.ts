@@ -4803,6 +4803,23 @@ describe("packages/render two-band camera and tabletop board helpers", () => {
           expect(code).toContain("drawBoardWeather(lastState, boardWeatherGraphic, t, CANVAS_W, CANVAS_H, selectedProvinceId);");
           expect(code).not.toMatch(/paintBoardRoadTraffic\(boardRoadsTrafficLayer, lastState, phase\);\s*paintBoardRoadTraffic\(boardRoadsTrafficLayer, lastState, phase\);/);
         });
+
+        it("paintBoardUnitLabels swallows draw errors so the board stays interactive", async () => {
+          const { paintBoardUnitLabels } = await import("./tokens.js");
+          expect(() => paintBoardUnitLabels(null as any, readState())).not.toThrow();
+          const badG = createMockGraphics() as any;
+          badG.fill = () => { throw new Error("draw fail"); };
+          expect(() => paintBoardUnitLabels(badG, readState())).not.toThrow();
+        });
+
+        it("drawBoardWeather swallows draw errors so the board stays interactive", async () => {
+          const { drawBoardWeather } = await import("./atmosphere.js");
+          const state = readState();
+          (state as any).flags["weather"] = "rain";
+          const badG = createMockGraphics() as any;
+          badG.moveTo = () => { throw new Error("weather draw fail"); };
+          expect(() => drawBoardWeather(state, badG, 0.5, undefined, undefined, "p_home")).not.toThrow();
+        });
       });
 
       describe("board march clarity", () => {

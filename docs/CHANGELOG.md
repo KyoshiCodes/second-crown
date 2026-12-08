@@ -5,7 +5,7 @@
 - **Unit labels on the diamond board** are quieter where they matter less: a friendly / gather column standing on an unseen (fogged) tile draws its label at 55% alpha, and when you zoom out past the default framing friendly labels drop the seconds (pip + count only), so fewer labels collide. Hostile columns always keep the full, full-strength label. Posted garrisons only show on seen tiles, as before.
 - **Board weather** no longer drops rain, snow or leaves onto fogged tiles or the selected province, so the fog veil and the gold select rim stay clean in any weather. The almanac plaque still shows the weather.
 - **SVG Kingdom Atlas**: the selected-province glow pulses from a higher floor (0.58, was 0.42) and holds steady at 0.7 with reduced motion; weather drops / flakes / leaves peak lower (0.72–0.8, were 0.9–0.95) and hold steady at 0.6 with reduced motion; march ETA digits get a dark stroke halo; the fog mist shimmer peaks lower (0.7, was 0.85).
-- Layer order, camera math, zoom bands and tile hit-testing are unchanged.
+- If unit labels or board weather fail to draw, the board still renders and remains clickable. Layer order, camera math, zoom bands and tile hit-testing are unchanged.
 
 ## 2026-12-08 — Chrome picker glow and clearer style switcher
 

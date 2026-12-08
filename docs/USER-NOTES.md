@@ -7,7 +7,7 @@ Newest first. Plain language for playtesters.
 - On the **Board**, armies marching through fog now show their little number tags a bit fainter, so the tags on land you know stand out. Enemy armies always keep their bright, full tag.
 - When you zoom the Board out, your own armies' tags get shorter (just the count, no seconds), so they stop piling on top of each other. Zoom back in to see the seconds again.
 - Rain, snow and falling leaves no longer land on fogged tiles or on the province you selected, so the fog and your gold selection outline stay clear.
-- On the Kingdom Atlas, the selected province's glow stays brighter, weather is a touch softer, and the march timer numbers are easier to read on pale tiles. Reduced motion keeps all of it steady.
+- On the Kingdom Atlas, the selected province's glow stays brighter, weather is a touch softer, and the march timer numbers are easier to read on pale tiles. Reduced motion keeps all of it steady, and none of the labels or weather effects block clicks.
 
 ## 2026-12-08 — A glowing theme button and a clearer style switcher
 
