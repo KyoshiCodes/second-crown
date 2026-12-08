@@ -3,7 +3,7 @@
 ## 2026-12-08 — Chrome picker glow and clearer style switcher
 
 - The **Chrome** picker in the browser's top chrome dock (Dusk / Night / Parchment) gives the active choice a soft breathing rim glow in the chrome accent colour (`hud/chrome-pick-glow.css`, pointer- and selection-transparent). Reduced motion keeps it steady.
-- The Godot shell's **Settings → Style** card names the current style in a calm note under the buttons: **Current style: Day — warm dusk-brown panels.** or **Current style: Snowy night — night-slate panels with falling snow.** The note fades softly back in when you switch. The **Style:** toggle (top bar, sign-in, welcome) now says on hover which style is on and which one a click switches to. Wording and light feedback only; the flow is unchanged (`SHELL CHECK ok 1361/1361`).
+- The Godot shell's **Settings → Style** card names the current style in a calm note under the buttons: **Current style: Day — warm dusk-brown panels.** or **Current style: Snowy night — night-slate panels with falling snow.** The note fades softly back in when you switch (and if the note cannot be shown, switching styles continues normally). The **Style:** toggle (top bar, sign-in, welcome) now says on hover which style is on and which one a click switches to (`SHELL CHECK ok 1362/1362`).
 
 ## 2026-12-08 — World dispatch scroll sway and clearer Refresh hold
 

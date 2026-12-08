@@ -116,9 +116,17 @@ public partial class SettingsPanel : ShellPanel
             row.AddChild(b);
         }
         style.AddChild(row);
-        _styleNote = ShellTheme.Text("", "Subheading", wrap: true);
-        _styleNote.Name = "StyleCurrentNote";
-        style.AddChild(_styleNote);
+        try
+        {
+            _styleNote = ShellTheme.Text("", "Subheading", wrap: true);
+            _styleNote.Name = "StyleCurrentNote";
+            style.AddChild(_styleNote);
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not show the current style note ({ex.Message}).");
+            _styleNote = null;
+        }
         style.AddChild(ShellTheme.Text("Your style is saved on this device.", "Dim", wrap: true));
 
         var statusPanel = new PanelContainer { Name = "StyleStatusPanel", ThemeTypeVariation = "Row" };
@@ -579,23 +587,32 @@ public partial class SettingsPanel : ShellPanel
     public static string StyleToggleTooltip(ShellMode mode) =>
         $"Current style: {StyleName(mode)}. Click to switch to {StyleName(mode == ShellMode.Night ? ShellMode.Day : ShellMode.Night)}.";
 
+    internal void SetStyleNoteForCheck(Label label) => _styleNote = label;
+
     /// <summary>Names the current style. When the style actually changes, the note fades softly back in (0.45 s);
     /// display only. A missing or freed label is skipped so the Style card keeps working.</summary>
     private void SetStyleNote(ShellMode mode)
     {
         if (_styleNote == null || !IsInstanceValid(_styleNote)) return;
-        bool changed = _styleNoteMode.HasValue && _styleNoteMode.Value != mode;
-        _styleNoteMode = mode;
-        _styleNote.Text = CurrentStyleNote(mode);
-        _styleNote.TooltipText = "Pick Day or Snowy night above. Saved on this device; nothing is sent.";
-        _styleNoteFade?.Kill();
-        _styleNoteFade = null;
-        if (changed && _styleNote.IsInsideTree())
+        try
         {
-            _styleNote.Modulate = new Color(1f, 1f, 1f, 0.35f);
-            _styleNoteFade = _styleNote.CreateTween();
-            _styleNoteFade.TweenProperty(_styleNote, "modulate:a", 1f, 0.45f);
+            bool changed = _styleNoteMode.HasValue && _styleNoteMode.Value != mode;
+            _styleNoteMode = mode;
+            _styleNote.Text = CurrentStyleNote(mode);
+            _styleNote.TooltipText = "Pick Day or Snowy night above. Saved on this device; nothing is sent.";
+            _styleNoteFade?.Kill();
+            _styleNoteFade = null;
+            if (changed && _styleNote.IsInsideTree())
+            {
+                _styleNote.Modulate = new Color(1f, 1f, 1f, 0.35f);
+                _styleNoteFade = _styleNote.CreateTween();
+                _styleNoteFade.TweenProperty(_styleNote, "modulate:a", 1f, 0.45f);
+            }
+            else _styleNote.Modulate = Colors.White;
         }
-        else _styleNote.Modulate = Colors.White;
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not update the current style note ({ex.Message}).");
+        }
     }
 }

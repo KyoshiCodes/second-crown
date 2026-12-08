@@ -2320,6 +2320,18 @@ public partial class ShellCheck : Node
             shell.Settings.ConfirmedAtMs == signedInAt && styleLine.Text == signedInStyle,
             "a style choice saves locally during a refresh without changing the confirmation or starting another request");
         Click(shell, previousMode == ShellMode.Day ? "StyleDay" : "StyleNight");
+        Node styleCur = shell.FindChild("StyleDay", recursive: true, owned: false);
+        while (styleCur != null && styleCur is not SettingsPanel) styleCur = styleCur.GetParent();
+        var settingsPanel = styleCur as SettingsPanel;
+        var styleNote = shell.FindChild("StyleCurrentNote", recursive: true, owned: false) as Label;
+        settingsPanel?.SetStyleNoteForCheck(null);
+        _app.ApplyMode(otherMode);
+        Expect(settingsPanel != null &&
+            shell.FindChild("StyleDay", recursive: true, owned: false) is Button dBtn && dBtn.ButtonPressed == (otherMode == ShellMode.Day) &&
+            shell.FindChild("StyleNight", recursive: true, owned: false) is Button nBtn && nBtn.ButtonPressed == (otherMode == ShellMode.Night),
+            "when the current style note is unavailable, switching styles keeps working");
+        settingsPanel?.SetStyleNoteForCheck(styleNote);
+        _app.ApplyMode(previousMode);
         await WaitForIdle(shell);
         Expect(shell.LastSettingsRead?.IsOk == true && !shell.Settings.FromSignIn && !styleRefresh.Disabled && !styleStatus.Visible &&
             styleLine.Text == $"Account confirmed at {ShellTheme.Clock(shell.Settings.ConfirmedAtMs)}" &&

@@ -1147,7 +1147,7 @@ in **Multiplayer readiness**.
   The **Day** and **Snowy night** buttons save your chosen style on this device and send no request. The active button
   has a gold outline and reads **Day · active** or **Snowy night · active**, and a calm note under them names the current style
   (*Current style: Day — warm dusk-brown panels.* or *Current style: Snowy night — night-slate panels with falling snow.*),
-  fading softly back in when you switch; the **Style:** toggle's tooltip names the current style and the next one. The **Account confirmed at** row shows the
+  fading softly back in when you switch (if `StyleCurrentNote` cannot be shown, the **Day** / **Snowy night** switcher continues normally without it); the **Style:** toggle's tooltip names the current style and the next one. The **Account confirmed at** row shows the
   server time, with progress and failure feedback on a separate line.
 - One request runs at a time. The shell accepts valid, persisted snapshots. A Start reply must confirm the selected
   tech and its post-cost balances. A Claim reply must confirm the selected unlock. Refusals, outages and incomplete
