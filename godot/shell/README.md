@@ -1002,7 +1002,7 @@ The login card has **Sign in with Discord** (`LoginDiscord`) between the token a
    appear under the button with a server-labelled hint (`LoginDiscordHint`, naming Local / Live / Custom). If no
    browser opens, the hint gives the address to open. Switching between **Local** and **Live** presets clears and
    hides any open code field and hint so a code from one server is not submitted to another.
-   A calm step line (`LoginDiscordStep`) under the button says what comes next: **Step 1 of 2** (open Discord), **Step 2 of 2** (approve, then type the code), **Checking your code…**, and a retry hint after a wrong code.
+   A calm step line (`LoginDiscordStep`) under the button says what comes next: **Step 1 of 2** (open Discord), **Step 2 of 2** (approve, then type the code), **Checking your code…**, and a retry hint after a wrong code. If `LoginDiscordStep` cannot be shown, the sign-in flow continues normally without it.
 2. The server makes a login nonce and sends the browser to Discord with the **same** Discord application and
    redirect URI the web client uses (`DISCORD_CLIENT_ID`, `DISCORD_REDIRECT`). No new Discord application or redirect
    is needed. The flow does **not** need the exact browser session that started it (since 2026-12-04): the callback

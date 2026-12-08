@@ -169,6 +169,13 @@ public partial class ShellCheck : Node
             $"a wrong Discord code does not sign in ({discordBad?.Message})");
         Expect(login.DiscordStep == LoginScreen.DiscordStepRetry,
             $"a wrong Discord code turns the step line into a calm retry hint ({login.DiscordStep})");
+        var stepLabel = login.FindChild("LoginDiscordStep", recursive: true, owned: false) as Label;
+        login.SetDiscordStepForCheck(null);
+        var discordWithoutHint = await login.SubmitDiscordCode("BADCODE1");
+        Expect(discordWithoutHint != null && !discordWithoutHint.IsOk && login.DiscordStep == "" &&
+            _app.Screen == login && _app.Api.Token.Length == 0,
+            "when the Discord step hint is unavailable, the sign-in flow continues normally");
+        login.SetDiscordStepForCheck(stepLabel);
         Expect(discordBad?.Problem switch
             {
                 ApiProblem.DiscordNotSetUp => login.ErrorTitle == "Discord isn't available here" &&

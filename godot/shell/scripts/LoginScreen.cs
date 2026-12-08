@@ -37,7 +37,16 @@ public partial class LoginScreen : Control
     public string ErrorBody => _errorBox is { Visible: true } ? _errorBody.Text : "";
 
     /// <summary>The calm progress line under Sign in with Discord (read by the self-check).</summary>
-    public string DiscordStep => _discordStep?.Text ?? "";
+    public string DiscordStep => _discordStep != null && IsInstanceValid(_discordStep) ? _discordStep.Text : "";
+
+    internal void SetDiscordStepForCheck(Label label) => _discordStep = label;
+
+    private void SetDiscordStep(string text)
+    {
+        if (_discordStep == null || !IsInstanceValid(_discordStep)) return;
+        try { _discordStep.Text = text; }
+        catch (System.Exception ex) { GD.PushWarning($"Could not update the Discord step hint ({ex.Message})."); }
+    }
 
     public const string DiscordStepOpen = "Step 1 of 2 · Press Sign in with Discord. Your browser opens the Discord page.";
     public const string DiscordStepCode = "Step 2 of 2 · Approve Second Crown in your browser, then type the code it shows here. Take your time.";
@@ -128,9 +137,17 @@ public partial class LoginScreen : Control
         _discord.Name = "LoginDiscord";
         _discord.CustomMinimumSize = new Vector2(0f, 38f);
         discordGroup.AddChild(_discord);
-        _discordStep = ShellTheme.Text(DiscordStepOpen, "Dim", wrap: true);
-        _discordStep.Name = "LoginDiscordStep";
-        discordGroup.AddChild(_discordStep);
+        try
+        {
+            _discordStep = ShellTheme.Text(DiscordStepOpen, "Dim", wrap: true);
+            _discordStep.Name = "LoginDiscordStep";
+            discordGroup.AddChild(_discordStep);
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not show the Discord step hint ({ex.Message}).");
+            _discordStep = null;
+        }
         var codeRow = ShellTheme.RowBox(6);
         codeRow.Name = "LoginDiscordCodeRow";
         codeRow.Visible = false;
@@ -208,7 +225,7 @@ public partial class LoginScreen : Control
         _discordCodeRow.Visible = false;
         _discordHint.Visible = false;
         _discordCode.Text = "";
-        _discordStep.Text = DiscordStepOpen;
+        SetDiscordStep(DiscordStepOpen);
         ClearError();
         UpdateServerHint("chosen here");
     }
@@ -349,7 +366,7 @@ public partial class LoginScreen : Control
         _discordCodeRow.Visible = true;
         _discordHint.Text = hint;
         _discordHint.Visible = true;
-        _discordStep.Text = DiscordStepCode;
+        SetDiscordStep(DiscordStepCode);
         _discordCode.CallDeferred(Control.MethodName.GrabFocus);
     }
 
@@ -367,7 +384,7 @@ public partial class LoginScreen : Control
         }
         if (!UseServer()) return null;
         SetBusy(true, $"Checking your Discord code with {ShellServer.Describe(App.Api.BaseUrl)}…");
-        _discordStep.Text = DiscordStepChecking;
+        SetDiscordStep(DiscordStepChecking);
         var r = await App.Api.DiscordDesktop(code);
         if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
         SetBusy(false, "");
@@ -375,7 +392,7 @@ public partial class LoginScreen : Control
         if (r.IsOk) App.SignedIn(ShellApi.Str(r.Body, "token"), r, "discord", "POST " + ShellApi.DiscordDesktopPath);
         else
         {
-            _discordStep.Text = DiscordStepRetry;
+            SetDiscordStep(DiscordStepRetry);
             ShowError(r);
         }
         return r;

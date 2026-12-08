@@ -11,6 +11,7 @@
   opacity: 0.85;
   pointer-events: none;
   user-select: none;
+  transform-origin: center;
 }
 
 @media (prefers-reduced-motion: no-preference) {
