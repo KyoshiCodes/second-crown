@@ -1145,7 +1145,9 @@ in **Multiplayer readiness**.
   Bearer token on read-only `GET /me`. An HTTP 200 reply for the same account ID with a name, type and server `Date`
   updates the summary. Pending, failed or incomplete reads keep the previous summary visible. A 401 returns to sign-in.
   The **Day** and **Snowy night** buttons save your chosen style on this device and send no request. The active button
-  has a gold outline and reads **Day · active** or **Snowy night · active**. The **Account confirmed at** row shows the
+  has a gold outline and reads **Day · active** or **Snowy night · active**, and a calm note under them names the current style
+  (*Current style: Day — warm dusk-brown panels.* or *Current style: Snowy night — night-slate panels with falling snow.*),
+  fading softly back in when you switch; the **Style:** toggle's tooltip names the current style and the next one. The **Account confirmed at** row shows the
   server time, with progress and failure feedback on a separate line.
 - One request runs at a time. The shell accepts valid, persisted snapshots. A Start reply must confirm the selected
   tech and its post-cost balances. A Claim reply must confirm the selected unlock. Refusals, outages and incomplete

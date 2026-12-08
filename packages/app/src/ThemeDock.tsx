@@ -1,4 +1,5 @@
 import React from "react";
+import "./hud/chrome-pick-glow.css";
 
 export const CHROME_KEY = "sc-chrome";
 export const CHROMES = ["dusk", "night", "parchment"] as const;
@@ -45,6 +46,7 @@ export function ThemeDock() {
         <button
           key={c}
           type="button"
+          className={chrome === c ? "sc-chrome-pick is-active" : "sc-chrome-pick"}
           aria-pressed={chrome === c}
           onClick={() => pick(c)}
           style={

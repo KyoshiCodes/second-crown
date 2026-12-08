@@ -2,6 +2,11 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-08 — A glowing theme button and a clearer style switcher
+
+- In the browser, the **Chrome** buttons in the top bar (Dusk, Night, Parchment) now give the one you picked a soft, slowly breathing glow, so you can see your current theme at a glance. It never blocks clicks and stays still with reduced motion.
+- In the desktop shell, **Settings → Style** now tells you the current style in a short line under the buttons (for example **Current style: Snowy night — night-slate panels with falling snow.**). The line fades in gently when you switch. Hovering the **Style:** button on the top bar, sign-in or welcome screen tells you which style is on and which one a click will switch to.
+
 ## 2026-12-08 — A swaying dispatch scroll and a clearer Refresh hold
 
 - In the browser, when a World Dispatch arrives, the **World** chip in the top bar shows it with a little scroll that now sways gently. It never blocks clicks and stays still with reduced motion.

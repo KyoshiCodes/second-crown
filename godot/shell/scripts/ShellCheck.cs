@@ -3091,6 +3091,9 @@ public partial class ShellCheck : Node
         day.Text == (mode == ShellMode.Day ? "Day · active" : "Day") &&
         night.Text == (mode == ShellMode.Night ? "Snowy night · active" : "Snowy night") &&
         day.ThemeTypeVariation == "StyleChoice" && night.ThemeTypeVariation == "StyleChoice" &&
+        shell.FindChild("StyleCurrentNote", recursive: true, owned: false) is Label { Visible: true } note &&
+        note.Text == SettingsPanel.CurrentStyleNote(mode) &&
+        note.Text.Contains(SettingsPanel.StyleName(mode), StringComparison.Ordinal) &&
         day.GetThemeStylebox("pressed") is StyleBoxFlat { BorderWidthTop: 2 } pressed &&
         pressed.BorderColor == ShellTheme.BrightGold;
 

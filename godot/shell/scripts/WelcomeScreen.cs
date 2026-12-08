@@ -142,7 +142,11 @@ public partial class WelcomeScreen : Control
 
     public void OnModeChanged()
     {
-        if (_mode != null) _mode.Text = App.Mode == ShellMode.Day ? "Style: Day" : "Style: Snowy night";
+        if (_mode != null)
+        {
+            _mode.Text = App.Mode == ShellMode.Day ? "Style: Day" : "Style: Snowy night";
+            _mode.TooltipText = SettingsPanel.StyleToggleTooltip(App.Mode);
+        }
     }
 
     /// <summary>Highlights a choice and shows or hides the custom address field. Sends nothing.</summary>

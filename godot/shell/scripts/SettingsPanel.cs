@@ -22,7 +22,9 @@ public partial class SettingsPanel : ShellPanel
 {
     private Button _day, _night, _refresh, _styleRefresh, _pickLocal, _pickLive, _pickCustom, _switch;
     private Label _name, _kind, _discord, _serverKind, _server, _confirmed, _readStatus, _styleConfirmed, _styleStatus;
-    private Label _serverNow, _switchNote, _serverError;
+    private Label _serverNow, _switchNote, _serverError, _styleNote;
+    private Tween _styleNoteFade;
+    private ShellMode? _styleNoteMode;
     private LineEdit _customUrl;
     private OptionButton _zone;
     private Label _zoneNote;
@@ -114,6 +116,9 @@ public partial class SettingsPanel : ShellPanel
             row.AddChild(b);
         }
         style.AddChild(row);
+        _styleNote = ShellTheme.Text("", "Subheading", wrap: true);
+        _styleNote.Name = "StyleCurrentNote";
+        style.AddChild(_styleNote);
         style.AddChild(ShellTheme.Text("Your style is saved on this device.", "Dim", wrap: true));
 
         var statusPanel = new PanelContainer { Name = "StyleStatusPanel", ThemeTypeVariation = "Row" };
@@ -559,5 +564,38 @@ public partial class SettingsPanel : ShellPanel
         _night.Text = night ? "Snowy night · active" : "Snowy night";
         _day.TooltipText = night ? "Switch to the Day style" : "Day is the active style";
         _night.TooltipText = night ? "Snowy night is the active style" : "Switch to the Snowy night style";
+        SetStyleNote(Shell.App.Mode);
+    }
+
+    /// <summary>The shell style's plain name.</summary>
+    public static string StyleName(ShellMode mode) => mode == ShellMode.Night ? "Snowy night" : "Day";
+
+    /// <summary>The calm note under the Day / Snowy night buttons that names the current style.</summary>
+    public static string CurrentStyleNote(ShellMode mode) => mode == ShellMode.Night
+        ? "Current style: Snowy night — night-slate panels with falling snow."
+        : "Current style: Day — warm dusk-brown panels.";
+
+    /// <summary>Tooltip for the top-bar style toggle: names the current style and the one a click switches to.</summary>
+    public static string StyleToggleTooltip(ShellMode mode) =>
+        $"Current style: {StyleName(mode)}. Click to switch to {StyleName(mode == ShellMode.Night ? ShellMode.Day : ShellMode.Night)}.";
+
+    /// <summary>Names the current style. When the style actually changes, the note fades softly back in (0.45 s);
+    /// display only. A missing or freed label is skipped so the Style card keeps working.</summary>
+    private void SetStyleNote(ShellMode mode)
+    {
+        if (_styleNote == null || !IsInstanceValid(_styleNote)) return;
+        bool changed = _styleNoteMode.HasValue && _styleNoteMode.Value != mode;
+        _styleNoteMode = mode;
+        _styleNote.Text = CurrentStyleNote(mode);
+        _styleNote.TooltipText = "Pick Day or Snowy night above. Saved on this device; nothing is sent.";
+        _styleNoteFade?.Kill();
+        _styleNoteFade = null;
+        if (changed && _styleNote.IsInsideTree())
+        {
+            _styleNote.Modulate = new Color(1f, 1f, 1f, 0.35f);
+            _styleNoteFade = _styleNote.CreateTween();
+            _styleNoteFade.TweenProperty(_styleNote, "modulate:a", 1f, 0.45f);
+        }
+        else _styleNote.Modulate = Colors.White;
     }
 }

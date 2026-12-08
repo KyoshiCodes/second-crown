@@ -457,7 +457,11 @@ public partial class AppShell : Control
 
     public void OnModeChanged()
     {
-        if (_mode != null) _mode.Text = App.Mode == ShellMode.Day ? "Style: Day" : "Style: Snowy night";
+        if (_mode != null)
+        {
+            _mode.Text = App.Mode == ShellMode.Day ? "Style: Day" : "Style: Snowy night";
+            _mode.TooltipText = SettingsPanel.StyleToggleTooltip(App.Mode);
+        }
         if (Current is SettingsPanel settings) settings.OnModeChanged();
     }
 

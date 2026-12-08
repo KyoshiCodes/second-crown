@@ -214,7 +214,11 @@ public partial class LoginScreen : Control
 
     public void OnModeChanged()
     {
-        if (_mode != null) _mode.Text = App.Mode == ShellMode.Day ? "Style: Day" : "Style: Snowy night";
+        if (_mode != null)
+        {
+            _mode.Text = App.Mode == ShellMode.Day ? "Style: Day" : "Style: Snowy night";
+            _mode.TooltipText = SettingsPanel.StyleToggleTooltip(App.Mode);
+        }
     }
 
     /// <summary>Fills the address field with a preset. Nothing is sent until Sign in or Play as guest.</summary>

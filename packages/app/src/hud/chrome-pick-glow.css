@@ -1,0 +1,27 @@
+/* Chrome dock theme picker: the active Chrome button (Dusk / Night / Parchment) wears a soft breathing rim glow. Decorative only. Do not touch theme.css. */
+.sc-chrome-pick {
+  position: relative;
+}
+
+.sc-chrome-pick.is-active::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  box-shadow: 0 0 6px 1px var(--chrome-accent, currentColor);
+  opacity: 0.45;
+  pointer-events: none;
+  user-select: none;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sc-chrome-pick.is-active::after {
+    animation: sc-chrome-pick-breathe 4.8s ease-in-out infinite;
+  }
+}
+
+@keyframes sc-chrome-pick-breathe {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.15; }
+}
