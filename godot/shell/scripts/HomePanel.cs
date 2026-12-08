@@ -159,10 +159,18 @@ public partial class HomePanel : ShellPanel
         _holdBuildings = ShellTheme.Text("", null, wrap: true);
         _holdBuildings.Name = "HoldSummaryBuildings";
         body.AddChild(_holdBuildings);
-        _holdHint = ShellTheme.Text("", "Dim", wrap: true);
-        _holdHint.Name = "HoldSummaryHint";
-        _holdHint.Visible = false;
-        body.AddChild(_holdHint);
+        try
+        {
+            _holdHint = ShellTheme.Text("", "Dim", wrap: true);
+            _holdHint.Name = "HoldSummaryHint";
+            _holdHint.Visible = false;
+            body.AddChild(_holdHint);
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not show the hold list hint ({ex.Message}).");
+            _holdHint = null;
+        }
         var foot = ShellTheme.RowBox(12);
         _holdRefresh = ShellTheme.Btn("Refresh hold", () => _ = Shell.RefreshHold(), null,
             "Read your saved hold from the server (read-only GET /hold/summary)");
@@ -177,8 +185,24 @@ public partial class HomePanel : ShellPanel
         foot.AddChild(_holdNote);
         body.AddChild(foot);
         foreach (var l in new Control[] { title, _holdConfirmed, _holdHeadline, _holdResources, _holdBuildings, _holdHint, _holdNote })
-            l.MouseFilter = MouseFilterEnum.Ignore;
+            if (l != null) l.MouseFilter = MouseFilterEnum.Ignore;
         return card;
+    }
+
+    internal void SetHoldHintForCheck(Label label) => _holdHint = label;
+
+    private void SetHoldHint(string text)
+    {
+        if (_holdHint == null || !IsInstanceValid(_holdHint)) return;
+        try
+        {
+            _holdHint.Text = text;
+            _holdHint.Visible = text.Length > 0;
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not update the hold list hint ({ex.Message}).");
+        }
     }
 
     /// <summary>Draws the Your hold card from the last confirmed <see cref="HoldSummaryView"/> only.</summary>
@@ -194,8 +218,7 @@ public partial class HomePanel : ShellPanel
         _holdBuildings.Visible = _holdBuildings.Text.Length > 0;
         _holdConfirmed.Visible = signedIn;
         // The calm list hint: a loading line while Refresh hold waits, else unread / empty-list wording.
-        _holdHint.Text = h.ListHint(signedIn, Shell.HoldRefreshing);
-        _holdHint.Visible = _holdHint.Text.Length > 0;
+        SetHoldHint(h.ListHint(signedIn, Shell.HoldRefreshing));
         _holdConfirmed.Text = !h.HasView ? "Not confirmed yet" : $"Server confirmed at {ShellTheme.Clock(h.ConfirmedAtMs)}";
         _holdRefresh.Visible = signedIn;
         _holdRefresh.Disabled = Shell.Busy;

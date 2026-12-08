@@ -1,9 +1,9 @@
 ## 2026-12-08 — Board leader glint and hold-list hint
 
 - `BoardPanel` imports `hud/board-leader-glint.css`, tags each rank row `sc-board-row` (plus `is-leader` on index 0) and the rank cell `sc-board-rank`. A rotated-square `::after` gem uses `var(--chrome-accent, currentColor)`, `pointer-events: none`, `user-select: none`, `transform-origin: center`, and animates opacity and scale only under `prefers-reduced-motion: no-preference`. No sim, server or theme.css change.
-- `HoldSummaryView` gains `HintLoading`, `HintUnread`, `HintEmpty` and `ListHint(signedIn, refreshing)` (signed out, no route or a shown hold → ""). `HomePanel` adds a `Dim` label `HoldSummaryHint` under `HoldSummaryBuildings`, mouse-transparent, hidden when empty, refreshed in `UpdateHold` (which already runs when `HoldRefreshing` flips). No new request, no flow change.
-- `ShellCheck.HoldSummary` adds four assertions: unread hint before the first read, loading hint while pending, empty hint for the fresh guest, hidden once the hold is shown.
-- `npm test` (254 server tests passed, 1 skipped on Windows; sim and app Vitest green), `npm run build -w @second-crown/app` clean, `dotnet build` (0 errors), and `SHELL CHECK ok 1358/1358` on port 18872 (`--max-fps 120 --disable-vsync`, fresh data folder).
+- `HoldSummaryView` gains `HintLoading`, `HintUnread`, `HintEmpty` and `ListHint(signedIn, refreshing)` (signed out, no route or a shown hold → ""). `HomePanel` adds a `Dim` label `HoldSummaryHint` under `HoldSummaryBuildings` wrapped in `try/catch` (with null-checked `MouseFilter.Ignore` and `SetHoldHint` guarding `null` / `!IsInstanceValid(_holdHint)`), refreshed in `UpdateHold` (which already runs when `HoldRefreshing` flips). No new request, no flow change.
+- `ShellCheck.HoldSummary` adds assertions for unread hint before the first read, loading hint while pending, empty hint for the fresh guest, hidden once the hold is shown, and continuing normally when `HoldSummaryHint` is unavailable (`SetHoldHintForCheck(null)`).
+- Verified `npm test` (254 server tests passed, 1 skipped on Windows; sim and app Vitest passed), `npm run build -w @second-crown/app`, `dotnet build` (`0 Warning(s)`, `0 Error(s)`), and `SHELL CHECK ok 1359/1359` on port 8785 (`--max-fps 120 --disable-vsync`, `0` server errors).
 
 ## 2026-12-07 — Auction open-listing dot and Discord step line
 

@@ -612,6 +612,17 @@ public partial class ShellCheck : Node
             shell.View.ConfirmedAtMs == storesAt,
             $"the confirmed hold summary shows name, prestige, resources and buildings ({headline.Text})");
         Expect(L("HoldSummaryHint") is { Visible: false }, "a shown hold list hides the hint");
+        Node cur = card;
+        while (cur != null && cur is not HomePanel) cur = cur.GetParent();
+        var home = cur as HomePanel;
+        var hintLabel = L("HoldSummaryHint");
+        home?.SetHoldHintForCheck(null);
+        home?.OnViewChanged();
+        Expect(home != null && headline.Text == "Shellcheck Hold · Prestige 1" &&
+            L("HoldSummaryResources") is { Visible: true } && L("HoldSummaryBuildings") is { Visible: true } &&
+            HoldButton() is { Visible: true, Disabled: false },
+            "when the hold list hint is unavailable, the hold summary and Refresh button keep working");
+        home?.SetHoldHintForCheck(hintLabel);
 
         string[] kept = { headline.Text, L("HoldSummaryResources").Text, L("HoldSummaryBuildings").Text };
         _app.Api.SetBase("http://127.0.0.1:9");
