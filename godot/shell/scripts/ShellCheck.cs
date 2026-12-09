@@ -647,6 +647,13 @@ public partial class ShellCheck : Node
             HoldButton() is { Visible: true, Disabled: false },
             "when the refresh hold note is unavailable, the Refresh hold flow keeps working");
         home?.SetHoldNoteForCheck(noteLabel);
+        home?.SetHoldBuildFarmForCheck(null);
+        home?.OnViewChanged();
+        Expect(home != null && headline.Text == "Shellcheck Hold · Prestige 1" &&
+            L("HoldSummaryResources") is { Visible: true } && L("HoldSummaryBuildings") is { Visible: true } &&
+            HoldButton() is { Visible: true, Disabled: false },
+            "when Build farm is unavailable, the hold summary and Refresh hold keep working");
+        home?.SetHoldBuildFarmForCheck(buildFarm);
 
         string[] kept = { headline.Text, L("HoldSummaryResources").Text, L("HoldSummaryBuildings").Text };
         _app.Api.SetBase("http://127.0.0.1:9");

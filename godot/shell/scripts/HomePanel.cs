@@ -180,12 +180,20 @@ public partial class HomePanel : ShellPanel
         _holdRefresh.CustomMinimumSize = new Vector2(140f, 36f);
         foot.AddChild(_holdRefresh);
         // Build farm: shown, never enabled. No server route builds for a solo hold (see BuildFarmTooltip).
-        _holdBuildFarm = ShellTheme.Btn(HoldSummaryView.BuildFarmLabel, () => { }, null, HoldSummaryView.BuildFarmTooltip);
-        _holdBuildFarm.Name = "HoldBuildFarm";
-        _holdBuildFarm.Disabled = true;
-        _holdBuildFarm.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-        _holdBuildFarm.CustomMinimumSize = new Vector2(120f, 36f);
-        foot.AddChild(_holdBuildFarm);
+        try
+        {
+            _holdBuildFarm = ShellTheme.Btn(HoldSummaryView.BuildFarmLabel, () => { }, null, HoldSummaryView.BuildFarmTooltip);
+            _holdBuildFarm.Name = "HoldBuildFarm";
+            _holdBuildFarm.Disabled = true;
+            _holdBuildFarm.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+            _holdBuildFarm.CustomMinimumSize = new Vector2(120f, 36f);
+            foot.AddChild(_holdBuildFarm);
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not show the Build farm button ({ex.Message}).");
+            _holdBuildFarm = null;
+        }
         try
         {
             _holdNote = ShellTheme.Text("", "Dim", wrap: true);
@@ -207,6 +215,7 @@ public partial class HomePanel : ShellPanel
 
     internal void SetHoldHintForCheck(Label label) => _holdHint = label;
     internal void SetHoldNoteForCheck(Label label) => _holdNote = label;
+    internal void SetHoldBuildFarmForCheck(Button button) => _holdBuildFarm = button;
 
     private ulong _holdRefreshStartedMs;
     private double _holdPulse;
@@ -275,8 +284,11 @@ public partial class HomePanel : ShellPanel
         _holdRefresh.Visible = signedIn;
         _holdRefresh.Disabled = Shell.Busy;
         _holdRefresh.Text = Shell.HoldRefreshing ? HoldSummaryView.RefreshBusyLabel : HoldSummaryView.RefreshLabel;
-        _holdBuildFarm.Visible = signedIn;
-        _holdBuildFarm.Disabled = true;
+        if (_holdBuildFarm != null && IsInstanceValid(_holdBuildFarm))
+        {
+            _holdBuildFarm.Visible = signedIn;
+            _holdBuildFarm.Disabled = true;
+        }
         if (Shell.HoldRefreshing && _holdRefreshStartedMs == 0) _holdRefreshStartedMs = Time.GetTicksMsec();
         else if (!Shell.HoldRefreshing) _holdRefreshStartedMs = 0;
         double waited = _holdRefreshStartedMs == 0 ? 0 : (Time.GetTicksMsec() - _holdRefreshStartedMs) / 1000.0;

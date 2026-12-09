@@ -1,10 +1,10 @@
 ## 2026-12-08 — Shell minimal hold loop (first shell hold-loop slice)
 
 - Brief asked for shell → server → sim **Build farm**. No such path exists. The server's only hold write is `PUT /save` (whole save, gated by `server/savegate.mjs`: resource or building changes need a matching `inputLog` entry and elapsed ticks). Invariant 17 forbids running `packages/sim` on the server for a solo hold, and copying farm cost or placement into C# would duplicate rules. The owner chose the **load-only slice**: no new routes, no sim calls.
-- Load was already in place (`GET /hold/summary` → `HoldSummaryView` → `HomePanel.UpdateHold`). This slice adds `HoldSummaryView.BuildFarmLabel` / `BuildFarmTooltip` and a `HoldBuildFarm` button in the hold card foot after `HoldSummaryRefresh`. It has a no-op handler, is always `Disabled`, and `Visible` only when signed in (set in `UpdateHold`).
-- `ShellCheck.HoldSummary`: a forced `Pressed` emit on `HoldBuildFarm` leaves `RequestsStarted` unchanged and `Busy` false; it stays disabled once the fixture hold loads. The sign-in screen has no `HoldBuildFarm`.
+- Load was already in place (`GET /hold/summary` → `HoldSummaryView` → `HomePanel.UpdateHold`). This slice adds `HoldSummaryView.BuildFarmLabel` / `BuildFarmTooltip` and a `HoldBuildFarm` button in the hold card foot after `HoldSummaryRefresh`. It has a no-op handler, is always `Disabled`, and `Visible` only when signed in (set in `UpdateHold`), with `try/catch` creation and an `IsInstanceValid` guard (`SetHoldBuildFarmForCheck` for tests) so **Your hold** keeps working if the button cannot be shown.
+- `ShellCheck.HoldSummary`: a forced `Pressed` emit on `HoldBuildFarm` leaves `RequestsStarted` unchanged and `Busy` false; it stays disabled once the fixture hold loads; `HoldSummary` and **Refresh hold** keep working when `HoldBuildFarm` is unavailable. The sign-in screen has no `HoldBuildFarm`.
 - Next step for a real build: an ADR for a server intent route (`POST` intent → `packages/sim` applies it on a tick boundary → save), amending Invariant 17 for solo holds, or reusing the shared-hold path (ADR-011). Browser client work is frozen.
-- Verified: `dotnet build godot/shell/SecondCrownShell.csproj` (0 errors), local `node server/index.mjs`, `SHELL CHECK ok 1364/1364` (`--resolution 1280x720 -- --shell-check`). `npm test` was not run because no TS changed.
+- Verified: `dotnet build godot/shell/SecondCrownShell.csproj` (`0 Warning(s)`, `0 Error(s)`), local `node server/index.mjs` on port 8785, `SHELL CHECK ok 1365/1365` (`--resolution 1280x720 --max-fps 120 --disable-vsync`, `0` server errors). `npm test` was not run because no TS changed.
 
 ## 2026-12-08 — Board readability pass (render + atlas CSS)
 

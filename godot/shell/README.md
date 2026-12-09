@@ -379,7 +379,8 @@ The first shell hold-loop slice. Browser client work is frozen, so new hold work
   shows a calm red note. The shell never crashes on a bad reply.
 - **Build farm** (`HoldBuildFarm`) sits beside **Refresh hold** and is **always disabled** for now. Its tooltip reads
   *Building comes to the desktop client later. For now, build in the web game, then press Refresh hold.* Pressing it
-  sends nothing.
+  sends nothing, and `HomePanel` guards its creation and updates (`try/catch` + `IsInstanceValid`) so **Your hold**
+  and **Refresh hold** continue normally even if **Build farm** cannot be shown.
 - **Why no build yet.** The server has no build action. Its only hold write is `PUT /save`, which takes a whole save
   that the web game produced by running `packages/sim` in the browser. `server/savegate.mjs` refuses resource or
   building changes without a matching input-log entry and elapsed time. [Invariant 17](../../docs/INVARIANTS.md)

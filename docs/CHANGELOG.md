@@ -3,7 +3,7 @@
 ## 2026-12-08 — Shell minimal hold loop (first shell hold-loop slice)
 
 - The Godot shell's **Home → Your hold** card is now the shell's minimal hold loop. **Refresh hold** loads the saved hold (`GET /hold/summary`): Food / Wood / Stone / Gold and the standing buildings.
-- A new **Build farm** button (`HoldBuildFarm`) sits beside **Refresh hold**. It is always disabled and sends nothing. Its tooltip says to build in the web game for now, then press **Refresh hold**. The server has no build action (only whole-save `PUT /save`), and Invariant 17 keeps the solo sim off the server. A working **Build farm** needs an owner-approved ADR for a server intent route.
+- A new **Build farm** button (`HoldBuildFarm`) sits beside **Refresh hold**. It is always disabled and sends nothing. Its tooltip says to build in the web game for now, then press **Refresh hold**, and **Your hold** continues normally even if the button cannot be shown. The server has no build action (only whole-save `PUT /save`), and Invariant 17 keeps the solo sim off the server. A working **Build farm** needs an owner-approved ADR for a server intent route (`SHELL CHECK ok 1365/1365`).
 - This is the first shell hold-loop slice. Browser client work is frozen. `packages/*` and `server/` are untouched.
 
 ## 2026-12-08 — Board readability pass (labels, weather, fog)

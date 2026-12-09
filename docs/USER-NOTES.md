@@ -4,7 +4,7 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-08 — A Build farm button in the desktop shell (not active yet)
 
-- In the desktop shell, **Home → Your hold** now has a **Build farm** button next to **Refresh hold**. It is greyed out for now: hover it and it says building comes to the desktop client later. Build in the web game, then press **Refresh hold** to see your new farm and stores in the shell.
+- In the desktop shell, **Home → Your hold** now has a **Build farm** button next to **Refresh hold**. It is greyed out for now: hover it and it says building comes to the desktop client later. Build in the web game, then press **Refresh hold** to see your new farm and stores in the shell (and if loading fails, the shell keeps your last confirmed hold and shows a calm note).
 - This is the first step towards playing your hold from the desktop client. The browser client gets no new features while this work goes on.
 
 ## 2026-12-08 — An easier-to-read board
