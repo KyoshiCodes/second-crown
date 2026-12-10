@@ -42,6 +42,13 @@ public sealed class HoldSummaryView
     public const string BuildFarmLabel = "Build farm";
     public const string BuildFarmTooltip = "Building comes to the desktop client later. For now, build in the web game, then press Refresh hold.";
 
+    /// <summary>Section captions and calm read-only lines of the polished card (<c>HoldSummaryStoresTitle</c>,
+    /// <c>HoldSummaryBuildingsTitle</c>, <c>HoldSummaryBuildingsEmpty</c>, <c>HoldSummaryArmy</c>). Wording only.</summary>
+    public const string StoresTitle = "Stores";
+    public const string BuildingsTitle = "Buildings";
+    public const string BuildingsEmpty = "No buildings yet. Raise your first farm in the web game, then press Refresh hold.";
+    public const string ArmyLine = "Army: not loaded yet. The desktop client reads stores and buildings only for now.";
+
     /// <summary>The progress note while Refresh hold runs: a start line, then a calmer one after three seconds.</summary>
     public static string RefreshProgress(double elapsedSeconds) => elapsedSeconds >= 3.0 ? RefreshSlow : RefreshStarted;
 
@@ -165,12 +172,29 @@ public sealed class HoldSummaryView
         get
         {
             if (!HasHold) return "";
-            if (BuildingsTotal == 0) return "No buildings yet.";
+            if (BuildingsTotal == 0) return BuildingsEmpty;
             string head = $"{BuildingsTotal} {(BuildingsTotal == 1 ? "building" : "buildings")}" +
                 (BuildingsUnderway > 0 ? $" ({BuildingsUnderway} under construction)" : "");
             return Types.Count == 0 ? head : head + " · " + string.Join(", ", Types.Select(t => $"{t.Count} {t.Name}"));
         }
     }
+
+    /// <summary>The Buildings caption with its count: "Buildings · 3 (1 under construction)", plain "Buildings" with
+    /// none, "" when there is no hold to show.</summary>
+    public string BuildingsHeading =>
+        !HasHold ? ""
+        : BuildingsTotal == 0 ? BuildingsTitle
+        : $"{BuildingsTitle} · {BuildingsTotal}" + (BuildingsUnderway > 0 ? $" ({BuildingsUnderway} under construction)" : "");
+
+    /// <summary>The stores as name / amount pairs for the scan grid (empty when there is no hold to show).</summary>
+    public IReadOnlyList<(string Name, string Value)> StoreCells =>
+        !HasHold ? Array.Empty<(string, string)>() : Stores.Select(s => (s.Name, s.Amount)).ToArray();
+
+    /// <summary>The building types as count / name pairs for the scan grid, largest count first, then by name.</summary>
+    public IReadOnlyList<(string Count, string Name)> BuildingCells =>
+        !HasHold ? Array.Empty<(string, string)>()
+        : Types.OrderByDescending(t => t.Count).ThenBy(t => t.Name, StringComparer.Ordinal)
+            .Select(t => ($"{t.Count}×", t.Name)).ToArray();
 
     /// <summary>A save time with its date, since a hold may have been saved days ago: "2026-12-04 18:20".</summary>
     public static string SavedStamp(long unixMs) =>

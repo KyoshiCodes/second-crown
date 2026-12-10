@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace SecondCrownShell;
@@ -15,7 +16,10 @@ namespace SecondCrownShell;
 /// <see cref="NewClientBanner"/> sits at the top of the page.
 /// Under the stores, the <b>Your hold</b> card (<c>HoldSummaryCard</c>) digests the player's own saved hold from
 /// read-only <c>GET /hold/summary</c> (<see cref="AppShell.RefreshHold"/>, <see cref="HoldSummaryView"/>): a headline
-/// with name and prestige, a resources line, a buildings line and when it was saved. <b>Refresh hold</b>
+/// with name and prestige, a <b>Stores</b> grid (one chip per resource: swatch, name, amount), a <b>Buildings</b>
+/// section (count caption plus one chip per type, or a calm empty state with no buildings), a dim read-only
+/// <b>Army: not loaded yet</b> line and when it was saved. Each of those extras is optional: if one cannot be created
+/// the card falls back to the plain resources / buildings lines and keeps working. <b>Refresh hold</b>
 /// (<c>HoldSummaryRefresh</c>) sends one read; nothing else does. <b>Build farm</b> (<c>HoldBuildFarm</c>) sits beside
 /// it, always disabled: building stays in the web game (no server build route; Invariant 17). Without a login token the card shows only
 /// "Sign in to see your hold".
@@ -42,6 +46,12 @@ public partial class HomePanel : ShellPanel
     private Label _confirmed, _storesNote, _research, _account, _link;
     private Label _holdHeadline, _holdResources, _holdBuildings, _holdHint, _holdNote, _holdConfirmed;
     private Button _holdRefresh, _holdBuildFarm;
+    // Polished, optional parts of the Your hold card. Null when they could not be created; the plain lines stand in.
+    private Control _holdStoresBox, _holdBuildingsBox;
+    private GridContainer _holdStoresGrid;
+    private HFlowContainer _holdTypesFlow;
+    private Label _holdBuildingsTitle, _holdBuildingsEmpty, _holdArmy;
+    private string _holdStoresKey = "", _holdTypesKey = "";
     private PanelContainer _linkBox;
     private ColorRect _linkDot;
     private Button _refresh;
@@ -154,12 +164,28 @@ public partial class HomePanel : ShellPanel
         _holdHeadline = ShellTheme.Text("", "TechTitle", wrap: true);
         _holdHeadline.Name = "HoldSummaryHeadline";
         body.AddChild(_holdHeadline);
+        // Plain one-line fallbacks: shown only when the matching polished section could not be created.
         _holdResources = ShellTheme.Text("", null, wrap: true);
         _holdResources.Name = "HoldSummaryResources";
         body.AddChild(_holdResources);
+        BuildHoldStores(body);
         _holdBuildings = ShellTheme.Text("", null, wrap: true);
         _holdBuildings.Name = "HoldSummaryBuildings";
         body.AddChild(_holdBuildings);
+        BuildHoldBuildings(body);
+        try
+        {
+            _holdArmy = ShellTheme.Text(HoldSummaryView.ArmyLine, "Dim", wrap: true);
+            _holdArmy.Name = "HoldSummaryArmy";
+            _holdArmy.TooltipText = "Read-only placeholder. Armies are not part of the hold summary yet.";
+            _holdArmy.Visible = false;
+            body.AddChild(_holdArmy);
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not show the hold army line ({ex.Message}).");
+            _holdArmy = null;
+        }
         try
         {
             _holdHint = ShellTheme.Text("", "Dim", wrap: true);
@@ -208,10 +234,188 @@ public partial class HomePanel : ShellPanel
             _holdNote = null;
         }
         body.AddChild(foot);
-        foreach (var l in new Control[] { title, _holdConfirmed, _holdHeadline, _holdResources, _holdBuildings, _holdHint, _holdNote })
+        foreach (var l in new Control[] { title, _holdConfirmed, _holdHeadline, _holdResources, _holdBuildings, _holdHint, _holdNote,
+                     _holdStoresBox, _holdBuildingsBox, _holdArmy })
             if (l != null) l.MouseFilter = MouseFilterEnum.Ignore;
         return card;
     }
+
+    /// <summary>The Stores section: a "Stores" caption over a four-column grid of chips (filled in <see cref="FillHoldStores"/>).</summary>
+    private void BuildHoldStores(VBoxContainer body)
+    {
+        try
+        {
+            var box = ShellTheme.Column(6);
+            box.Name = "HoldSummaryStoresBox";
+            box.Visible = false;
+            var caption = ShellTheme.Text(HoldSummaryView.StoresTitle, "FieldLabel");
+            caption.Name = "HoldSummaryStoresTitle";
+            caption.MouseFilter = MouseFilterEnum.Ignore;
+            box.AddChild(caption);
+            var grid = new GridContainer { Name = "HoldSummaryStoresGrid", Columns = 4, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            grid.AddThemeConstantOverride("h_separation", 8);
+            grid.AddThemeConstantOverride("v_separation", 8);
+            grid.MouseFilter = MouseFilterEnum.Ignore;
+            box.AddChild(grid);
+            body.AddChild(box);
+            _holdStoresBox = box;
+            _holdStoresGrid = grid;
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not show the hold stores grid ({ex.Message}).");
+            _holdStoresBox = null;
+            _holdStoresGrid = null;
+        }
+    }
+
+    /// <summary>The Buildings section: a caption with the count, a flow of "2× Farm" chips, or the calm empty state.</summary>
+    private void BuildHoldBuildings(VBoxContainer body)
+    {
+        try
+        {
+            var box = ShellTheme.Column(6);
+            box.Name = "HoldSummaryBuildingsBox";
+            box.Visible = false;
+            _holdBuildingsTitle = ShellTheme.Text(HoldSummaryView.BuildingsTitle, "FieldLabel");
+            _holdBuildingsTitle.Name = "HoldSummaryBuildingsTitle";
+            _holdBuildingsTitle.MouseFilter = MouseFilterEnum.Ignore;
+            box.AddChild(_holdBuildingsTitle);
+            var flow = new HFlowContainer { Name = "HoldSummaryBuildingsFlow", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            flow.AddThemeConstantOverride("h_separation", 8);
+            flow.AddThemeConstantOverride("v_separation", 8);
+            flow.MouseFilter = MouseFilterEnum.Ignore;
+            box.AddChild(flow);
+            _holdBuildingsEmpty = ShellTheme.Text(HoldSummaryView.BuildingsEmpty, "Dim", wrap: true);
+            _holdBuildingsEmpty.Name = "HoldSummaryBuildingsEmpty";
+            _holdBuildingsEmpty.MouseFilter = MouseFilterEnum.Ignore;
+            _holdBuildingsEmpty.Visible = false;
+            box.AddChild(_holdBuildingsEmpty);
+            body.AddChild(box);
+            _holdBuildingsBox = box;
+            _holdTypesFlow = flow;
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not show the hold buildings section ({ex.Message}).");
+            _holdBuildingsBox = null;
+            _holdTypesFlow = null;
+            _holdBuildingsTitle = _holdBuildingsEmpty = null;
+        }
+    }
+
+    /// <summary>One chip: optional swatch, a dim name and a bright value, the value label named for the check.</summary>
+    private static PanelContainer HoldChip(string name, Color? swatch, string first, string firstVariation, string second, string secondVariation)
+    {
+        // Store chips fill their grid cell; building chips stay compact and wrap in the flow.
+        var chip = new PanelContainer
+        {
+            Name = name, ThemeTypeVariation = "Chip", MouseFilter = MouseFilterEnum.Ignore,
+            SizeFlagsHorizontal = swatch != null ? SizeFlags.ExpandFill : SizeFlags.ShrinkBegin,
+            CustomMinimumSize = swatch != null ? Vector2.Zero : new Vector2(130f, 0f),
+        };
+        var row = ShellTheme.RowBox(8);
+        row.MouseFilter = MouseFilterEnum.Ignore;
+        chip.AddChild(row);
+        if (swatch is Color c) row.AddChild(ShellTheme.Swatch(c, 10f));
+        var a = ShellTheme.Text(first, firstVariation);
+        a.Name = "First";
+        a.VerticalAlignment = VerticalAlignment.Center;
+        a.MouseFilter = MouseFilterEnum.Ignore;
+        row.AddChild(a);
+        if (swatch != null) row.AddChild(ShellTheme.Spacer());
+        var b = ShellTheme.Text(second, secondVariation);
+        b.Name = "Second";
+        b.VerticalAlignment = VerticalAlignment.Center;
+        b.MouseFilter = MouseFilterEnum.Ignore;
+        row.AddChild(b);
+        return chip;
+    }
+
+    private static void ClearChildren(Node parent)
+    {
+        foreach (var child in parent.GetChildren())
+        {
+            parent.RemoveChild(child);
+            child.QueueFree();
+        }
+    }
+
+    /// <summary>Fills the stores grid; rebuilt only when the shown stores change. False if it could not be drawn.</summary>
+    private bool FillHoldStores(HoldSummaryView h, bool show)
+    {
+        if (_holdStoresBox == null || !IsInstanceValid(_holdStoresBox) || _holdStoresGrid == null || !IsInstanceValid(_holdStoresGrid)) return false;
+        try
+        {
+            var cells = h.StoreCells;
+            show = show && cells.Count > 0;
+            string key = show ? string.Join("|", cells.Select(c => c.Name + "=" + c.Value)) : "";
+            if (key != _holdStoresKey)
+            {
+                ClearChildren(_holdStoresGrid);
+                if (show)
+                    foreach (var (name, value) in cells)
+                        _holdStoresGrid.AddChild(HoldChip("HoldStore_" + name, ShellTheme.StoreColor(name), name, "Dim", value, "HudValue"));
+                _holdStoresKey = key;
+            }
+            _holdStoresBox.Visible = show;
+            return true;
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not update the hold stores grid ({ex.Message}).");
+            return false;
+        }
+    }
+
+    /// <summary>Fills the buildings section: count caption, type chips or the empty state. False if it could not be drawn.</summary>
+    private bool FillHoldBuildings(HoldSummaryView h, bool show)
+    {
+        if (_holdBuildingsBox == null || !IsInstanceValid(_holdBuildingsBox) || _holdTypesFlow == null || !IsInstanceValid(_holdTypesFlow)) return false;
+        try
+        {
+            var cells = h.BuildingCells;
+            bool empty = show && h.BuildingsTotal == 0;
+            string key = show ? string.Join("|", cells.Select(c => c.Count + c.Name)) : "";
+            if (key != _holdTypesKey)
+            {
+                ClearChildren(_holdTypesFlow);
+                if (show)
+                    foreach (var (count, name) in cells)
+                        _holdTypesFlow.AddChild(HoldChip("HoldBuilding_" + name, null, count, "HudValue", name, null));
+                _holdTypesKey = key;
+            }
+            if (_holdBuildingsTitle != null && IsInstanceValid(_holdBuildingsTitle)) _holdBuildingsTitle.Text = show ? h.BuildingsHeading : HoldSummaryView.BuildingsTitle;
+            _holdTypesFlow.Visible = show && cells.Count > 0;
+            if (_holdBuildingsEmpty != null && IsInstanceValid(_holdBuildingsEmpty)) _holdBuildingsEmpty.Visible = empty;
+            _holdBuildingsBox.Visible = show;
+            return true;
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not update the hold buildings section ({ex.Message}).");
+            return false;
+        }
+    }
+
+    private void SetHoldArmy(bool show)
+    {
+        if (_holdArmy == null || !IsInstanceValid(_holdArmy)) return;
+        try { _holdArmy.Visible = show; }
+        catch (System.Exception ex) { GD.PushWarning($"Could not update the hold army line ({ex.Message})."); }
+    }
+
+    /// <summary>Self-check hook: drop the polished stores / buildings sections so the plain lines must stand in.</summary>
+    internal (Control Stores, Control Buildings) SetHoldSectionsForCheck(Control stores, Control buildings)
+    {
+        var old = (_holdStoresBox, _holdBuildingsBox);
+        if (stores == null && _holdStoresBox != null && IsInstanceValid(_holdStoresBox)) _holdStoresBox.Visible = false;
+        if (buildings == null && _holdBuildingsBox != null && IsInstanceValid(_holdBuildingsBox)) _holdBuildingsBox.Visible = false;
+        _holdStoresBox = stores;
+        _holdBuildingsBox = buildings;
+        return old;
+    }
+    internal void SetHoldArmyForCheck(Label label) => _holdArmy = label;
 
     internal void SetHoldHintForCheck(Label label) => _holdHint = label;
     internal void SetHoldNoteForCheck(Label label) => _holdNote = label;
@@ -273,10 +477,15 @@ public partial class HomePanel : ShellPanel
         bool signedIn = Shell.App.Session.HasToken;
         _holdHeadline.Text = h.Headline(signedIn);
         _holdHeadline.ThemeTypeVariation = signedIn && h.HasHold ? "TechTitle" : "Dim";
+        bool showHold = signedIn && h.HasHold;
+        // The polished sections draw the hold; the plain lines keep their text and show only if a section is missing.
+        bool storesDrawn = FillHoldStores(h, showHold) && showHold && h.StoreCells.Count > 0;
+        bool buildingsDrawn = FillHoldBuildings(h, showHold) && showHold;
         _holdResources.Text = signedIn ? h.ResourcesLine : "";
-        _holdResources.Visible = _holdResources.Text.Length > 0;
+        _holdResources.Visible = _holdResources.Text.Length > 0 && !storesDrawn;
         _holdBuildings.Text = signedIn ? h.BuildingsLine : "";
-        _holdBuildings.Visible = _holdBuildings.Text.Length > 0;
+        _holdBuildings.Visible = _holdBuildings.Text.Length > 0 && !buildingsDrawn;
+        SetHoldArmy(showHold);
         _holdConfirmed.Visible = signedIn;
         // The calm list hint: a loading line while Refresh hold waits, else unread / empty-list wording.
         SetHoldHint(h.ListHint(signedIn, Shell.HoldRefreshing));

@@ -1,6 +1,6 @@
 # DECISIONS — architecture decision records
 
-Last updated: 2026-10-04
+Last updated: 2026-12-10
 
 Records 001–007 are the original locked design ADRs (free placement, hybrid themes, Watch before Report, intrigue later, two themes at 1.0, web stack, license deferred). They stay in git history on this file’s earlier revision if you need the long form. Summary of 001–007: see repo history before this date, or the 2026-09-05 commit.
 
@@ -65,6 +65,39 @@ This file now appends playtest-era ADRs. Never delete; supersede.
 **Consequences.** Supersedes ADR-008's "server never ticks the sim" for shared holds only. The server now depends on `vite` being installed when a hold is touched. A restart forgets every hold. Determinism is same-build only (INVARIANTS §5), so the server copy is the authority for a shared hold.
 
 **Mitigation.** No realm is shared: the server's shared set is empty and the app's `sharedRealmId` returns null, so the sim is never loaded on the live server and the live game is unchanged. Marking a realm shared is a separate owner decision. INVARIANTS §17.
+
+---
+
+## ADR-012 — Server intent endpoint for shell write actions
+
+**Date:** 2026-12-10 · **Status:** Proposed — not implemented · **Decided by:** pending owner approval
+
+**Context.** The Godot shell (`godot/shell/`) reads a solo hold through `GET /hold/summary` but cannot change it. Its **Build farm** button is shown and always disabled. Three rules block every write path open today:
+
+- **No sim on the server for solo play** (INVARIANTS §17). The server stores a solo save as a blob. It cannot work out what "build a farm" does to that save.
+- **The shell cannot edit a save.** The only hold write is `PUT /save`, which takes a whole save. `server/savegate.mjs` refuses resource or building changes that lack a matching `inputLog` entry and elapsed ticks. Even if the gate let it through, a shell-built save would be the shell guessing at costs, placement and timing.
+- **No rule copying** (INVARIANTS §6, ADR-011). Costs, placement and build times live only in `packages/sim`. A C# copy in the shell would drift from the web game.
+
+**Options.** (a) Shell edits and uploads a whole save (copies rules, fights the save gate, cheatable). (b) Shell embeds a JS runtime and runs `packages/sim` locally (heavy, and still two clients that both write a solo save). (c) A server route accepts one named intent, runs `packages/sim` for that one action, and saves the result.
+
+**Proposal.** (c). Add a future route, for example `POST /intent`, with the login token (Bearer):
+
+- **Request.** `{ "action": "build", "args": { "typeId": "farm", "x": 3, "y": 4 }, "baseSavedAt": 1765380000000 }`. `action` is a name from a short allow-list (`build` first; `train` later). `args` is that action's own small payload. `baseSavedAt` is the `savedAt` the shell last read, for optimistic concurrency.
+- **Server.** Load the account's solo save. Answer `409` if `baseSavedAt` is stale. Load `packages/sim` the way ADR-011 does (`runnerImport` of `packages/sim/src/index.ts`) and settle elapsed ticks with the same rules the browser uses. Turn the intent into a normal input-log entry, apply it with the sim's own input handler on a tick boundary, then write the new save through the existing save gate checks. The server holds no state between requests.
+- **Reply.** The same shape as `GET /hold/summary` (`{ hold: { … } }`) plus `{ ok, savedAt }`, or a refusal (`400` unknown action or bad args, `409` stale base, `422` the sim refused it, e.g. not enough wood) with a plain message the shell can show.
+- **Shell.** Sends an intent, shows the returned summary, and never predicts the outcome. Buttons such as **Build farm** stay disabled until the route exists and answers.
+
+**What must stay true.**
+
+- **Determinism** (INVARIANTS §1–§3, §5). The intent enters as a recorded input entry and runs through `packages/sim` on a tick boundary. The stored save is the authoritative outcome; nothing is recomputed from a seed on load.
+- **The existing save gate.** A save written by `/intent` passes the same `savegate.mjs` checks as `PUT /save`: version, append-only input log, time no faster than real time, and the newer-hold conflict rule. The gate is not loosened for the shell.
+- **No rule copying.** No cost, placement or timing rule goes into `server/` or `godot/shell/`. The server only calls `packages/sim`; the shell only sends names and arguments.
+- **One writer at a time.** The web game and the shell must not both win. Stale `baseSavedAt` answers `409`, and the web game's next `PUT /save` meets the existing newer-hold conflict.
+- **Owner approval first.** This amends INVARIANTS §17 for one route on solo saves. No code is written until the owner approves this ADR and the §17 amendment (INVARIANTS amendment procedure).
+
+**Consequences (if accepted).** The server loads the sim for solo players too, so a sim error or slow settle can now hit a write request. Offline catch-up for a long-idle save would run on the server inside the request. Server tests must prove the result matches a browser settle of the same save and input on the same build.
+
+**Not decided here.** Rate limits, the exact action allow-list, batching several intents, and whether the browser game later moves to the same route.
 
 ---
 

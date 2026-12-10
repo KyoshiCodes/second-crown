@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-10 — A tidier Your hold card in the desktop shell
+
+- In the desktop shell, **Home → Your hold** now lays out your stores as four small tiles (Food, Wood, Stone, Gold) with their amounts lined up on the right, and your buildings as little tags like **2× Farm** under a heading that says how many you have and how many are still being built.
+- If your hold has no buildings yet, the card says so plainly and tells you to raise your first farm in the web game, then press **Refresh hold**.
+- A quiet line says **Army: not loaded yet** — the desktop shell does not show armies yet.
+- **Build farm** is still greyed out. Building from the desktop shell needs a server change that is only planned for now. Keep building in the web game. The browser client gets no new features while this work goes on.
+
 ## 2026-12-08 — A Build farm button in the desktop shell (not active yet)
 
 - In the desktop shell, **Home → Your hold** now has a **Build farm** button next to **Refresh hold**. It is greyed out for now: hover it and it says building comes to the desktop client later. Build in the web game, then press **Refresh hold** to see your new farm and stores in the shell (and if loading fails, the shell keeps your last confirmed hold and shows a calm note).

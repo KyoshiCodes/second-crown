@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-10 — Shell hold card polish and write-action ADR
+
+- The Godot shell's **Home → Your hold** card is easier to scan: a **Stores** grid of four chips (swatch, name, amount), a **Buildings · 3 (1 under construction)** caption over compact chips (**2× Farm**, **1× Lumber camp**, largest first), and a dim read-only line **Army: not loaded yet. The desktop client reads stores and buildings only for now.**
+- A saved hold with no buildings now shows a calm empty state: **No buildings yet. Raise your first farm in the web game, then press Refresh hold.**
+- **Build farm** stays greyed out with the same tooltip. If a new section cannot be created, the old one-line stores / buildings text stands in and the card keeps working. Nothing new is read or sent.
+- New **ADR-012** (`docs/DECISIONS.md`): a proposed `POST /intent` server route for shell write actions. **Proposed — not implemented.** Browser client work stays frozen; write actions wait on the ADR. `packages/*` and `server/` are untouched.
+
 ## 2026-12-08 — Shell minimal hold loop (first shell hold-loop slice)
 
 - The Godot shell's **Home → Your hold** card is now the shell's minimal hold loop. **Refresh hold** loads the saved hold (`GET /hold/summary`): Food / Wood / Stone / Gold and the standing buildings.

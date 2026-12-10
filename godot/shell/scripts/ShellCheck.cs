@@ -549,12 +549,16 @@ public partial class ShellCheck : Node
         Click(shell, "Navhome");
         await Frames();
         Label L(string name) => shell.FindChild(name, recursive: true, owned: false) as Label;
+        Control C(string name) => shell.FindChild(name, recursive: true, owned: false) as Control;
+        string Chip(string name, string part) => (C(name)?.FindChild(part, recursive: true, owned: false) as Label)?.Text;
         Button HoldButton() => shell.FindChild("HoldSummaryRefresh", recursive: true, owned: false) as Button;
         var card = shell.FindChild("HoldSummaryCard", recursive: true, owned: false) as Control;
         var headline = L("HoldSummaryHeadline");
         Expect(_app.Session.HasToken && card != null && card.IsVisibleInTree() && headline != null &&
             !shell.Hold.HasView && shell.LastHoldRead == null && headline.Text == HoldSummaryView.NotChecked &&
             L("HoldSummaryResources") is { Visible: false } && L("HoldSummaryBuildings") is { Visible: false } &&
+            C("HoldSummaryStoresBox") is { Visible: false } && C("HoldSummaryBuildingsBox") is { Visible: false } &&
+            L("HoldSummaryArmy") is { Visible: false } &&
             HoldButton() is { Visible: true, Disabled: false, Text: HoldSummaryView.RefreshLabel, TooltipText: HoldSummaryView.RefreshTooltip },
             "signed in: Home shows the Your hold card, unread until Refresh hold");
         Expect(L("HoldSummaryHint") is { Visible: true, Text: HoldSummaryView.HintUnread },
@@ -619,13 +623,27 @@ public partial class ShellCheck : Node
         Click(shell, "HoldSummaryRefresh");
         await WaitForIdle(shell);
         Expect(shell.Hold.HasHold && headline.Text == "Shellcheck Hold · Prestige 1" && headline.ThemeTypeVariation == "TechTitle" &&
-            L("HoldSummaryResources") is { Visible: true, Text: "Food 1,250 · Wood 80 · Stone 45 · Gold 310" } &&
-            L("HoldSummaryBuildings") is { Visible: true, Text: "3 buildings (1 under construction) · 2 Farm, 1 Lumber camp" } &&
+            L("HoldSummaryResources") is { Text: "Food 1,250 · Wood 80 · Stone 45 · Gold 310" } &&
+            L("HoldSummaryBuildings") is { Text: "3 buildings (1 under construction) · 2 Farm, 1 Lumber camp" } &&
             L("HoldSummaryNote") is { Visible: true } note && note.Text.StartsWith("Saved by the web game ", StringComparison.Ordinal) &&
             L("HoldSummaryConfirmed")?.Text.StartsWith("Server confirmed at ", StringComparison.Ordinal) == true &&
             shell.View.ConfirmedAtMs == storesAt,
             $"the confirmed hold summary shows name, prestige, resources and buildings ({headline.Text})");
         Expect(L("HoldSummaryHint") is { Visible: false }, "a shown hold list hides the hint");
+        // The polished card: a Stores grid of chips, a Buildings caption with chips, the plain lines hidden behind them.
+        Expect(C("HoldSummaryStoresBox") is { Visible: true } && C("HoldSummaryStoresGrid") is GridContainer { Columns: 4 } storesGrid &&
+            storesGrid.GetChildCount() == 4 && Chip("HoldStore_Food", "Second") == "1,250" && Chip("HoldStore_Gold", "Second") == "310" &&
+            Chip("HoldStore_Wood", "First") == "Wood" && L("HoldSummaryStoresTitle") is { Text: HoldSummaryView.StoresTitle } &&
+            L("HoldSummaryResources") is { Visible: false },
+            "loaded: the stores show as a four-chip grid (swatch, name, amount) instead of one long line");
+        Expect(C("HoldSummaryBuildingsBox") is { Visible: true } &&
+            L("HoldSummaryBuildingsTitle") is { Text: "Buildings · 3 (1 under construction)" } &&
+            C("HoldSummaryBuildingsFlow") is { Visible: true } flow && flow.GetChildCount() == 2 &&
+            Chip("HoldBuilding_Farm", "First") == "2×" && Chip("HoldBuilding_Lumber camp", "Second") == "Lumber camp" &&
+            L("HoldSummaryBuildingsEmpty") is { Visible: false } && L("HoldSummaryBuildings") is { Visible: false },
+            "loaded: buildings show a count caption and one chip per type, largest first");
+        Expect(L("HoldSummaryArmy") is { Visible: true, Text: HoldSummaryView.ArmyLine } army && army.ThemeTypeVariation == "Dim",
+            "loaded: a calm, dim 'Army: not loaded yet' line sits under the buildings and offers no action");
         Expect(shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true },
             "with a loaded hold, Build farm stays disabled: the server has no build route for a solo hold");
         Node cur = card;
@@ -635,7 +653,7 @@ public partial class ShellCheck : Node
         home?.SetHoldHintForCheck(null);
         home?.OnViewChanged();
         Expect(home != null && headline.Text == "Shellcheck Hold · Prestige 1" &&
-            L("HoldSummaryResources") is { Visible: true } && L("HoldSummaryBuildings") is { Visible: true } &&
+            C("HoldSummaryStoresBox") is { Visible: true } && C("HoldSummaryBuildingsBox") is { Visible: true } &&
             HoldButton() is { Visible: true, Disabled: false },
             "when the hold list hint is unavailable, the hold summary and Refresh button keep working");
         home?.SetHoldHintForCheck(hintLabel);
@@ -643,17 +661,34 @@ public partial class ShellCheck : Node
         home?.SetHoldNoteForCheck(null);
         home?.OnViewChanged();
         Expect(home != null && headline.Text == "Shellcheck Hold · Prestige 1" &&
-            L("HoldSummaryResources") is { Visible: true } && L("HoldSummaryBuildings") is { Visible: true } &&
+            C("HoldSummaryStoresBox") is { Visible: true } && C("HoldSummaryBuildingsBox") is { Visible: true } &&
             HoldButton() is { Visible: true, Disabled: false },
             "when the refresh hold note is unavailable, the Refresh hold flow keeps working");
         home?.SetHoldNoteForCheck(noteLabel);
         home?.SetHoldBuildFarmForCheck(null);
         home?.OnViewChanged();
         Expect(home != null && headline.Text == "Shellcheck Hold · Prestige 1" &&
-            L("HoldSummaryResources") is { Visible: true } && L("HoldSummaryBuildings") is { Visible: true } &&
+            C("HoldSummaryStoresBox") is { Visible: true } && C("HoldSummaryBuildingsBox") is { Visible: true } &&
             HoldButton() is { Visible: true, Disabled: false },
             "when Build farm is unavailable, the hold summary and Refresh hold keep working");
         home?.SetHoldBuildFarmForCheck(buildFarm);
+
+        // If the polished sections or the army line cannot be created, the plain lines stand in and the card keeps working.
+        var sections = home?.SetHoldSectionsForCheck(null, null) ?? default;
+        var armyLabel = L("HoldSummaryArmy");
+        home?.SetHoldArmyForCheck(null);
+        home?.OnViewChanged();
+        Expect(home != null && headline.Text == "Shellcheck Hold · Prestige 1" &&
+            L("HoldSummaryResources") is { Visible: true, Text: "Food 1,250 · Wood 80 · Stone 45 · Gold 310" } &&
+            L("HoldSummaryBuildings") is { Visible: true, Text: "3 buildings (1 under construction) · 2 Farm, 1 Lumber camp" } &&
+            HoldButton() is { Visible: true, Disabled: false } && shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true },
+            "when the Stores / Buildings sections are unavailable, the plain resource and building lines stand in");
+        home?.SetHoldSectionsForCheck(sections.Stores, sections.Buildings);
+        home?.SetHoldArmyForCheck(armyLabel);
+        home?.OnViewChanged();
+        Expect(C("HoldSummaryStoresBox") is { Visible: true } && L("HoldSummaryResources") is { Visible: false } &&
+            L("HoldSummaryArmy") is { Visible: true },
+            "with the sections back, the polished card returns");
 
         string[] kept = { headline.Text, L("HoldSummaryResources").Text, L("HoldSummaryBuildings").Text };
         _app.Api.SetBase("http://127.0.0.1:9");
@@ -665,6 +700,39 @@ public partial class ShellCheck : Node
             downNote.Text.Contains("Showing the last confirmed hold", StringComparison.Ordinal) &&
             HoldButton() is { Disabled: false, Text: "Refresh hold" },
             "an outage keeps the last confirmed hold and says why");
+
+        // Empty state: a confirmed hold with no buildings shows a calm line, not an empty grid; Build farm stays disabled.
+        var realHold = shell.Hold;
+        var emptyReply = new ApiResult(ApiOutcome.Ok, 200, new JsonObject
+        {
+            ["hold"] = new JsonObject
+            {
+                ["name"] = "Bare Hold", ["prestige"] = 0L, ["tick"] = 1L, ["savedAt"] = 0L,
+                ["resources"] = new JsonObject { ["food"] = "10" },
+                ["buildings"] = new JsonObject { ["total"] = 0L, ["building"] = 0L, ["types"] = new JsonArray() },
+            },
+        }, "") { ServerDateMs = realHold.ConfirmedAtMs + 1 };
+        Expect(realHold.Apply(emptyReply), "the empty-buildings fixture applies to the hold view");
+        home?.OnViewChanged();
+        await Frames();
+        Expect(headline.Text == "Bare Hold · Prestige 0" && C("HoldSummaryBuildingsBox") is { Visible: true } &&
+            L("HoldSummaryBuildingsTitle") is { Text: HoldSummaryView.BuildingsTitle },
+            $"a hold with no buildings keeps the Buildings section with a plain caption ({headline.Text} / {L("HoldSummaryBuildingsTitle")?.Text})");
+        Expect(L("HoldSummaryBuildingsEmpty") is { Visible: true, Text: HoldSummaryView.BuildingsEmpty } &&
+            C("HoldSummaryBuildingsFlow") is { Visible: false } && L("HoldSummaryBuildings") is { Visible: false },
+            $"a hold with no buildings shows the calm empty line instead of an empty chip row (empty {L("HoldSummaryBuildingsEmpty")?.Visible}, flow {C("HoldSummaryBuildingsFlow")?.Visible}, line {L("HoldSummaryBuildings")?.Visible})");
+        Expect(C("HoldSummaryStoresGrid") is GridContainer { } g1 && g1.GetChildCount() == 1 &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true, TooltipText: HoldSummaryView.BuildFarmTooltip },
+            $"the empty hold's stores grid holds one chip and Build farm stays disabled with its tooltip (chips {(C("HoldSummaryStoresGrid") as GridContainer)?.GetChildCount()})");
+        int beforeEmptyFarm = _app.Api.RequestsStarted;
+        (shell.FindChild("HoldBuildFarm", recursive: true, owned: false) as Button)?.EmitSignal(Button.SignalName.Pressed);
+        await Frames();
+        Expect(_app.Api.RequestsStarted == beforeEmptyFarm && !shell.Busy, "a forced Build farm press on the empty hold still sends nothing");
+        Click(shell, "HoldSummaryRefresh");
+        await WaitForIdle(shell);
+        Expect(headline.Text == "Shellcheck Hold · Prestige 1" && L("HoldSummaryBuildingsEmpty") is { Visible: false } &&
+            C("HoldSummaryBuildingsFlow") is { Visible: true },
+            "Refresh hold brings the real hold back after the empty-state check");
 
         // Readable in both styles: scroll the card into view, measure, then scroll back to the top.
         ScrollContainer scroll = null;
@@ -708,6 +776,9 @@ public partial class ShellCheck : Node
             hv.Apply(Reply(now + 5, Hold(new JsonObject(), total: 1, building: 2))) && hv.Headline(true) == HoldSummaryView.NotAvailable &&
             hv.Apply(Reply(now + 6, null, ApiOutcome.Refused, 404)) && hv.Headline(true) == HoldSummaryView.NotAvailable,
             "an unreadable hold or a server without /hold/summary falls back to not available yet");
+        Expect(hv.Apply(Reply(now + 7, Hold(new JsonObject { ["food"] = "1" }, total: 0))) && hv.BuildingsLine == HoldSummaryView.BuildingsEmpty &&
+            hv.BuildingsHeading == HoldSummaryView.BuildingsTitle && hv.BuildingCells.Count == 0 && hv.StoreCells.Count == 1,
+            "no buildings gives the empty-state line and a plain Buildings caption");
     }
 
     /// <summary>

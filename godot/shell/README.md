@@ -339,8 +339,10 @@ colours, so it sits inside the `BoardPresenceInset` contrast check (`9.4:1` Day,
 
 **Home** has a **Your hold** card (`HoldSummaryCard`) under the stores. It shows your own hold as the web game last
 saved it on the server. Text comes from `HoldSummaryView.cs`; the labels are `HoldSummaryHeadline`,
-`HoldSummaryResources`, `HoldSummaryBuildings`, `HoldSummaryNote` and `HoldSummaryConfirmed`, and the button is
-**Refresh hold** (`HoldSummaryRefresh`).
+`HoldSummaryStoresBox` / `HoldSummaryStoresGrid`, `HoldSummaryBuildingsBox` / `HoldSummaryBuildingsTitle` /
+`HoldSummaryBuildingsFlow` / `HoldSummaryBuildingsEmpty`, `HoldSummaryArmy`, the plain fallback lines
+`HoldSummaryResources` and `HoldSummaryBuildings`, `HoldSummaryNote` and `HoldSummaryConfirmed`, and the button is
+**Refresh hold** (`HoldSummaryRefresh`). See [Polished hold card](#polished-hold-card-2026-12-10) for the layout.
 
 - **Route.** No existing route gave a short hold digest (`GET /save` returns the whole save, and the board only has
   counts), so the server gained the smallest read-only one: `GET /hold/summary` with the login token
@@ -362,13 +364,41 @@ saved it on the server. Text comes from `HoldSummaryView.cs`; the labels are `Ho
 | no login token (signed out) | **Sign in to see your hold** (and the sign-in screen has no hold card at all) |
 | before any confirmed read | **Hold not loaded yet. Press Refresh hold to read your saved hold.** |
 | `{ "hold": null }` | **No saved hold yet. Play the web game once and your hold appears here.** |
-| a saved hold | **Ashford · Prestige 2** (or **Your hold · Prestige N** without a name), then **Food 1,250 · Wood 80 · Stone 45 · Gold 310**, **3 buildings (1 under construction) · 2 Farm, 1 Lumber camp**, and *Saved by the web game 2026-12-04 18:20. Shown as last saved; the web game runs the hold.* |
+| a saved hold | **Ashford · Prestige 2** (or **Your hold · Prestige N** without a name), then a **Stores** grid (four chips: **Food 1,250**, **Wood 80**, **Stone 45**, **Gold 310**), **Buildings · 3 (1 under construction)** over chips **2× Farm**, **1× Lumber camp**, the dim line *Army: not loaded yet. The desktop client reads stores and buildings only for now.*, and *Saved by the web game 2026-12-04 18:20. Shown as last saved; the web game runs the hold.* |
+| a saved hold with no buildings | the **Stores** grid, a plain **Buildings** caption and *No buildings yet. Raise your first farm in the web game, then press Refresh hold.* (no empty chip row) |
 | no `hold` key, an unreadable amount or count, or a server answering `404` / a web page | **Hold summary not available from this server yet.** |
 | outage, timeout, `401`→ sign-in, `5xx` (including `503`) | the last confirmed card stays (or status if **No saved hold yet** / **not available**), with a friendly red note (*Could not read your hold right now. Showing the last confirmed hold.* / *Keeping the last confirmed status.*) and no raw route or HTTP codes |
 
 A calm hint (`HoldSummaryHint`) under the hold list makes it clearer: *Your stores and buildings are listed here after one Refresh hold.* before the first read, *Gathering your stores and buildings… this takes a moment.* while it loads, and *The list is empty for now. It fills in once the web game saves your hold.* with no saved hold; it hides once the hold is shown. If `HoldSummaryHint` cannot be shown, the **Your hold** card and list continue normally without it.
 
 **Refresh hold** is clearer: its tooltip says it only reads your hold, and while it works it reads *Refreshing hold…*, softly breathes, and the note beside it says *Asking the server for your saved hold…* (then *Still reading your hold… the server can take a few seconds.* after 3 s). If `HoldSummaryNote` cannot be shown, the **Refresh hold** flow continues normally without it.
+
+### Polished hold card (2026-12-10)
+
+The card is laid out so stores and buildings scan at a glance. Nothing new is read or sent: it is the same
+`GET /hold/summary` reply, drawn differently.
+
+- **Stores.** A gold **Stores** caption over a four-column grid (`HoldSummaryStoresGrid`). Each store is a `Chip`
+  (`HoldStore_<Name>`) with its store swatch, the name in `Dim` and the amount right-aligned in `HudValue`.
+- **Buildings.** A gold caption with the count, **Buildings · 3 (1 under construction)**
+  (`HoldSummaryView.BuildingsHeading`), over a wrapping row of compact chips (`HoldBuilding_<Name>`, **2× Farm**),
+  largest count first, then by name (`BuildingCells`).
+- **Empty state.** A saved hold with no buildings shows a plain **Buildings** caption and the calm line
+  `HoldSummaryView.BuildingsEmpty`: *No buildings yet. Raise your first farm in the web game, then press Refresh hold.*
+- **Army placeholder.** A dim, read-only line (`HoldSummaryArmy`, `HoldSummaryView.ArmyLine`): *Army: not loaded yet.
+  The desktop client reads stores and buildings only for now.* It has no button and sends nothing.
+- **Build farm** stays greyed out with the same tooltip. Write actions wait on
+  [ADR-012](../../docs/DECISIONS.md) (server intent endpoint, *Proposed — not implemented*).
+- **Fallbacks.** Each new part is created in its own `try/catch` and updated behind `IsInstanceValid`. If the Stores
+  or Buildings section cannot be created, the old one-line `HoldSummaryResources` / `HoldSummaryBuildings` text shows
+  in its place. If the army line cannot be created, the card simply goes without it. Chips are rebuilt only when the
+  shown stores or types change.
+- **Self-check.** `ShellCheck.HoldSummary` checks the four store chips and their amounts, the buildings caption and
+  chips, the army line (visible and `Dim` only with a loaded hold), the plain lines hidden behind the sections and
+  shown when the sections are removed (`SetHoldSectionsForCheck`), and the army line missing
+  (`SetHoldArmyForCheck`). It applies a confirmed hold with no buildings and checks the empty state, then checks that
+  **Build farm** is still disabled with its tooltip and a forced press sends nothing, before **Refresh hold** restores
+  the real hold.
 
 ### Minimal hold loop (first shell hold-loop slice, 2026-12-08)
 
@@ -386,14 +416,16 @@ The first shell hold-loop slice. Browser client work is frozen, so new hold work
   building changes without a matching input-log entry and elapsed time. [Invariant 17](../../docs/INVARIANTS.md)
   keeps the solo sim off the server, and the shell must not copy sim rules (costs, placement) into C#. A real
   **Build farm** needs an owner-approved ADR for a server intent route (shell → `POST` intent → `packages/sim` on the
-  server → save). Until then the shell only reads.
+  server → save). That ADR is now drafted as [ADR-012](../../docs/DECISIONS.md) (*Proposed — not implemented*).
+  Until the owner approves it, the shell only reads.
 - **Self-check.** `ShellCheck.HoldSummary` checks that **Build farm** is visible when signed in, disabled, has the
   tooltip, and sends no request when pressed (before and after the hold loads). It also checks that the sign-in
   screen has no **Build farm**. The existing load checks still run: no save → **No saved hold yet**, then a
   disposable `PUT /save` fixture → the real summary, then an outage that keeps the card.
 
 The card moves only after a dated server reply (HTTP `Date`). Amounts show as whole numbers with separators; very large
-ones show short (`3e21`). The card uses the normal `Card` panel and `Dim` / default / `TechTitle` text, and the
+ones show short (`3e21`). The card uses the normal `Card` panel, `Chip` panels and `Dim` / default / `TechTitle` /
+`FieldLabel` / `HudValue` text, and the
 self-check measures it at `7.6:1` (Day) and `8.3:1` (Snowy night).
 
 ## New client banner
