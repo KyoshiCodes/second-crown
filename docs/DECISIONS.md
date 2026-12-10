@@ -99,6 +99,22 @@ This file now appends playtest-era ADRs. Never delete; supersede.
 
 **Not decided here.** Rate limits, the exact action allow-list, batching several intents, and whether the browser game later moves to the same route.
 
+**Review notes (2026-12-10).** Status unchanged: *Proposed — not implemented*. Nothing below is approved.
+
+*Must be decided before any code is written:*
+
+- **Owner approval.** The owner accepts this ADR and the INVARIANTS §17 amendment, in writing, through the amendment procedure. Until then the shell only reads and **Build farm** stays disabled.
+- **Exact request shape.** The first allow-listed action and its `args` (does `build` take `typeId` + `x`/`y`, and who picks the tile?). The type and source of `baseSavedAt`: today the shell only has `hold.savedAt` from `GET /hold/summary`, so the ADR must say that is the value it sends. What to send when the account has no save yet.
+- **Exact response shape.** Whether `ok` and `savedAt` sit at the top level beside `hold` (`{ ok, savedAt, hold: { … } }`) or inside it, and that a refusal is `{ ok: false, error: "<plain message>" }` with no `hold`. Whether a success always carries the full summary, so the shell can replace its card with no second read.
+- **Error cases.** One status per case, with the shell's wording: unknown action or bad args (`400`), missing or expired token (`401`), no saved hold yet (not yet assigned), stale `baseSavedAt` (`409`), sim refusal such as not enough wood (`422`), a save-gate refusal of the result (not yet assigned), a sim error or settle timeout (`5xx`, nothing written), and rate limiting if added (`429`). Each must say whether anything was written. The answer must be *nothing* for every refusal.
+
+*Stays true no matter what is decided:*
+
+- **Invariant 17.** Solo play keeps the sim in the browser. The amendment covers only this one route on solo saves; no other route gains sim access, and the server keeps no hold state between requests.
+- **Determinism** (§1–§3, §5). An intent is a recorded input on a tick boundary, run by `packages/sim` from the same build. The stored save is the outcome.
+- **No rule copying.** Costs, placement and timings live only in `packages/sim`. The shell sends names and arguments, shows what the server returns, and never predicts the result. `server/` only calls the sim.
+- **The existing save gate.** `/intent` writes through the same `savegate.mjs` checks as `PUT /save`. The gate is not loosened or bypassed for the shell.
+
 ---
 
 ## ADR-001 through ADR-007 (locked design, 2026-09-05)

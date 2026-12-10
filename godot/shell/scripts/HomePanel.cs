@@ -18,7 +18,8 @@ namespace SecondCrownShell;
 /// read-only <c>GET /hold/summary</c> (<see cref="AppShell.RefreshHold"/>, <see cref="HoldSummaryView"/>): a headline
 /// with name and prestige, a <b>Stores</b> grid (one chip per resource: swatch, name, amount), a <b>Buildings</b>
 /// section (count caption plus one chip per type, or a calm empty state with no buildings), a dim read-only
-/// <b>Army: not loaded yet</b> line and when it was saved. Each of those extras is optional: if one cannot be created
+/// <b>Army: not loaded yet</b> line, a dim read-only <b>Recent activity</b> line (<c>HoldSummaryRecent</c>: the newest
+/// ledger entry if the summary ever carries one, else "not part of the hold summary yet") and when it was saved. Each of those extras is optional: if one cannot be created
 /// the card falls back to the plain resources / buildings lines and keeps working. <b>Refresh hold</b>
 /// (<c>HoldSummaryRefresh</c>) sends one read; nothing else does. <b>Build farm</b> (<c>HoldBuildFarm</c>) sits beside
 /// it, always disabled: building stays in the web game (no server build route; Invariant 17). Without a login token the card shows only
@@ -50,7 +51,7 @@ public partial class HomePanel : ShellPanel
     private Control _holdStoresBox, _holdBuildingsBox;
     private GridContainer _holdStoresGrid;
     private HFlowContainer _holdTypesFlow;
-    private Label _holdBuildingsTitle, _holdBuildingsEmpty, _holdArmy;
+    private Label _holdBuildingsTitle, _holdBuildingsEmpty, _holdArmy, _holdRecent;
     private string _holdStoresKey = "", _holdTypesKey = "";
     private PanelContainer _linkBox;
     private ColorRect _linkDot;
@@ -186,6 +187,21 @@ public partial class HomePanel : ShellPanel
         {
             GD.PushWarning($"Could not show the hold army line ({ex.Message}).");
             _holdArmy = null;
+        }
+        // Recent activity: one calm read-only line, no button. Optional: the card works without it.
+        try
+        {
+            _holdRecent = ShellTheme.Text(HoldSummaryView.RecentPending, "Dim", wrap: true);
+            _holdRecent.Name = "HoldSummaryRecent";
+            _holdRecent.TooltipText = HoldSummaryView.RecentTooltip;
+            _holdRecent.MouseFilter = MouseFilterEnum.Pass;
+            _holdRecent.Visible = false;
+            body.AddChild(_holdRecent);
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not show the hold recent-activity line ({ex.Message}).");
+            _holdRecent = null;
         }
         try
         {
@@ -417,6 +433,21 @@ public partial class HomePanel : ShellPanel
         return old;
     }
     internal void SetHoldArmyForCheck(Label label) => _holdArmy = label;
+    internal void SetHoldRecentForCheck(Label label) => _holdRecent = label;
+
+    private void SetHoldRecent(string text)
+    {
+        if (_holdRecent == null || !IsInstanceValid(_holdRecent)) return;
+        try
+        {
+            _holdRecent.Text = text;
+            _holdRecent.Visible = text.Length > 0;
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not update the hold recent-activity line ({ex.Message}).");
+        }
+    }
 
     internal void SetHoldHintForCheck(Label label) => _holdHint = label;
     internal void SetHoldNoteForCheck(Label label) => _holdNote = label;
@@ -487,6 +518,7 @@ public partial class HomePanel : ShellPanel
         _holdBuildings.Text = signedIn ? h.BuildingsLine : "";
         _holdBuildings.Visible = _holdBuildings.Text.Length > 0 && !buildingsDrawn;
         SetHoldArmy(showHold);
+        SetHoldRecent(showHold ? h.RecentLine : "");
         _holdConfirmed.Visible = signedIn;
         // The calm list hint: a loading line while Refresh hold waits, else unread / empty-list wording.
         SetHoldHint(h.ListHint(signedIn, Shell.HoldRefreshing));

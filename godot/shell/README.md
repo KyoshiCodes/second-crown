@@ -340,7 +340,7 @@ colours, so it sits inside the `BoardPresenceInset` contrast check (`9.4:1` Day,
 **Home** has a **Your hold** card (`HoldSummaryCard`) under the stores. It shows your own hold as the web game last
 saved it on the server. Text comes from `HoldSummaryView.cs`; the labels are `HoldSummaryHeadline`,
 `HoldSummaryStoresBox` / `HoldSummaryStoresGrid`, `HoldSummaryBuildingsBox` / `HoldSummaryBuildingsTitle` /
-`HoldSummaryBuildingsFlow` / `HoldSummaryBuildingsEmpty`, `HoldSummaryArmy`, the plain fallback lines
+`HoldSummaryBuildingsFlow` / `HoldSummaryBuildingsEmpty`, `HoldSummaryArmy`, `HoldSummaryRecent`, the plain fallback lines
 `HoldSummaryResources` and `HoldSummaryBuildings`, `HoldSummaryNote` and `HoldSummaryConfirmed`, and the button is
 **Refresh hold** (`HoldSummaryRefresh`). See [Polished hold card](#polished-hold-card-2026-12-10) for the layout.
 
@@ -372,6 +372,26 @@ saved it on the server. Text comes from `HoldSummaryView.cs`; the labels are `Ho
 A calm hint (`HoldSummaryHint`) under the hold list makes it clearer: *Your stores and buildings are listed here after one Refresh hold.* before the first read, *Gathering your stores and buildings… this takes a moment.* while it loads, and *The list is empty for now. It fills in once the web game saves your hold.* with no saved hold; it hides once the hold is shown. If `HoldSummaryHint` cannot be shown, the **Your hold** card and list continue normally without it.
 
 **Refresh hold** is clearer: its tooltip says it only reads your hold, and while it works it reads *Refreshing hold…*, softly breathes, and the note beside it says *Asking the server for your saved hold…* (then *Still reading your hold… the server can take a few seconds.* after 3 s). If `HoldSummaryNote` cannot be shown, the **Refresh hold** flow continues normally without it.
+
+### Recent activity line (2026-12-10)
+
+A dim, read-only line (`HoldSummaryRecent`) under the army line shows the hold's most recent ledger entry. Nothing new
+is read or sent: it uses the same `GET /hold/summary` reply.
+
+- **Today.** The summary (`server/holdsummary.mjs`) has no recent events, so the line reads
+  *Recent activity: not part of the hold summary yet.* (`HoldSummaryView.RecentPending`).
+- **If the summary gains a list.** `HoldSummaryView` reads an optional `hold.recent` array, newest first, each entry a
+  string or `{ "text": "…" }`. The first entry shows as *Recent activity: Built a farm*; an empty list shows
+  *Recent activity: No recent activity*. Whitespace is tidied and entries over 120 characters are cut with `…`. A
+  missing or odd `recent` keeps the placeholder and never makes the rest of the hold unreadable. The server does not
+  send this key yet; adding it is a server change for a later slice.
+- **Read-only.** No button, no request. `MouseFilter.Pass` only so its tooltip shows on hover. Hidden when signed out
+  or without a loaded hold.
+- **Fallback.** Created in its own `try/catch` and updated behind `IsInstanceValid`; if it cannot be created, the card,
+  **Refresh hold** and the disabled **Build farm** work without it.
+- **Self-check.** `ShellCheck.HoldSummary` checks the line is hidden before a read, shows the placeholder (`Dim`, no
+  children) with a loaded hold, that removing it (`SetHoldRecentForCheck(null)`) leaves the card working with
+  **Build farm** still disabled, and the view's parsing of string, `{ text }`, empty, odd and over-long entries.
 
 ### Polished hold card (2026-12-10)
 

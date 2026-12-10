@@ -558,7 +558,7 @@ public partial class ShellCheck : Node
             !shell.Hold.HasView && shell.LastHoldRead == null && headline.Text == HoldSummaryView.NotChecked &&
             L("HoldSummaryResources") is { Visible: false } && L("HoldSummaryBuildings") is { Visible: false } &&
             C("HoldSummaryStoresBox") is { Visible: false } && C("HoldSummaryBuildingsBox") is { Visible: false } &&
-            L("HoldSummaryArmy") is { Visible: false } &&
+            L("HoldSummaryArmy") is { Visible: false } && L("HoldSummaryRecent") is { Visible: false } &&
             HoldButton() is { Visible: true, Disabled: false, Text: HoldSummaryView.RefreshLabel, TooltipText: HoldSummaryView.RefreshTooltip },
             "signed in: Home shows the Your hold card, unread until Refresh hold");
         Expect(L("HoldSummaryHint") is { Visible: true, Text: HoldSummaryView.HintUnread },
@@ -645,6 +645,12 @@ public partial class ShellCheck : Node
         Expect(L("HoldSummaryArmy") is { Visible: true, Text: HoldSummaryView.ArmyLine } army &&
             army.ThemeTypeVariation == "Dim" && army.MouseFilter == Control.MouseFilterEnum.Pass,
             "loaded: a calm, dim 'Army: not loaded yet' line sits under the buildings with an active hover tooltip and offers no action");
+        // Recent activity: today's summary has no recent list, so the calm placeholder shows. No button, no request.
+        var recentLabel = L("HoldSummaryRecent");
+        Expect(recentLabel is { Visible: true, Text: HoldSummaryView.RecentPending, TooltipText: HoldSummaryView.RecentTooltip } &&
+            recentLabel.ThemeTypeVariation == "Dim" && recentLabel.MouseFilter == Control.MouseFilterEnum.Pass && recentLabel.GetChildCount() == 0 &&
+            !shell.Hold.RecentKnown && shell.Hold.RecentText == null,
+            $"loaded: a dim read-only recent-activity line says recent activity is not part of the summary yet ({recentLabel?.Text})");
         Expect(shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true },
             "with a loaded hold, Build farm stays disabled: the server has no build route for a solo hold");
         Node cur = card;
@@ -673,6 +679,18 @@ public partial class ShellCheck : Node
             HoldButton() is { Visible: true, Disabled: false },
             "when Build farm is unavailable, the hold summary and Refresh hold keep working");
         home?.SetHoldBuildFarmForCheck(buildFarm);
+        home?.SetHoldRecentForCheck(null);
+        if (recentLabel != null) recentLabel.Visible = false;
+        home?.OnViewChanged();
+        Expect(home != null && headline.Text == "Shellcheck Hold · Prestige 1" &&
+            C("HoldSummaryStoresBox") is { Visible: true } && C("HoldSummaryBuildingsBox") is { Visible: true } &&
+            L("HoldSummaryArmy") is { Visible: true } && HoldButton() is { Visible: true, Disabled: false } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true },
+            "when the recent-activity line is unavailable, the hold card, Refresh hold and the disabled Build farm keep working");
+        home?.SetHoldRecentForCheck(recentLabel);
+        home?.OnViewChanged();
+        Expect(L("HoldSummaryRecent") is { Visible: true, Text: HoldSummaryView.RecentPending },
+            "with the recent-activity line back, it shows the placeholder again");
 
         // If the polished sections or the army line cannot be created, the plain lines stand in and the card keeps working.
         var sections = home?.SetHoldSectionsForCheck(null, null) ?? default;
@@ -780,6 +798,26 @@ public partial class ShellCheck : Node
         Expect(hv.Apply(Reply(now + 7, Hold(new JsonObject { ["food"] = "1" }, total: 0))) && hv.BuildingsLine == HoldSummaryView.BuildingsEmpty &&
             hv.BuildingsHeading == HoldSummaryView.BuildingsTitle && hv.BuildingCells.Count == 0 && hv.StoreCells.Count == 1,
             "no buildings gives the empty-state line and a plain Buildings caption");
+        JsonObject WithRecent(JsonNode recent)
+        {
+            var body = Hold(new JsonObject { ["food"] = "1" });
+            ((JsonObject)body["hold"])["recent"] = recent;
+            return body;
+        }
+        Expect(hv.RecentLine == HoldSummaryView.RecentPending &&
+            hv.Apply(Reply(now + 8, WithRecent(new JsonArray("Built a farm", "Older entry")))) &&
+            hv.RecentKnown && hv.RecentLine == HoldSummaryView.RecentPrefix + "Built a farm" &&
+            hv.Apply(Reply(now + 9, WithRecent(new JsonArray(new JsonObject { ["text"] = "  Raised\n a wall  " })))) &&
+            hv.RecentLine == HoldSummaryView.RecentPrefix + "Raised a wall",
+            "a summary with a recent list shows its newest entry (a string or { text }), whitespace tidied");
+        Expect(hv.Apply(Reply(now + 10, WithRecent(new JsonArray()))) && hv.RecentLine == HoldSummaryView.RecentNone &&
+            hv.Apply(Reply(now + 11, WithRecent(JsonValue.Create("oops")))) && hv.HasHold && hv.RecentLine == HoldSummaryView.RecentPending &&
+            hv.Apply(Reply(now + 12, WithRecent(new JsonArray(5L)))) && hv.HasHold && hv.RecentLine == HoldSummaryView.RecentPending &&
+            hv.Apply(Reply(now + 13, WithRecent(new JsonArray(new string('x', 300))))) &&
+            hv.RecentText.Length == HoldSummaryView.RecentMaxChars && hv.RecentText.EndsWith("…", StringComparison.Ordinal),
+            "an empty recent list says 'No recent activity'; an odd one keeps the placeholder and the hold; long entries are cut");
+        Expect(hv.Apply(Reply(now + 14, new JsonObject { ["hold"] = null })) && hv.RecentLine == "" && !hv.RecentKnown,
+            "with no hold to show, the recent-activity line is empty (hidden)");
     }
 
     /// <summary>

@@ -49,6 +49,17 @@ public sealed class HoldSummaryView
     public const string BuildingsEmpty = "No buildings yet. Raise your first farm in the web game, then press Refresh hold.";
     public const string ArmyLine = "Army: not loaded yet. The desktop client reads stores and buildings only for now.";
 
+    /// <summary>The calm, read-only recent-activity line (<c>HoldSummaryRecent</c>). Today's <c>GET /hold/summary</c>
+    /// carries no recent events, so the card shows <see cref="RecentPending"/>. If a later summary adds an optional
+    /// <c>hold.recent</c> list (newest first; each a string or <c>{ text }</c>), the first entry is shown and an empty
+    /// list reads <see cref="RecentNone"/>. Wording only; the line has no action.</summary>
+    public const string RecentPending = "Recent activity: not part of the hold summary yet.";
+    public const string RecentNone = "Recent activity: No recent activity";
+    public const string RecentPrefix = "Recent activity: ";
+    public const string RecentTooltip = "Read-only. The newest entry in your hold's ledger, as last saved. Nothing here sends a request.";
+    /// <summary>Longest recent entry shown before it is cut with an ellipsis.</summary>
+    public const int RecentMaxChars = 120;
+
     /// <summary>The progress note while Refresh hold runs: a start line, then a calmer one after three seconds.</summary>
     public static string RefreshProgress(double elapsedSeconds) => elapsedSeconds >= 3.0 ? RefreshSlow : RefreshStarted;
 
@@ -71,6 +82,10 @@ public sealed class HoldSummaryView
     public long BuildingsTotal { get; private set; }
     public long BuildingsUnderway { get; private set; }
     public IReadOnlyList<BuildingType> Types { get; private set; } = Array.Empty<BuildingType>();
+    /// <summary>True when the last confirmed hold carried a readable <c>recent</c> list (it may be empty).</summary>
+    public bool RecentKnown { get; private set; }
+    /// <summary>The newest recent entry's text (null when there is none or the summary has no recent list).</summary>
+    public string RecentText { get; private set; }
 
     /// <summary>Replaces the view only for a dated server reply: a summary (Ok) or a server without the route
     /// (Refused, HTTP 404 or 200 page). Anything else keeps the last confirmed card.</summary>
@@ -80,8 +95,8 @@ public sealed class HoldSummaryView
         bool missingRoute = result.Outcome == ApiOutcome.Refused && result.Http is 404 or 200;
         if (!result.IsOk && !missingRoute) return false;
         ConfirmedAtMs = result.ServerDateMs;
-        Known = HasHold = false;
-        Name = null;
+        Known = HasHold = RecentKnown = false;
+        Name = RecentText = null;
         Prestige = Tick = SavedAtMs = BuildingsTotal = BuildingsUnderway = 0;
         Stores = Array.Empty<Store>();
         Types = Array.Empty<BuildingType>();
@@ -124,6 +139,25 @@ public sealed class HoldSummaryView
         BuildingsTotal = total;
         BuildingsUnderway = underway;
         Types = types;
+        ReadRecent(hold["recent"]);
+    }
+
+    /// <summary>Reads the optional <c>hold.recent</c> list. Anything odd leaves it unknown (the pending line); it never
+    /// makes the rest of the hold unreadable.</summary>
+    private void ReadRecent(JsonNode node)
+    {
+        if (node is not JsonArray list) return;
+        if (list.Count == 0) { RecentKnown = true; return; }
+        string text = list[0] switch
+        {
+            JsonValue v when v.TryGetValue<string>(out var str) => str,
+            JsonObject o => ShellApi.Str(o, "text"),
+            _ => null,
+        };
+        if (string.IsNullOrWhiteSpace(text)) return;
+        text = string.Join(" ", text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
+        RecentKnown = true;
+        RecentText = text.Length > RecentMaxChars ? text[..(RecentMaxChars - 1)].TrimEnd() + "…" : text;
     }
 
     /// <summary>"lumber_camp" → "Lumber camp".</summary>
@@ -195,6 +229,13 @@ public sealed class HoldSummaryView
         !HasHold ? Array.Empty<(string, string)>()
         : Types.OrderByDescending(t => t.Count).ThenBy(t => t.Name, StringComparer.Ordinal)
             .Select(t => ($"{t.Count}×", t.Name)).ToArray();
+
+    /// <summary>The recent-activity line ("" when there is no hold to show).</summary>
+    public string RecentLine =>
+        !HasHold ? ""
+        : !RecentKnown ? RecentPending
+        : RecentText == null ? RecentNone
+        : RecentPrefix + RecentText;
 
     /// <summary>A save time with its date, since a hold may have been saved days ago: "2026-12-04 18:20".</summary>
     public static string SavedStamp(long unixMs) =>

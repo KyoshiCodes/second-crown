@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-10 — Shell recent-activity line and ADR-012 review notes
+
+- The Godot shell's **Home → Your hold** card has a calm, read-only **Recent activity** line under the army line. `GET /hold/summary` carries no recent events yet, so it reads **Recent activity: not part of the hold summary yet.** If a later summary adds a `hold.recent` list, the newest entry shows (**Recent activity: Built a farm**), and an empty list reads **Recent activity: No recent activity**. No button; nothing new is sent.
+- If the line cannot be created, the rest of the card works without it. **Build farm** stays disabled (`SHELL CHECK ok 1383/1383`).
+- **ADR-012** gains **Review notes**: what must be decided before code (owner approval, exact request / response shape, every error case) and what stays true regardless (Invariant 17, determinism, no rule copying, the existing save gate). Still **Proposed — not implemented**. `packages/*` and `server/` are untouched.
+
 ## 2026-12-10 — Shell hold card polish and write-action ADR
 
 - The Godot shell's **Home → Your hold** card is easier to scan: a **Stores** grid of four chips (swatch, name, amount), a **Buildings · 3 (1 under construction)** caption over compact chips (**2× Farm**, **1× Lumber camp**, largest first), and a dim read-only line **Army: not loaded yet. The desktop client reads stores and buildings only for now.**
