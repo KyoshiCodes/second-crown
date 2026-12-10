@@ -84,7 +84,7 @@ This file now appends playtest-era ADRs. Never delete; supersede.
 
 - **Request.** `{ "action": "build", "args": { "typeId": "farm", "x": 3, "y": 4 }, "baseSavedAt": 1765380000000 }`. `action` is a name from a short allow-list (`build` first; `train` later). `args` is that action's own small payload. `baseSavedAt` is the `savedAt` the shell last read, for optimistic concurrency.
 - **Server.** Load the account's solo save. Answer `409` if `baseSavedAt` is stale. Load `packages/sim` the way ADR-011 does (`runnerImport` of `packages/sim/src/index.ts`) and settle elapsed ticks with the same rules the browser uses. Turn the intent into a normal input-log entry, apply it with the sim's own input handler on a tick boundary, then write the new save through the existing save gate checks. The server holds no state between requests.
-- **Reply.** The same shape as `GET /hold/summary` (`{ hold: { … } }`) plus `{ ok, savedAt }`, or a refusal (`400` unknown action or bad args, `409` stale base, `422` the sim refused it, e.g. not enough wood) with a plain message the shell can show.
+- **Reply.** Includes `Cache-Control: no-store` and an HTTP `Date` header (matching `GET /hold/summary` and the shell's dated-reply rule). Returns the same shape as `GET /hold/summary` (`{ hold: { … } }`) plus `{ ok, savedAt }`, or a refusal (`400` unknown action or bad args, `401` missing or expired Bearer token, `409` stale base, `422` the sim refused it, e.g. not enough wood) with a plain message the shell can show.
 - **Shell.** Sends an intent, shows the returned summary, and never predicts the outcome. Buttons such as **Build farm** stay disabled until the route exists and answers.
 
 **What must stay true.**

@@ -386,7 +386,8 @@ The card is laid out so stores and buildings scan at a glance. Nothing new is re
 - **Empty state.** A saved hold with no buildings shows a plain **Buildings** caption and the calm line
   `HoldSummaryView.BuildingsEmpty`: *No buildings yet. Raise your first farm in the web game, then press Refresh hold.*
 - **Army placeholder.** A dim, read-only line (`HoldSummaryArmy`, `HoldSummaryView.ArmyLine`): *Army: not loaded yet.
-  The desktop client reads stores and buildings only for now.* It has no button and sends nothing.
+  The desktop client reads stores and buildings only for now.* It has no button, sends nothing, and uses
+  `MouseFilter.Pass` so hovering shows its read-only placeholder tooltip.
 - **Build farm** stays greyed out with the same tooltip. Write actions wait on
   [ADR-012](../../docs/DECISIONS.md) (server intent endpoint, *Proposed — not implemented*).
 - **Fallbacks.** Each new part is created in its own `try/catch` and updated behind `IsInstanceValid`. If the Stores

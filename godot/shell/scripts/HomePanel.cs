@@ -178,6 +178,7 @@ public partial class HomePanel : ShellPanel
             _holdArmy = ShellTheme.Text(HoldSummaryView.ArmyLine, "Dim", wrap: true);
             _holdArmy.Name = "HoldSummaryArmy";
             _holdArmy.TooltipText = "Read-only placeholder. Armies are not part of the hold summary yet.";
+            _holdArmy.MouseFilter = MouseFilterEnum.Pass;
             _holdArmy.Visible = false;
             body.AddChild(_holdArmy);
         }
@@ -235,7 +236,7 @@ public partial class HomePanel : ShellPanel
         }
         body.AddChild(foot);
         foreach (var l in new Control[] { title, _holdConfirmed, _holdHeadline, _holdResources, _holdBuildings, _holdHint, _holdNote,
-                     _holdStoresBox, _holdBuildingsBox, _holdArmy })
+                     _holdStoresBox, _holdBuildingsBox })
             if (l != null) l.MouseFilter = MouseFilterEnum.Ignore;
         return card;
     }

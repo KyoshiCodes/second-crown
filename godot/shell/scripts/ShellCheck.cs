@@ -642,8 +642,9 @@ public partial class ShellCheck : Node
             Chip("HoldBuilding_Farm", "First") == "2×" && Chip("HoldBuilding_Lumber camp", "Second") == "Lumber camp" &&
             L("HoldSummaryBuildingsEmpty") is { Visible: false } && L("HoldSummaryBuildings") is { Visible: false },
             "loaded: buildings show a count caption and one chip per type, largest first");
-        Expect(L("HoldSummaryArmy") is { Visible: true, Text: HoldSummaryView.ArmyLine } army && army.ThemeTypeVariation == "Dim",
-            "loaded: a calm, dim 'Army: not loaded yet' line sits under the buildings and offers no action");
+        Expect(L("HoldSummaryArmy") is { Visible: true, Text: HoldSummaryView.ArmyLine } army &&
+            army.ThemeTypeVariation == "Dim" && army.MouseFilter == Control.MouseFilterEnum.Pass,
+            "loaded: a calm, dim 'Army: not loaded yet' line sits under the buildings with an active hover tooltip and offers no action");
         Expect(shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true },
             "with a loaded hold, Build farm stays disabled: the server has no build route for a solo hold");
         Node cur = card;
