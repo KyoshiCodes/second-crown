@@ -4,7 +4,7 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-10 — A recent-activity line on Your hold (desktop shell)
 
-- In the desktop shell, **Home → Your hold** has a quiet new line under **Army**. It will show the latest thing that happened in your hold. The server does not send that yet, so for now it says **Recent activity: not part of the hold summary yet.**
+- In the desktop shell, **Home → Your hold** has a quiet new line under **Army**. It will show the latest thing that happened in your hold. The server does not send that yet, so for now it reads **Recent activity: not part of the hold summary yet.**
 - It is read-only: nothing to click, and it sends nothing.
 - **Build farm** is still greyed out. Keep building in the web game.
 

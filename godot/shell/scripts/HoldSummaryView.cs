@@ -146,18 +146,26 @@ public sealed class HoldSummaryView
     /// makes the rest of the hold unreadable.</summary>
     private void ReadRecent(JsonNode node)
     {
-        if (node is not JsonArray list) return;
-        if (list.Count == 0) { RecentKnown = true; return; }
-        string text = list[0] switch
+        try
         {
-            JsonValue v when v.TryGetValue<string>(out var str) => str,
-            JsonObject o => ShellApi.Str(o, "text"),
-            _ => null,
-        };
-        if (string.IsNullOrWhiteSpace(text)) return;
-        text = string.Join(" ", text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
-        RecentKnown = true;
-        RecentText = text.Length > RecentMaxChars ? text[..(RecentMaxChars - 1)].TrimEnd() + "…" : text;
+            if (node is not JsonArray list) return;
+            if (list.Count == 0) { RecentKnown = true; return; }
+            string text = list[0] switch
+            {
+                JsonValue v when v.TryGetValue<string>(out var str) => str,
+                JsonObject o => ShellApi.Str(o, "text"),
+                _ => null,
+            };
+            if (string.IsNullOrWhiteSpace(text)) return;
+            text = string.Join(" ", text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
+            RecentKnown = true;
+            RecentText = text.Length > RecentMaxChars ? text[..(RecentMaxChars - 1)].TrimEnd() + "…" : text;
+        }
+        catch
+        {
+            RecentKnown = false;
+            RecentText = null;
+        }
     }
 
     /// <summary>"lumber_camp" → "Lumber camp".</summary>

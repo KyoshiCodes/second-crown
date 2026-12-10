@@ -440,8 +440,9 @@ public partial class HomePanel : ShellPanel
         if (_holdRecent == null || !IsInstanceValid(_holdRecent)) return;
         try
         {
-            _holdRecent.Text = text;
-            _holdRecent.Visible = text.Length > 0;
+            string shown = text ?? "";
+            _holdRecent.Text = shown;
+            _holdRecent.Visible = shown.Length > 0;
         }
         catch (System.Exception ex)
         {

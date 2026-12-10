@@ -387,11 +387,10 @@ is read or sent: it uses the same `GET /hold/summary` reply.
   send this key yet; adding it is a server change for a later slice.
 - **Read-only.** No button, no request. `MouseFilter.Pass` only so its tooltip shows on hover. Hidden when signed out
   or without a loaded hold.
-- **Fallback.** Created in its own `try/catch` and updated behind `IsInstanceValid`; if it cannot be created, the card,
-  **Refresh hold** and the disabled **Build farm** work without it.
+- **Fallback.** `ReadRecent` wraps parsing in `try/catch` so unexpected JSON shapes leave the placeholder intact without breaking the rest of the hold summary. The `HoldSummaryRecent` label is created in its own `try/catch` and updated in `SetHoldRecent` with `text ?? ""` behind `IsInstanceValid`; if it cannot be created, the card, **Refresh hold** and the disabled **Build farm** work without it.
 - **Self-check.** `ShellCheck.HoldSummary` checks the line is hidden before a read, shows the placeholder (`Dim`, no
   children) with a loaded hold, that removing it (`SetHoldRecentForCheck(null)`) leaves the card working with
-  **Build farm** still disabled, and the view's parsing of string, `{ text }`, empty, odd and over-long entries.
+  **Build farm** still disabled, and the view's parsing of string, `{ text }`, empty, odd and over-long entries (`SHELL CHECK ok 1383/1383`, `0` server errors).
 
 ### Polished hold card (2026-12-10)
 
