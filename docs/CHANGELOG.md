@@ -2,9 +2,9 @@
 
 ## 2026-12-11 — Shell Guild roster empty state and ADR-012 shape locks
 
-- The Godot shell's **Guild → Guild roster** card no longer leaves an empty gap under its line when there are no member rows. A calm inset (`GuildRosterEmptyState`) shows a dimmed recruit icon, a short title (**No roster read yet**, **Roster unavailable**, **No guild yet** or **No members listed**) and a hint. No buttons; nothing new is sent. The roster line and **Load roster** are unchanged, and if the inset cannot be created the card looks exactly as before.
+- The Godot shell's **Guild → Guild roster** card no longer leaves an empty gap under its line when there are no member rows. A calm inset (`GuildRosterEmptyState`) shows a dimmed recruit icon, a short wrapped title (**No roster read yet**, **Roster unavailable**, **No guild yet** or **No members listed**) and a hint. No buttons; nothing new is sent. The roster line and **Load roster** are unchanged, and if the inset or any of its labels cannot be created or updated, it hides so the card looks exactly as before.
 - **ADR-012** (`docs/DECISIONS.md`) locks the request shape (`action: "build"`, `args: { typeId: "farm", x, y }`, tile chosen by the player in a future UI; `baseSavedAt` is the `savedAt` from the last successful `GET /hold/summary`) and the response shape (`{ ok: true, savedAt, hold: { …full summary… } }`, or `{ ok: false, error }` with no `hold`; every refusal or error writes nothing). Status stays **Proposed — not implemented**; the other review notes stay open.
-- **Build farm** stays disabled (`SHELL CHECK ok 1397/1397`). `godot/shell/` and docs only; `packages/*` and `server/` are untouched.
+- **Build farm** stays disabled (`SHELL CHECK ok 1397/1397`, `0` server errors). `godot/shell/` and docs only; `packages/*` and `server/` are untouched.
 
 ## 2026-12-11 — Shell Bank empty state and hold research line
 

@@ -63,11 +63,11 @@ public partial class GuildPanel : ShellPanel
 
     /// <summary>The empty-state title for the current confirmed roster.</summary>
     public static string EmptyTitle(RosterView r) =>
-        !r.HasView ? EmptyTitleUnread : !r.Known ? EmptyTitleUnavailable : !r.InGuild ? EmptyTitleNoGuild : EmptyTitleNoMembers;
+        r == null || !r.HasView ? EmptyTitleUnread : !r.Known ? EmptyTitleUnavailable : !r.InGuild ? EmptyTitleNoGuild : EmptyTitleNoMembers;
 
     /// <summary>The empty-state hint for the current confirmed roster.</summary>
     public static string EmptyHint(RosterView r) =>
-        !r.HasView ? EmptyHintUnread : !r.Known ? EmptyHintUnavailable : !r.InGuild ? EmptyHintNoGuild : EmptyHintNoMembers;
+        r == null || !r.HasView ? EmptyHintUnread : !r.Known ? EmptyHintUnavailable : !r.InGuild ? EmptyHintNoGuild : EmptyHintNoMembers;
 
     public override string Title => "Guild";
 
@@ -209,7 +209,7 @@ public partial class GuildPanel : ShellPanel
             col.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             col.MouseFilter = MouseFilterEnum.Ignore;
             row.AddChild(col);
-            var title = ShellTheme.Text(EmptyTitleUnread, "FieldLabel");
+            var title = ShellTheme.Text(EmptyTitleUnread, "FieldLabel", wrap: true);
             title.Name = "GuildRosterEmptyTitle";
             title.MouseFilter = MouseFilterEnum.Ignore;
             col.AddChild(title);
@@ -235,15 +235,21 @@ public partial class GuildPanel : ShellPanel
     private void FillEmptyState(RosterView r)
     {
         if (_emptyBox == null || !IsInstanceValid(_emptyBox)) return;
+        if (r == null || _emptyTitle == null || !IsInstanceValid(_emptyTitle) || _emptyHint == null || !IsInstanceValid(_emptyHint))
+        {
+            _emptyBox.Visible = false;
+            return;
+        }
         try
         {
-            if (_emptyTitle != null && IsInstanceValid(_emptyTitle)) _emptyTitle.Text = EmptyTitle(r);
-            if (_emptyHint != null && IsInstanceValid(_emptyHint)) _emptyHint.Text = EmptyHint(r);
+            _emptyTitle.Text = EmptyTitle(r);
+            _emptyHint.Text = EmptyHint(r);
             _emptyBox.Visible = r.Members.Count == 0;
         }
         catch (Exception ex)
         {
             GD.PushWarning($"Could not update the Guild roster empty state ({ex.Message}).");
+            if (IsInstanceValid(_emptyBox)) _emptyBox.Visible = false;
         }
     }
 

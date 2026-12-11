@@ -565,14 +565,15 @@ roster**: a dimmed living recruit icon (`GuildRosterEmptyIcon`), a short title (
 - **Read-only.** No buttons, no new request; **Load roster** is still the only read. The inset hides as soon as a
   confirmed roster has member rows.
 - **Fallback.** The roster line (`GuildRosterLine`) keeps its text and stays beside **Load roster**. The inset is built
-  in its own `try/catch` (a half-built inset is freed) and updated behind `IsInstanceValid` + `try/catch`. If it cannot
-  be created or drawn, the card shows the plain line alone, exactly as before.
+  in its own `try/catch` (a half-built inset is freed) with `GuildRosterEmptyTitle` word-wrapped; `FillEmptyState`
+  guards `r != null` (as do `EmptyTitle` / `EmptyHint`), requires `_emptyBox`, `_emptyTitle`, and `_emptyHint` all to
+  be valid, and hides `_emptyBox` on invalid children or update failure so the card cleanly shows the plain line alone.
 - **Self-check.** `ShellCheck.GuildRoster` checks the inset before a read (unread title and hint, `Chip`, no buttons,
   nothing sent) and after the confirmed reply (title / hint follow the roster, hidden when rows exist). It then removes
   the inset (`SetEmptyStateForCheck(null)`) and checks the plain line keeps its text, **Load roster** works, **Build
   farm** stays disabled and nothing is sent, then puts the inset back. The `RosterView` gate checks the not-in-a-guild
   and not-available wording. The visual pass measures the inset (9.4:1 Day, 10.4:1 Snowy night) and scrolls the role
-  cards into view before measuring them (`SHELL CHECK ok 1397/1397`).
+  cards into view before measuring them (`SHELL CHECK ok 1397/1397`, `0` server errors).
 
 ## Multiplayer readiness checklist
 

@@ -4,7 +4,7 @@ Newest first. Plain language for playtesters.
 
 ## 2026-12-11 — A calmer empty Guild roster (desktop shell)
 
-- In the desktop shell, **Guild → Guild roster** now shows a small, calm box when there is nobody to list: a faded recruit icon, a short title (for example **No guild yet**) and a line saying what to expect. Nothing in it is clickable. **Load roster** works the same as before.
+- In the desktop shell, **Guild → Guild roster** now shows a small, calm box when there is nobody to list: a faded recruit icon, a short title (for example **No guild yet**) and a line saying what to expect. Nothing in it is clickable, and **Load roster** works the same as before.
 - **Build farm** is still greyed out. The plan for it now has a fixed shape: you will pick the tile yourself in a later update, and the shell will only show what the server confirms. Keep building in the web game for now.
 
 ## 2026-12-11 — A calmer empty Bank and a research line on Your hold (desktop shell)
