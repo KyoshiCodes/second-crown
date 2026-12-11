@@ -190,18 +190,21 @@ public partial class HomePanel : ShellPanel
             _holdArmy = null;
         }
         // Research: one calm read-only placeholder line, no button. Optional: the card works without it.
+        Label research = null;
         try
         {
-            _holdResearch = ShellTheme.Text(HoldSummaryView.ResearchLine, "Dim", wrap: true);
-            _holdResearch.Name = "HoldSummaryResearch";
-            _holdResearch.TooltipText = HoldSummaryView.ResearchTooltip;
-            _holdResearch.MouseFilter = MouseFilterEnum.Pass;
-            _holdResearch.Visible = false;
-            body.AddChild(_holdResearch);
+            research = ShellTheme.Text(HoldSummaryView.ResearchLine, "Dim", wrap: true);
+            research.Name = "HoldSummaryResearch";
+            research.TooltipText = HoldSummaryView.ResearchTooltip;
+            research.MouseFilter = MouseFilterEnum.Pass;
+            research.Visible = false;
+            body.AddChild(research);
+            _holdResearch = research;
         }
         catch (System.Exception ex)
         {
             GD.PushWarning($"Could not show the hold research line ({ex.Message}).");
+            if (research != null && IsInstanceValid(research)) research.QueueFree();
             _holdResearch = null;
         }
         // Recent activity: one calm read-only line, no button. Optional: the card works without it.

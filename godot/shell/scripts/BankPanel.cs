@@ -134,7 +134,7 @@ public partial class BankPanel : ShellPanel
             col.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             col.MouseFilter = MouseFilterEnum.Ignore;
             row.AddChild(col);
-            var title = ShellTheme.Text(EmptyTitleUnread, "FieldLabel");
+            var title = ShellTheme.Text(EmptyTitleUnread, "FieldLabel", wrap: true);
             title.Name = "BankEmptyTitle";
             title.MouseFilter = MouseFilterEnum.Ignore;
             col.AddChild(title);
@@ -160,16 +160,22 @@ public partial class BankPanel : ShellPanel
     private bool FillEmptyState(bool empty, string title, string hint)
     {
         if (_emptyBox == null || !IsInstanceValid(_emptyBox)) return false;
+        if (_emptyTitle == null || !IsInstanceValid(_emptyTitle) || _emptyHint == null || !IsInstanceValid(_emptyHint))
+        {
+            _emptyBox.Visible = false;
+            return false;
+        }
         try
         {
-            if (_emptyTitle != null && IsInstanceValid(_emptyTitle)) _emptyTitle.Text = title;
-            if (_emptyHint != null && IsInstanceValid(_emptyHint)) _emptyHint.Text = hint;
+            _emptyTitle.Text = title ?? "";
+            _emptyHint.Text = hint ?? "";
             _emptyBox.Visible = empty;
             return true;
         }
         catch (Exception ex)
         {
             GD.PushWarning($"Could not update the Bank empty state ({ex.Message}).");
+            if (IsInstanceValid(_emptyBox)) _emptyBox.Visible = false;
             return false;
         }
     }

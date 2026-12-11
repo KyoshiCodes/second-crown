@@ -5,7 +5,7 @@ Newest first. Plain language for playtesters.
 ## 2026-12-11 — A calmer empty Bank and a research line on Your hold (desktop shell)
 
 - In the desktop shell, **Bank → Recent listings** now shows a small, calm box when there is nothing to list: a faded ledger icon, a short title (for example **No listings read yet**) and a line saying what to do. Nothing in it is clickable.
-- **Home → Your hold** has one more quiet line: **Research: not part of the hold summary yet.** Open **Research** on the left to see your research. The line is read-only and sends nothing.
+- **Home → Your hold** has one more quiet line: **Research: not part of the hold summary yet. The Research panel shows your research.** Open **Research** on the left to see your research. The line is read-only and sends nothing.
 - **Build farm** is still greyed out. Keep building in the web game.
 
 ## 2026-12-10 — A recent-activity line on Your hold (desktop shell)

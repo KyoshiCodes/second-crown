@@ -340,7 +340,7 @@ colours, so it sits inside the `BoardPresenceInset` contrast check (`9.4:1` Day,
 **Home** has a **Your hold** card (`HoldSummaryCard`) under the stores. It shows your own hold as the web game last
 saved it on the server. Text comes from `HoldSummaryView.cs`; the labels are `HoldSummaryHeadline`,
 `HoldSummaryStoresBox` / `HoldSummaryStoresGrid`, `HoldSummaryBuildingsBox` / `HoldSummaryBuildingsTitle` /
-`HoldSummaryBuildingsFlow` / `HoldSummaryBuildingsEmpty`, `HoldSummaryArmy`, `HoldSummaryRecent`, the plain fallback lines
+`HoldSummaryBuildingsFlow` / `HoldSummaryBuildingsEmpty`, `HoldSummaryArmy`, `HoldSummaryResearch`, `HoldSummaryRecent`, the plain fallback lines
 `HoldSummaryResources` and `HoldSummaryBuildings`, `HoldSummaryNote` and `HoldSummaryConfirmed`, and the button is
 **Refresh hold** (`HoldSummaryRefresh`). See [Polished hold card](#polished-hold-card-2026-12-10) for the layout.
 
@@ -380,15 +380,15 @@ A dim, read-only line (`HoldSummaryResearch`) sits between the army line and the
 
 - **Read-only.** `GET /hold/summary` carries no research, so the wording is fixed. No button, no request.
   `MouseFilter.Pass` only so its tooltip shows on hover. Hidden when signed out or without a loaded hold.
-- **Fallback.** Created in its own `try/catch` and updated in `SetHoldResearch` behind `IsInstanceValid`; if it cannot
+- **Fallback.** Created with a local node reference in its own `try/catch` (any partial label is freed on failure) and updated in `SetHoldResearch` behind `IsInstanceValid`; if it cannot
   be created, the card, **Refresh hold**, the other lines and the disabled **Build farm** work without it.
 - **Self-check.** `ShellCheck.HoldSummary` checks the line is hidden before a read, shows the placeholder (`Dim`, no
   children) with a loaded hold, and that removing it (`SetHoldResearchForCheck(null)`) leaves the card working with
-  **Build farm** still disabled and no request sent (`SHELL CHECK ok 1388/1388`).
+  **Build farm** still disabled and no request sent (`SHELL CHECK ok 1388/1388`, `0` server errors).
 
 ### Recent activity line (2026-12-10)
 
-A dim, read-only line (`HoldSummaryRecent`) under the army line shows the hold's most recent ledger entry. Nothing new
+A dim, read-only line (`HoldSummaryRecent`) under the research line shows the hold's most recent ledger entry. Nothing new
 is read or sent: it uses the same `GET /hold/summary` reply.
 
 - **Today.** The summary (`server/holdsummary.mjs`) has no recent events, so the line reads
@@ -815,11 +815,10 @@ listing icon (`BankEmptyIcon`), a short title (`BankEmptyTitle`) and the hint (`
 
 - **Read-only.** No buttons, no new request; **Refresh ledger** is still the only read. The inset hides as soon as a
   confirmed read has cards.
-- **Fallback.** Built in its own `try/catch` (a half-built inset is freed) and updated behind `IsInstanceValid`. If it
-  cannot be created or drawn, the plain `BankEmpty` line shows the same hint as before.
+- **Fallback.** Built in its own `try/catch` (a half-built inset is freed) with `BankEmptyTitle` word-wrapped; `FillEmptyState` requires all three inset nodes to be valid (normalizing `title ?? ""` and `hint ?? ""`) and hides `_emptyBox` on failure so the plain `BankEmpty` line stands in cleanly without ever showing both at once.
 - **Self-check.** `ShellCheck.Bank` checks the inset before a read and after the guest refusal (title, hint, no
   buttons, plain line hidden), then removes it (`SetEmptyStateForCheck(null)`) and checks the plain line returns with
-  its old text and **Refresh ledger** still works (`SHELL CHECK ok 1388/1388`).
+  its old text and **Refresh ledger** still works (`SHELL CHECK ok 1388/1388`, `0` server errors).
 
 ## Living roster icons
 

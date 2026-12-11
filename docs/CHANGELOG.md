@@ -2,8 +2,8 @@
 
 ## 2026-12-11 — Shell Bank empty state and hold research line
 
-- The Godot shell's **Bank → Recent listings** card no longer shows a bare dim line when there is nothing to list. A calm inset (`BankEmptyState`) shows a dimmed listing icon, a short title (**No listings read yet**, **Listings unavailable** for a guest, or **No recent listings**) and the same hint as before. No buttons; nothing new is sent. If the inset cannot be created, the old plain line stands in.
-- **Home → Your hold** has one more dim, read-only line under **Army**: **Research: not part of the hold summary yet. The Research panel shows your research.** (`HoldSummaryResearch`). No button, no request; the card works without it. **Build farm** stays disabled (`SHELL CHECK ok 1388/1388`).
+- The Godot shell's **Bank → Recent listings** card no longer shows a bare dim line when there is nothing to list. A calm inset (`BankEmptyState`) shows a dimmed listing icon, a short wrapped title (**No listings read yet**, **Listings unavailable** for a guest, or **No recent listings**) and the same hint as before. No buttons; nothing new is sent. If the inset or any of its labels cannot be created or updated, it hides and the old plain line stands in.
+- **Home → Your hold** has one more dim, read-only line under **Army**: **Research: not part of the hold summary yet. The Research panel shows your research.** (`HoldSummaryResearch`). No button, no request; the card works without it. **Build farm** stays disabled (`SHELL CHECK ok 1388/1388`, `0` server errors).
 - `godot/shell/` and docs only. ADR-012 stays **Proposed — not implemented**; `packages/*` and `server/` are untouched.
 
 ## 2026-12-10 — Shell recent-activity line and ADR-012 review notes
