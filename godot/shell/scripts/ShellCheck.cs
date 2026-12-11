@@ -1637,6 +1637,14 @@ public partial class ShellCheck : Node
         Expect(!shell.Roster.HasView && shell.LastRosterRead == null && line.Text.StartsWith("Roster not loaded yet", StringComparison.Ordinal) &&
             list.GetChildCount() == 0 && load is { Disabled: false, Text: "Load roster" } && _app.Api.RequestsStarted == requests,
             "Guild roster starts unloaded and Check sign-in never sends GET /guild");
+        Label GL(string name) => shell.FindChild(name, recursive: true, owned: false) as Label;
+        var rosterEmpty = shell.FindChild("GuildRosterEmptyState", recursive: true, owned: false) as PanelContainer;
+        Expect(rosterEmpty is { Visible: true } && rosterEmpty.ThemeTypeVariation == "Chip" &&
+            GL("GuildRosterEmptyTitle") is { Text: GuildPanel.EmptyTitleUnread } &&
+            GL("GuildRosterEmptyHint") is { Text: GuildPanel.EmptyHintUnread } &&
+            rosterEmpty.FindChildren("*", nameof(Button), recursive: true, owned: false).Count == 0 &&
+            line.Visible && _app.Api.RequestsStarted == requests,
+            "the unloaded roster shows a calm empty-state inset (title, hint, no buttons) under its line and sends nothing");
 
         Click(shell, "GuildRosterLoad");
         Expect(shell.RosterRefreshing && !shell.Roster.HasView && _app.Api.RequestsStarted == requests + 1 &&
@@ -1658,6 +1666,33 @@ public partial class ShellCheck : Node
                 : r.Known ? line.Text.StartsWith("You are not in a guild yet.", StringComparison.Ordinal)
                 : line.Text == RosterView.NotAvailable + "."),
             "a confirmed GET /guild reply fills the roster (or says not in a guild / not available) and leaves the sign-in check alone");
+        Expect(r.Members.Count == 0
+                ? rosterEmpty is { Visible: true } && GL("GuildRosterEmptyTitle")?.Text == GuildPanel.EmptyTitle(r) &&
+                  GL("GuildRosterEmptyHint")?.Text == GuildPanel.EmptyHint(r)
+                : rosterEmpty is { Visible: false },
+            $"after a confirmed reply the roster empty state matches the roster ({GL("GuildRosterEmptyTitle")?.Text}, {r.Members.Count} members)");
+        // If the empty-state inset cannot be created, the plain roster line stands alone and Load roster keeps working.
+        Node guildNode = line;
+        while (guildNode != null && guildNode is not GuildPanel) guildNode = guildNode.GetParent();
+        var guildPanel = guildNode as GuildPanel;
+        string lineBefore = line.Text;
+        int beforeFallback = _app.Api.RequestsStarted;
+        var rosterInset = guildPanel?.SetEmptyStateForCheck(null);
+        guildPanel?.OnViewChanged();
+        Expect(guildPanel != null && rosterEmpty is { Visible: false } && line is { Visible: true } && line.Text == lineBefore &&
+            list.GetChildCount() == r.Members.Count && load is { Disabled: false, Text: "Load roster" } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
+            _app.Api.RequestsStarted == beforeFallback,
+            "when the roster empty state is unavailable, the plain roster line shows as before, Load roster works, Build farm stays disabled and nothing is sent");
+        guildPanel?.SetEmptyStateForCheck(rosterInset);
+        guildPanel?.OnViewChanged();
+        Expect(rosterEmpty != null && rosterEmpty.Visible == (r.Members.Count == 0) && line.Text == lineBefore &&
+            _app.Api.RequestsStarted == beforeFallback,
+            "with the roster inset back, the calm empty state returns");
+        // Wording gate: every roster state has its own calm title and hint.
+        var unread = new RosterView();
+        Expect(GuildPanel.EmptyTitle(unread) == GuildPanel.EmptyTitleUnread && GuildPanel.EmptyHint(unread) == GuildPanel.EmptyHintUnread,
+            "an unread roster's empty state says it has not been read yet");
         bool replyHasGuild = shell.LastRosterRead?.Body?.ContainsKey("guild") == true;
         Expect(r.Known == replyHasGuild, "the roster follows the reply's guild key");
 
@@ -1690,7 +1725,8 @@ public partial class ShellCheck : Node
         Expect(g.Line == "not loaded yet" && !g.Apply(Reply(0, Roster("Aster", Row(me, "Me"))), me) &&
             !g.Apply(Reply(now, null, ApiOutcome.Unavailable, 503), me) && !g.Apply(Reply(now, null, ApiOutcome.Refused, 403), me) &&
             !g.HasView, "undated, unavailable and refused roster replies never move the list");
-        Expect(g.Apply(Reply(now, new JsonObject { ["guild"] = null }), me) && g.Known && !g.InGuild && g.Line == RosterView.NotInGuild,
+        Expect(g.Apply(Reply(now, new JsonObject { ["guild"] = null }), me) && g.Known && !g.InGuild && g.Line == RosterView.NotInGuild &&
+            GuildPanel.EmptyTitle(g) == GuildPanel.EmptyTitleNoGuild && GuildPanel.EmptyHint(g) == GuildPanel.EmptyHintNoGuild,
             "\"guild\": null reads as not in a guild");
         Expect(g.Apply(Reply(now + 1, Roster(" Aster ", Row("a", "Ada", "GuildMaster", true), Row(me, " Me ", "Officer", false))), me) &&
             g.InGuild && g.Members.Count == 2 && g.Members[0].RankTitle == "Guild Master" && g.Members[1] is { IsYou: true, Name: "Me", Online: false } &&
@@ -1701,7 +1737,8 @@ public partial class ShellCheck : Node
             g.Apply(Reply(now + 4, Roster("Aster", Row(me, "Me"), new JsonObject { ["name"] = "no id" })), me) && g.Line == RosterView.NotAvailable &&
             g.Apply(Reply(now + 5, Roster(" ", Row(me, "Me"))), me) && g.Line == RosterView.NotAvailable &&
             g.Apply(Reply(now + 6, new JsonObject { ["ok"] = true }), me) && g.Line == RosterView.NotAvailable &&
-            g.Apply(Reply(now + 7, null, ApiOutcome.Refused, 404), me) && g.Line == RosterView.NotAvailable && g.Members.Count == 0,
+            g.Apply(Reply(now + 7, null, ApiOutcome.Refused, 404), me) && g.Line == RosterView.NotAvailable && g.Members.Count == 0 &&
+            GuildPanel.EmptyTitle(g) == GuildPanel.EmptyTitleUnavailable && GuildPanel.EmptyHint(g) == GuildPanel.EmptyHintUnavailable,
             "a roster without this account, a row without an id, a blank name, no guild key or a server without /guild reads as not available");
     }
 
@@ -3016,9 +3053,20 @@ public partial class ShellCheck : Node
                     // The Guild roster list sits above the role previews, so clip the previews card to the scroll view.
                     var guildScroll = (ScrollContainer)shell.FindChild("GuildScroll", recursive: true, owned: false);
                     ExpectReadable(shell, "GuildRosterCard", $"Guild roster list ({style})", clip: guildScroll.GetGlobalRect());
+                    if (shell.FindChild("GuildRosterEmptyState", recursive: true, owned: false) is Control { Visible: true })
+                    {
+                        ExpectReadable(shell, "GuildRosterEmptyState", $"Guild roster empty state ({style})", inset: 4f, clip: guildScroll.GetGlobalRect());
+                    }
                     ExpectReadable(shell, "GuildMembers", $"Guild roster ({style})", clip: guildScroll.GetGlobalRect());
                     ExpectReadableButtons(shell, $"Guild ({style})");
                     Expect(GuildRosterShown(shell), $"Guild roster cards ({style})");
+                    // The roster empty state can push the lower role cards below the fold: scroll them into view first.
+                    if (shell.FindChild("Roster_" + GuildPanel.Roster[^1].Id, recursive: true, owned: false) is Control lastRole)
+                    {
+                        guildScroll.EnsureControlVisible(lastRole);
+                        await Frames();
+                        await Shot($"guild_roles_{style}");
+                    }
                     foreach (var r in GuildPanel.Roster)
                     {
                         ExpectReadable(shell, "Roster_" + r.Id, $"{r.Title} roster card ({style})");
@@ -3032,6 +3080,8 @@ public partial class ShellCheck : Node
                     }
                     await ExpectIconCadence(GuildPanel.Roster.Select(r => shell.FindChild("RosterIcon_" + r.Id, recursive: true, owned: false) as Control).ToArray(),
                         GuildPanel.Roster.Length, $"Guild roster icons ({style})");
+                    guildScroll.Set("scroll_vertical", 0);
+                    await Frames();
                     await ExpectMotionCadence($"Guild ({style})", outdoorSnow: false);
                     // The roster cards can push Planned below the fold: scroll to it before measuring.
                     if (shell.FindChild("GuildPlanned", recursive: true, owned: false) is Control guildPlanned)

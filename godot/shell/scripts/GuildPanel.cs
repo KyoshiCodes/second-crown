@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 namespace SecondCrownShell;
@@ -14,6 +15,9 @@ namespace SecondCrownShell;
 /// check and the presence line. Load roster sends read-only <c>GET /guild</c> with the login token; only a confirmed
 /// server reply replaces <see cref="RosterView"/> and the member rows, and a pending or failed read keeps the last
 /// list. Not in a guild, or a server without the route, shows a plain fallback line. The role previews stay fixed.
+/// While the roster has no member rows, a calm empty-state inset (<c>GuildRosterEmptyState</c>) sits under that line:
+/// a dimmed living recruit icon, a short title (<see cref="EmptyTitle"/>) and a hint (<see cref="EmptyHint"/>). The
+/// inset has no actions and sends nothing; if it cannot be created, the card shows its plain line alone, as before.
 /// </summary>
 public partial class GuildPanel : ShellPanel
 {
@@ -41,6 +45,29 @@ public partial class GuildPanel : ShellPanel
     private Label _rosterLine, _rosterStatus;
     private VBoxContainer _rosterList;
     private long _rosterShownAtMs = -1;
+    // Polished, optional empty state. Null when it could not be created; the plain roster line stands alone.
+    private Control _emptyBox;
+    private Label _emptyTitle, _emptyHint;
+
+    /// <summary>Empty-state titles for the roster inset. Wording only.</summary>
+    public const string EmptyTitleUnread = "No roster read yet";
+    public const string EmptyTitleUnavailable = "Roster unavailable";
+    public const string EmptyTitleNoGuild = "No guild yet";
+    public const string EmptyTitleNoMembers = "No members listed";
+
+    /// <summary>Empty-state hints for the roster inset. Wording only.</summary>
+    public const string EmptyHintUnread = "Your guildmates are listed here after Load roster.";
+    public const string EmptyHintUnavailable = "This server does not share a guild roster yet.";
+    public const string EmptyHintNoGuild = "Once you join or found a guild, your guildmates are listed here.";
+    public const string EmptyHintNoMembers = "The server listed no members for your guild.";
+
+    /// <summary>The empty-state title for the current confirmed roster.</summary>
+    public static string EmptyTitle(RosterView r) =>
+        !r.HasView ? EmptyTitleUnread : !r.Known ? EmptyTitleUnavailable : !r.InGuild ? EmptyTitleNoGuild : EmptyTitleNoMembers;
+
+    /// <summary>The empty-state hint for the current confirmed roster.</summary>
+    public static string EmptyHint(RosterView r) =>
+        !r.HasView ? EmptyHintUnread : !r.Known ? EmptyHintUnavailable : !r.InGuild ? EmptyHintNoGuild : EmptyHintNoMembers;
 
     public override string Title => "Guild";
 
@@ -116,6 +143,7 @@ public partial class GuildPanel : ShellPanel
         _rosterList.Name = "GuildRosterList";
         _rosterList.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         listBody.AddChild(_rosterList);
+        BuildEmptyState(listBody);
         _rosterStatus = ShellTheme.Text("", "Bad", wrap: true);
         _rosterStatus.Name = "GuildRosterStatus";
         listBody.AddChild(_rosterStatus);
@@ -159,6 +187,73 @@ public partial class GuildPanel : ShellPanel
             row.AddChild(line);
             plannedBody.AddChild(row);
         }
+    }
+
+    /// <summary>The calm empty-state inset: a dimmed recruit icon beside a title and a hint. Optional.</summary>
+    private void BuildEmptyState(VBoxContainer listBody)
+    {
+        PanelContainer box = null;
+        try
+        {
+            box = new PanelContainer { Name = "GuildRosterEmptyState", ThemeTypeVariation = "Chip", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
+            var row = ShellTheme.RowBox(12);
+            row.MouseFilter = MouseFilterEnum.Ignore;
+            box.AddChild(row);
+            var icon = new RosterIcon(RosterRole.Recruit, "empty") { Name = "GuildRosterEmptyIcon", Mode = () => Shell.App.Mode };
+            icon.Modulate = new Color(1f, 1f, 1f, 0.55f);
+            icon.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            icon.MouseFilter = MouseFilterEnum.Ignore;
+            row.AddChild(icon);
+            var col = ShellTheme.Column(2);
+            col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            col.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            col.MouseFilter = MouseFilterEnum.Ignore;
+            row.AddChild(col);
+            var title = ShellTheme.Text(EmptyTitleUnread, "FieldLabel");
+            title.Name = "GuildRosterEmptyTitle";
+            title.MouseFilter = MouseFilterEnum.Ignore;
+            col.AddChild(title);
+            var hint = ShellTheme.Text(EmptyHintUnread, "Dim", wrap: true);
+            hint.Name = "GuildRosterEmptyHint";
+            hint.MouseFilter = MouseFilterEnum.Ignore;
+            col.AddChild(hint);
+            listBody.AddChild(box);
+            _emptyBox = box;
+            _emptyTitle = title;
+            _emptyHint = hint;
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"Could not show the Guild roster empty state ({ex.Message}).");
+            if (box != null && IsInstanceValid(box)) box.QueueFree();
+            _emptyBox = null;
+            _emptyTitle = _emptyHint = null;
+        }
+    }
+
+    /// <summary>Fills the empty-state inset. Never throws: a missing or broken inset leaves the plain line alone.</summary>
+    private void FillEmptyState(RosterView r)
+    {
+        if (_emptyBox == null || !IsInstanceValid(_emptyBox)) return;
+        try
+        {
+            if (_emptyTitle != null && IsInstanceValid(_emptyTitle)) _emptyTitle.Text = EmptyTitle(r);
+            if (_emptyHint != null && IsInstanceValid(_emptyHint)) _emptyHint.Text = EmptyHint(r);
+            _emptyBox.Visible = r.Members.Count == 0;
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"Could not update the Guild roster empty state ({ex.Message}).");
+        }
+    }
+
+    /// <summary>Self-check hook: drop the empty-state inset so the plain line must stand alone. Returns the old inset.</summary>
+    internal Control SetEmptyStateForCheck(Control box)
+    {
+        var old = _emptyBox;
+        if (box == null && old != null && IsInstanceValid(old)) old.Visible = false;
+        _emptyBox = box;
+        return old;
     }
 
     /// <summary>One roster card with a living role icon, title and inset description.</summary>
@@ -251,6 +346,7 @@ public partial class GuildPanel : ShellPanel
                 ? last.Message + (r.HasView ? " Showing the last confirmed roster." : "")
             : "";
         _rosterStatus.Visible = _rosterStatus.Text.Length > 0;
+        FillEmptyState(r);
         if (_rosterShownAtMs == r.ConfirmedAtMs) return;
         _rosterShownAtMs = r.ConfirmedAtMs;
         foreach (var child in _rosterList.GetChildren()) { _rosterList.RemoveChild(child); child.QueueFree(); }

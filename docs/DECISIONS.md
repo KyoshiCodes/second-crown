@@ -82,9 +82,9 @@ This file now appends playtest-era ADRs. Never delete; supersede.
 
 **Proposal.** (c). Add a future route, for example `POST /intent`, with the login token (Bearer):
 
-- **Request.** `{ "action": "build", "args": { "typeId": "farm", "x": 3, "y": 4 }, "baseSavedAt": 1765380000000 }`. `action` is a name from a short allow-list (`build` first; `train` later). `args` is that action's own small payload. `baseSavedAt` is the `savedAt` the shell last read, for optimistic concurrency.
+- **Request (locked 2026-12-11).** `{ "action": "build", "args": { "typeId": "farm", "x": <number>, "y": <number> }, "baseSavedAt": <number> }`. The first allow-listed action is `action: "build"` with `args: { typeId: "farm", x, y }`. The shell never invents coordinates: `x` and `y` are the tile the player picks in a future tile-picker UI. Until that UI exists, **Build farm** stays disabled. `baseSavedAt` is always the `savedAt` from the last successful `GET /hold/summary`, for optimistic concurrency. Later actions (`train`, …) are added to the allow-list one at a time.
 - **Server.** Load the account's solo save. Answer `409` if `baseSavedAt` is stale. Load `packages/sim` the way ADR-011 does (`runnerImport` of `packages/sim/src/index.ts`) and settle elapsed ticks with the same rules the browser uses. Turn the intent into a normal input-log entry, apply it with the sim's own input handler on a tick boundary, then write the new save through the existing save gate checks. The server holds no state between requests.
-- **Reply.** Includes `Cache-Control: no-store` and an HTTP `Date` header (matching `GET /hold/summary` and the shell's dated-reply rule). Returns the same shape as `GET /hold/summary` (`{ hold: { … } }`) plus `{ ok, savedAt }`, or a refusal (`400` unknown action or bad args, `401` missing or expired Bearer token, `409` stale base, `422` the sim refused it, e.g. not enough wood) with a plain message the shell can show.
+- **Reply (locked 2026-12-11).** Includes `Cache-Control: no-store` and an HTTP `Date` header (matching `GET /hold/summary` and the shell's dated-reply rule). Success is `{ "ok": true, "savedAt": <number>, "hold": { …full summary… } }`: `ok` and `savedAt` sit at the top level, and `hold` is always the full `GET /hold/summary` shape, so the shell replaces its card with no second read. Refusal is `{ "ok": false, "error": "<plain message>" }` with no `hold`. Every refusal or error writes nothing. Status codes per case are still open (see review notes); today's candidates are `400` unknown action or bad args, `401` missing or expired Bearer token, `409` stale base, `422` the sim refused it (e.g. not enough wood).
 - **Shell.** Sends an intent, shows the returned summary, and never predicts the outcome. Buttons such as **Build farm** stay disabled until the route exists and answers.
 
 **What must stay true.**
@@ -97,15 +97,19 @@ This file now appends playtest-era ADRs. Never delete; supersede.
 
 **Consequences (if accepted).** The server loads the sim for solo players too, so a sim error or slow settle can now hit a write request. Offline catch-up for a long-idle save would run on the server inside the request. Server tests must prove the result matches a browser settle of the same save and input on the same build.
 
-**Not decided here.** Rate limits, the exact action allow-list, batching several intents, and whether the browser game later moves to the same route.
+**Not decided here.** Rate limits, the allow-list beyond the first `build` action, batching several intents, and whether the browser game later moves to the same route.
 
-**Review notes (2026-12-10).** Status unchanged: *Proposed — not implemented*. Nothing below is approved.
+**Review notes (2026-12-10, amended 2026-12-11).** Status unchanged: *Proposed — not implemented*. Two shapes are now locked (below); nothing else here is approved and no endpoint exists.
+
+*Locked 2026-12-11 (shape only, no code):*
+
+- **Request shape.** First allow-listed action: `action: "build"`, `args: { typeId: "farm", x: number, y: number }`. The shell does not invent coordinates; it sends the tile the player chose in a future UI. Until that UI exists, **Build farm** stays disabled. `baseSavedAt` is always the `savedAt` from the last successful `GET /hold/summary`.
+- **Response shape.** Success is `{ ok: true, savedAt: number, hold: { …full summary… } }`. Refusal is `{ ok: false, error: "plain message" }` with no `hold`. Every refusal or error writes nothing.
 
 *Must be decided before any code is written:*
 
 - **Owner approval.** The owner accepts this ADR and the INVARIANTS §17 amendment, in writing, through the amendment procedure. Until then the shell only reads and **Build farm** stays disabled.
-- **Exact request shape.** The first allow-listed action and its `args` (does `build` take `typeId` + `x`/`y`, and who picks the tile?). The type and source of `baseSavedAt`: today the shell only has `hold.savedAt` from `GET /hold/summary`, so the ADR must say that is the value it sends. What to send when the account has no save yet.
-- **Exact response shape.** Whether `ok` and `savedAt` sit at the top level beside `hold` (`{ ok, savedAt, hold: { … } }`) or inside it, and that a refusal is `{ ok: false, error: "<plain message>" }` with no `hold`. Whether a success always carries the full summary, so the shell can replace its card with no second read.
+- **Request edge case.** What to send when the account has no save yet (there is no `savedAt` to use as `baseSavedAt`). The rest of the request shape is locked above.
 - **Error cases.** One status per case, with the shell's wording: unknown action or bad args (`400`), missing or expired token (`401`), no saved hold yet (not yet assigned), stale `baseSavedAt` (`409`), sim refusal such as not enough wood (`422`), a save-gate refusal of the result (not yet assigned), a sim error or settle timeout (`5xx`), and rate limiting if added (`429`). Each must say whether anything was written. The answer must be *nothing* for every refusal or error.
 
 *Stays true no matter what is decided:*

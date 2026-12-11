@@ -451,6 +451,12 @@ The first shell hold-loop slice. Browser client work is frozen, so new hold work
   **Build farm** needs an owner-approved ADR for a server intent route (shell → `POST` intent → `packages/sim` on the
   server → save). That ADR is now drafted as [ADR-012](../../docs/DECISIONS.md) (*Proposed — not implemented*).
   Until the owner approves it, the shell only reads.
+- **ADR-012 locks (2026-12-11, shape only).** The first action will be `{ "action": "build", "args": { "typeId":
+  "farm", "x", "y" }, "baseSavedAt" }`. The shell never invents `x` / `y`: they come from a tile the player picks in a
+  future tile-picker UI, so **Build farm** stays disabled until that UI exists (and the route is approved and built).
+  `baseSavedAt` is always `hold.savedAt` from the last successful `GET /hold/summary`. A success reply is
+  `{ ok: true, savedAt, hold: { …full summary… } }` (the shell will replace its card with no second read); a refusal is
+  `{ ok: false, error }` with no `hold`, and writes nothing. No endpoint exists and the shell sends no intent today.
 - **Self-check.** `ShellCheck.HoldSummary` checks that **Build farm** is visible when signed in, disabled, has the
   tooltip, and sends no request when pressed (before and after the hold loads). It also checks that the sign-in
   screen has no **Build farm**. The existing load checks still run: no save → **No saved hold yet**, then a
@@ -542,6 +548,31 @@ used on the same account at the same time. Nothing in `packages/app`, `packages/
 The list moves only after a dated server reply (HTTP `Date`), checked against the token-confirmed account id. Pending
 reads keep the list and show **Loading the guild roster from the server…**. The role cards below (**Roster preview**)
 stay fixed and are labelled as previews.
+
+### Guild roster empty state (2026-12-11)
+
+While the roster has no member rows, a calm inset (`GuildRosterEmptyState`) sits under the roster line and **Load
+roster**: a dimmed living recruit icon (`GuildRosterEmptyIcon`), a short title (`GuildRosterEmptyTitle`) and a hint
+(`GuildRosterEmptyHint`). Same look as the [Bank empty state](#bank-empty-state-2026-12-11).
+
+| State | Title | Hint |
+|---|---|---|
+| before any confirmed read | **No roster read yet** | *Your guildmates are listed here after Load roster.* |
+| not available (older server, bad roster) | **Roster unavailable** | *This server does not share a guild roster yet.* |
+| `"guild": null` | **No guild yet** | *Once you join or found a guild, your guildmates are listed here.* |
+| a guild with no rows (should not happen) | **No members listed** | *The server listed no members for your guild.* |
+
+- **Read-only.** No buttons, no new request; **Load roster** is still the only read. The inset hides as soon as a
+  confirmed roster has member rows.
+- **Fallback.** The roster line (`GuildRosterLine`) keeps its text and stays beside **Load roster**. The inset is built
+  in its own `try/catch` (a half-built inset is freed) and updated behind `IsInstanceValid` + `try/catch`. If it cannot
+  be created or drawn, the card shows the plain line alone, exactly as before.
+- **Self-check.** `ShellCheck.GuildRoster` checks the inset before a read (unread title and hint, `Chip`, no buttons,
+  nothing sent) and after the confirmed reply (title / hint follow the roster, hidden when rows exist). It then removes
+  the inset (`SetEmptyStateForCheck(null)`) and checks the plain line keeps its text, **Load roster** works, **Build
+  farm** stays disabled and nothing is sent, then puts the inset back. The `RosterView` gate checks the not-in-a-guild
+  and not-available wording. The visual pass measures the inset (9.4:1 Day, 10.4:1 Snowy night) and scrolls the role
+  cards into view before measuring them (`SHELL CHECK ok 1397/1397`).
 
 ## Multiplayer readiness checklist
 
