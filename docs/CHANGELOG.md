@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-11 — Shell Hero stats empty state and hold culture line
+
+- The Godot shell's **Character → Hero stats** card no longer opens with a bare preview line over four dashed rows. A calm inset (`CharacterStatsEmptyState`) shows a dimmed account icon, the title **No hero stats yet** and the hint *Level, Might, Guard and Renown will appear here once the server shares hero stats.* No buttons; nothing new is sent. The four planned rows are unchanged. If the inset cannot be created or drawn, the old plain line (`CharacterStatsNote`) stands in.
+- **Home → Your hold** has one more dim, read-only line between **Research** and **Recent activity**: **Culture: not part of the hold summary yet. Your hold's customs and traditions will be listed here later.** (`HoldSummaryCulture`). No button, no request; the card works without it. **Build farm** stays disabled (`SHELL CHECK ok 1405/1405`, `0` server errors).
+- `godot/shell/` and docs only. ADR-012 stays **Proposed — not implemented**; `packages/*` and `server/` are untouched.
+
 ## 2026-12-11 — Shell Guild roster empty state and ADR-012 shape locks
 
 - The Godot shell's **Guild → Guild roster** card no longer leaves an empty gap under its line when there are no member rows. A calm inset (`GuildRosterEmptyState`) shows a dimmed recruit icon, a short wrapped title (**No roster read yet**, **Roster unavailable**, **No guild yet** or **No members listed**) and a hint. No buttons; nothing new is sent. The roster line and **Load roster** are unchanged, and if the inset or any of its labels cannot be created or updated, it hides so the card looks exactly as before.

@@ -386,6 +386,22 @@ A dim, read-only line (`HoldSummaryResearch`) sits between the army line and the
   children) with a loaded hold, and that removing it (`SetHoldResearchForCheck(null)`) leaves the card working with
   **Build farm** still disabled and no request sent (`SHELL CHECK ok 1388/1388`, `0` server errors).
 
+### Culture line (2026-12-11)
+
+A dim, read-only line (`HoldSummaryCulture`) sits between the research line and the recent-activity line:
+*Culture: not part of the hold summary yet. Your hold's customs and traditions will be listed here later.*
+(`HoldSummaryView.CultureLine`).
+
+- **Read-only.** `GET /hold/summary` carries no culture, so the wording is fixed. No button, no request.
+  `MouseFilter.Pass` only so its tooltip shows on hover. Hidden when signed out or without a loaded hold.
+- **Fallback.** Created with a local node reference in its own `try/catch` (a partial label is freed) and updated in
+  `SetHoldCulture` behind `IsInstanceValid` + `try/catch`; if it cannot be created, the card, **Refresh hold**, the
+  other lines and the disabled **Build farm** work without it.
+- **Self-check.** `ShellCheck.HoldSummary` checks the line is hidden before a read, shows the placeholder (`Dim`, no
+  children) with a loaded hold while **Build farm** stays disabled, and that removing it
+  (`SetHoldCultureForCheck(null)`) leaves the card working with **Build farm** still disabled and no request sent
+  (`SHELL CHECK ok 1405/1405`, `0` server errors).
+
 ### Recent activity line (2026-12-10)
 
 A dim, read-only line (`HoldSummaryRecent`) under the research line shows the hold's most recent ledger entry. Nothing new
@@ -751,6 +767,24 @@ states, the clock schedule and the indoor / outdoor rules are unchanged.
   (measured ≈ 0.028–0.030 by Day, ≈ 0.017–0.018 at night), that Home's content, multiplayer line, resource cards and
   balance insets keep 7:1 under every state, no falling rain indoors, no weather button anywhere, no requests, and clean
   **Clear** fallback when the clock source fails.
+
+## Hero stats empty state (2026-12-11)
+
+**Character → Hero stats** (`CharacterPlanned`) used to open with one bare dim line over four dashed rows. It now shows a
+calm inset (`CharacterStatsEmptyState`) under the card title: a dimmed account icon (`CharacterStatsEmptyIcon`), the
+title **No hero stats yet** (`CharacterStatsEmptyTitle`) and the hint *Level, Might, Guard and Renown will appear here
+once the server shares hero stats.* (`CharacterStatsEmptyHint`). Same look as the
+[Bank empty state](#bank-empty-state-2026-12-11). The four planned rows (`CharacterStat_*`) are unchanged.
+
+- **Read-only.** No buttons, no new request; **Refresh character** is still the only read on the panel. The server has
+  no hero route, so the inset always shows.
+- **Fallback.** Built in its own `try/catch` (a half-built inset is freed). `FillStatsEmptyState` shows it only while
+  the box, title and hint are all valid, and hides it on any failure. Whenever the inset is not drawn, the plain line
+  (`CharacterStatsNote`: *Preview · Values will appear when the server provides hero stats.*) shows exactly as before.
+- **Self-check.** `ShellCheck.Character` checks the inset (title, hint, `Chip`, no buttons, plain line hidden, rows
+  visible, nothing sent), then removes it (`SetStatsEmptyStateForCheck(null)`) and checks the plain line returns,
+  **Refresh character** works, **Build farm** stays disabled and nothing is sent, then puts the inset back. The visual
+  pass measures the inset in both styles (`SHELL CHECK ok 1405/1405`).
 
 ## Living hero portrait
 

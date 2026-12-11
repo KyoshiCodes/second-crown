@@ -559,7 +559,7 @@ public partial class ShellCheck : Node
             L("HoldSummaryResources") is { Visible: false } && L("HoldSummaryBuildings") is { Visible: false } &&
             C("HoldSummaryStoresBox") is { Visible: false } && C("HoldSummaryBuildingsBox") is { Visible: false } &&
             L("HoldSummaryArmy") is { Visible: false } && L("HoldSummaryRecent") is { Visible: false } &&
-            L("HoldSummaryResearch") is { Visible: false } &&
+            L("HoldSummaryResearch") is { Visible: false } && L("HoldSummaryCulture") is { Visible: false } &&
             HoldButton() is { Visible: true, Disabled: false, Text: HoldSummaryView.RefreshLabel, TooltipText: HoldSummaryView.RefreshTooltip },
             "signed in: Home shows the Your hold card, unread until Refresh hold");
         Expect(L("HoldSummaryHint") is { Visible: true, Text: HoldSummaryView.HintUnread },
@@ -652,6 +652,13 @@ public partial class ShellCheck : Node
             researchLabel.ThemeTypeVariation == "Dim" && researchLabel.MouseFilter == Control.MouseFilterEnum.Pass &&
             researchLabel.GetChildCount() == 0,
             "loaded: a dim read-only research line says research is not part of the hold summary yet");
+        // Culture: a calm read-only placeholder line. No button, no request.
+        var cultureLabel = L("HoldSummaryCulture");
+        Expect(cultureLabel is { Visible: true, Text: HoldSummaryView.CultureLine, TooltipText: HoldSummaryView.CultureTooltip } &&
+            cultureLabel.ThemeTypeVariation == "Dim" && cultureLabel.MouseFilter == Control.MouseFilterEnum.Pass &&
+            cultureLabel.GetChildCount() == 0 &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true },
+            "loaded: a dim read-only culture line says culture is not part of the hold summary yet, and Build farm stays disabled");
         // Recent activity: today's summary has no recent list, so the calm placeholder shows. No button, no request.
         var recentLabel = L("HoldSummaryRecent");
         Expect(recentLabel is { Visible: true, Text: HoldSummaryView.RecentPending, TooltipText: HoldSummaryView.RecentTooltip } &&
@@ -715,6 +722,23 @@ public partial class ShellCheck : Node
             shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
             _app.Api.RequestsStarted == beforeResearch,
             "with the research line back, it shows the placeholder again, Build farm stays disabled and nothing was sent");
+        int beforeCulture = _app.Api.RequestsStarted;
+        home?.SetHoldCultureForCheck(null);
+        if (cultureLabel != null) cultureLabel.Visible = false;
+        home?.OnViewChanged();
+        Expect(home != null && headline.Text == "Shellcheck Hold · Prestige 1" &&
+            C("HoldSummaryStoresBox") is { Visible: true } && C("HoldSummaryBuildingsBox") is { Visible: true } &&
+            L("HoldSummaryArmy") is { Visible: true } && L("HoldSummaryResearch") is { Visible: true } &&
+            L("HoldSummaryRecent") is { Visible: true } && HoldButton() is { Visible: true, Disabled: false } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true } &&
+            _app.Api.RequestsStarted == beforeCulture,
+            "when the culture line is unavailable, the hold card, Refresh hold, the other lines and the disabled Build farm keep working");
+        home?.SetHoldCultureForCheck(cultureLabel);
+        home?.OnViewChanged();
+        Expect(L("HoldSummaryCulture") is { Visible: true, Text: HoldSummaryView.CultureLine } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
+            _app.Api.RequestsStarted == beforeCulture,
+            "with the culture line back, it shows the placeholder again, Build farm stays disabled and nothing was sent");
 
         // If the polished sections or the army line cannot be created, the plain lines stand in and the card keeps working.
         var sections = home?.SetHoldSectionsForCheck(null, null) ?? default;
@@ -1264,6 +1288,32 @@ public partial class ShellCheck : Node
                 FindCharacterIcon(shell, c.Id) is { Pulsing: false } && L("CharacterCardStatus_" + c.Id).Text == "Not confirmed yet" &&
                 L(c.Value).Text == "—"),
             "Character opens with a living portrait, three unconfirmed identity cards with living icons and no request");
+        // Hero stats: a calm empty-state inset (title, hint, no buttons) replaces the plain preview line; nothing is sent.
+        var statsEmpty = shell.FindChild("CharacterStatsEmptyState", recursive: true, owned: false) as PanelContainer;
+        Expect(statsEmpty is { Visible: true } && statsEmpty.ThemeTypeVariation == "Chip" &&
+            shell.FindChild("CharacterStatsEmptyTitle", recursive: true, owned: false) is Label { Text: CharacterPanel.StatsEmptyTitle } &&
+            shell.FindChild("CharacterStatsEmptyHint", recursive: true, owned: false) is Label { Text: CharacterPanel.StatsEmptyHint } &&
+            statsEmpty.FindChildren("*", nameof(Button), recursive: true, owned: false).Count == 0 &&
+            L("CharacterStatsNote") is { Visible: false } &&
+            CharacterPanel.PlannedStats.All(p => shell.FindChild("CharacterStat_" + p.Name, recursive: true, owned: false) is Control { Visible: true }) &&
+            _app.Api.RequestsStarted == requests,
+            "Hero stats shows a calm empty-state inset (title, hint, no buttons) above the planned rows and sends nothing");
+        // If the inset cannot be created, the plain preview line stands in and the panel keeps working.
+        Node charNode = statsEmpty;
+        while (charNode != null && charNode is not CharacterPanel) charNode = charNode.GetParent();
+        var characterPanel = charNode as CharacterPanel;
+        var statsInset = characterPanel?.SetStatsEmptyStateForCheck(null);
+        characterPanel?.OnViewChanged();
+        Expect(characterPanel != null && statsEmpty is { Visible: false } &&
+            L("CharacterStatsNote") is { Visible: true, Text: CharacterPanel.StatsNote } &&
+            shell.FindChild("CharacterRefresh", recursive: true, owned: false) is Button { Disabled: false } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
+            _app.Api.RequestsStarted == requests,
+            "when the Hero stats inset is unavailable, the plain preview line shows as before, Refresh character works, Build farm stays disabled and nothing is sent");
+        characterPanel?.SetStatsEmptyStateForCheck(statsInset);
+        characterPanel?.OnViewChanged();
+        Expect(statsEmpty is { Visible: true } && L("CharacterStatsNote") is { Visible: false } && _app.Api.RequestsStarted == requests,
+            "with the Hero stats inset back, the calm empty state returns");
 
         Click(shell, "CharacterRefresh");
         Expect(shell.CharacterRefreshing && !shell.Character.HasView && _app.Api.RequestsStarted == requests + 1 &&
@@ -3042,6 +3092,8 @@ public partial class ShellCheck : Node
                         await Frames();
                         await Shot($"character_stats_{style}");
                         ExpectReadable(shell, "CharacterPlanned", $"Character stats card ({style})");
+                        if (shell.FindChild("CharacterStatsEmptyState", recursive: true, owned: false) is Control { Visible: true })
+                            ExpectReadable(shell, "CharacterStatsEmptyState", $"Hero stats empty state ({style})", inset: 4f);
                         (up as ScrollContainer)?.Set("scroll_vertical", 0);
                     }
                     else Expect(false, $"Character stats card ({style}): no rendered panel to measure");

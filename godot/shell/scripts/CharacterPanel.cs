@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -12,7 +13,10 @@ namespace SecondCrownShell;
 ///     status line. When a fresh confirmed check changes a card's value, its icon rim glows green and the line says so.
 /// "Refresh character" here and in the bottom bar runs <see cref="AppShell.RefreshCharacter"/>; the panel keeps its last
 /// confirmed summary while the request runs and if it fails. Level, Might, Guard and Renown are placeholders until the
-/// server has a hero route.
+/// server has a hero route. Above those rows, the Hero stats card shows a calm empty-state inset
+/// (<c>CharacterStatsEmptyState</c>): a dimmed account icon, a short title (<see cref="StatsEmptyTitle"/>) and a hint
+/// (<see cref="StatsEmptyHint"/>). It has no actions and sends nothing; if it cannot be created or drawn, the plain
+/// preview line (<c>CharacterStatsNote</c>) stands in as before.
 /// </summary>
 public partial class CharacterPanel : ShellPanel
 {
@@ -36,7 +40,17 @@ public partial class CharacterPanel : ShellPanel
         ("Crest", "Crest", "CharacterCrest", "The mark on your banner and shield."),
     };
 
+    /// <summary>The plain preview line under Hero stats (the fallback when the inset is missing).</summary>
+    public const string StatsNote = "Preview · Values will appear when the server provides hero stats.";
+    /// <summary>Empty-state wording for the Hero stats inset. Wording only: the server has no hero route.</summary>
+    public const string StatsEmptyTitle = "No hero stats yet";
+    public const string StatsEmptyHint = "Level, Might, Guard and Renown will appear here once the server shares hero stats.";
+
     private HeroPortrait _portrait;
+    private Label _statsNote;
+    // Polished, optional empty state. Null when it could not be created; the plain _statsNote line stands in.
+    private Control _statsEmptyBox;
+    private Label _statsEmptyTitle, _statsEmptyHint;
     private Label _heroName, _titleLine, _readStatus, _confirmed;
     private readonly Dictionary<string, Label> _values = new();
     private readonly Dictionary<string, Label> _cardStatus = new();
@@ -115,7 +129,10 @@ public partial class CharacterPanel : ShellPanel
         statsCard.Name = "CharacterPlanned";
         statsCard.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         page.AddChild(statsCard);
-        stats.AddChild(ShellTheme.Text("Preview · Values will appear when the server provides hero stats.", "Dim", wrap: true));
+        _statsNote = ShellTheme.Text(StatsNote, "Dim", wrap: true);
+        _statsNote.Name = "CharacterStatsNote";
+        stats.AddChild(_statsNote);
+        BuildStatsEmptyState(stats);
         foreach (var (name, note2) in PlannedStats)
         {
             var line = new PanelContainer { Name = "CharacterStat_" + name, ThemeTypeVariation = "Row" };
@@ -130,6 +147,81 @@ public partial class CharacterPanel : ShellPanel
             line.AddChild(r);
             stats.AddChild(line);
         }
+    }
+
+    /// <summary>The calm Hero stats inset: a dimmed account icon beside a title and a hint. Optional.</summary>
+    private void BuildStatsEmptyState(VBoxContainer stats)
+    {
+        PanelContainer box = null;
+        try
+        {
+            box = new PanelContainer { Name = "CharacterStatsEmptyState", ThemeTypeVariation = "Chip", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
+            var row = ShellTheme.RowBox(12);
+            row.MouseFilter = MouseFilterEnum.Ignore;
+            box.AddChild(row);
+            var icon = new CharacterIcon("Account") { Name = "CharacterStatsEmptyIcon", Edge = 44f, Mode = () => Shell.App.Mode };
+            icon.Modulate = new Color(1f, 1f, 1f, 0.55f);
+            icon.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            icon.MouseFilter = MouseFilterEnum.Ignore;
+            row.AddChild(icon);
+            var col = ShellTheme.Column(2);
+            col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            col.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            col.MouseFilter = MouseFilterEnum.Ignore;
+            row.AddChild(col);
+            var title = ShellTheme.Text(StatsEmptyTitle, "FieldLabel");
+            title.Name = "CharacterStatsEmptyTitle";
+            title.MouseFilter = MouseFilterEnum.Ignore;
+            col.AddChild(title);
+            var hint = ShellTheme.Text(StatsEmptyHint, "Dim", wrap: true);
+            hint.Name = "CharacterStatsEmptyHint";
+            hint.MouseFilter = MouseFilterEnum.Ignore;
+            col.AddChild(hint);
+            stats.AddChild(box);
+            stats.MoveChild(box, _statsNote.GetIndex() + 1);
+            _statsEmptyBox = box;
+            _statsEmptyTitle = title;
+            _statsEmptyHint = hint;
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"Could not show the Hero stats empty state ({ex.Message}).");
+            if (box != null && IsInstanceValid(box)) box.QueueFree();
+            _statsEmptyBox = null;
+            _statsEmptyTitle = _statsEmptyHint = null;
+        }
+    }
+
+    /// <summary>Shows the Hero stats inset and hides the plain line, or the other way round when the inset is missing or
+    /// cannot be drawn. Never throws.</summary>
+    private void FillStatsEmptyState()
+    {
+        bool drawn = false;
+        if (_statsEmptyBox != null && IsInstanceValid(_statsEmptyBox))
+        {
+            try
+            {
+                drawn = _statsEmptyTitle != null && IsInstanceValid(_statsEmptyTitle) &&
+                    _statsEmptyHint != null && IsInstanceValid(_statsEmptyHint);
+                _statsEmptyBox.Visible = drawn;
+            }
+            catch (Exception ex)
+            {
+                GD.PushWarning($"Could not update the Hero stats empty state ({ex.Message}).");
+                drawn = false;
+                if (IsInstanceValid(_statsEmptyBox)) _statsEmptyBox.Visible = false;
+            }
+        }
+        if (_statsNote != null && IsInstanceValid(_statsNote)) _statsNote.Visible = !drawn;
+    }
+
+    /// <summary>Self-check hook: drop the Hero stats inset so the plain line must stand alone. Returns the old inset.</summary>
+    internal Control SetStatsEmptyStateForCheck(Control box)
+    {
+        var old = _statsEmptyBox;
+        if (box == null && old != null && IsInstanceValid(old)) old.Visible = false;
+        _statsEmptyBox = box;
+        return old;
     }
 
     private Control IdentityCard(string id, string title, string valueName, string description)
@@ -231,6 +323,7 @@ public partial class CharacterPanel : ShellPanel
             : last is { IsOk: false } ? last.Message + (v.HasView ? " Showing the last confirmed profile." : "")
             : "";
         _readStatus.Visible = _readStatus.Text.Length > 0;
+        FillStatsEmptyState();
     }
 
     /// <summary>The card's displayed value from a confirmed summary.</summary>

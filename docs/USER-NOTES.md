@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-11 — A calmer Hero stats card and a culture line on Your hold (desktop shell)
+
+- In the desktop shell, **Character → Hero stats** now shows a small, calm box: a faded hero icon, the title **No hero stats yet** and a line saying Level, Might, Guard and Renown will appear once the server shares them. Nothing in it is clickable.
+- **Home → Your hold** has one more quiet line: **Culture: not part of the hold summary yet.** It is read-only and sends nothing.
+- **Build farm** is still greyed out. Keep building in the web game.
+
 ## 2026-12-11 — A calmer empty Guild roster (desktop shell)
 
 - In the desktop shell, **Guild → Guild roster** now shows a small, calm box when there is nobody to list: a faded recruit icon, a short title (for example **No guild yet**) and a line saying what to expect. Nothing in it is clickable, and **Load roster** works the same as before.
