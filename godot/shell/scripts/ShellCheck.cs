@@ -559,6 +559,7 @@ public partial class ShellCheck : Node
             L("HoldSummaryResources") is { Visible: false } && L("HoldSummaryBuildings") is { Visible: false } &&
             C("HoldSummaryStoresBox") is { Visible: false } && C("HoldSummaryBuildingsBox") is { Visible: false } &&
             L("HoldSummaryArmy") is { Visible: false } && L("HoldSummaryRecent") is { Visible: false } &&
+            L("HoldSummaryResearch") is { Visible: false } &&
             HoldButton() is { Visible: true, Disabled: false, Text: HoldSummaryView.RefreshLabel, TooltipText: HoldSummaryView.RefreshTooltip },
             "signed in: Home shows the Your hold card, unread until Refresh hold");
         Expect(L("HoldSummaryHint") is { Visible: true, Text: HoldSummaryView.HintUnread },
@@ -645,6 +646,12 @@ public partial class ShellCheck : Node
         Expect(L("HoldSummaryArmy") is { Visible: true, Text: HoldSummaryView.ArmyLine } army &&
             army.ThemeTypeVariation == "Dim" && army.MouseFilter == Control.MouseFilterEnum.Pass,
             "loaded: a calm, dim 'Army: not loaded yet' line sits under the buildings with an active hover tooltip and offers no action");
+        // Research: a calm read-only placeholder line. No button, no request.
+        var researchLabel = L("HoldSummaryResearch");
+        Expect(researchLabel is { Visible: true, Text: HoldSummaryView.ResearchLine, TooltipText: HoldSummaryView.ResearchTooltip } &&
+            researchLabel.ThemeTypeVariation == "Dim" && researchLabel.MouseFilter == Control.MouseFilterEnum.Pass &&
+            researchLabel.GetChildCount() == 0,
+            "loaded: a dim read-only research line says research is not part of the hold summary yet");
         // Recent activity: today's summary has no recent list, so the calm placeholder shows. No button, no request.
         var recentLabel = L("HoldSummaryRecent");
         Expect(recentLabel is { Visible: true, Text: HoldSummaryView.RecentPending, TooltipText: HoldSummaryView.RecentTooltip } &&
@@ -691,6 +698,23 @@ public partial class ShellCheck : Node
         home?.OnViewChanged();
         Expect(L("HoldSummaryRecent") is { Visible: true, Text: HoldSummaryView.RecentPending },
             "with the recent-activity line back, it shows the placeholder again");
+        int beforeResearch = _app.Api.RequestsStarted;
+        home?.SetHoldResearchForCheck(null);
+        if (researchLabel != null) researchLabel.Visible = false;
+        home?.OnViewChanged();
+        Expect(home != null && headline.Text == "Shellcheck Hold · Prestige 1" &&
+            C("HoldSummaryStoresBox") is { Visible: true } && C("HoldSummaryBuildingsBox") is { Visible: true } &&
+            L("HoldSummaryArmy") is { Visible: true } && L("HoldSummaryRecent") is { Visible: true } &&
+            HoldButton() is { Visible: true, Disabled: false } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true } &&
+            _app.Api.RequestsStarted == beforeResearch,
+            "when the research line is unavailable, the hold card, Refresh hold and the disabled Build farm keep working");
+        home?.SetHoldResearchForCheck(researchLabel);
+        home?.OnViewChanged();
+        Expect(L("HoldSummaryResearch") is { Visible: true, Text: HoldSummaryView.ResearchLine } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
+            _app.Api.RequestsStarted == beforeResearch,
+            "with the research line back, it shows the placeholder again, Build farm stays disabled and nothing was sent");
 
         // If the polished sections or the army line cannot be created, the plain lines stand in and the card keeps working.
         var sections = home?.SetHoldSectionsForCheck(null, null) ?? default;
@@ -975,8 +999,11 @@ public partial class ShellCheck : Node
         Click(shell, "Navbank");
         await Frames();
         Expect(_app.Backdrop.Scene == BackdropScene.Bank, "Bank shows the vault scene");
-        Expect(!shell.Ledger.HasView && shell.FindChild("BankEmpty", recursive: true, owned: false) is Label { Visible: true } &&
-            !shell.Busy, "Bank opens empty and sends nothing until Refresh");
+        Label BL(string name) => shell.FindChild(name, recursive: true, owned: false) as Label;
+        Expect(!shell.Ledger.HasView && shell.FindChild("BankEmptyState", recursive: true, owned: false) is PanelContainer { Visible: true } &&
+            BL("BankEmptyTitle") is { Text: BankPanel.EmptyTitleUnread } && BL("BankEmptyHint") is { Text: "Confirmed listings appear here after a refresh." } &&
+            BL("BankEmpty") is { Visible: false } && !shell.Busy,
+            "Bank opens with a calm empty-state inset (no actions) and sends nothing until Refresh");
 
         Click(shell, "BankRefresh");
         Expect(shell.LedgerRefreshing && shell.FindChild("BankRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
@@ -988,8 +1015,26 @@ public partial class ShellCheck : Node
             shell.Ledger.Entries.Count == 0, $"guest ledger read is refused and nothing is shown ({guest?.Message})");
         Expect(shell.FindChild("BankStatus", recursive: true, owned: false) is Label { Visible: true } status &&
             status.Text.Contains(guest?.Message ?? "?") && status.Text.Contains("Discord-linked"), "Bank shows the refusal and how to sign in");
-        Expect(shell.FindChild("BankEmpty", recursive: true, owned: false) is Label { Visible: true, Text: "Listings are unavailable for a guest account." },
-            "the refused guest ledger explains why the listings are empty");
+        Expect(shell.FindChild("BankEmptyState", recursive: true, owned: false) is PanelContainer { Visible: true } emptyState &&
+            BL("BankEmptyTitle") is { Text: BankPanel.EmptyTitleGuest } &&
+            BL("BankEmptyHint") is { Text: "Listings are unavailable for a guest account." } &&
+            BL("BankEmpty") is { Visible: false, Text: "Listings are unavailable for a guest account." } &&
+            emptyState.FindChildren("*", nameof(Button), recursive: true, owned: false).Count == 0,
+            "the refused guest ledger explains why the listings are empty in the calm inset, with no buttons");
+        // If the empty-state inset cannot be created, the plain line stands in and Refresh ledger keeps working.
+        Node bankNode = shell.FindChild("BankEmptyState", recursive: true, owned: false);
+        while (bankNode != null && bankNode is not BankPanel) bankNode = bankNode.GetParent();
+        var bank = bankNode as BankPanel;
+        var inset = bank?.SetEmptyStateForCheck(null);
+        bank?.OnViewChanged();
+        Expect(bank != null && BL("BankEmpty") is { Visible: true, Text: "Listings are unavailable for a guest account." } &&
+            shell.FindChild("BankEmptyState", recursive: true, owned: false) is Control { Visible: false } &&
+            shell.FindChild("BankRefresh", recursive: true, owned: false) is Button { Disabled: false },
+            "when the Bank empty-state inset is unavailable, the plain empty line shows as before and Refresh ledger works");
+        bank?.SetEmptyStateForCheck(inset);
+        bank?.OnViewChanged();
+        Expect(shell.FindChild("BankEmptyState", recursive: true, owned: false) is Control { Visible: true } && BL("BankEmpty") is { Visible: false },
+            "with the inset back, the calm empty state returns");
         Expect(shell.View.ConfirmedAtMs == research && shell.View.Have("Food") == food,
             "a ledger read leaves Home and Research's confirmed view alone");
         _app.ApplyMode(ShellMode.Day);

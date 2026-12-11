@@ -13,6 +13,9 @@ namespace SecondCrownShell;
 /// the status, a short amount line, the entry text and the time it was first confirmed. "Refresh ledger" (here and in the bottom bar) asks the server again; the cards change only after a
 /// confirmed reply (<see cref="LedgerView.Apply"/>). The server allows the ledger only for Discord accounts, so a
 /// guest sees the server's refusal in the empty state. Card wording is derived from the confirmed listings.
+/// With no cards to show, the listings card shows a calm empty-state inset (<c>BankEmptyState</c>): a dimmed living
+/// listing icon, a short title (<see cref="EmptyTitle"/>) and the hint line. The inset has no actions and sends nothing;
+/// if it cannot be created, the plain <c>BankEmpty</c> line stands in as before.
 /// </summary>
 public partial class BankPanel : ShellPanel
 {
@@ -22,6 +25,18 @@ public partial class BankPanel : ShellPanel
     private readonly Dictionary<string, Label> _vault = new();
     private readonly Dictionary<LedgerEntry, Control> _visibleEntries = new();
     private Label _confirmed, _readStatus, _vaultNote, _empty, _count;
+    // Polished, optional empty state. Null when it could not be created; the plain _empty line stands in.
+    private Control _emptyBox;
+    private Label _emptyTitle, _emptyHint;
+
+    /// <summary>Empty-state titles for the listings inset. Wording only.</summary>
+    public const string EmptyTitleUnread = "No listings read yet";
+    public const string EmptyTitleNone = "No recent listings";
+    public const string EmptyTitleGuest = "Listings unavailable";
+
+    /// <summary>The empty-state title for the current view.</summary>
+    public static string EmptyTitle(bool hasView, bool guestRefused) =>
+        hasView ? EmptyTitleNone : guestRefused ? EmptyTitleGuest : EmptyTitleUnread;
     private GridContainer _entries;
     private Button _refresh;
     private int _shownRevision = -1;
@@ -92,10 +107,80 @@ public partial class BankPanel : ShellPanel
         _empty = ShellTheme.Text("", "Dim", wrap: true);
         _empty.Name = "BankEmpty";
         ledger.AddChild(_empty);
+        BuildEmptyState(ledger);
         _entries = new GridContainer { Name = "BankEntries", Columns = Columns, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _entries.AddThemeConstantOverride("h_separation", 10);
         _entries.AddThemeConstantOverride("v_separation", 10);
         ledger.AddChild(_entries);
+    }
+
+    /// <summary>The calm empty-state inset: a dimmed listing icon beside a title and the hint. Optional.</summary>
+    private void BuildEmptyState(VBoxContainer ledger)
+    {
+        PanelContainer box = null;
+        try
+        {
+            box = new PanelContainer { Name = "BankEmptyState", ThemeTypeVariation = "Chip", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
+            var row = ShellTheme.RowBox(12);
+            row.MouseFilter = MouseFilterEnum.Ignore;
+            box.AddChild(row);
+            var icon = new LedgerIcon(LedgerKind.Listing, "empty") { Name = "BankEmptyIcon", Mode = () => Shell.App.Mode };
+            icon.Modulate = new Color(1f, 1f, 1f, 0.55f);
+            icon.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            icon.MouseFilter = MouseFilterEnum.Ignore;
+            row.AddChild(icon);
+            var col = ShellTheme.Column(2);
+            col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            col.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            col.MouseFilter = MouseFilterEnum.Ignore;
+            row.AddChild(col);
+            var title = ShellTheme.Text(EmptyTitleUnread, "FieldLabel");
+            title.Name = "BankEmptyTitle";
+            title.MouseFilter = MouseFilterEnum.Ignore;
+            col.AddChild(title);
+            var hint = ShellTheme.Text("", "Dim", wrap: true);
+            hint.Name = "BankEmptyHint";
+            hint.MouseFilter = MouseFilterEnum.Ignore;
+            col.AddChild(hint);
+            ledger.AddChild(box);
+            _emptyBox = box;
+            _emptyTitle = title;
+            _emptyHint = hint;
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"Could not show the Bank empty state ({ex.Message}).");
+            if (box != null && IsInstanceValid(box)) box.QueueFree();
+            _emptyBox = null;
+            _emptyTitle = _emptyHint = null;
+        }
+    }
+
+    /// <summary>Fills the empty-state inset. False when it is missing or could not be drawn (the plain line stands in).</summary>
+    private bool FillEmptyState(bool empty, string title, string hint)
+    {
+        if (_emptyBox == null || !IsInstanceValid(_emptyBox)) return false;
+        try
+        {
+            if (_emptyTitle != null && IsInstanceValid(_emptyTitle)) _emptyTitle.Text = title;
+            if (_emptyHint != null && IsInstanceValid(_emptyHint)) _emptyHint.Text = hint;
+            _emptyBox.Visible = empty;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"Could not update the Bank empty state ({ex.Message}).");
+            return false;
+        }
+    }
+
+    /// <summary>Self-check hook: drop the empty-state inset so the plain line must stand in. Returns the old inset.</summary>
+    internal Control SetEmptyStateForCheck(Control box)
+    {
+        var old = _emptyBox;
+        if (box == null && old != null && IsInstanceValid(old)) old.Visible = false;
+        _emptyBox = box;
+        return old;
     }
 
     public override void OnShown()
@@ -126,10 +211,13 @@ public partial class BankPanel : ShellPanel
             : "";
         _readStatus.ThemeTypeVariation = Shell.LedgerRefreshing ? "Dim" : "Bad";
         _readStatus.Visible = _readStatus.Text.Length > 0;
-        _empty.Visible = v.Entries.Count == 0;
+        bool empty = v.Entries.Count == 0;
         _empty.Text = v.HasView ? "No recent listings in the confirmed ledger."
             : guestRefused ? "Listings are unavailable for a guest account."
             : "Confirmed listings appear here after a refresh.";
+        // The polished inset shows the empty state; the plain line shows only when the inset is missing.
+        bool insetDrawn = FillEmptyState(empty, EmptyTitle(v.HasView, guestRefused), _empty.Text);
+        _empty.Visible = empty && !insetDrawn;
         _count.Text = !v.HasView || v.Entries.Count == 0 ? ""
             : v.Entries.Count > MaxCards ? $"Showing the newest {MaxCards} of {v.Entries.Count} confirmed entries."
             : $"{v.Entries.Count} confirmed {(v.Entries.Count == 1 ? "entry" : "entries")}";

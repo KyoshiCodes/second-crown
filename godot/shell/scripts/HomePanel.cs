@@ -18,7 +18,8 @@ namespace SecondCrownShell;
 /// read-only <c>GET /hold/summary</c> (<see cref="AppShell.RefreshHold"/>, <see cref="HoldSummaryView"/>): a headline
 /// with name and prestige, a <b>Stores</b> grid (one chip per resource: swatch, name, amount), a <b>Buildings</b>
 /// section (count caption plus one chip per type, or a calm empty state with no buildings), a dim read-only
-/// <b>Army: not loaded yet</b> line, a dim read-only <b>Recent activity</b> line (<c>HoldSummaryRecent</c>: the newest
+/// <b>Army: not loaded yet</b> line, a dim read-only <b>Research: not part of the hold summary yet</b> line
+/// (<c>HoldSummaryResearch</c>), a dim read-only <b>Recent activity</b> line (<c>HoldSummaryRecent</c>: the newest
 /// ledger entry if the summary ever carries one, else "not part of the hold summary yet") and when it was saved. Each of those extras is optional: if one cannot be created
 /// the card falls back to the plain resources / buildings lines and keeps working. <b>Refresh hold</b>
 /// (<c>HoldSummaryRefresh</c>) sends one read; nothing else does. <b>Build farm</b> (<c>HoldBuildFarm</c>) sits beside
@@ -51,7 +52,7 @@ public partial class HomePanel : ShellPanel
     private Control _holdStoresBox, _holdBuildingsBox;
     private GridContainer _holdStoresGrid;
     private HFlowContainer _holdTypesFlow;
-    private Label _holdBuildingsTitle, _holdBuildingsEmpty, _holdArmy, _holdRecent;
+    private Label _holdBuildingsTitle, _holdBuildingsEmpty, _holdArmy, _holdResearch, _holdRecent;
     private string _holdStoresKey = "", _holdTypesKey = "";
     private PanelContainer _linkBox;
     private ColorRect _linkDot;
@@ -187,6 +188,21 @@ public partial class HomePanel : ShellPanel
         {
             GD.PushWarning($"Could not show the hold army line ({ex.Message}).");
             _holdArmy = null;
+        }
+        // Research: one calm read-only placeholder line, no button. Optional: the card works without it.
+        try
+        {
+            _holdResearch = ShellTheme.Text(HoldSummaryView.ResearchLine, "Dim", wrap: true);
+            _holdResearch.Name = "HoldSummaryResearch";
+            _holdResearch.TooltipText = HoldSummaryView.ResearchTooltip;
+            _holdResearch.MouseFilter = MouseFilterEnum.Pass;
+            _holdResearch.Visible = false;
+            body.AddChild(_holdResearch);
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not show the hold research line ({ex.Message}).");
+            _holdResearch = null;
         }
         // Recent activity: one calm read-only line, no button. Optional: the card works without it.
         try
@@ -433,6 +449,14 @@ public partial class HomePanel : ShellPanel
         return old;
     }
     internal void SetHoldArmyForCheck(Label label) => _holdArmy = label;
+    internal void SetHoldResearchForCheck(Label label) => _holdResearch = label;
+
+    private void SetHoldResearch(bool show)
+    {
+        if (_holdResearch == null || !IsInstanceValid(_holdResearch)) return;
+        try { _holdResearch.Visible = show; }
+        catch (System.Exception ex) { GD.PushWarning($"Could not update the hold research line ({ex.Message})."); }
+    }
     internal void SetHoldRecentForCheck(Label label) => _holdRecent = label;
 
     private void SetHoldRecent(string text)
@@ -519,6 +543,7 @@ public partial class HomePanel : ShellPanel
         _holdBuildings.Text = signedIn ? h.BuildingsLine : "";
         _holdBuildings.Visible = _holdBuildings.Text.Length > 0 && !buildingsDrawn;
         SetHoldArmy(showHold);
+        SetHoldResearch(showHold);
         SetHoldRecent(showHold ? h.RecentLine : "");
         _holdConfirmed.Visible = signedIn;
         // The calm list hint: a loading line while Refresh hold waits, else unread / empty-list wording.

@@ -48,6 +48,10 @@ public sealed class HoldSummaryView
     public const string BuildingsTitle = "Buildings";
     public const string BuildingsEmpty = "No buildings yet. Raise your first farm in the web game, then press Refresh hold.";
     public const string ArmyLine = "Army: not loaded yet. The desktop client reads stores and buildings only for now.";
+    /// <summary>The calm, read-only research line (<c>HoldSummaryResearch</c>). <c>GET /hold/summary</c> carries no
+    /// research, so this is a fixed placeholder: no action, no request. The Research panel has its own read.</summary>
+    public const string ResearchLine = "Research: not part of the hold summary yet. The Research panel shows your research.";
+    public const string ResearchTooltip = "Read-only placeholder. Research is not part of the hold summary yet. Nothing here sends a request.";
 
     /// <summary>The calm, read-only recent-activity line (<c>HoldSummaryRecent</c>). Today's <c>GET /hold/summary</c>
     /// carries no recent events, so the card shows <see cref="RecentPending"/>. If a later summary adds an optional

@@ -373,6 +373,19 @@ A calm hint (`HoldSummaryHint`) under the hold list makes it clearer: *Your stor
 
 **Refresh hold** is clearer: its tooltip says it only reads your hold, and while it works it reads *Refreshing hold…*, softly breathes, and the note beside it says *Asking the server for your saved hold…* (then *Still reading your hold… the server can take a few seconds.* after 3 s). If `HoldSummaryNote` cannot be shown, the **Refresh hold** flow continues normally without it.
 
+### Research line (2026-12-11)
+
+A dim, read-only line (`HoldSummaryResearch`) sits between the army line and the recent-activity line:
+*Research: not part of the hold summary yet. The Research panel shows your research.* (`HoldSummaryView.ResearchLine`).
+
+- **Read-only.** `GET /hold/summary` carries no research, so the wording is fixed. No button, no request.
+  `MouseFilter.Pass` only so its tooltip shows on hover. Hidden when signed out or without a loaded hold.
+- **Fallback.** Created in its own `try/catch` and updated in `SetHoldResearch` behind `IsInstanceValid`; if it cannot
+  be created, the card, **Refresh hold**, the other lines and the disabled **Build farm** work without it.
+- **Self-check.** `ShellCheck.HoldSummary` checks the line is hidden before a read, shows the placeholder (`Dim`, no
+  children) with a loaded hold, and that removing it (`SetHoldResearchForCheck(null)`) leaves the card working with
+  **Build farm** still disabled and no request sent (`SHELL CHECK ok 1388/1388`).
+
 ### Recent activity line (2026-12-10)
 
 A dim, read-only line (`HoldSummaryRecent`) under the army line shows the hold's most recent ledger entry. Nothing new
@@ -788,6 +801,25 @@ loop, the same way every run, so neighbouring cards do not move in step. Snowy n
 well's edge. Icons redraw at most 30 times per second, pause while Bank is hidden and send no requests. The
 self-check holds each icon's main mark (cream, gold, burlap or silver) to 4.5:1 against the well and its detail (ink,
 coin edge, cord or gold weight) to 3:1 against what it sits on, in both styles.
+
+### Bank empty state (2026-12-11)
+
+When **Recent listings** has no cards, it shows a calm inset (`BankEmptyState`) instead of one bare line: a dimmed
+listing icon (`BankEmptyIcon`), a short title (`BankEmptyTitle`) and the hint (`BankEmptyHint`).
+
+| State | Title | Hint |
+|---|---|---|
+| before any confirmed read | **No listings read yet** | *Confirmed listings appear here after a refresh.* |
+| guest refused (`403`) | **Listings unavailable** | *Listings are unavailable for a guest account.* |
+| confirmed, no listings | **No recent listings** | *No recent listings in the confirmed ledger.* |
+
+- **Read-only.** No buttons, no new request; **Refresh ledger** is still the only read. The inset hides as soon as a
+  confirmed read has cards.
+- **Fallback.** Built in its own `try/catch` (a half-built inset is freed) and updated behind `IsInstanceValid`. If it
+  cannot be created or drawn, the plain `BankEmpty` line shows the same hint as before.
+- **Self-check.** `ShellCheck.Bank` checks the inset before a read and after the guest refusal (title, hint, no
+  buttons, plain line hidden), then removes it (`SetEmptyStateForCheck(null)`) and checks the plain line returns with
+  its old text and **Refresh ledger** still works (`SHELL CHECK ok 1388/1388`).
 
 ## Living roster icons
 
