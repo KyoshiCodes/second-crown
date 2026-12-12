@@ -108,6 +108,7 @@ test("live server: POST /intent is a stub — 401 without a live token, 400 for 
     ["baseSavedAt a string", JSON.stringify({ ...good, baseSavedAt: "1" })],
     ["baseSavedAt null", JSON.stringify({ ...good, baseSavedAt: null })],
     ["baseSavedAt negative", JSON.stringify({ ...good, baseSavedAt: -5 })],
+    ["baseSavedAt fractional", JSON.stringify({ ...good, baseSavedAt: 1.5 })],
     ["over 1 KiB", JSON.stringify({ ...good, pad: "x".repeat(2048) })],
   ];
   for (const [why, sent] of bad) {

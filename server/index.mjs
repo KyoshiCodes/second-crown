@@ -134,14 +134,14 @@ const isTileCoord = (n) => Number.isSafeInteger(n) && n >= 0;
 /**
  * The ADR-012 locked request, checked for shape only (no save, no sim, no rules):
  * exactly { action: "build", args: { typeId: "farm", x, y }, baseSavedAt } with x, y whole tile numbers ≥ 0 and
- * baseSavedAt a finite number ≥ 0. Whether the tile is free or the save is current is the sim's and the route's job later.
+ * baseSavedAt a whole number ≥ 0. Whether the tile is free or the save is current is the sim's and the route's job later.
  */
 function isBuildIntentBody(b) {
   return hasExactKeys(b, ["action", "args", "baseSavedAt"]) &&
     b.action === "build" &&
     hasExactKeys(b.args, ["typeId", "x", "y"]) &&
     b.args.typeId === "farm" && isTileCoord(b.args.x) && isTileCoord(b.args.y) &&
-    typeof b.baseSavedAt === "number" && Number.isFinite(b.baseSavedAt) && b.baseSavedAt >= 0;
+    Number.isSafeInteger(b.baseSavedAt) && b.baseSavedAt >= 0;
 }
 
 function readBody(req, limit = MAX_SAVE_BYTES, destroyOnOverflow = true) {

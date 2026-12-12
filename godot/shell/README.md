@@ -388,7 +388,7 @@ A dim, read-only line (`HoldSummaryResearch`) sits between the army line and the
 
 ### Culture line (2026-12-11)
 
-A dim, read-only line (`HoldSummaryCulture`) sits between the research line and the recent-activity line:
+A dim, read-only line (`HoldSummaryCulture`) sits between the research line and the walls line:
 *Culture: not part of the hold summary yet. Your hold's customs and traditions will be listed here later.*
 (`HoldSummaryView.CultureLine`).
 
@@ -420,7 +420,7 @@ A dim, read-only line (`HoldSummaryWalls`) sits right under the culture line, ab
 
 ### Recent activity line (2026-12-10)
 
-A dim, read-only line (`HoldSummaryRecent`) under the culture line shows the hold's most recent ledger entry. Nothing new
+A dim, read-only line (`HoldSummaryRecent`) under the walls line shows the hold's most recent ledger entry. Nothing new
 is read or sent: it uses the same `GET /hold/summary` reply.
 
 - **Today.** The summary (`server/holdsummary.mjs`) has no recent events, so the line reads
@@ -703,10 +703,10 @@ today's server unchanged.
 { "action": "build", "args": { "typeId": "farm", "x": 3, "y": 4 }, "baseSavedAt": 1765500000000 }
 ```
 
-`x` and `y` are whole numbers ≥ 0; `baseSavedAt` is a finite number ≥ 0. This is a shape check only: the stub does not
+`x`, `y` and `baseSavedAt` are whole numbers ≥ 0. This is a shape check only: the stub does not
 know whether the tile is free or the save is current. It checks the token read-only, never reads a save, never loads
 `packages/sim`, never touches the save gate, and writes nothing in any case. `server/intent.test.mjs` covers `401`,
-`400` (23 malformed bodies), `501` and `405`, and proves no file in the data folder changes.
+`400` (24 malformed bodies), `501` and `405`, and proves no file in the data folder changes.
 
 ## Live server endpoints the shell uses
 
