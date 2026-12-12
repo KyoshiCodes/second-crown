@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-12 — `POST /intent` body check and hold walls line
+
+- The **`POST /intent`** stub (ADR-012, still **not implemented**) now checks the request body once the login token is live. A body shaped exactly like the locked request — `{ "action": "build", "args": { "typeId": "farm", "x": <whole number ≥ 0>, "y": <whole number ≥ 0> }, "baseSavedAt": <number ≥ 0> }`, no extra keys — still gets `501` `{ ok: false, error: "intent not implemented" }`. A missing, non-JSON, over-1-KiB or otherwise malformed body gets `400` `{ ok: false, error: "bad request" }`. Both carry `Cache-Control: no-store`. A missing or bad token still gets `401` first, without the body being read. It reads no save, does not load `packages/sim`, does not touch the save gate and writes nothing. `server/intent.test.mjs` covers the `400` and `501` cases.
+- **Home → Your hold** in the Godot shell has one more dim, read-only line under **Culture**: **Walls: not part of the hold summary yet. Your hold's walls and towers will be listed here later.** (`HoldSummaryWalls`). No button, no request; the card works without it.
+- The shell still does not call `POST /intent`, and **Build farm** stays disabled (`SHELL CHECK ok 1413/1413`, `0` server errors). `packages/*` and the save gate are untouched.
+
 ## 2026-12-12 — `POST /intent` stub and Shell Guild Planned empty state
 
 - The server has a **`POST /intent`** route, stubbed for ADR-012 and **not implemented**. Without a live login token (missing, unknown or expired Bearer) it answers `401` with `{ ok: false, error, reason }`. With one it answers `501` with `{ ok: false, error: "intent not implemented" }` and `Cache-Control: no-store`. Other methods get `405` with `Allow: POST` and `Cache-Control: no-store`. It reads no save and no body, does not load `packages/sim`, does not touch the save gate and writes nothing, not even a token-expiry slide. Covered by `server/intent.test.mjs`.

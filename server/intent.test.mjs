@@ -1,4 +1,5 @@
-// ADR-012 stub: POST /intent exists, refuses without a live Bearer token, answers 501 with one, and writes nothing.
+// ADR-012 stub: POST /intent exists, refuses without a live Bearer token, answers 400 to a malformed body and 501 to the
+// locked request shape, and writes nothing in any case.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -23,7 +24,7 @@ function snapshot(dir) {
   return out;
 }
 
-test("live server: POST /intent is a stub — 401 without a live token, 501 with one, and it writes nothing", async (t) => {
+test("live server: POST /intent is a stub — 401 without a live token, 400 for a bad body, 501 for a good one, and it writes nothing", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sc-intent-"));
   const probe = net.createServer();
   await new Promise((resolve) => probe.listen(0, "127.0.0.1", resolve));
@@ -44,10 +45,11 @@ test("live server: POST /intent is a stub — 401 without a live token, 501 with
   });
   const base = "http://127.0.0.1:" + port;
   const body = JSON.stringify({ action: "build", args: { typeId: "farm", x: 3, y: 4 }, baseSavedAt: 1 });
-  const intent = (token, method = "POST") => fetch(base + "/intent", {
+  const NO_BODY = Symbol("no body");
+  const intent = (token, method = "POST", sent = body) => fetch(base + "/intent", {
     method,
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    ...(method === "POST" ? { body } : {}),
+    ...(method === "POST" && sent !== NO_BODY ? { body: sent } : {}),
   });
 
   const none = await intent();
@@ -76,6 +78,47 @@ test("live server: POST /intent is a stub — 401 without a live token, 501 with
   assert.equal(stub.headers.get("cache-control"), "no-store");
   assert.ok(stub.headers.get("date"), "501 reply includes Date");
   assert.deepEqual(await stub.json(), { ok: false, error: "intent not implemented" });
+  const good = { action: "build", args: { typeId: "farm", x: 0, y: 12 }, baseSavedAt: 1765500000000 };
+  const goodReply = await intent(guest.token, "POST", JSON.stringify(good));
+  assert.equal(goodReply.status, 501, "the locked request shape is accepted, then not implemented");
+  assert.deepEqual(await goodReply.json(), { ok: false, error: "intent not implemented" });
+
+  const without = (k) => { const o = structuredClone(good); delete o[k]; return o; };
+  const withArgs = (patch) => ({ ...good, args: { ...good.args, ...patch } });
+  const bad = [
+    ["no body", NO_BODY],
+    ["empty body", ""],
+    ["not JSON", "{ action: build"],
+    ["JSON null", "null"],
+    ["a JSON array", JSON.stringify([good])],
+    ["a JSON string", JSON.stringify("build")],
+    ["no action", JSON.stringify(without("action"))],
+    ["no args", JSON.stringify(without("args"))],
+    ["no baseSavedAt", JSON.stringify(without("baseSavedAt"))],
+    ["another action", JSON.stringify({ ...good, action: "train" })],
+    ["an extra top-level key", JSON.stringify({ ...good, state: {} })],
+    ["args not an object", JSON.stringify({ ...good, args: "farm" })],
+    ["args an array", JSON.stringify({ ...good, args: ["farm", 1, 2] })],
+    ["another typeId", JSON.stringify(withArgs({ typeId: "cottage" }))],
+    ["x missing", JSON.stringify({ ...good, args: { typeId: "farm", y: 1 } })],
+    ["x a string", JSON.stringify(withArgs({ x: "3" }))],
+    ["y fractional", JSON.stringify(withArgs({ y: 1.5 }))],
+    ["x negative", JSON.stringify(withArgs({ x: -1 }))],
+    ["an extra args key", JSON.stringify(withArgs({ count: 2 }))],
+    ["baseSavedAt a string", JSON.stringify({ ...good, baseSavedAt: "1" })],
+    ["baseSavedAt null", JSON.stringify({ ...good, baseSavedAt: null })],
+    ["baseSavedAt negative", JSON.stringify({ ...good, baseSavedAt: -5 })],
+    ["over 1 KiB", JSON.stringify({ ...good, pad: "x".repeat(2048) })],
+  ];
+  for (const [why, sent] of bad) {
+    const r = await intent(guest.token, "POST", sent);
+    assert.equal(r.status, 400, `${why} is a bad request`);
+    assert.equal(r.headers.get("cache-control"), "no-store", `${why}: no-store`);
+    assert.deepEqual(await r.json(), { ok: false, error: "bad request" }, `${why}: refusal body`);
+  }
+  const badNoToken = await intent(undefined, "POST", "not json");
+  assert.equal(badNoToken.status, 401, "the token is checked before the body");
+
   const wrongMethod = await intent(guest.token, "GET");
   assert.equal(wrongMethod.status, 405, "only POST is routed");
   assert.equal(wrongMethod.headers.get("allow"), "POST");

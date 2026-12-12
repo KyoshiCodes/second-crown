@@ -340,7 +340,7 @@ colours, so it sits inside the `BoardPresenceInset` contrast check (`9.4:1` Day,
 **Home** has a **Your hold** card (`HoldSummaryCard`) under the stores. It shows your own hold as the web game last
 saved it on the server. Text comes from `HoldSummaryView.cs`; the labels are `HoldSummaryHeadline`,
 `HoldSummaryStoresBox` / `HoldSummaryStoresGrid`, `HoldSummaryBuildingsBox` / `HoldSummaryBuildingsTitle` /
-`HoldSummaryBuildingsFlow` / `HoldSummaryBuildingsEmpty`, `HoldSummaryArmy`, `HoldSummaryResearch`, `HoldSummaryCulture`, `HoldSummaryRecent`, the plain fallback lines
+`HoldSummaryBuildingsFlow` / `HoldSummaryBuildingsEmpty`, `HoldSummaryArmy`, `HoldSummaryResearch`, `HoldSummaryCulture`, `HoldSummaryWalls`, `HoldSummaryRecent`, the plain fallback lines
 `HoldSummaryResources` and `HoldSummaryBuildings`, `HoldSummaryNote` and `HoldSummaryConfirmed`, and the button is
 **Refresh hold** (`HoldSummaryRefresh`). See [Polished hold card](#polished-hold-card-2026-12-10) for the layout.
 
@@ -401,6 +401,22 @@ A dim, read-only line (`HoldSummaryCulture`) sits between the research line and 
   children) with a loaded hold while **Build farm** stays disabled, and that removing it
   (`SetHoldCultureForCheck(null)`) leaves the card working with **Build farm** still disabled and no request sent
   (`SHELL CHECK ok 1405/1405`, `0` server errors).
+
+### Walls line (2026-12-12)
+
+A dim, read-only line (`HoldSummaryWalls`) sits right under the culture line, above the recent-activity line:
+*Walls: not part of the hold summary yet. Your hold's walls and towers will be listed here later.*
+(`HoldSummaryView.WallsLine`).
+
+- **Read-only.** `GET /hold/summary` carries no walls or defences, so the wording is fixed. No button, no request.
+  `MouseFilter.Pass` only so its tooltip shows on hover. Hidden when signed out or without a loaded hold.
+- **Fallback.** Created with a local node reference in its own `try/catch` (a partial label is freed) and updated in
+  `SetHoldWalls` behind `IsInstanceValid` + `try/catch`; if it cannot be created, the card, **Refresh hold**, the
+  other lines and the disabled **Build farm** work without it.
+- **Self-check.** `ShellCheck.HoldSummary` checks the line is hidden before a read; with a loaded hold it shows the
+  placeholder (`Dim`, `Pass`, no children) directly under the culture line while **Build farm** stays disabled; and
+  removing it (`SetHoldWallsForCheck(null)`) leaves the card, **Refresh hold**, the army / research / culture / recent
+  lines and the disabled **Build farm** working with no request sent (`SHELL CHECK ok 1413/1413`, `0` server errors).
 
 ### Recent activity line (2026-12-10)
 
@@ -676,12 +692,21 @@ today's server unchanged.
 
 | Request | Reply |
 | --- | --- |
-| no, unknown or expired `Authorization: Bearer` token | `401` `{ ok: false, error, reason: "unknown" \| "expired" }`, `Cache-Control: no-store` |
-| live login token (any body) | `501` `{ ok: false, error: "intent not implemented" }`, `Cache-Control: no-store` |
+| no, unknown or expired `Authorization: Bearer` token (body not read) | `401` `{ ok: false, error, reason: "unknown" \| "expired" }`, `Cache-Control: no-store` |
+| live token, body missing, not JSON, over 1 KiB, or not the locked shape | `400` `{ ok: false, error: "bad request" }`, `Cache-Control: no-store` |
+| live token, well-formed body (below) | `501` `{ ok: false, error: "intent not implemented" }`, `Cache-Control: no-store` |
 | any method other than `POST` | `405` `{ ok: false, error: "method not allowed" }`, `Allow: POST`, `Cache-Control: no-store` |
 
-The stub checks the token read-only, never reads the body or a save, never loads `packages/sim`, never touches the save
-gate, and writes nothing. `server/intent.test.mjs` proves no file in the data folder changes.
+**Well-formed** (2026-12-12) means exactly the ADR-012 locked request, no extra or missing keys:
+
+```json
+{ "action": "build", "args": { "typeId": "farm", "x": 3, "y": 4 }, "baseSavedAt": 1765500000000 }
+```
+
+`x` and `y` are whole numbers ≥ 0; `baseSavedAt` is a finite number ≥ 0. This is a shape check only: the stub does not
+know whether the tile is free or the save is current. It checks the token read-only, never reads a save, never loads
+`packages/sim`, never touches the save gate, and writes nothing in any case. `server/intent.test.mjs` covers `401`,
+`400` (23 malformed bodies), `501` and `405`, and proves no file in the data folder changes.
 
 ## Live server endpoints the shell uses
 
@@ -720,7 +745,7 @@ have no game route of their own yet: their Refresh is a sign-in check through `G
   - Raids: `/api/raids/fetch`, `/api/raids/declare`, `/api/raids/claim`.
   - Research: `/api/research/fetch`, `/api/research/start`, `/api/research/claim`.
 - Web / account / cloud-save routes: `GET /` (web client), `PUT /profile` (motto/crest updates), `GET /save` / `POST /save`, `/join`, `/watch`, and `/auth/discord` (the web client's Discord login; unchanged).
-- `POST /intent`: **stubbed, not implemented** (`401` without a live token, else `501`); see [POST /intent stub](#post-intent-stub-2026-12-12). The shell does not call it.
+- `POST /intent`: **stubbed, not implemented** (`401` without a live token, `400` for a malformed body, `501` for the locked request shape); see [POST /intent stub](#post-intent-stub-2026-12-12). The shell does not call it.
 - **Not on the server yet:** dedicated read-only routes for skills XP, quests, events, map regions or hero combat stats.
 - **Auth note:** `serveGuildApi` accepts unsigned requests as `account?.id ?? null`, whereas the shell always sends `Authorization: Bearer <token>` on every API call so identity comes strictly from the login token.
 

@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-12 — A walls line on Your hold (desktop shell)
+
+- **Home → Your hold** has one more quiet line, under Culture: **Walls: not part of the hold summary yet. Your hold's walls and towers will be listed here later.** It is read-only and sends nothing.
+- The server's placeholder for future building now checks that a build request is shaped correctly, but it still does nothing and the shell does not use it.
+- **Build farm** is still greyed out. Keep building in the web game.
+
 ## 2026-12-12 — A calmer Guild Planned card (desktop shell)
 
 - In the desktop shell, **Guild → Planned** now starts with a small, calm box: a faded officer icon, the title **No guild halls yet** and a line saying the treasury and halls will appear once the server shares them. Nothing in it is clickable. The **Treasury** and **Halls** rows below it are the same as before.

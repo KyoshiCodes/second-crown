@@ -122,6 +122,28 @@ function clientAddress(req) {
 function newCode() {
   return crypto.randomBytes(3).toString("hex");
 }
+/** POST /intent (ADR-012 stub) reads at most this many body bytes; the locked request is well under it. */
+const MAX_INTENT_BODY = 1024;
+/** Only own, plain keys, exactly the ones named. */
+function hasExactKeys(o, keys) {
+  if (o === null || typeof o !== "object" || Array.isArray(o)) return false;
+  const own = Object.keys(o);
+  return own.length === keys.length && keys.every((k) => Object.hasOwn(o, k));
+}
+const isTileCoord = (n) => Number.isSafeInteger(n) && n >= 0;
+/**
+ * The ADR-012 locked request, checked for shape only (no save, no sim, no rules):
+ * exactly { action: "build", args: { typeId: "farm", x, y }, baseSavedAt } with x, y whole tile numbers ≥ 0 and
+ * baseSavedAt a finite number ≥ 0. Whether the tile is free or the save is current is the sim's and the route's job later.
+ */
+function isBuildIntentBody(b) {
+  return hasExactKeys(b, ["action", "args", "baseSavedAt"]) &&
+    b.action === "build" &&
+    hasExactKeys(b.args, ["typeId", "x", "y"]) &&
+    b.args.typeId === "farm" && isTileCoord(b.args.x) && isTileCoord(b.args.y) &&
+    typeof b.baseSavedAt === "number" && Number.isFinite(b.baseSavedAt) && b.baseSavedAt >= 0;
+}
+
 function readBody(req, limit = MAX_SAVE_BYTES, destroyOnOverflow = true) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -625,17 +647,30 @@ const server = createServer(guardRoute(async (req, res) => {
     }
   }
 
-  // ADR-012 (Proposed — not implemented): POST /intent is a stub. A live Bearer token gets 501
-  // { ok: false, error: "intent not implemented" }; a missing, unknown or expired one gets 401. It reads users.json
-  // only to check the token (no expiry slide), never reads the body or a save, never loads packages/sim, never calls
-  // the save gate and writes nothing. The Godot shell does not call it yet; Build farm stays disabled.
+  // ADR-012 (Proposed — not implemented): POST /intent is a stub. A missing, unknown or expired Bearer token gets 401
+  // (the body is not read). With a live token the body must be the locked request shape (isBuildIntentBody):
+  // anything else — empty, not JSON, over 1 KiB, extra or missing keys, wrong types — gets 400
+  // { ok: false, error: "bad request" }; a well-formed body still gets 501 { ok: false, error: "intent not implemented" }.
+  // It reads users.json only to check the token (no expiry slide), never reads a save, never loads packages/sim,
+  // never calls the save gate and writes nothing. The Godot shell does not call it yet; Build farm stays disabled.
   if (url.pathname === "/intent") {
-    if (req.method !== "POST") return json(res, 405, { ok: false, error: "method not allowed" }, { Allow: "POST", "Cache-Control": "no-store" });
+    const noStore = { "Cache-Control": "no-store" };
+    if (req.method !== "POST") return json(res, 405, { ok: false, error: "method not allowed" }, { Allow: "POST", ...noStore });
     const { state } = findToken(readUsers(), bearer(req), Date.now());
     if (state !== "live") {
-      return json(res, 401, { ok: false, ...refusal(state) }, { "Cache-Control": "no-store", "WWW-Authenticate": "Bearer" });
+      return json(res, 401, { ok: false, ...refusal(state) }, { ...noStore, "WWW-Authenticate": "Bearer" });
     }
-    return json(res, 501, { ok: false, error: "intent not implemented" }, { "Cache-Control": "no-store" });
+    let body;
+    try {
+      body = JSON.parse(await readBody(req, MAX_INTENT_BODY, false));
+    } catch (e) {
+      if (res.destroyed) return;
+      // An over-long body is paused, not drained, so the reply closes the connection.
+      const close = e instanceof SaveGateError ? { Connection: "close" } : {};
+      return json(res, 400, { ok: false, error: "bad request" }, { ...noStore, ...close });
+    }
+    if (!isBuildIntentBody(body)) return json(res, 400, { ok: false, error: "bad request" }, noStore);
+    return json(res, 501, { ok: false, error: "intent not implemented" }, noStore);
   }
 
   if (req.method === "GET" && url.pathname.startsWith("/watch/")) {

@@ -560,6 +560,7 @@ public partial class ShellCheck : Node
             C("HoldSummaryStoresBox") is { Visible: false } && C("HoldSummaryBuildingsBox") is { Visible: false } &&
             L("HoldSummaryArmy") is { Visible: false } && L("HoldSummaryRecent") is { Visible: false } &&
             L("HoldSummaryResearch") is { Visible: false } && L("HoldSummaryCulture") is { Visible: false } &&
+            L("HoldSummaryWalls") is { Visible: false } &&
             HoldButton() is { Visible: true, Disabled: false, Text: HoldSummaryView.RefreshLabel, TooltipText: HoldSummaryView.RefreshTooltip },
             "signed in: Home shows the Your hold card, unread until Refresh hold");
         Expect(L("HoldSummaryHint") is { Visible: true, Text: HoldSummaryView.HintUnread },
@@ -659,6 +660,14 @@ public partial class ShellCheck : Node
             cultureLabel.GetChildCount() == 0 &&
             shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true },
             "loaded: a dim read-only culture line says culture is not part of the hold summary yet, and Build farm stays disabled");
+        // Walls: a calm read-only placeholder line, just under culture. No button, no request.
+        var wallsLabel = L("HoldSummaryWalls");
+        Expect(wallsLabel is { Visible: true, Text: HoldSummaryView.WallsLine, TooltipText: HoldSummaryView.WallsTooltip } &&
+            wallsLabel.ThemeTypeVariation == "Dim" && wallsLabel.MouseFilter == Control.MouseFilterEnum.Pass &&
+            wallsLabel.GetChildCount() == 0 && cultureLabel != null &&
+            wallsLabel.GetIndex() == cultureLabel.GetIndex() + 1 &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true },
+            "loaded: a dim read-only walls line under culture says walls are not part of the hold summary yet, and Build farm stays disabled");
         // Recent activity: today's summary has no recent list, so the calm placeholder shows. No button, no request.
         var recentLabel = L("HoldSummaryRecent");
         Expect(recentLabel is { Visible: true, Text: HoldSummaryView.RecentPending, TooltipText: HoldSummaryView.RecentTooltip } &&
@@ -739,6 +748,24 @@ public partial class ShellCheck : Node
             shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
             _app.Api.RequestsStarted == beforeCulture,
             "with the culture line back, it shows the placeholder again, Build farm stays disabled and nothing was sent");
+        int beforeWalls = _app.Api.RequestsStarted;
+        home?.SetHoldWallsForCheck(null);
+        if (wallsLabel != null) wallsLabel.Visible = false;
+        home?.OnViewChanged();
+        Expect(home != null && headline.Text == "Shellcheck Hold · Prestige 1" &&
+            C("HoldSummaryStoresBox") is { Visible: true } && C("HoldSummaryBuildingsBox") is { Visible: true } &&
+            L("HoldSummaryArmy") is { Visible: true } && L("HoldSummaryResearch") is { Visible: true } &&
+            L("HoldSummaryCulture") is { Visible: true } && L("HoldSummaryRecent") is { Visible: true } &&
+            HoldButton() is { Visible: true, Disabled: false } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true } &&
+            _app.Api.RequestsStarted == beforeWalls,
+            "when the walls line is unavailable, the hold card, Refresh hold, the other lines and the disabled Build farm keep working");
+        home?.SetHoldWallsForCheck(wallsLabel);
+        home?.OnViewChanged();
+        Expect(L("HoldSummaryWalls") is { Visible: true, Text: HoldSummaryView.WallsLine } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
+            _app.Api.RequestsStarted == beforeWalls,
+            "with the walls line back, it shows the placeholder again, Build farm stays disabled and nothing was sent");
 
         // If the polished sections or the army line cannot be created, the plain lines stand in and the card keeps working.
         var sections = home?.SetHoldSectionsForCheck(null, null) ?? default;

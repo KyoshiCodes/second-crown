@@ -20,7 +20,8 @@ namespace SecondCrownShell;
 /// section (count caption plus one chip per type, or a calm empty state with no buildings), a dim read-only
 /// <b>Army: not loaded yet</b> line, a dim read-only <b>Research: not part of the hold summary yet</b> line
 /// (<c>HoldSummaryResearch</c>), a dim read-only <b>Culture: not part of the hold summary yet</b> line
-/// (<c>HoldSummaryCulture</c>), a dim read-only <b>Recent activity</b> line (<c>HoldSummaryRecent</c>: the newest
+/// (<c>HoldSummaryCulture</c>), a dim read-only <b>Walls: not part of the hold summary yet</b> line
+/// (<c>HoldSummaryWalls</c>), a dim read-only <b>Recent activity</b> line (<c>HoldSummaryRecent</c>: the newest
 /// ledger entry if the summary ever carries one, else "not part of the hold summary yet") and when it was saved. Each of those extras is optional: if one cannot be created
 /// the card falls back to the plain resources / buildings lines and keeps working. <b>Refresh hold</b>
 /// (<c>HoldSummaryRefresh</c>) sends one read; nothing else does. <b>Build farm</b> (<c>HoldBuildFarm</c>) sits beside
@@ -53,7 +54,7 @@ public partial class HomePanel : ShellPanel
     private Control _holdStoresBox, _holdBuildingsBox;
     private GridContainer _holdStoresGrid;
     private HFlowContainer _holdTypesFlow;
-    private Label _holdBuildingsTitle, _holdBuildingsEmpty, _holdArmy, _holdResearch, _holdCulture, _holdRecent;
+    private Label _holdBuildingsTitle, _holdBuildingsEmpty, _holdArmy, _holdResearch, _holdCulture, _holdWalls, _holdRecent;
     private string _holdStoresKey = "", _holdTypesKey = "";
     private PanelContainer _linkBox;
     private ColorRect _linkDot;
@@ -225,6 +226,24 @@ public partial class HomePanel : ShellPanel
             GD.PushWarning($"Could not show the hold culture line ({ex.Message}).");
             if (culture != null && IsInstanceValid(culture)) culture.QueueFree();
             _holdCulture = null;
+        }
+        // Walls: one calm read-only placeholder line, no button. Optional: the card works without it.
+        Label walls = null;
+        try
+        {
+            walls = ShellTheme.Text(HoldSummaryView.WallsLine, "Dim", wrap: true);
+            walls.Name = "HoldSummaryWalls";
+            walls.TooltipText = HoldSummaryView.WallsTooltip;
+            walls.MouseFilter = MouseFilterEnum.Pass;
+            walls.Visible = false;
+            body.AddChild(walls);
+            _holdWalls = walls;
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not show the hold walls line ({ex.Message}).");
+            if (walls != null && IsInstanceValid(walls)) walls.QueueFree();
+            _holdWalls = null;
         }
         // Recent activity: one calm read-only line, no button. Optional: the card works without it.
         try
@@ -487,6 +506,14 @@ public partial class HomePanel : ShellPanel
         try { _holdCulture.Visible = show; }
         catch (System.Exception ex) { GD.PushWarning($"Could not update the hold culture line ({ex.Message})."); }
     }
+    internal void SetHoldWallsForCheck(Label label) => _holdWalls = label;
+
+    private void SetHoldWalls(bool show)
+    {
+        if (_holdWalls == null || !IsInstanceValid(_holdWalls)) return;
+        try { _holdWalls.Visible = show; }
+        catch (System.Exception ex) { GD.PushWarning($"Could not update the hold walls line ({ex.Message})."); }
+    }
     internal void SetHoldRecentForCheck(Label label) => _holdRecent = label;
 
     private void SetHoldRecent(string text)
@@ -575,6 +602,7 @@ public partial class HomePanel : ShellPanel
         SetHoldArmy(showHold);
         SetHoldResearch(showHold);
         SetHoldCulture(showHold);
+        SetHoldWalls(showHold);
         SetHoldRecent(showHold ? h.RecentLine : "");
         _holdConfirmed.Visible = signedIn;
         // The calm list hint: a loading line while Refresh hold waits, else unread / empty-list wording.

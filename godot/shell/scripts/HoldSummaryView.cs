@@ -56,6 +56,10 @@ public sealed class HoldSummaryView
     /// culture, so this is a fixed placeholder: no action, no request.</summary>
     public const string CultureLine = "Culture: not part of the hold summary yet. Your hold's customs and traditions will be listed here later.";
     public const string CultureTooltip = "Read-only placeholder. Culture is not part of the hold summary yet. Nothing here sends a request.";
+    /// <summary>The calm, read-only walls line (<c>HoldSummaryWalls</c>). <c>GET /hold/summary</c> carries no walls or
+    /// defences, so this is a fixed placeholder: no action, no request.</summary>
+    public const string WallsLine = "Walls: not part of the hold summary yet. Your hold's walls and towers will be listed here later.";
+    public const string WallsTooltip = "Read-only placeholder. Walls are not part of the hold summary yet. Nothing here sends a request.";
 
     /// <summary>The calm, read-only recent-activity line (<c>HoldSummaryRecent</c>). Today's <c>GET /hold/summary</c>
     /// carries no recent events, so the card shows <see cref="RecentPending"/>. If a later summary adds an optional
