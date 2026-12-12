@@ -87,6 +87,7 @@ test("live server: POST /intent is a stub — 401 without a live token, 400 for 
     const trainReply = await intent(guest.token, "POST", JSON.stringify(sent));
     assert.equal(trainReply.status, 501, "the train request shape is accepted, then not implemented");
     assert.equal(trainReply.headers.get("cache-control"), "no-store");
+    assert.ok(trainReply.headers.get("date"), "501 train reply includes Date");
     assert.deepEqual(await trainReply.json(), { ok: false, error: "intent not implemented" });
   }
 

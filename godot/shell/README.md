@@ -455,7 +455,7 @@ and the plain summary (`HomeResearchSummary`: *N of M techs complete.* plus the 
 
 ### Recent activity line (2026-12-10)
 
-A dim, read-only line (`HoldSummaryRecent`) under the walls line shows the hold's most recent ledger entry. Nothing new
+A dim, read-only line (`HoldSummaryRecent`) under the vision line shows the hold's most recent ledger entry. Nothing new
 is read or sent: it uses the same `GET /hold/summary` reply.
 
 - **Today.** The summary (`server/holdsummary.mjs`) has no recent events, so the line reads

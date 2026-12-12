@@ -236,7 +236,11 @@ public partial class HomePanel : ShellPanel
                 : v.RemainingMs > 0 ? $"Researching {ResearchTree.Find(v.ActiveId)?.Name ?? v.ActiveId} · {ShellTheme.Duration(v.RemainingMs)} left"
                 : $"{ResearchTree.Find(v.ActiveId)?.Name ?? v.ActiveId} is ready to claim.";
             _research.Text = $"{v.Completed.Count} of {ResearchTree.Techs.Count} techs complete.\n{active}";
-            if (_researchEmptyBox != null && IsInstanceValid(_researchEmptyBox)) _researchEmptyBox.Visible = false;
+            if (_researchEmptyBox != null && IsInstanceValid(_researchEmptyBox))
+            {
+                try { _researchEmptyBox.Visible = false; }
+                catch (System.Exception ex) { GD.PushWarning($"Could not hide the Home research empty state ({ex.Message})."); }
+            }
         }
         // The plain line hides only while the whole inset is drawn in its place.
         _research.Visible = !insetShown;
