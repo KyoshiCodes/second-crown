@@ -53,6 +53,8 @@ test("live server: POST /intent is a stub — 401 without a live token, 501 with
   const none = await intent();
   assert.equal(none.status, 401, "no token, no intent");
   assert.equal(none.headers.get("www-authenticate"), "Bearer");
+  assert.equal(none.headers.get("cache-control"), "no-store");
+  assert.ok(none.headers.get("date"), "401 reply includes Date");
   assert.equal((await none.json()).ok, false);
   assert.equal((await intent("not-a-real-token")).status, 401, "an unknown token is refused");
 
@@ -72,8 +74,13 @@ test("live server: POST /intent is a stub — 401 without a live token, 501 with
   const stub = await intent(guest.token);
   assert.equal(stub.status, 501, "a signed-in intent is not implemented yet");
   assert.equal(stub.headers.get("cache-control"), "no-store");
+  assert.ok(stub.headers.get("date"), "501 reply includes Date");
   assert.deepEqual(await stub.json(), { ok: false, error: "intent not implemented" });
-  assert.equal((await intent(guest.token, "GET")).status, 405, "only POST is routed");
+  const wrongMethod = await intent(guest.token, "GET");
+  assert.equal(wrongMethod.status, 405, "only POST is routed");
+  assert.equal(wrongMethod.headers.get("allow"), "POST");
+  assert.equal(wrongMethod.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await wrongMethod.json(), { ok: false, error: "method not allowed" });
   assert.equal((await intent()).status, 401);
   assert.deepEqual(snapshot(dir), before, "no save, users.json or any other file changed");
 });

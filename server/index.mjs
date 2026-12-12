@@ -630,7 +630,7 @@ const server = createServer(guardRoute(async (req, res) => {
   // only to check the token (no expiry slide), never reads the body or a save, never loads packages/sim, never calls
   // the save gate and writes nothing. The Godot shell does not call it yet; Build farm stays disabled.
   if (url.pathname === "/intent") {
-    if (req.method !== "POST") return json(res, 405, { ok: false, error: "method not allowed" }, { Allow: "POST" });
+    if (req.method !== "POST") return json(res, 405, { ok: false, error: "method not allowed" }, { Allow: "POST", "Cache-Control": "no-store" });
     const { state } = findToken(readUsers(), bearer(req), Date.now());
     if (state !== "live") {
       return json(res, 401, { ok: false, ...refusal(state) }, { "Cache-Control": "no-store", "WWW-Authenticate": "Bearer" });

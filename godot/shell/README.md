@@ -676,9 +676,9 @@ today's server unchanged.
 
 | Request | Reply |
 | --- | --- |
-| no, unknown or expired `Authorization: Bearer` token | `401` `{ ok: false, error, reason: "unknown" \| "expired" }` |
+| no, unknown or expired `Authorization: Bearer` token | `401` `{ ok: false, error, reason: "unknown" \| "expired" }`, `Cache-Control: no-store` |
 | live login token (any body) | `501` `{ ok: false, error: "intent not implemented" }`, `Cache-Control: no-store` |
-| any method other than `POST` | `405` |
+| any method other than `POST` | `405` `{ ok: false, error: "method not allowed" }`, `Allow: POST`, `Cache-Control: no-store` |
 
 The stub checks the token read-only, never reads the body or a save, never loads `packages/sim`, never touches the save
 gate, and writes nothing. `server/intent.test.mjs` proves no file in the data folder changes.
