@@ -2,6 +2,12 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-12 — A calmer Guild Planned card (desktop shell)
+
+- In the desktop shell, **Guild → Planned** now starts with a small, calm box: a faded officer icon, the title **No guild halls yet** and a line saying the treasury and halls will appear once the server shares them. Nothing in it is clickable. The **Treasury** and **Halls** rows below it are the same as before.
+- Behind the scenes the server has a placeholder for future building from the desktop shell. It does nothing yet and the shell does not use it.
+- **Build farm** is still greyed out. Keep building in the web game.
+
 ## 2026-12-11 — A calmer Hero stats card and a culture line on Your hold (desktop shell)
 
 - In the desktop shell, **Character → Hero stats** now shows a small, calm box: a faded hero icon, the title **No hero stats yet** and a line saying Level, Might, Guard and Renown will appear once the server shares them. Nothing in it is clickable.

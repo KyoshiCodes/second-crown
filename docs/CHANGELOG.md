@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-12 — `POST /intent` stub and Shell Guild Planned empty state
+
+- The server has a **`POST /intent`** route, stubbed for ADR-012 and **not implemented**. Without a live login token (missing, unknown or expired Bearer) it answers `401` with `{ ok: false, error, reason }`. With one it answers `501` with `{ ok: false, error: "intent not implemented" }` and `Cache-Control: no-store`. Other methods get `405`. It reads no save and no body, does not load `packages/sim`, does not touch the save gate and writes nothing, not even a token-expiry slide. Covered by `server/intent.test.mjs`.
+- The Godot shell's **Guild → Planned** card no longer opens straight into two plain **Soon** rows. A calm inset (`GuildPlannedEmptyState`) shows a dimmed officer icon, the wrapped title **No guild halls yet** and the hint *The treasury and guild halls will appear here once the server shares them.* No buttons; nothing new is sent. The Treasury and Halls rows are unchanged, and if the inset cannot be created they show alone, as before.
+- The shell does not call `POST /intent`. **Build farm** stays disabled; ADR-012 stays **Proposed — not implemented** (`SHELL CHECK ok 1410/1410`, `0` server errors). `packages/*` and the save gate are untouched.
+
 ## 2026-12-11 — Shell Hero stats empty state and hold culture line
 
 - The Godot shell's **Character → Hero stats** card no longer opens with a bare preview line over four dashed rows. A calm inset (`CharacterStatsEmptyState`) shows a dimmed account icon, the wrapped title **No hero stats yet** and the hint *Level, Might, Guard and Renown will appear here once the server shares hero stats.* No buttons; nothing new is sent. The four planned rows are unchanged. If the inset cannot be created or drawn, the old plain line (`CharacterStatsNote`) stands in.

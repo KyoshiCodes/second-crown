@@ -565,6 +565,22 @@ The list moves only after a dated server reply (HTTP `Date`), checked against th
 reads keep the list and show **Loading the guild roster from the server…**. The role cards below (**Roster preview**)
 stay fixed and are labelled as previews.
 
+### Guild Planned empty state (2026-12-12)
+
+**Guild → Planned** (`GuildPlanned`) used to open straight into two plain rows marked **Soon**. It now starts with a calm
+inset (`GuildPlannedEmptyState`): a dimmed living officer icon (`GuildPlannedEmptyIcon`), the wrapped title **No guild
+halls yet** (`GuildPlannedEmptyTitle`) and the hint *The treasury and guild halls will appear here once the server shares
+them.* (`GuildPlannedEmptyHint`). Same look as the [Bank empty state](#bank-empty-state-2026-12-11). The Treasury and
+Halls rows (`GuildPlanned_Treasury`, `GuildPlanned_Halls`, from `GuildPanel.PlannedFeatures`) are unchanged.
+
+- **Read-only.** No buttons, no new request. The server has no treasury or hall route, so the inset always shows.
+- **Fallback.** Built in its own `try/catch` (a half-built inset is freed). `FillPlannedEmptyState` shows it only while
+  the box, title and hint are all valid and hides it on any failure; the plain rows then stand alone, exactly as before.
+- **Self-check.** `ShellCheck.Guild` checks the inset (title, hint, `Chip`, no buttons anywhere in the card, rows
+  visible, nothing sent), removes it (`SetPlannedEmptyStateForCheck(null)`) and checks the rows still show, **Check
+  sign-in** works, **Build farm** stays disabled and nothing is sent, then puts it back. The visual pass measures the
+  inset in both styles (9.4:1 Day, 10.4:1 Snowy night; `SHELL CHECK ok 1410/1410`, `0` server errors).
+
 ### Guild roster empty state (2026-12-11)
 
 While the roster has no member rows, a calm inset (`GuildRosterEmptyState`) sits under the roster line and **Load
@@ -653,6 +669,20 @@ today's server unchanged.
 - **Verification:** add `server/*.test.mjs` coverage (`npm run test:server`) and re-run `--shell-check` against local
   Node before updating `MultiplayerReadiness.Items`.
 
+## POST /intent stub (2026-12-12)
+
+**Stubbed, not implemented.** `POST /intent` exists on the server for [ADR-012](../../docs/DECISIONS.md) (still
+*Proposed — not implemented*) but does nothing yet. **The shell does not call it**, and **Build farm** stays disabled.
+
+| Request | Reply |
+| --- | --- |
+| no, unknown or expired `Authorization: Bearer` token | `401` `{ ok: false, error, reason: "unknown" \| "expired" }` |
+| live login token (any body) | `501` `{ ok: false, error: "intent not implemented" }`, `Cache-Control: no-store` |
+| any method other than `POST` | `405` |
+
+The stub checks the token read-only, never reads the body or a save, never loads `packages/sim`, never touches the save
+gate, and writes nothing. `server/intent.test.mjs` proves no file in the data folder changes.
+
 ## Live server endpoints the shell uses
 
 All read-only except the two Research actions and guest creation. No new server code: these are routes
@@ -690,6 +720,7 @@ have no game route of their own yet: their Refresh is a sign-in check through `G
   - Raids: `/api/raids/fetch`, `/api/raids/declare`, `/api/raids/claim`.
   - Research: `/api/research/fetch`, `/api/research/start`, `/api/research/claim`.
 - Web / account / cloud-save routes: `GET /` (web client), `PUT /profile` (motto/crest updates), `GET /save` / `POST /save`, `/join`, `/watch`, and `/auth/discord` (the web client's Discord login; unchanged).
+- `POST /intent`: **stubbed, not implemented** (`401` without a live token, else `501`); see [POST /intent stub](#post-intent-stub-2026-12-12). The shell does not call it.
 - **Not on the server yet:** dedicated read-only routes for skills XP, quests, events, map regions or hero combat stats.
 - **Auth note:** `serveGuildApi` accepts unsigned requests as `account?.id ?? null`, whereas the shell always sends `Authorization: Bearer <token>` on every API call so identity comes strictly from the login token.
 

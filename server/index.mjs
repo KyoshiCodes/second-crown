@@ -625,6 +625,19 @@ const server = createServer(guardRoute(async (req, res) => {
     }
   }
 
+  // ADR-012 (Proposed — not implemented): POST /intent is a stub. A live Bearer token gets 501
+  // { ok: false, error: "intent not implemented" }; a missing, unknown or expired one gets 401. It reads users.json
+  // only to check the token (no expiry slide), never reads the body or a save, never loads packages/sim, never calls
+  // the save gate and writes nothing. The Godot shell does not call it yet; Build farm stays disabled.
+  if (url.pathname === "/intent") {
+    if (req.method !== "POST") return json(res, 405, { ok: false, error: "method not allowed" }, { Allow: "POST" });
+    const { state } = findToken(readUsers(), bearer(req), Date.now());
+    if (state !== "live") {
+      return json(res, 401, { ok: false, ...refusal(state) }, { "Cache-Control": "no-store", "WWW-Authenticate": "Bearer" });
+    }
+    return json(res, 501, { ok: false, error: "intent not implemented" }, { "Cache-Control": "no-store" });
+  }
+
   if (req.method === "GET" && url.pathname.startsWith("/watch/")) {
     const code = url.pathname.slice("/watch/".length).replace(/[^a-z0-9]/gi, "");
     const file = path.join(WATCH, `${code}.json`);

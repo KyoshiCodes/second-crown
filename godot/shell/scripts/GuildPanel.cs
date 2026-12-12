@@ -18,6 +18,9 @@ namespace SecondCrownShell;
 /// While the roster has no member rows, a calm empty-state inset (<c>GuildRosterEmptyState</c>) sits under that line:
 /// a dimmed living recruit icon, a short title (<see cref="EmptyTitle"/>) and a hint (<see cref="EmptyHint"/>). The
 /// inset has no actions and sends nothing; if it cannot be created, the card shows its plain line alone, as before.
+/// The Planned card opens with its own calm inset (<c>GuildPlannedEmptyState</c>): a dimmed living officer icon, a short
+/// title (<see cref="PlannedEmptyTitle"/>) and a hint (<see cref="PlannedEmptyHint"/>) above the Treasury and Halls rows.
+/// It has no actions and sends nothing; if it cannot be created or drawn, the card shows its plain rows alone, as before.
 /// </summary>
 public partial class GuildPanel : ShellPanel
 {
@@ -35,6 +38,17 @@ public partial class GuildPanel : ShellPanel
         new("recruit", RosterRole.Recruit, "Recruit", "New arrivals serving their trial."),
     };
 
+    /// <summary>The planned guild features: name and a short note. Fixed text, not rules.</summary>
+    public static readonly (string Name, string Note)[] PlannedFeatures =
+    {
+        ("Treasury", "Donations paid from your server stores"),
+        ("Halls", "War Hall, Sanctum, Hospice, Bastion"),
+    };
+
+    /// <summary>Empty-state wording for the Planned inset. Wording only: the server has no treasury or hall route.</summary>
+    public const string PlannedEmptyTitle = "No guild halls yet";
+    public const string PlannedEmptyHint = "The treasury and guild halls will appear here once the server shares them.";
+
     public const string RolePreviewNote = "Role previews. Your guild's real members are listed under Guild roster.";
 
     private Button _refresh;
@@ -48,6 +62,9 @@ public partial class GuildPanel : ShellPanel
     // Polished, optional empty state. Null when it could not be created; the plain roster line stands alone.
     private Control _emptyBox;
     private Label _emptyTitle, _emptyHint;
+    // Polished, optional Planned inset. Null when it could not be created; the plain planned rows stand alone.
+    private Control _plannedEmptyBox;
+    private Label _plannedEmptyTitle, _plannedEmptyHint;
 
     /// <summary>Empty-state titles for the roster inset. Wording only.</summary>
     public const string EmptyTitleUnread = "No roster read yet";
@@ -169,13 +186,10 @@ public partial class GuildPanel : ShellPanel
         planned.Name = "GuildPlanned";
         planned.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         page.AddChild(planned);
-        foreach (var (name, note) in new[]
+        BuildPlannedEmptyState(plannedBody);
+        foreach (var (name, note) in PlannedFeatures)
         {
-            ("Treasury", "Donations paid from your server stores"),
-            ("Halls", "War Hall, Sanctum, Hospice, Bastion"),
-        })
-        {
-            var row = new PanelContainer { ThemeTypeVariation = "Row" };
+            var row = new PanelContainer { Name = "GuildPlanned_" + name, ThemeTypeVariation = "Row" };
             var line = ShellTheme.RowBox(10);
             var n = ShellTheme.Text(name, "Subheading");
             n.CustomMinimumSize = new Vector2(150f, 0f);
@@ -229,6 +243,73 @@ public partial class GuildPanel : ShellPanel
             _emptyBox = null;
             _emptyTitle = _emptyHint = null;
         }
+    }
+
+    /// <summary>The calm Planned inset: a dimmed officer icon beside a title and a hint. Optional.</summary>
+    private void BuildPlannedEmptyState(VBoxContainer plannedBody)
+    {
+        PanelContainer box = null;
+        try
+        {
+            box = new PanelContainer { Name = "GuildPlannedEmptyState", ThemeTypeVariation = "Chip", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
+            var row = ShellTheme.RowBox(12);
+            row.MouseFilter = MouseFilterEnum.Ignore;
+            box.AddChild(row);
+            var icon = new RosterIcon(RosterRole.Officer, "planned") { Name = "GuildPlannedEmptyIcon", Mode = () => Shell.App.Mode };
+            icon.Modulate = new Color(1f, 1f, 1f, 0.55f);
+            icon.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            icon.MouseFilter = MouseFilterEnum.Ignore;
+            row.AddChild(icon);
+            var col = ShellTheme.Column(2);
+            col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            col.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            col.MouseFilter = MouseFilterEnum.Ignore;
+            row.AddChild(col);
+            var title = ShellTheme.Text(PlannedEmptyTitle, "FieldLabel", wrap: true);
+            title.Name = "GuildPlannedEmptyTitle";
+            title.MouseFilter = MouseFilterEnum.Ignore;
+            col.AddChild(title);
+            var hint = ShellTheme.Text(PlannedEmptyHint, "Dim", wrap: true);
+            hint.Name = "GuildPlannedEmptyHint";
+            hint.MouseFilter = MouseFilterEnum.Ignore;
+            col.AddChild(hint);
+            plannedBody.AddChild(box);
+            _plannedEmptyBox = box;
+            _plannedEmptyTitle = title;
+            _plannedEmptyHint = hint;
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"Could not show the Guild planned empty state ({ex.Message}).");
+            if (box != null && IsInstanceValid(box)) box.QueueFree();
+            _plannedEmptyBox = null;
+            _plannedEmptyTitle = _plannedEmptyHint = null;
+        }
+    }
+
+    /// <summary>Shows the Planned inset when it is whole, else hides it so the plain rows stand alone. Never throws.</summary>
+    private void FillPlannedEmptyState()
+    {
+        if (_plannedEmptyBox == null || !IsInstanceValid(_plannedEmptyBox)) return;
+        try
+        {
+            _plannedEmptyBox.Visible = _plannedEmptyTitle != null && IsInstanceValid(_plannedEmptyTitle) &&
+                _plannedEmptyHint != null && IsInstanceValid(_plannedEmptyHint);
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"Could not update the Guild planned empty state ({ex.Message}).");
+            if (IsInstanceValid(_plannedEmptyBox)) _plannedEmptyBox.Visible = false;
+        }
+    }
+
+    /// <summary>Self-check hook: drop the Planned inset so the plain rows must stand alone. Returns the old inset.</summary>
+    internal Control SetPlannedEmptyStateForCheck(Control box)
+    {
+        var old = _plannedEmptyBox;
+        if (box == null && old != null && IsInstanceValid(old)) old.Visible = false;
+        _plannedEmptyBox = box;
+        return old;
     }
 
     /// <summary>Fills the empty-state inset. Never throws: a missing or broken inset leaves the plain line alone.</summary>
@@ -353,6 +434,7 @@ public partial class GuildPanel : ShellPanel
             : "";
         _rosterStatus.Visible = _rosterStatus.Text.Length > 0;
         FillEmptyState(r);
+        FillPlannedEmptyState();
         if (_rosterShownAtMs == r.ConfirmedAtMs) return;
         _rosterShownAtMs = r.ConfirmedAtMs;
         foreach (var child in _rosterList.GetChildren()) { _rosterList.RemoveChild(child); child.QueueFree(); }

@@ -1575,6 +1575,32 @@ public partial class ShellCheck : Node
         Expect(GuildPanel.Roster.All(r => shell.FindChild("Roster_" + r.Id, recursive: true, owned: false) is Control c &&
                 c.FindChildren("*", "Button", true, false).Count == 0),
             "roster cards carry no action buttons; only Check sign-in talks to the server");
+        // Planned: a calm empty-state inset (title, hint, no buttons) above the plain Treasury and Halls rows; nothing is sent.
+        var plannedEmpty = shell.FindChild("GuildPlannedEmptyState", recursive: true, owned: false) as PanelContainer;
+        bool PlannedRowsShown() => GuildPanel.PlannedFeatures.All(f =>
+            shell.FindChild("GuildPlanned_" + f.Name, recursive: true, owned: false) is Control { Visible: true });
+        Expect(plannedEmpty is { Visible: true } && plannedEmpty.ThemeTypeVariation == "Chip" &&
+            shell.FindChild("GuildPlannedEmptyTitle", recursive: true, owned: false) is Label { Text: GuildPanel.PlannedEmptyTitle } &&
+            shell.FindChild("GuildPlannedEmptyHint", recursive: true, owned: false) is Label { Text: GuildPanel.PlannedEmptyHint } &&
+            plannedEmpty.FindChildren("*", nameof(Button), recursive: true, owned: false).Count == 0 &&
+            (shell.FindChild("GuildPlanned", recursive: true, owned: false) as Control)?.FindChildren("*", nameof(Button), recursive: true, owned: false).Count == 0 &&
+            PlannedRowsShown() && _app.Api.RequestsStarted == requests,
+            "Guild Planned shows a calm empty-state inset (title, hint, no buttons) above the planned rows and sends nothing");
+        // If the inset cannot be created, the plain planned rows stand alone, as before, and Build farm stays disabled.
+        Node plannedNode = plannedEmpty;
+        while (plannedNode != null && plannedNode is not GuildPanel) plannedNode = plannedNode.GetParent();
+        var plannedPanel = plannedNode as GuildPanel;
+        var plannedInset = plannedPanel?.SetPlannedEmptyStateForCheck(null);
+        plannedPanel?.OnViewChanged();
+        Expect(plannedPanel != null && plannedEmpty is { Visible: false } && PlannedRowsShown() &&
+            shell.FindChild("GuildRefresh", recursive: true, owned: false) is Button { Disabled: false } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
+            _app.Api.RequestsStarted == requests,
+            "when the Guild Planned inset is unavailable, the plain planned rows show as before, Check sign-in works, Build farm stays disabled and nothing is sent");
+        plannedPanel?.SetPlannedEmptyStateForCheck(plannedInset);
+        plannedPanel?.OnViewChanged();
+        Expect(plannedEmpty is { Visible: true } && PlannedRowsShown() && _app.Api.RequestsStarted == requests,
+            "with the Guild Planned inset back, the calm empty state returns");
 
         Click(shell, "GuildRefresh");
         Expect(shell.GuildRefreshing && !shell.Guild.HasView && _app.Api.RequestsStarted == requests + 1 &&
@@ -3144,6 +3170,8 @@ public partial class ShellCheck : Node
                         await Frames();
                         await Shot($"guild_planned_{style}");
                         ExpectReadable(shell, "GuildPlanned", $"Guild planned card ({style})");
+                        if (shell.FindChild("GuildPlannedEmptyState", recursive: true, owned: false) is Control { Visible: true })
+                            ExpectReadable(shell, "GuildPlannedEmptyState", $"Guild planned empty state ({style})", inset: 4f);
                         (up as ScrollContainer)?.Set("scroll_vertical", 0);
                         await Frames();
                     }
