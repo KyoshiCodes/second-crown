@@ -1,5 +1,6 @@
-// ADR-012 stub: POST /intent exists, refuses without a live Bearer token, answers 400 to a malformed body and 501 to the
-// locked build request or the train request, and writes nothing in any case.
+// ADR-012: POST /intent refuses without a live Bearer token and answers 400 to a malformed body. Train and trade are
+// stubs (501, nothing read or written). A farm build is real: 409 "stale" on a wrong baseSavedAt, 400 when the sim
+// refuses the tile, and on success one save write through the save gate with the full GET /hold/summary in the reply.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -9,6 +10,7 @@ import net from "node:net";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
+import { loadSimFromSource } from "./hold.mjs";
 
 /** Every file under dir with its bytes, so a test can prove a request wrote nothing. */
 function snapshot(dir) {
@@ -24,7 +26,8 @@ function snapshot(dir) {
   return out;
 }
 
-test("live server: POST /intent is a stub — 401 without a live token, 400 for a bad body, 501 for a good build or train body, and it writes nothing", async (t) => {
+/** A live server on a free port with its own data folder. Returns { dir, base }. */
+async function startServer(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sc-intent-"));
   const probe = net.createServer();
   await new Promise((resolve) => probe.listen(0, "127.0.0.1", resolve));
@@ -43,14 +46,23 @@ test("live server: POST /intent is a stub — 401 without a live token, 400 for 
     child.stdout.once("data", () => { clearTimeout(timeout); resolve(); });
     child.once("exit", (code) => { clearTimeout(timeout); reject(new Error("Server exited: " + code)); });
   });
-  const base = "http://127.0.0.1:" + port;
-  const body = JSON.stringify({ action: "build", args: { typeId: "farm", x: 3, y: 4 }, baseSavedAt: 1 });
-  const NO_BODY = Symbol("no body");
-  const intent = (token, method = "POST", sent = body) => fetch(base + "/intent", {
+  return { dir, base: "http://127.0.0.1:" + port };
+}
+
+const NO_BODY = Symbol("no body");
+function intentClient(base) {
+  return (token, method = "POST", sent) => fetch(base + "/intent", {
     method,
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    ...(method === "POST" && sent !== NO_BODY ? { body: sent } : {}),
+    ...(method === "POST" && sent !== NO_BODY && sent !== undefined ? { body: sent } : {}),
   });
+}
+
+test("live server: POST /intent — 401 without a live token, 400 for a bad body, 501 for train or trade, 409 for a stale build, and none of it writes", async (t) => {
+  const { dir, base } = await startServer(t);
+  const post = intentClient(base);
+  const body = JSON.stringify({ action: "build", args: { typeId: "farm", x: 3, y: 4 }, baseSavedAt: 1 });
+  const intent = (token, method = "POST", sent = body) => post(token, method, sent);
 
   const none = await intent();
   assert.equal(none.status, 401, "no token, no intent");
@@ -61,6 +73,10 @@ test("live server: POST /intent is a stub — 401 without a live token, 400 for 
   assert.equal((await intent("not-a-real-token")).status, 401, "an unknown token is refused");
 
   const guest = await (await fetch(base + "/guest?name=Intender", { method: "POST" })).json();
+  const noSave = await intent(guest.token);
+  assert.equal(noSave.status, 409, "a build with no saved hold has no current savedAt, so it is stale");
+  assert.deepEqual(await noSave.json(), { ok: false, error: "stale" });
+  assert.equal(fs.existsSync(path.join(dir, "saves", `${guest.id}.json`)), false, "a refused build makes no save");
   const put = await fetch(base + "/save", {
     method: "PUT",
     headers: { Authorization: `Bearer ${guest.token}`, "Content-Type": "application/json" },
@@ -73,15 +89,23 @@ test("live server: POST /intent is a stub — 401 without a live token, 400 for 
   assert.equal(put.status, 200, "a save exists, so the stub has something it must leave alone");
 
   const before = snapshot(dir);
-  const stub = await intent(guest.token);
-  assert.equal(stub.status, 501, "a signed-in intent is not implemented yet");
-  assert.equal(stub.headers.get("cache-control"), "no-store");
-  assert.ok(stub.headers.get("date"), "501 reply includes Date");
-  assert.deepEqual(await stub.json(), { ok: false, error: "intent not implemented" });
+  const stale = await intent(guest.token);
+  assert.equal(stale.status, 409, "a build whose baseSavedAt is not the save's savedAt is stale");
+  assert.equal(stale.headers.get("cache-control"), "no-store");
+  assert.ok(stale.headers.get("date"), "409 reply includes Date");
+  assert.deepEqual(await stale.json(), { ok: false, error: "stale" });
   const good = { action: "build", args: { typeId: "farm", x: 0, y: 12 }, baseSavedAt: 1765500000000 };
   const goodReply = await intent(guest.token, "POST", JSON.stringify(good));
-  assert.equal(goodReply.status, 501, "the locked request shape is accepted, then not implemented");
-  assert.deepEqual(await goodReply.json(), { ok: false, error: "intent not implemented" });
+  assert.equal(goodReply.status, 409, "the locked request shape is accepted, then refused as stale");
+  assert.deepEqual(await goodReply.json(), { ok: false, error: "stale" });
+  const trade = { action: "trade", args: { give: "food", get: "gold", amount: 20 }, baseSavedAt: 1765500000000 };
+  for (const sent of [trade, { ...trade, baseSavedAt: 0 }, { ...trade, args: { give: "gold", get: "stone", amount: 1 } }]) {
+    const tradeReply = await intent(guest.token, "POST", JSON.stringify(sent));
+    assert.equal(tradeReply.status, 501, "the trade request shape is accepted, then not implemented");
+    assert.equal(tradeReply.headers.get("cache-control"), "no-store");
+    assert.ok(tradeReply.headers.get("date"), "501 trade reply includes Date");
+    assert.deepEqual(await tradeReply.json(), { ok: false, error: "intent not implemented" });
+  }
   const train = { action: "train", args: { typeId: "militia" }, baseSavedAt: 1765500000000 };
   for (const sent of [train, { ...train, baseSavedAt: 0 }]) {
     const trainReply = await intent(guest.token, "POST", JSON.stringify(sent));
@@ -119,6 +143,29 @@ test("live server: POST /intent is a stub — 401 without a live token, 400 for 
     ["train baseSavedAt negative", JSON.stringify({ ...train, baseSavedAt: -1 })],
     ["train baseSavedAt fractional", JSON.stringify({ ...train, baseSavedAt: 2.5 })],
     ["train action capitalised", JSON.stringify({ ...train, action: "Train" })],
+    ["trade with no args", JSON.stringify({ action: "trade", baseSavedAt: 1 })],
+    ["trade with no baseSavedAt", JSON.stringify({ action: "trade", args: trade.args })],
+    ["trade args not an object", JSON.stringify({ ...trade, args: "food" })],
+    ["trade args an array", JSON.stringify({ ...trade, args: ["food", "gold", 20] })],
+    ["trade args empty", JSON.stringify({ ...trade, args: {} })],
+    ["trade give missing", JSON.stringify({ ...trade, args: { get: "gold", amount: 20 } })],
+    ["trade get missing", JSON.stringify({ ...trade, args: { give: "food", amount: 20 } })],
+    ["trade amount missing", JSON.stringify({ ...trade, args: { give: "food", get: "gold" } })],
+    ["trade unknown give", JSON.stringify({ ...trade, args: { ...trade.args, give: "mana" } })],
+    ["trade unknown get", JSON.stringify({ ...trade, args: { ...trade.args, get: "diamonds" } })],
+    ["trade give equals get", JSON.stringify({ ...trade, args: { ...trade.args, get: "food" } })],
+    ["trade give not a string", JSON.stringify({ ...trade, args: { ...trade.args, give: 1 } })],
+    ["trade amount zero", JSON.stringify({ ...trade, args: { ...trade.args, amount: 0 } })],
+    ["trade amount negative", JSON.stringify({ ...trade, args: { ...trade.args, amount: -20 } })],
+    ["trade amount fractional", JSON.stringify({ ...trade, args: { ...trade.args, amount: 2.5 } })],
+    ["trade amount a string", JSON.stringify({ ...trade, args: { ...trade.args, amount: "20" } })],
+    ["trade an extra args key", JSON.stringify({ ...trade, args: { ...trade.args, offerId: "food_gold" } })],
+    ["trade an extra top-level key", JSON.stringify({ ...trade, state: {} })],
+    ["trade baseSavedAt a string", JSON.stringify({ ...trade, baseSavedAt: "1" })],
+    ["trade baseSavedAt negative", JSON.stringify({ ...trade, baseSavedAt: -1 })],
+    ["trade with build args", JSON.stringify({ ...good, action: "trade" })],
+    ["build with trade args", JSON.stringify({ ...trade, action: "build" })],
+    ["trade action capitalised", JSON.stringify({ ...trade, action: "Trade" })],
     ["an extra top-level key", JSON.stringify({ ...good, state: {} })],
     ["args not an object", JSON.stringify({ ...good, args: "farm" })],
     ["args an array", JSON.stringify({ ...good, args: ["farm", 1, 2] })],
@@ -150,4 +197,97 @@ test("live server: POST /intent is a stub — 401 without a live token, 400 for 
   assert.deepEqual(await wrongMethod.json(), { ok: false, error: "method not allowed" });
   assert.equal((await intent()).status, 401);
   assert.deepEqual(snapshot(dir), before, "no save, users.json or any other file changed");
+});
+
+test("live server: POST /intent builds a farm through packages/sim and the save gate, and refuses stale or invalid builds without writing", async (t) => {
+  const sim = await loadSimFromSource();
+  const { dir, base } = await startServer(t);
+  const post = intentClient(base);
+  const guest = await (await fetch(base + "/guest?name=Farmer", { method: "POST" })).json();
+  const auth = { Authorization: `Bearer ${guest.token}` };
+  const saveFile = path.join(dir, "saves", `${guest.id}.json`);
+
+  // A real new game, as the web game makes it, plus one finished cottage so a farm has a free work plot.
+  const state = sim.createGameState({ seed: 11, now: Date.now(), withStarterBuildings: true });
+  state.buildings.push({ id: "b_test_cottage", typeId: "cottage", realmId: "player", x: 5, y: 5, level: 1, completesAtTick: null });
+  state.resources.wood = "100";
+  let tile = null;
+  for (let y = 0; y < 64 && !tile; y++) for (let x = 0; x < 64 && !tile; x++) if (sim.canPlaceType(state, "farm", x, y)) tile = { x, y };
+  assert.ok(tile, "the test hold has a free farm tile");
+  const put = await fetch(base + "/save", { method: "PUT", headers: { ...auth, "Content-Type": "application/json" }, body: sim.serializeState(state) });
+  assert.equal(put.status, 200, "the web game's save is accepted");
+
+  const summary = async () => (await (await fetch(base + "/hold/summary", { headers: auth })).json()).hold;
+  const first = await summary();
+  const farmsIn = (hold) => hold.buildings.types.find((b) => b.type === "farm")?.count ?? 0;
+  const build = (args, baseSavedAt) => post(guest.token, "POST", JSON.stringify({ action: "build", args: { typeId: "farm", ...args }, baseSavedAt }));
+
+  // Stale: any baseSavedAt other than the summary's savedAt. Nothing is written.
+  let before = snapshot(dir);
+  for (const baseSavedAt of [first.savedAt - 1, first.savedAt + 1, 0]) {
+    const r = await build(tile, baseSavedAt);
+    assert.equal(r.status, 409, `baseSavedAt ${baseSavedAt} is stale`);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    assert.ok(r.headers.get("date"), "409 reply includes Date");
+    assert.deepEqual(await r.json(), { ok: false, error: "stale" });
+  }
+  assert.deepEqual(snapshot(dir), before, "a stale build writes nothing");
+
+  // Invalid: a tile the sim refuses (taken by the cottage, or outside the hold). Nothing is written.
+  for (const bad of [{ x: 5, y: 5 }, { x: 9999, y: 9999 }]) {
+    const r = await build(bad, first.savedAt);
+    assert.equal(r.status, 400, `tile ${bad.x},${bad.y} is refused by the sim`);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await r.json(), { ok: false, error: "bad request" });
+  }
+  assert.deepEqual(snapshot(dir), before, "an invalid build writes nothing");
+
+  // Success: one farm, paid for by the sim, recorded in the input log, saved, and summarised in the reply.
+  const ok = await build(tile, first.savedAt);
+  assert.equal(ok.status, 200, "a current, valid farm build is performed");
+  assert.equal(ok.headers.get("cache-control"), "no-store");
+  assert.ok(ok.headers.get("date"), "200 reply includes Date");
+  const reply = await ok.json();
+  assert.deepEqual(Object.keys(reply).sort(), ["hold", "ok", "savedAt"], "the locked success shape");
+  assert.equal(reply.ok, true);
+  assert.ok(Number.isSafeInteger(reply.savedAt) && reply.savedAt > first.savedAt, "savedAt moves on");
+  assert.equal(reply.hold.savedAt, reply.savedAt);
+  assert.equal(farmsIn(reply.hold), farmsIn(first) + 1, "one more farm");
+  assert.equal(reply.hold.buildings.building, first.buildings.building + 1, "the new farm is under construction");
+  assert.ok(Number(reply.hold.resources.wood) < Number(first.resources.wood), "the sim took the cost");
+  assert.deepEqual(reply.hold, await summary(), "the reply's hold is exactly what GET /hold/summary now says");
+  const saved = JSON.parse(fs.readFileSync(saveFile, "utf8"));
+  const last = saved.inputLog.at(-1);
+  assert.equal(last.type, "build", "the build is a recorded input");
+  assert.deepEqual([last.payload.typeId, last.payload.x, last.payload.y], ["farm", tile.x, tile.y]);
+  assert.equal(last.tick, saved.meta.tick, "applied at the saved tick");
+  assert.equal(saved.meta.tick, state.meta.tick, "no offline settle: the tick does not move");
+  assert.ok(saved.buildings.some((b) => b.typeId === "farm" && b.x === tile.x && b.y === tile.y));
+
+  // The old base is now stale, the same tile is now taken, and neither writes.
+  before = snapshot(dir);
+  const again = await build(tile, first.savedAt);
+  assert.equal(again.status, 409, "the base the build used is stale once it lands");
+  assert.deepEqual(await again.json(), { ok: false, error: "stale" });
+  const taken = await build(tile, reply.savedAt);
+  assert.equal(taken.status, 400, "the tile is taken now");
+  assert.deepEqual(await taken.json(), { ok: false, error: "bad request" });
+  assert.deepEqual(snapshot(dir), before, "refusals after a build write nothing");
+
+  // The web game's next upload from the pre-build copy meets the newer-hold conflict, as before.
+  const oldTab = await fetch(base + "/save", { method: "PUT", headers: { ...auth, "Content-Type": "application/json" }, body: sim.serializeState(state) });
+  assert.equal(oldTab.status, 409, "a tab holding the pre-build save cannot overwrite the build");
+  assert.equal((await oldTab.json()).conflict, true);
+
+  // Train and trade stay stubs on a hold with a save: 501 and nothing written.
+  before = snapshot(dir);
+  for (const sent of [
+    { action: "train", args: { typeId: "militia" }, baseSavedAt: reply.savedAt },
+    { action: "trade", args: { give: "food", get: "gold", amount: 20 }, baseSavedAt: reply.savedAt },
+  ]) {
+    const r = await post(guest.token, "POST", JSON.stringify(sent));
+    assert.equal(r.status, 501, `${sent.action} is not implemented`);
+    assert.deepEqual(await r.json(), { ok: false, error: "intent not implemented" });
+  }
+  assert.deepEqual(snapshot(dir), before, "train and trade write nothing");
 });

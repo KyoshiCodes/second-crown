@@ -60,6 +60,9 @@ public sealed class ShellApi : IDisposable
     public string BaseUrl { get; private set; }
     public string Token { get; set; } = "";
     internal int RequestsStarted { get; private set; }
+    /// <summary>Requests started to <c>POST /intent</c> (ADR-012). The shell has no method that sends one, so this
+    /// stays 0; <c>ShellCheck</c> proves it after every forced <b>Build farm</b> press.</summary>
+    internal int IntentRequestsStarted { get; private set; }
 
     public ShellApi(string baseUrl)
     {
@@ -168,6 +171,7 @@ public sealed class ShellApi : IDisposable
             if (body != null) msg.Content = new StringContent(body, Encoding.UTF8, "application/json");
             if (!string.IsNullOrEmpty(token)) msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             RequestsStarted++;
+            if (route == "/intent") IntentRequestsStarted++;
             using var res = await _http.SendAsync(msg).ConfigureAwait(false);
             status = (int)res.StatusCode;
             if (res.Headers.Date is DateTimeOffset when) date = when.ToUnixTimeMilliseconds();

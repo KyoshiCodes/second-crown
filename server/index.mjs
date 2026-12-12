@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { createLedgerHandler } from "./ledger.mjs";
 import { gateSave, SaveGateError, MAX_SAVE_BYTES } from "./savegate.mjs";
 import { createRealmClocks } from "./realmclock.mjs";
-import { HoldError } from "./hold.mjs";
+import { HoldError, loadSimFromSource, STORES } from "./hold.mjs";
 import { createJoinableHolds } from "./join.mjs";
 import { createHoldStore } from "./keep.mjs";
 import { createAddressCap, MAX_GUESTS_PER_ADDRESS, MAX_NEW_HOLDS_PER_ADDRESS, GUEST_CAP } from "./cap.mjs";
@@ -155,7 +155,28 @@ function isTrainIntentBody(b) {
     b.args.typeId === "militia" &&
     Number.isSafeInteger(b.baseSavedAt) && b.baseSavedAt >= 0;
 }
-const isIntentBody = (b) => isBuildIntentBody(b) || isTrainIntentBody(b);
+/**
+ * The third shape the ADR-012 stub accepts, checked for shape only (no save, no sim, no rules):
+ * exactly { action: "trade", args: { give, get, amount }, baseSavedAt } with give and get two different store ids
+ * (hold.mjs STORES: food, wood, stone, gold), amount a whole number ≥ 1 and baseSavedAt a whole number ≥ 0.
+ * Which trades exist and what they pay is the sim's job (its market offers); none of it is checked here.
+ */
+const isStoreId = (v) => typeof v === "string" && STORES.includes(v);
+function isTradeIntentBody(b) {
+  return hasExactKeys(b, ["action", "args", "baseSavedAt"]) &&
+    b.action === "trade" &&
+    hasExactKeys(b.args, ["give", "get", "amount"]) &&
+    isStoreId(b.args.give) && isStoreId(b.args.get) && b.args.give !== b.args.get &&
+    Number.isSafeInteger(b.args.amount) && b.args.amount >= 1 &&
+    Number.isSafeInteger(b.baseSavedAt) && b.baseSavedAt >= 0;
+}
+const isIntentBody = (b) => isBuildIntentBody(b) || isTrainIntentBody(b) || isTradeIntentBody(b);
+/** packages/sim for POST /intent build, loaded once on the first well-formed build (hold.mjs loadSimFromSource). */
+let intentSim = null;
+function simForIntent() {
+  intentSim ??= loadSimFromSource().catch((e) => { intentSim = null; throw e; });
+  return intentSim;
+}
 
 function readBody(req, limit = MAX_SAVE_BYTES, destroyOnOverflow = true) {
   return new Promise((resolve, reject) => {
@@ -177,6 +198,22 @@ function readBody(req, limit = MAX_SAVE_BYTES, destroyOnOverflow = true) {
 }
 function mirrorWatch(u, body) {
   if (u.watchCode) fs.writeFileSync(path.join(WATCH, `${u.watchCode}.json`), body);
+}
+/**
+ * The one way an accepted solo save is written: the save file, the board stats, the accepted time (saveAt, which
+ * GET /hold/summary reports as savedAt) and the watch mirror. PUT /save and POST /intent both call it after gateSave.
+ */
+function storeSave(users, id, rec, file, body, now) {
+  fs.writeFileSync(file, body);
+  rec.stats = statsFromSave(body);
+  rec.saveAt = now;
+  users[id] = rec;
+  writeUsers(users);
+  mirrorWatch(rec, body);
+}
+/** The accepted time of a solo save, as GET /hold/summary reports it (whole ms). */
+function savedAtOf(rec, file) {
+  return Math.floor(Number.isFinite(rec.saveAt) ? rec.saveAt : fs.statSync(file).mtimeMs);
 }
 function statsFromSave(raw) {
   try {
@@ -660,13 +697,17 @@ const server = createServer(guardRoute(async (req, res) => {
     }
   }
 
-  // ADR-012 (Proposed — not implemented): POST /intent is a stub. A missing, unknown or expired Bearer token gets 401
-  // (the body is not read). With a live token the body must be one of the two accepted shapes (isIntentBody:
-  // the locked build request, or { action: "train", args: { typeId: "militia" }, baseSavedAt }):
-  // anything else — empty, not JSON, over 1 KiB, extra or missing keys, wrong types — gets 400
-  // { ok: false, error: "bad request" }; a well-formed body still gets 501 { ok: false, error: "intent not implemented" }.
-  // It reads users.json only to check the token (no expiry slide), never reads a save, never loads packages/sim,
-  // never calls the save gate and writes nothing. The Godot shell does not call it yet; Build farm stays disabled.
+  // ADR-012 first step, built on the owner's instruction of 2026-12-12: POST /intent. A missing, unknown or expired Bearer token gets 401 (the
+  // body is not read). With a live token the body must be one of three shapes (isIntentBody): the locked build request,
+  // { action: "train", args: { typeId: "militia" }, baseSavedAt } or { action: "trade", args: { give, get, amount },
+  // baseSavedAt }. Anything else — empty, not JSON, over 1 KiB, extra or missing keys, wrong types — gets 400
+  // { ok: false, error: "bad request" }. Train and trade are still stubs: 501 { ok: false, error: "intent not
+  // implemented" }, with no save read, no sim and no write.
+  // Build (farm) is real: load the account's solo save; 409 { ok: false, error: "stale" } when there is none or
+  // baseSavedAt is not its savedAt; run the sim's own tryBuild at the saved tick (no offline settle), 400 "bad request"
+  // when the sim refuses (tile, plot or cost); then the save gate (gateSave, same as PUT /save) and storeSave.
+  // Success: 200 { ok: true, savedAt, hold: <GET /hold/summary shape> }. Every refusal or error writes nothing.
+  // The Godot shell does not call it yet; Build farm stays disabled.
   if (url.pathname === "/intent") {
     const noStore = { "Cache-Control": "no-store" };
     if (req.method !== "POST") return json(res, 405, { ok: false, error: "method not allowed" }, { Allow: "POST", ...noStore });
@@ -684,7 +725,40 @@ const server = createServer(guardRoute(async (req, res) => {
       return json(res, 400, { ok: false, error: "bad request" }, { ...noStore, ...close });
     }
     if (!isIntentBody(body)) return json(res, 400, { ok: false, error: "bad request" }, noStore);
-    return json(res, 501, { ok: false, error: "intent not implemented" }, noStore);
+    if (!isBuildIntentBody(body)) return json(res, 501, { ok: false, error: "intent not implemented" }, noStore);
+
+    let sim;
+    try { sim = await simForIntent(); } catch {
+      return json(res, 503, { ok: false, error: "intent unavailable" }, noStore);
+    }
+    // From here to the write nothing awaits, so no PUT /save can land between the stale check and the write.
+    const users = readUsers();
+    const { user, state: tokenState } = findToken(users, bearer(req), Date.now());
+    if (tokenState !== "live") return json(res, 401, { ok: false, ...refusal(tokenState) }, { ...noStore, "WWW-Authenticate": "Bearer" });
+    const rec = users[user.id] || user;
+    const file = path.join(SAVES, `${user.id}.json`);
+    if (!fs.existsSync(file)) return json(res, 409, { ok: false, error: "stale" }, noStore);
+    if (body.baseSavedAt !== savedAtOf(rec, file)) return json(res, 409, { ok: false, error: "stale" }, noStore);
+    const prevRaw = fs.readFileSync(file, "utf8");
+    // Always later than the base, so a second intent on the same base is stale even within one millisecond.
+    const now = Math.max(Date.now(), body.baseSavedAt + 1);
+    let next;
+    try {
+      const prev = JSON.parse(prevRaw);
+      const state = sim.deserializeState(prevRaw);
+      // The sim decides: inside the hold, open tile, free work plot, enough wood. It records the input-log entry.
+      if (!sim.tryBuild(state, { typeId: body.args.typeId, x: body.args.x, y: body.args.y })) {
+        return json(res, 400, { ok: false, error: "bad request" }, noStore);
+      }
+      next = sim.serializeState(state);
+      gateSave(next, prev, now - savedAtOf(rec, file), false, SHARED_SAVES.has(user.id));
+    } catch (e) {
+      // A gate conflict (a shared save, a newer hold) is stale; any other gate refusal or an unreadable save is 400.
+      const stale = e instanceof SaveGateError && e.conflict;
+      return json(res, stale ? 409 : 400, { ok: false, error: stale ? "stale" : "bad request" }, noStore);
+    }
+    storeSave(users, user.id, rec, file, next, now);
+    return json(res, 200, { ok: true, savedAt: Math.floor(now), hold: holdSummaryFromSave(next, now) }, noStore);
   }
 
   if (req.method === "GET" && url.pathname.startsWith("/watch/")) {
@@ -725,12 +799,7 @@ const server = createServer(guardRoute(async (req, res) => {
         if (e instanceof SaveGateError) return json(res, e.status, { error: e.message });
         return json(res, 400, { error: "bad save" });
       }
-      fs.writeFileSync(file, body);
-      rec.stats = statsFromSave(body);
-      rec.saveAt = now;
-      users[u.id] = rec;
-      writeUsers(users);
-      mirrorWatch(rec, body);
+      storeSave(users, u.id, rec, file, body, now);
       return json(res, 200, { ok: true });
     }
     return json(res, 405, { error: "Saves are replaced whole with PUT." });

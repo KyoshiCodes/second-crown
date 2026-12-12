@@ -576,6 +576,11 @@ public partial class ShellCheck : Node
             buildFarm.IsVisibleInTree() && _app.Api.RequestsStarted == beforeFarm && !shell.Busy &&
             headline.Text == HoldSummaryView.NotChecked,
             "Build farm sits on the Your hold card, disabled with a 'build in the web game' tooltip, and a press sends no request");
+        // ShellApi's only intent member is the counter itself (and its accessors): no method sends POST /intent.
+        Expect(_app.Api.IntentRequestsStarted == 0 && typeof(ShellApi).GetMethods(System.Reflection.BindingFlags.Public |
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static)
+                .All(m => !m.Name.Contains("Intent", StringComparison.OrdinalIgnoreCase) || m.Name.EndsWith("_IntentRequestsStarted")),
+            "the server's POST /intent now builds a farm, but the shell has no intent call and has sent no POST /intent");
 
         long storesAt = shell.View.ConfirmedAtMs;
         int requests = _app.Api.RequestsStarted;
@@ -882,7 +887,8 @@ public partial class ShellCheck : Node
         int beforeEmptyFarm = _app.Api.RequestsStarted;
         (shell.FindChild("HoldBuildFarm", recursive: true, owned: false) as Button)?.EmitSignal(Button.SignalName.Pressed);
         await Frames();
-        Expect(_app.Api.RequestsStarted == beforeEmptyFarm && !shell.Busy, "a forced Build farm press on the empty hold still sends nothing");
+        Expect(_app.Api.RequestsStarted == beforeEmptyFarm && _app.Api.IntentRequestsStarted == 0 && !shell.Busy,
+            "a forced Build farm press on the empty hold still sends nothing, and no POST /intent");
         Click(shell, "HoldSummaryRefresh");
         await WaitForIdle(shell);
         Expect(headline.Text == "Shellcheck Hold · Prestige 1" && L("HoldSummaryBuildingsEmpty") is { Visible: false } &&

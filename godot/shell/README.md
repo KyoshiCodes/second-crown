@@ -488,7 +488,8 @@ The card is laid out so stores and buildings scan at a glance. Nothing new is re
   The desktop client reads stores and buildings only for now.* It has no button, sends nothing, and uses
   `MouseFilter.Pass` so hovering shows its read-only placeholder tooltip.
 - **Build farm** stays greyed out with the same tooltip. Write actions wait on
-  [ADR-012](../../docs/DECISIONS.md) (server intent endpoint, *Proposed — not implemented*).
+  [ADR-012](../../docs/DECISIONS.md) (server intent endpoint; the server side of the farm build exists since
+  2026-12-12, the shell does not call it yet).
 - **Fallbacks.** Each new part is created in its own `try/catch` and updated behind `IsInstanceValid`. If the Stores
   or Buildings section cannot be created, the old one-line `HoldSummaryResources` / `HoldSummaryBuildings` text shows
   in its place. If the army line cannot be created, the card simply goes without it. Chips are rebuilt only when the
@@ -523,7 +524,8 @@ The first shell hold-loop slice. Browser client work is frozen, so new hold work
   future tile-picker UI, so **Build farm** stays disabled until that UI exists (and the route is approved and built).
   `baseSavedAt` is always `hold.savedAt` from the last successful `GET /hold/summary`. A success reply is
   `{ ok: true, savedAt, hold: { …full summary… } }` (the shell will replace its card with no second read); a refusal is
-  `{ ok: false, error }` with no `hold`, and writes nothing. No endpoint exists and the shell sends no intent today.
+  `{ ok: false, error }` with no `hold`, and writes nothing. Since 2026-12-12 the server builds the farm
+  ([POST /intent](#post-intent-2026-12-12)); the shell still sends no intent.
 - **Self-check.** `ShellCheck.HoldSummary` checks that **Build farm** is visible when signed in, disabled, has the
   tooltip, and sends no request when pressed (before and after the hold loads). It also checks that the sign-in
   screen has no **Build farm**. The existing load checks still run: no save → **No saved hold yet**, then a
@@ -720,30 +722,49 @@ today's server unchanged.
 - **Verification:** add `server/*.test.mjs` coverage (`npm run test:server`) and re-run `--shell-check` against local
   Node before updating `MultiplayerReadiness.Items`.
 
-## POST /intent stub (2026-12-12)
+## POST /intent (2026-12-12)
 
-**Stubbed, not implemented.** `POST /intent` exists on the server for [ADR-012](../../docs/DECISIONS.md) (still
-*Proposed — not implemented*) but does nothing yet. **The shell does not call it**, and **Build farm** stays disabled.
+**The server builds a farm; the shell does not call it yet.** `POST /intent` is [ADR-012](../../docs/DECISIONS.md)'s
+route, built on the owner's instruction of 2026-12-12 (the ADR status and the INVARIANTS §17 amendment are still for the owner to record). **The shell does not call it**,
+and **Build farm** stays disabled until a tile picker exists (the shell never invents coordinates).
 
 | Request | Reply |
 | --- | --- |
-| no, unknown or expired `Authorization: Bearer` token (body not read) | `401` `{ ok: false, error, reason: "unknown" \| "expired" }`, `Cache-Control: no-store` |
-| live token, body missing, not JSON, over 1 KiB, or neither accepted shape | `400` `{ ok: false, error: "bad request" }`, `Cache-Control: no-store` |
-| live token, well-formed body (below) | `501` `{ ok: false, error: "intent not implemented" }`, `Cache-Control: no-store` |
-| any method other than `POST` | `405` `{ ok: false, error: "method not allowed" }`, `Allow: POST`, `Cache-Control: no-store` |
+| no, unknown or expired `Authorization: Bearer` token (body not read) | `401` `{ ok: false, error, reason: "unknown" \| "expired" }` |
+| live token, body missing, not JSON, over 1 KiB, or none of the three shapes below | `400` `{ ok: false, error: "bad request" }` |
+| well-formed **train** or **trade** body | `501` `{ ok: false, error: "intent not implemented" }` (no save read, no sim, no write) |
+| well-formed **build** body, no saved hold, or `baseSavedAt` ≠ the save's current `savedAt` | `409` `{ ok: false, error: "stale" }` |
+| well-formed, current **build** body the sim refuses (tile taken, outside the hold, no free work plot, not enough wood) | `400` `{ ok: false, error: "bad request" }` |
+| well-formed, current **build** body the sim accepts | `200` `{ ok: true, savedAt, hold: { …full GET /hold/summary… } }` |
+| the server cannot load `packages/sim` | `503` `{ ok: false, error: "intent unavailable" }` |
+| any method other than `POST` | `405` `{ ok: false, error: "method not allowed" }`, `Allow: POST` |
 
-**Well-formed** (2026-12-12) means exactly one of these two shapes, no extra or missing keys: the ADR-012 locked build
-request, or (stub only, not yet locked in ADR-012) a train request:
+Every reply carries `Cache-Control: no-store` and `Date`. Every refusal or error writes nothing.
+
+**Well-formed** means exactly one of these shapes, no extra or missing keys:
 
 ```json
 { "action": "build", "args": { "typeId": "farm", "x": 3, "y": 4 }, "baseSavedAt": 1765500000000 }
 { "action": "train", "args": { "typeId": "militia" }, "baseSavedAt": 1765500000000 }
+{ "action": "trade", "args": { "give": "food", "get": "gold", "amount": 20 }, "baseSavedAt": 1765500000000 }
 ```
 
-`x`, `y` and `baseSavedAt` are whole numbers ≥ 0; train takes only `typeId: "militia"` (no `count`). This is a shape
-check only: the stub does not know whether the tile is free, the hold can pay, or the save is current. It checks the token read-only, never reads a save, never loads
-`packages/sim`, never touches the save gate, and writes nothing in any case. `server/intent.test.mjs` covers `401`,
-`400` (39 malformed bodies, build and train), `501` (build and train) and `405`, and proves no file in the data folder changes.
+`x`, `y` and `baseSavedAt` are whole numbers ≥ 0. Train takes only `typeId: "militia"` (no `count`). Trade takes two
+different stores out of `food`, `wood`, `stone`, `gold` and an `amount` that is a whole number ≥ 1. Train and trade are
+shape checks only and not locked in ADR-012.
+
+**How a build runs.** The server loads the account's solo save and compares `baseSavedAt` with its `savedAt` (the
+value `GET /hold/summary` returns). It runs `packages/sim`'s own `tryBuild` at the save's tick (no offline catch-up;
+the web game settles idle time on its next load as before). The sim checks the tile and takes the wood, and it records
+the build in the input log. The new save then passes the same `savegate.mjs` check as `PUT /save` and is written the
+same way (save file, board stats, `savedAt`, watch mirror). No rule is copied into `server/`. A web-game tab still
+holding the older save meets the usual *Cloud has a newer hold* conflict on its next upload.
+
+**Tests.** `server/intent.test.mjs` covers `401`, `405`, 62 malformed bodies (`400`), train and trade (`501`), a
+stale or missing base (`409`), invalid tiles (`400`), and a successful farm build whose `hold` matches a fresh
+`GET /hold/summary`. It proves that no refusal changes any file. The shell self-check proves that **Build farm** is
+disabled and that the shell has sent no `POST /intent` (`ShellApi.IntentRequestsStarted == 0`, and no `ShellApi`
+method sends one).
 
 ## Live server endpoints the shell uses
 
@@ -782,7 +803,7 @@ have no game route of their own yet: their Refresh is a sign-in check through `G
   - Raids: `/api/raids/fetch`, `/api/raids/declare`, `/api/raids/claim`.
   - Research: `/api/research/fetch`, `/api/research/start`, `/api/research/claim`.
 - Web / account / cloud-save routes: `GET /` (web client), `PUT /profile` (motto/crest updates), `GET /save` / `POST /save`, `/join`, `/watch`, and `/auth/discord` (the web client's Discord login; unchanged).
-- `POST /intent`: **stubbed, not implemented** (`401` without a live token, `400` for a malformed body, `501` for a well-formed build or train body); see [POST /intent stub](#post-intent-stub-2026-12-12). The shell does not call it.
+- `POST /intent`: **builds a farm** for a well-formed, current build body (`200` with the full hold summary; `409` stale, `400` bad or refused); train and trade are `501` stubs; see [POST /intent](#post-intent-2026-12-12). The shell does not call it.
 - **Not on the server yet:** dedicated read-only routes for skills XP, quests, events, map regions or hero combat stats.
 - **Auth note:** `serveGuildApi` accepts unsigned requests as `account?.id ?? null`, whereas the shell always sends `Authorization: Bearer <token>` on every API call so identity comes strictly from the login token.
 

@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-12 — The server can build a farm for you (not in the shell yet)
+
+- Behind the scenes, the server can now place a farm in your saved hold when asked: it uses the game's own rules (cost, free tile, work plots) and saves the result the same way the web game does.
+- Nothing you can press uses it yet. **Build farm** in the desktop shell is still greyed out. Keep building in the web game.
+- If the web game is open while something builds through the server, the web game's next cloud save will say the cloud has a newer hold, as it does today with two tabs.
+- The server also recognises a correctly shaped "trade" request now, but trading through it does nothing yet.
+
 ## 2026-12-12 — A calmer Research card and a vision line (desktop shell)
 
 - **Home → Research** used to show just a dash before your first refresh. It now says **No research read yet** with a short hint: press **Refresh stores**, or open Research to see the whole tree. Nothing new is sent.
