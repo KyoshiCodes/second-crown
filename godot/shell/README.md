@@ -340,7 +340,7 @@ colours, so it sits inside the `BoardPresenceInset` contrast check (`9.4:1` Day,
 **Home** has a **Your hold** card (`HoldSummaryCard`) under the stores. It shows your own hold as the web game last
 saved it on the server. Text comes from `HoldSummaryView.cs`; the labels are `HoldSummaryHeadline`,
 `HoldSummaryStoresBox` / `HoldSummaryStoresGrid`, `HoldSummaryBuildingsBox` / `HoldSummaryBuildingsTitle` /
-`HoldSummaryBuildingsFlow` / `HoldSummaryBuildingsEmpty`, `HoldSummaryArmy`, `HoldSummaryResearch`, `HoldSummaryRecent`, the plain fallback lines
+`HoldSummaryBuildingsFlow` / `HoldSummaryBuildingsEmpty`, `HoldSummaryArmy`, `HoldSummaryResearch`, `HoldSummaryCulture`, `HoldSummaryRecent`, the plain fallback lines
 `HoldSummaryResources` and `HoldSummaryBuildings`, `HoldSummaryNote` and `HoldSummaryConfirmed`, and the button is
 **Refresh hold** (`HoldSummaryRefresh`). See [Polished hold card](#polished-hold-card-2026-12-10) for the layout.
 
@@ -375,7 +375,7 @@ A calm hint (`HoldSummaryHint`) under the hold list makes it clearer: *Your stor
 
 ### Research line (2026-12-11)
 
-A dim, read-only line (`HoldSummaryResearch`) sits between the army line and the recent-activity line:
+A dim, read-only line (`HoldSummaryResearch`) sits between the army line and the culture line:
 *Research: not part of the hold summary yet. The Research panel shows your research.* (`HoldSummaryView.ResearchLine`).
 
 - **Read-only.** `GET /hold/summary` carries no research, so the wording is fixed. No button, no request.
@@ -404,7 +404,7 @@ A dim, read-only line (`HoldSummaryCulture`) sits between the research line and 
 
 ### Recent activity line (2026-12-10)
 
-A dim, read-only line (`HoldSummaryRecent`) under the research line shows the hold's most recent ledger entry. Nothing new
+A dim, read-only line (`HoldSummaryRecent`) under the culture line shows the hold's most recent ledger entry. Nothing new
 is read or sent: it uses the same `GET /hold/summary` reply.
 
 - **Today.** The summary (`server/holdsummary.mjs`) has no recent events, so the line reads
@@ -772,7 +772,7 @@ states, the clock schedule and the indoor / outdoor rules are unchanged.
 
 **Character → Hero stats** (`CharacterPlanned`) used to open with one bare dim line over four dashed rows. It now shows a
 calm inset (`CharacterStatsEmptyState`) under the card title: a dimmed account icon (`CharacterStatsEmptyIcon`), the
-title **No hero stats yet** (`CharacterStatsEmptyTitle`) and the hint *Level, Might, Guard and Renown will appear here
+wrapped title **No hero stats yet** (`CharacterStatsEmptyTitle`) and the hint *Level, Might, Guard and Renown will appear here
 once the server shares hero stats.* (`CharacterStatsEmptyHint`). Same look as the
 [Bank empty state](#bank-empty-state-2026-12-11). The four planned rows (`CharacterStat_*`) are unchanged.
 
@@ -784,7 +784,7 @@ once the server shares hero stats.* (`CharacterStatsEmptyHint`). Same look as th
 - **Self-check.** `ShellCheck.Character` checks the inset (title, hint, `Chip`, no buttons, plain line hidden, rows
   visible, nothing sent), then removes it (`SetStatsEmptyStateForCheck(null)`) and checks the plain line returns,
   **Refresh character** works, **Build farm** stays disabled and nothing is sent, then puts the inset back. The visual
-  pass measures the inset in both styles (`SHELL CHECK ok 1405/1405`).
+  pass measures the inset in both styles (`SHELL CHECK ok 1405/1405`, `0` server errors).
 
 ## Living hero portrait
 

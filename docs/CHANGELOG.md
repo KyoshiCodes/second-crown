@@ -2,7 +2,7 @@
 
 ## 2026-12-11 — Shell Hero stats empty state and hold culture line
 
-- The Godot shell's **Character → Hero stats** card no longer opens with a bare preview line over four dashed rows. A calm inset (`CharacterStatsEmptyState`) shows a dimmed account icon, the title **No hero stats yet** and the hint *Level, Might, Guard and Renown will appear here once the server shares hero stats.* No buttons; nothing new is sent. The four planned rows are unchanged. If the inset cannot be created or drawn, the old plain line (`CharacterStatsNote`) stands in.
+- The Godot shell's **Character → Hero stats** card no longer opens with a bare preview line over four dashed rows. A calm inset (`CharacterStatsEmptyState`) shows a dimmed account icon, the wrapped title **No hero stats yet** and the hint *Level, Might, Guard and Renown will appear here once the server shares hero stats.* No buttons; nothing new is sent. The four planned rows are unchanged. If the inset cannot be created or drawn, the old plain line (`CharacterStatsNote`) stands in.
 - **Home → Your hold** has one more dim, read-only line between **Research** and **Recent activity**: **Culture: not part of the hold summary yet. Your hold's customs and traditions will be listed here later.** (`HoldSummaryCulture`). No button, no request; the card works without it. **Build farm** stays disabled (`SHELL CHECK ok 1405/1405`, `0` server errors).
 - `godot/shell/` and docs only. ADR-012 stays **Proposed — not implemented**; `packages/*` and `server/` are untouched.
 

@@ -169,7 +169,7 @@ public partial class CharacterPanel : ShellPanel
             col.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             col.MouseFilter = MouseFilterEnum.Ignore;
             row.AddChild(col);
-            var title = ShellTheme.Text(StatsEmptyTitle, "FieldLabel");
+            var title = ShellTheme.Text(StatsEmptyTitle, "FieldLabel", wrap: true);
             title.Name = "CharacterStatsEmptyTitle";
             title.MouseFilter = MouseFilterEnum.Ignore;
             col.AddChild(title);
