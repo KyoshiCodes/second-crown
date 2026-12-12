@@ -9,7 +9,9 @@ namespace SecondCrownShell;
 /// Stone, Gold). Each card shows a large living <see cref="ResourceIcon"/>, the store's name and what it is for, the
 /// confirmed amount in an inset balance well and a short status line. A fresh confirmed change shown on Home briefly
 /// lights the icon rim (green gain, amber spend). Plus
-/// research at a glance and the account. "Refresh stores" (here and in the bottom bar) runs POST /api/research/fetch
+/// research at a glance and the account. Before the server confirms a view, the Research card shows a calm empty-state
+/// inset (<c>HomeResearchEmptyState</c>: dimmed tech icon, title, hint; no buttons, no request) in place of the plain
+/// "—" line; if the inset cannot be created, the plain "—" line stands in as before. "Refresh stores" (here and in the bottom bar) runs POST /api/research/fetch
 /// with the login token as the Bearer identity: a read-only call whose reply carries the server's store copy. The
 /// cards are drawn only from the confirmed <see cref="ServerView"/>, so a pending, refused or failed read leaves them
 /// as they were. The delta compares the two latest confirmed store snapshots, including Research replies. A fixed
@@ -21,7 +23,8 @@ namespace SecondCrownShell;
 /// <b>Army: not loaded yet</b> line, a dim read-only <b>Research: not part of the hold summary yet</b> line
 /// (<c>HoldSummaryResearch</c>), a dim read-only <b>Culture: not part of the hold summary yet</b> line
 /// (<c>HoldSummaryCulture</c>), a dim read-only <b>Walls: not part of the hold summary yet</b> line
-/// (<c>HoldSummaryWalls</c>), a dim read-only <b>Recent activity</b> line (<c>HoldSummaryRecent</c>: the newest
+/// (<c>HoldSummaryWalls</c>), a dim read-only <b>Vision: not part of the hold summary yet</b> line
+/// (<c>HoldSummaryVision</c>), a dim read-only <b>Recent activity</b> line (<c>HoldSummaryRecent</c>: the newest
 /// ledger entry if the summary ever carries one, else "not part of the hold summary yet") and when it was saved. Each of those extras is optional: if one cannot be created
 /// the card falls back to the plain resources / buildings lines and keeps working. <b>Refresh hold</b>
 /// (<c>HoldSummaryRefresh</c>) sends one read; nothing else does. <b>Build farm</b> (<c>HoldBuildFarm</c>) sits beside
@@ -54,8 +57,15 @@ public partial class HomePanel : ShellPanel
     private Control _holdStoresBox, _holdBuildingsBox;
     private GridContainer _holdStoresGrid;
     private HFlowContainer _holdTypesFlow;
-    private Label _holdBuildingsTitle, _holdBuildingsEmpty, _holdArmy, _holdResearch, _holdCulture, _holdWalls, _holdRecent;
+    private Label _holdBuildingsTitle, _holdBuildingsEmpty, _holdArmy, _holdResearch, _holdCulture, _holdWalls, _holdVision, _holdRecent;
     private string _holdStoresKey = "", _holdTypesKey = "";
+    // Polished, optional Research card empty state. Null when it could not be created; the plain "—" line stands in.
+    private Control _researchEmptyBox;
+    private Label _researchEmptyTitle, _researchEmptyHint;
+    /// <summary>The Research card's empty-state title before the server has confirmed a view.</summary>
+    public const string ResearchEmptyTitle = "No research read yet";
+    /// <summary>The Research card's empty-state hint. Points at the existing controls; the inset itself has none.</summary>
+    public const string ResearchEmptyHint = "Press Refresh stores and your tech progress shows here once the server confirms it. Open Research to see the whole tree.";
     private PanelContainer _linkBox;
     private ColorRect _linkDot;
     private Button _refresh;
@@ -137,7 +147,9 @@ public partial class HomePanel : ShellPanel
         researchCard.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         cols.AddChild(researchCard);
         _research = ShellTheme.Text("", null, wrap: true);
+        _research.Name = "HomeResearchSummary";
         research.AddChild(_research);
+        BuildResearchEmptyState(research);
         var open = ShellTheme.Btn("Open Research", () => Shell.Open("research"));
         open.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         research.AddChild(open);
@@ -148,6 +160,98 @@ public partial class HomePanel : ShellPanel
         _account = ShellTheme.Text("", "Dim", wrap: true);
         _account.Name = "HomeAccountSummary";
         account.AddChild(_account);
+    }
+
+    /// <summary>The calm Research empty-state inset: a dimmed tech icon beside a title and a hint. No buttons. Optional.</summary>
+    private void BuildResearchEmptyState(VBoxContainer research)
+    {
+        PanelContainer box = null;
+        try
+        {
+            box = new PanelContainer { Name = "HomeResearchEmptyState", ThemeTypeVariation = "Chip", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
+            var row = ShellTheme.RowBox(12);
+            row.MouseFilter = MouseFilterEnum.Ignore;
+            box.AddChild(row);
+            var icon = new TechIcon("") { Name = "HomeResearchEmptyIcon", Mode = () => Shell.App.Mode };
+            icon.Modulate = new Color(1f, 1f, 1f, 0.55f);
+            icon.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            icon.MouseFilter = MouseFilterEnum.Ignore;
+            row.AddChild(icon);
+            var col = ShellTheme.Column(2);
+            col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            col.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            col.MouseFilter = MouseFilterEnum.Ignore;
+            row.AddChild(col);
+            var title = ShellTheme.Text(ResearchEmptyTitle, "FieldLabel", wrap: true);
+            title.Name = "HomeResearchEmptyTitle";
+            title.MouseFilter = MouseFilterEnum.Ignore;
+            col.AddChild(title);
+            var hint = ShellTheme.Text(ResearchEmptyHint, "Dim", wrap: true);
+            hint.Name = "HomeResearchEmptyHint";
+            hint.MouseFilter = MouseFilterEnum.Ignore;
+            col.AddChild(hint);
+            research.AddChild(box);
+            // Sit right under the summary line, above Open Research.
+            research.MoveChild(box, _research.GetIndex() + 1);
+            _researchEmptyBox = box;
+            _researchEmptyTitle = title;
+            _researchEmptyHint = hint;
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not show the Home research empty state ({ex.Message}).");
+            if (box != null && IsInstanceValid(box)) box.QueueFree();
+            _researchEmptyBox = null;
+            _researchEmptyTitle = _researchEmptyHint = null;
+        }
+    }
+
+    /// <summary>Fills the Research card. Before a confirmed view the calm inset shows when it is whole; otherwise the
+    /// plain "—" line stands in as before. Never throws because of the inset.</summary>
+    private void UpdateResearch(ServerView v)
+    {
+        bool insetShown = false;
+        if (!v.HasView)
+        {
+            _research.Text = "—";
+            if (_researchEmptyBox != null && IsInstanceValid(_researchEmptyBox))
+            {
+                try
+                {
+                    insetShown = _researchEmptyTitle != null && IsInstanceValid(_researchEmptyTitle) &&
+                        _researchEmptyHint != null && IsInstanceValid(_researchEmptyHint);
+                    _researchEmptyBox.Visible = insetShown;
+                }
+                catch (System.Exception ex)
+                {
+                    GD.PushWarning($"Could not update the Home research empty state ({ex.Message}).");
+                    insetShown = false;
+                    if (IsInstanceValid(_researchEmptyBox)) _researchEmptyBox.Visible = false;
+                }
+            }
+        }
+        else
+        {
+            string active = v.ActiveId == null ? "Nothing researching."
+                : v.RemainingMs > 0 ? $"Researching {ResearchTree.Find(v.ActiveId)?.Name ?? v.ActiveId} · {ShellTheme.Duration(v.RemainingMs)} left"
+                : $"{ResearchTree.Find(v.ActiveId)?.Name ?? v.ActiveId} is ready to claim.";
+            _research.Text = $"{v.Completed.Count} of {ResearchTree.Techs.Count} techs complete.\n{active}";
+            if (_researchEmptyBox != null && IsInstanceValid(_researchEmptyBox)) _researchEmptyBox.Visible = false;
+        }
+        // The plain line hides only while the whole inset is drawn in its place.
+        _research.Visible = !insetShown;
+    }
+
+    /// <summary>Self-check hook: draw the Research card from <paramref name="v"/> (for example a fresh, unconfirmed view).</summary>
+    internal void ShowResearchForCheck(ServerView v) => UpdateResearch(v ?? Shell.View);
+
+    /// <summary>Self-check hook: drop the Research inset so the plain line must stand alone. Returns the old inset.</summary>
+    internal Control SetResearchEmptyStateForCheck(Control box)
+    {
+        var old = _researchEmptyBox;
+        if (box == null && old != null && IsInstanceValid(old)) old.Visible = false;
+        _researchEmptyBox = box;
+        return old;
     }
 
     private Control BuildHoldCard()
@@ -244,6 +348,24 @@ public partial class HomePanel : ShellPanel
             GD.PushWarning($"Could not show the hold walls line ({ex.Message}).");
             if (walls != null && IsInstanceValid(walls)) walls.QueueFree();
             _holdWalls = null;
+        }
+        // Vision: one calm read-only placeholder line, no button. Optional: the card works without it.
+        Label vision = null;
+        try
+        {
+            vision = ShellTheme.Text(HoldSummaryView.VisionLine, "Dim", wrap: true);
+            vision.Name = "HoldSummaryVision";
+            vision.TooltipText = HoldSummaryView.VisionTooltip;
+            vision.MouseFilter = MouseFilterEnum.Pass;
+            vision.Visible = false;
+            body.AddChild(vision);
+            _holdVision = vision;
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Could not show the hold vision line ({ex.Message}).");
+            if (vision != null && IsInstanceValid(vision)) vision.QueueFree();
+            _holdVision = null;
         }
         // Recent activity: one calm read-only line, no button. Optional: the card works without it.
         try
@@ -514,6 +636,14 @@ public partial class HomePanel : ShellPanel
         try { _holdWalls.Visible = show; }
         catch (System.Exception ex) { GD.PushWarning($"Could not update the hold walls line ({ex.Message})."); }
     }
+    internal void SetHoldVisionForCheck(Label label) => _holdVision = label;
+
+    private void SetHoldVision(bool show)
+    {
+        if (_holdVision == null || !IsInstanceValid(_holdVision)) return;
+        try { _holdVision.Visible = show; }
+        catch (System.Exception ex) { GD.PushWarning($"Could not update the hold vision line ({ex.Message})."); }
+    }
     internal void SetHoldRecentForCheck(Label label) => _holdRecent = label;
 
     private void SetHoldRecent(string text)
@@ -603,6 +733,7 @@ public partial class HomePanel : ShellPanel
         SetHoldResearch(showHold);
         SetHoldCulture(showHold);
         SetHoldWalls(showHold);
+        SetHoldVision(showHold);
         SetHoldRecent(showHold ? h.RecentLine : "");
         _holdConfirmed.Visible = signedIn;
         // The calm list hint: a loading line while Refresh hold waits, else unread / empty-list wording.
@@ -722,14 +853,7 @@ public partial class HomePanel : ShellPanel
             ? "The server has no stores for this account yet. They appear once the Godot test bench or the web game reports them."
             : "Research costs are paid from these balances.";
 
-        if (!v.HasView) _research.Text = "—";
-        else
-        {
-            string active = v.ActiveId == null ? "Nothing researching."
-                : v.RemainingMs > 0 ? $"Researching {ResearchTree.Find(v.ActiveId)?.Name ?? v.ActiveId} · {ShellTheme.Duration(v.RemainingMs)} left"
-                : $"{ResearchTree.Find(v.ActiveId)?.Name ?? v.ActiveId} is ready to claim.";
-            _research.Text = $"{v.Completed.Count} of {ResearchTree.Techs.Count} techs complete.\n{active}";
-        }
+        UpdateResearch(v);
         var s = Shell.App.Session;
         // The line moves only when ServerLink.Confirm ran for a confirmed reply; a pending or failed call keeps it.
         var link = Shell.Link;

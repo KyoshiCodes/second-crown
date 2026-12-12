@@ -560,7 +560,7 @@ public partial class ShellCheck : Node
             C("HoldSummaryStoresBox") is { Visible: false } && C("HoldSummaryBuildingsBox") is { Visible: false } &&
             L("HoldSummaryArmy") is { Visible: false } && L("HoldSummaryRecent") is { Visible: false } &&
             L("HoldSummaryResearch") is { Visible: false } && L("HoldSummaryCulture") is { Visible: false } &&
-            L("HoldSummaryWalls") is { Visible: false } &&
+            L("HoldSummaryWalls") is { Visible: false } && L("HoldSummaryVision") is { Visible: false } &&
             HoldButton() is { Visible: true, Disabled: false, Text: HoldSummaryView.RefreshLabel, TooltipText: HoldSummaryView.RefreshTooltip },
             "signed in: Home shows the Your hold card, unread until Refresh hold");
         Expect(L("HoldSummaryHint") is { Visible: true, Text: HoldSummaryView.HintUnread },
@@ -668,6 +668,14 @@ public partial class ShellCheck : Node
             wallsLabel.GetIndex() == cultureLabel.GetIndex() + 1 &&
             shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true },
             "loaded: a dim read-only walls line under culture says walls are not part of the hold summary yet, and Build farm stays disabled");
+        // Vision: a calm read-only placeholder line, just under walls. No button, no request.
+        var visionLabel = L("HoldSummaryVision");
+        Expect(visionLabel is { Visible: true, Text: HoldSummaryView.VisionLine, TooltipText: HoldSummaryView.VisionTooltip } &&
+            visionLabel.ThemeTypeVariation == "Dim" && visionLabel.MouseFilter == Control.MouseFilterEnum.Pass &&
+            visionLabel.GetChildCount() == 0 && wallsLabel != null &&
+            visionLabel.GetIndex() == wallsLabel.GetIndex() + 1 &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true },
+            "loaded: a dim read-only vision line under walls says vision is not part of the hold summary yet, and Build farm stays disabled");
         // Recent activity: today's summary has no recent list, so the calm placeholder shows. No button, no request.
         var recentLabel = L("HoldSummaryRecent");
         Expect(recentLabel is { Visible: true, Text: HoldSummaryView.RecentPending, TooltipText: HoldSummaryView.RecentTooltip } &&
@@ -766,6 +774,59 @@ public partial class ShellCheck : Node
             shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
             _app.Api.RequestsStarted == beforeWalls,
             "with the walls line back, it shows the placeholder again, Build farm stays disabled and nothing was sent");
+        int beforeVision = _app.Api.RequestsStarted;
+        home?.SetHoldVisionForCheck(null);
+        if (visionLabel != null) visionLabel.Visible = false;
+        home?.OnViewChanged();
+        Expect(home != null && headline.Text == "Shellcheck Hold · Prestige 1" &&
+            C("HoldSummaryStoresBox") is { Visible: true } && C("HoldSummaryBuildingsBox") is { Visible: true } &&
+            L("HoldSummaryArmy") is { Visible: true } && L("HoldSummaryResearch") is { Visible: true } &&
+            L("HoldSummaryCulture") is { Visible: true } && L("HoldSummaryWalls") is { Visible: true } &&
+            L("HoldSummaryRecent") is { Visible: true } &&
+            HoldButton() is { Visible: true, Disabled: false } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true } &&
+            _app.Api.RequestsStarted == beforeVision,
+            "when the vision line is unavailable, the hold card, Refresh hold, the other lines and the disabled Build farm keep working");
+        home?.SetHoldVisionForCheck(visionLabel);
+        home?.OnViewChanged();
+        Expect(L("HoldSummaryVision") is { Visible: true, Text: HoldSummaryView.VisionLine } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
+            _app.Api.RequestsStarted == beforeVision,
+            "with the vision line back, it shows the placeholder again, Build farm stays disabled and nothing was sent");
+
+        // Home → Research: before a confirmed view, a calm empty-state inset (title, hint, no buttons) replaces the plain
+        // "—" line; nothing is sent. If the inset cannot be created, the plain "—" line stands in as before.
+        int beforeResearchEmpty = _app.Api.RequestsStarted;
+        var researchSummary = home?.FindChild("HomeResearchSummary", recursive: true, owned: false) as Label;
+        var researchEmpty = home?.FindChild("HomeResearchEmptyState", recursive: true, owned: false) as PanelContainer;
+        Expect(shell.View.HasView && researchEmpty is { Visible: false } && researchSummary is { Visible: true } &&
+            researchSummary.Text.Contains("techs complete", StringComparison.Ordinal),
+            "with a confirmed view, Home's Research card shows the tech count and hides the empty-state inset");
+        home?.ShowResearchForCheck(new ServerView());
+        Expect(researchEmpty is { Visible: true } && researchEmpty.ThemeTypeVariation == "Chip" &&
+            researchEmpty.MouseFilter == Control.MouseFilterEnum.Ignore &&
+            home.FindChild("HomeResearchEmptyTitle", recursive: true, owned: false) is Label { Text: HomePanel.ResearchEmptyTitle } &&
+            home.FindChild("HomeResearchEmptyHint", recursive: true, owned: false) is Label { Text: HomePanel.ResearchEmptyHint } &&
+            researchEmpty.FindChildren("*", nameof(Button), recursive: true, owned: false).Count == 0 &&
+            researchSummary is { Visible: false } && researchEmpty.GetIndex() == researchSummary.GetIndex() + 1 &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
+            _app.Api.RequestsStarted == beforeResearchEmpty,
+            "before a confirmed view, Home's Research card shows a calm empty-state inset (title, hint, no buttons) and sends nothing");
+        var researchInset = home?.SetResearchEmptyStateForCheck(null);
+        home?.ShowResearchForCheck(new ServerView());
+        Expect(home != null && researchEmpty is { Visible: false } && researchSummary is { Visible: true, Text: "—" } &&
+            HoldButton() is { Visible: true, Disabled: false } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true } &&
+            _app.Api.RequestsStarted == beforeResearchEmpty,
+            "when the Research inset is unavailable, the plain \"—\" line shows as before, the hold card works and Build farm stays disabled");
+        home?.SetResearchEmptyStateForCheck(researchInset);
+        home?.ShowResearchForCheck(new ServerView());
+        Expect(researchEmpty is { Visible: true } && researchSummary is { Visible: false } && _app.Api.RequestsStarted == beforeResearchEmpty,
+            "with the Research inset back, the calm empty state returns");
+        home?.OnViewChanged();
+        Expect(researchEmpty is { Visible: false } && researchSummary is { Visible: true } &&
+            researchSummary.Text.Contains("techs complete", StringComparison.Ordinal) && _app.Api.RequestsStarted == beforeResearchEmpty,
+            "redrawn from the confirmed view, the Research card shows the tech count again and nothing was sent");
 
         // If the polished sections or the army line cannot be created, the plain lines stand in and the card keeps working.
         var sections = home?.SetHoldSectionsForCheck(null, null) ?? default;

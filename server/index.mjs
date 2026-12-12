@@ -143,6 +143,19 @@ function isBuildIntentBody(b) {
     b.args.typeId === "farm" && isTileCoord(b.args.x) && isTileCoord(b.args.y) &&
     Number.isSafeInteger(b.baseSavedAt) && b.baseSavedAt >= 0;
 }
+/**
+ * The second shape the ADR-012 stub accepts, checked for shape only (no save, no sim, no rules):
+ * exactly { action: "train", args: { typeId: "militia" }, baseSavedAt } with baseSavedAt a whole number ≥ 0.
+ * Whether the hold can pay or the queue has room is the sim's and the route's job later.
+ */
+function isTrainIntentBody(b) {
+  return hasExactKeys(b, ["action", "args", "baseSavedAt"]) &&
+    b.action === "train" &&
+    hasExactKeys(b.args, ["typeId"]) &&
+    b.args.typeId === "militia" &&
+    Number.isSafeInteger(b.baseSavedAt) && b.baseSavedAt >= 0;
+}
+const isIntentBody = (b) => isBuildIntentBody(b) || isTrainIntentBody(b);
 
 function readBody(req, limit = MAX_SAVE_BYTES, destroyOnOverflow = true) {
   return new Promise((resolve, reject) => {
@@ -648,7 +661,8 @@ const server = createServer(guardRoute(async (req, res) => {
   }
 
   // ADR-012 (Proposed — not implemented): POST /intent is a stub. A missing, unknown or expired Bearer token gets 401
-  // (the body is not read). With a live token the body must be the locked request shape (isBuildIntentBody):
+  // (the body is not read). With a live token the body must be one of the two accepted shapes (isIntentBody:
+  // the locked build request, or { action: "train", args: { typeId: "militia" }, baseSavedAt }):
   // anything else — empty, not JSON, over 1 KiB, extra or missing keys, wrong types — gets 400
   // { ok: false, error: "bad request" }; a well-formed body still gets 501 { ok: false, error: "intent not implemented" }.
   // It reads users.json only to check the token (no expiry slide), never reads a save, never loads packages/sim,
@@ -669,7 +683,7 @@ const server = createServer(guardRoute(async (req, res) => {
       const close = e instanceof SaveGateError ? { Connection: "close" } : {};
       return json(res, 400, { ok: false, error: "bad request" }, { ...noStore, ...close });
     }
-    if (!isBuildIntentBody(body)) return json(res, 400, { ok: false, error: "bad request" }, noStore);
+    if (!isIntentBody(body)) return json(res, 400, { ok: false, error: "bad request" }, noStore);
     return json(res, 501, { ok: false, error: "intent not implemented" }, noStore);
   }
 

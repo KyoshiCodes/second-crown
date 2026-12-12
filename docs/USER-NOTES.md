@@ -2,6 +2,13 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-12 — A calmer Research card and a vision line (desktop shell)
+
+- **Home → Research** used to show just a dash before your first refresh. It now says **No research read yet** with a short hint: press **Refresh stores**, or open Research to see the whole tree. Nothing new is sent.
+- **Home → Your hold** has one more quiet line, under Walls: **Vision: not part of the hold summary yet. What your hold can see around it will be listed here later.** It is read-only and sends nothing.
+- The server's placeholder for future actions now also recognises a correctly shaped "train militia" request, but it still does nothing and the shell does not use it.
+- **Build farm** is still greyed out. Keep building and training in the web game.
+
 ## 2026-12-12 — A walls line on Your hold (desktop shell)
 
 - **Home → Your hold** has one more quiet line, under Culture: **Walls: not part of the hold summary yet. Your hold's walls and towers will be listed here later.** It is read-only and sends nothing.

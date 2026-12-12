@@ -1,5 +1,5 @@
 // ADR-012 stub: POST /intent exists, refuses without a live Bearer token, answers 400 to a malformed body and 501 to the
-// locked request shape, and writes nothing in any case.
+// locked build request or the train request, and writes nothing in any case.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -24,7 +24,7 @@ function snapshot(dir) {
   return out;
 }
 
-test("live server: POST /intent is a stub — 401 without a live token, 400 for a bad body, 501 for a good one, and it writes nothing", async (t) => {
+test("live server: POST /intent is a stub — 401 without a live token, 400 for a bad body, 501 for a good build or train body, and it writes nothing", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sc-intent-"));
   const probe = net.createServer();
   await new Promise((resolve) => probe.listen(0, "127.0.0.1", resolve));
@@ -82,6 +82,13 @@ test("live server: POST /intent is a stub — 401 without a live token, 400 for 
   const goodReply = await intent(guest.token, "POST", JSON.stringify(good));
   assert.equal(goodReply.status, 501, "the locked request shape is accepted, then not implemented");
   assert.deepEqual(await goodReply.json(), { ok: false, error: "intent not implemented" });
+  const train = { action: "train", args: { typeId: "militia" }, baseSavedAt: 1765500000000 };
+  for (const sent of [train, { ...train, baseSavedAt: 0 }]) {
+    const trainReply = await intent(guest.token, "POST", JSON.stringify(sent));
+    assert.equal(trainReply.status, 501, "the train request shape is accepted, then not implemented");
+    assert.equal(trainReply.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await trainReply.json(), { ok: false, error: "intent not implemented" });
+  }
 
   const without = (k) => { const o = structuredClone(good); delete o[k]; return o; };
   const withArgs = (patch) => ({ ...good, args: { ...good.args, ...patch } });
@@ -95,7 +102,22 @@ test("live server: POST /intent is a stub — 401 without a live token, 400 for 
     ["no action", JSON.stringify(without("action"))],
     ["no args", JSON.stringify(without("args"))],
     ["no baseSavedAt", JSON.stringify(without("baseSavedAt"))],
-    ["another action", JSON.stringify({ ...good, action: "train" })],
+    ["another action", JSON.stringify({ ...good, action: "demolish" })],
+    ["train with build args", JSON.stringify({ ...good, action: "train" })],
+    ["build with train args", JSON.stringify({ ...train, action: "build" })],
+    ["train with no args", JSON.stringify({ action: "train", baseSavedAt: 1 })],
+    ["train with no baseSavedAt", JSON.stringify({ action: "train", args: { typeId: "militia" } })],
+    ["train args not an object", JSON.stringify({ ...train, args: "militia" })],
+    ["train args an array", JSON.stringify({ ...train, args: ["militia"] })],
+    ["train args empty", JSON.stringify({ ...train, args: {} })],
+    ["train another typeId", JSON.stringify({ ...train, args: { typeId: "archer" } })],
+    ["train typeId not a string", JSON.stringify({ ...train, args: { typeId: 1 } })],
+    ["train with a count", JSON.stringify({ ...train, args: { typeId: "militia", count: 5 } })],
+    ["train an extra top-level key", JSON.stringify({ ...train, state: {} })],
+    ["train baseSavedAt a string", JSON.stringify({ ...train, baseSavedAt: "1" })],
+    ["train baseSavedAt negative", JSON.stringify({ ...train, baseSavedAt: -1 })],
+    ["train baseSavedAt fractional", JSON.stringify({ ...train, baseSavedAt: 2.5 })],
+    ["train action capitalised", JSON.stringify({ ...train, action: "Train" })],
     ["an extra top-level key", JSON.stringify({ ...good, state: {} })],
     ["args not an object", JSON.stringify({ ...good, args: "farm" })],
     ["args an array", JSON.stringify({ ...good, args: ["farm", 1, 2] })],

@@ -340,7 +340,7 @@ colours, so it sits inside the `BoardPresenceInset` contrast check (`9.4:1` Day,
 **Home** has a **Your hold** card (`HoldSummaryCard`) under the stores. It shows your own hold as the web game last
 saved it on the server. Text comes from `HoldSummaryView.cs`; the labels are `HoldSummaryHeadline`,
 `HoldSummaryStoresBox` / `HoldSummaryStoresGrid`, `HoldSummaryBuildingsBox` / `HoldSummaryBuildingsTitle` /
-`HoldSummaryBuildingsFlow` / `HoldSummaryBuildingsEmpty`, `HoldSummaryArmy`, `HoldSummaryResearch`, `HoldSummaryCulture`, `HoldSummaryWalls`, `HoldSummaryRecent`, the plain fallback lines
+`HoldSummaryBuildingsFlow` / `HoldSummaryBuildingsEmpty`, `HoldSummaryArmy`, `HoldSummaryResearch`, `HoldSummaryCulture`, `HoldSummaryWalls`, `HoldSummaryVision`, `HoldSummaryRecent`, the plain fallback lines
 `HoldSummaryResources` and `HoldSummaryBuildings`, `HoldSummaryNote` and `HoldSummaryConfirmed`, and the button is
 **Refresh hold** (`HoldSummaryRefresh`). See [Polished hold card](#polished-hold-card-2026-12-10) for the layout.
 
@@ -404,7 +404,7 @@ A dim, read-only line (`HoldSummaryCulture`) sits between the research line and 
 
 ### Walls line (2026-12-12)
 
-A dim, read-only line (`HoldSummaryWalls`) sits right under the culture line, above the recent-activity line:
+A dim, read-only line (`HoldSummaryWalls`) sits right under the culture line, above the vision line:
 *Walls: not part of the hold summary yet. Your hold's walls and towers will be listed here later.*
 (`HoldSummaryView.WallsLine`).
 
@@ -417,6 +417,41 @@ A dim, read-only line (`HoldSummaryWalls`) sits right under the culture line, ab
   placeholder (`Dim`, `Pass`, no children) directly under the culture line while **Build farm** stays disabled; and
   removing it (`SetHoldWallsForCheck(null)`) leaves the card, **Refresh hold**, the army / research / culture / recent
   lines and the disabled **Build farm** working with no request sent (`SHELL CHECK ok 1413/1413`, `0` server errors).
+
+### Vision line (2026-12-12)
+
+A dim, read-only line (`HoldSummaryVision`) sits right under the walls line, above the recent-activity line:
+*Vision: not part of the hold summary yet. What your hold can see around it will be listed here later.*
+(`HoldSummaryView.VisionLine`).
+
+- **Read-only.** `GET /hold/summary` carries no sight or scouting range, so the wording is fixed. No button, no
+  request. `MouseFilter.Pass` only so its tooltip shows on hover. Hidden when signed out or without a loaded hold.
+- **Fallback.** Created with a local node reference in its own `try/catch` (a partial label is freed) and updated in
+  `SetHoldVision` behind `IsInstanceValid` + `try/catch`; if it cannot be created, the card, **Refresh hold**, the
+  other lines and the disabled **Build farm** work without it.
+- **Self-check.** `ShellCheck.HoldSummary` checks the line is hidden before a read; with a loaded hold it shows the
+  placeholder (`Dim`, `Pass`, no children) directly under the walls line while **Build farm** stays disabled; and
+  removing it (`SetHoldVisionForCheck(null)`) leaves the card, **Refresh hold**, the army / research / culture / walls /
+  recent lines and the disabled **Build farm** working with no request sent (`SHELL CHECK ok 1421/1421`, `0` server errors).
+
+### Home Research empty state (2026-12-12)
+
+**Home → Research** (the small card beside Account) used to show a bare "—" until the server confirmed a view. It now
+shows a calm inset (`HomeResearchEmptyState`) under the card title: a dimmed tech icon (`HomeResearchEmptyIcon`), the
+wrapped title **No research read yet** (`HomeResearchEmptyTitle`) and the hint *Press Refresh stores and your tech
+progress shows here once the server confirms it. Open Research to see the whole tree.* (`HomeResearchEmptyHint`). Same
+look as the [Guild Planned empty state](#guild-planned-empty-state-2026-12-12). Once a view is confirmed the inset hides
+and the plain summary (`HomeResearchSummary`: *N of M techs complete.* plus the active tech) shows as before.
+
+- **Read-only.** No new buttons and no new request; **Open Research** and **Refresh stores** are unchanged.
+- **Fallback.** Built in its own `try/catch` (a half-built inset is freed). `UpdateResearch` shows it only while the
+  box, title and hint are all valid and hides it on any failure; whenever it is not drawn, the plain "—" line shows
+  exactly as before.
+- **Self-check.** `ShellCheck.HoldSummary` checks the confirmed view shows the tech count with the inset hidden; then
+  draws from a fresh unconfirmed view (`ShowResearchForCheck(new ServerView())`) and checks the inset (`Chip`, title,
+  hint, no buttons, summary hidden, nothing sent); removes it (`SetResearchEmptyStateForCheck(null)`) and checks the plain
+  "—" returns, the hold card works and **Build farm** stays disabled; then puts it back and redraws from the confirmed
+  view (`SHELL CHECK ok 1421/1421`, `0` server errors).
 
 ### Recent activity line (2026-12-10)
 
@@ -693,20 +728,22 @@ today's server unchanged.
 | Request | Reply |
 | --- | --- |
 | no, unknown or expired `Authorization: Bearer` token (body not read) | `401` `{ ok: false, error, reason: "unknown" \| "expired" }`, `Cache-Control: no-store` |
-| live token, body missing, not JSON, over 1 KiB, or not the locked shape | `400` `{ ok: false, error: "bad request" }`, `Cache-Control: no-store` |
+| live token, body missing, not JSON, over 1 KiB, or neither accepted shape | `400` `{ ok: false, error: "bad request" }`, `Cache-Control: no-store` |
 | live token, well-formed body (below) | `501` `{ ok: false, error: "intent not implemented" }`, `Cache-Control: no-store` |
 | any method other than `POST` | `405` `{ ok: false, error: "method not allowed" }`, `Allow: POST`, `Cache-Control: no-store` |
 
-**Well-formed** (2026-12-12) means exactly the ADR-012 locked request, no extra or missing keys:
+**Well-formed** (2026-12-12) means exactly one of these two shapes, no extra or missing keys: the ADR-012 locked build
+request, or (stub only, not yet locked in ADR-012) a train request:
 
 ```json
 { "action": "build", "args": { "typeId": "farm", "x": 3, "y": 4 }, "baseSavedAt": 1765500000000 }
+{ "action": "train", "args": { "typeId": "militia" }, "baseSavedAt": 1765500000000 }
 ```
 
-`x`, `y` and `baseSavedAt` are whole numbers ≥ 0. This is a shape check only: the stub does not
-know whether the tile is free or the save is current. It checks the token read-only, never reads a save, never loads
+`x`, `y` and `baseSavedAt` are whole numbers ≥ 0; train takes only `typeId: "militia"` (no `count`). This is a shape
+check only: the stub does not know whether the tile is free, the hold can pay, or the save is current. It checks the token read-only, never reads a save, never loads
 `packages/sim`, never touches the save gate, and writes nothing in any case. `server/intent.test.mjs` covers `401`,
-`400` (24 malformed bodies), `501` and `405`, and proves no file in the data folder changes.
+`400` (39 malformed bodies, build and train), `501` (build and train) and `405`, and proves no file in the data folder changes.
 
 ## Live server endpoints the shell uses
 
@@ -745,7 +782,7 @@ have no game route of their own yet: their Refresh is a sign-in check through `G
   - Raids: `/api/raids/fetch`, `/api/raids/declare`, `/api/raids/claim`.
   - Research: `/api/research/fetch`, `/api/research/start`, `/api/research/claim`.
 - Web / account / cloud-save routes: `GET /` (web client), `PUT /profile` (motto/crest updates), `GET /save` / `POST /save`, `/join`, `/watch`, and `/auth/discord` (the web client's Discord login; unchanged).
-- `POST /intent`: **stubbed, not implemented** (`401` without a live token, `400` for a malformed body, `501` for the locked request shape); see [POST /intent stub](#post-intent-stub-2026-12-12). The shell does not call it.
+- `POST /intent`: **stubbed, not implemented** (`401` without a live token, `400` for a malformed body, `501` for a well-formed build or train body); see [POST /intent stub](#post-intent-stub-2026-12-12). The shell does not call it.
 - **Not on the server yet:** dedicated read-only routes for skills XP, quests, events, map regions or hero combat stats.
 - **Auth note:** `serveGuildApi` accepts unsigned requests as `account?.id ?? null`, whereas the shell always sends `Authorization: Bearer <token>` on every API call so identity comes strictly from the login token.
 

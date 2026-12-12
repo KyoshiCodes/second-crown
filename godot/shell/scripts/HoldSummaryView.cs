@@ -60,6 +60,10 @@ public sealed class HoldSummaryView
     /// defences, so this is a fixed placeholder: no action, no request.</summary>
     public const string WallsLine = "Walls: not part of the hold summary yet. Your hold's walls and towers will be listed here later.";
     public const string WallsTooltip = "Read-only placeholder. Walls are not part of the hold summary yet. Nothing here sends a request.";
+    /// <summary>The calm, read-only vision line (<c>HoldSummaryVision</c>). <c>GET /hold/summary</c> carries no sight
+    /// or scouting range, so this is a fixed placeholder: no action, no request.</summary>
+    public const string VisionLine = "Vision: not part of the hold summary yet. What your hold can see around it will be listed here later.";
+    public const string VisionTooltip = "Read-only placeholder. Vision is not part of the hold summary yet. Nothing here sends a request.";
 
     /// <summary>The calm, read-only recent-activity line (<c>HoldSummaryRecent</c>). Today's <c>GET /hold/summary</c>
     /// carries no recent events, so the card shows <see cref="RecentPending"/>. If a later summary adds an optional

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-12 — `POST /intent` train shape, Home Research empty state and hold vision line
+
+- The **`POST /intent`** stub (ADR-012, still **not implemented**) now also accepts a well-formed train body: exactly `{ "action": "train", "args": { "typeId": "militia" }, "baseSavedAt": <whole number ≥ 0> }`, no extra keys. Like the locked build body it gets `501` `{ ok: false, error: "intent not implemented" }`. A missing or malformed body (train with build args, build with train args, another `typeId`, a `count`, a bad `baseSavedAt`, …) gets `400` `{ ok: false, error: "bad request" }`. `401` is unchanged and still comes first. No save is read, `packages/sim` is not loaded, the save gate is untouched and nothing is written. `server/intent.test.mjs` covers both good shapes and 39 bad bodies.
+- **Home → Research** in the Godot shell no longer shows a bare "—" before the server confirms a view: a calm inset (`HomeResearchEmptyState`) shows a dimmed tech icon, **No research read yet** and a hint to press **Refresh stores** or open Research. No buttons, no request. If the inset cannot be created, the plain "—" line shows as before.
+- **Home → Your hold** has one more dim, read-only line under **Walls**: **Vision: not part of the hold summary yet. What your hold can see around it will be listed here later.** (`HoldSummaryVision`). The card works without it.
+- The shell still does not call `POST /intent`, and **Build farm** stays disabled (`SHELL CHECK ok 1421/1421`, `0` server errors). `packages/*` and the save gate are untouched.
+
 ## 2026-12-12 — `POST /intent` body check and hold walls line
 
 - The **`POST /intent`** stub (ADR-012, still **not implemented**) now checks the request body once the login token is live. A body shaped exactly like the locked request — `{ "action": "build", "args": { "typeId": "farm", "x": <whole number ≥ 0>, "y": <whole number ≥ 0> }, "baseSavedAt": <whole number ≥ 0> }`, no extra keys — still gets `501` `{ ok: false, error: "intent not implemented" }`. A missing, non-JSON, over-1-KiB or otherwise malformed body gets `400` `{ ok: false, error: "bad request" }`. Both carry `Cache-Control: no-store`. A missing or bad token still gets `401` first, without the body being read. It reads no save, does not load `packages/sim`, does not touch the save gate and writes nothing. `server/intent.test.mjs` covers the `400` and `501` cases.
