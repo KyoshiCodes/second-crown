@@ -2,6 +2,10 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-13 — Project rules updated (nothing changes in the game)
+
+- The project's written rules now match what the server already does: it may place a farm in your saved hold when asked, using the game's own rules, and nothing else. **Build farm** in the desktop shell is still greyed out.
+
 ## 2026-12-12 — The server can build a farm for you (not in the shell yet)
 
 - Behind the scenes, the server can now place a farm in your saved hold when asked: it uses the game's own rules (cost, free tile, work plots) and saves the result the same way the web game does.

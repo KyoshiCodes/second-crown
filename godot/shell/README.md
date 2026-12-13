@@ -517,8 +517,8 @@ The first shell hold-loop slice. Browser client work is frozen, so new hold work
   building changes without a matching input-log entry and elapsed time. [Invariant 17](../../docs/INVARIANTS.md)
   keeps the solo sim off the server, and the shell must not copy sim rules (costs, placement) into C#. A real
   **Build farm** needs an owner-approved ADR for a server intent route (shell → `POST` intent → `packages/sim` on the
-  server → save). That ADR is now drafted as [ADR-012](../../docs/DECISIONS.md) (*Proposed — not implemented*).
-  Until the owner approves it, the shell only reads.
+  server → save). That ADR is [ADR-012](../../docs/DECISIONS.md), now *Accepted — partially implemented* (2026-12-13:
+  the server builds a farm; train and trade are stubs). The shell still only reads.
 - **ADR-012 locks (2026-12-11, shape only).** The first action will be `{ "action": "build", "args": { "typeId":
   "farm", "x", "y" }, "baseSavedAt" }`. The shell never invents `x` / `y`: they come from a tile the player picks in a
   future tile-picker UI, so **Build farm** stays disabled until that UI exists (and the route is approved and built).

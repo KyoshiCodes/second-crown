@@ -47,7 +47,7 @@ Skip only for throwaway local experiments that never leave the machine. Do not â
 
 ## Non-negotiables (short)
 
-Full text in `docs/INVARIANTS.md`. Especially: determinism (2), sim independent of React (6), no sim on the server for solo play (17). A shared hold may call `packages/sim` on the server (ADR-011); never copy rules into `server/`.
+Full text in `docs/INVARIANTS.md`. Especially: determinism (2), sim independent of React (6), no sim on the server for solo play (17), except `POST /intent`'s farm build through the save gate and `storeSave` (ADR-012; no other route or action, no idle catch-up, refusals write nothing, shell does not call it yet). A shared hold may call `packages/sim` on the server (ADR-011); never copy rules into `server/`.
 
 ---
 

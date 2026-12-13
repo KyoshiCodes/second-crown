@@ -1,6 +1,6 @@
 # INVARIANTS
 
-Last updated: 2026-10-04 | Version: playtest-0.3 | Updated by: owner-approved ADR-011 (shared hold)
+Last updated: 2026-12-13 | Version: playtest-0.3 | Updated by: owner-approved ADR-012 (solo build intent, §17 amended)
 
 Seventeen rules. Violating one is a project-level failure, not a bug. If a task appears to
 require violating one, stop and escalate to the owner instead of proceeding.
@@ -96,9 +96,26 @@ numbers. This costs almost nothing now and prevents a catastrophic rewrite later
 
 **Enforced by:** `_TBD — schema test, phase C_`
 
-### 17. The server runs the sim only for a shared hold
-`server/` never runs `packages/sim` for a solo crown. Solo play stays on the client: the
-browser ticks, offline catch-up runs in the browser, and the server stores the save as a blob.
+### 17. The server runs the sim only for a shared hold and one solo intent
+`server/` never runs `packages/sim` for a solo crown, except as below. Solo play stays on the
+client: the browser ticks, offline catch-up runs in the browser, and the server stores the save
+as a blob.
+
+**Solo intent exception (ADR-012).** The server may run `packages/sim` for a solo save only
+through `POST /intent`, and only for the accepted build path (`action: "build"`,
+`args: { typeId: "farm", x, y }`), writing the result only through the existing save gate
+(`gateSave`) and the shared `storeSave` helper that `PUT /save` uses. Strictly:
+
+- No other route, and no other action, runs the sim for a solo save. Train and trade stay
+  stubs that read no save and load no sim.
+- No idle catch-up on an intent: the action is applied at the save's own tick, and offline
+  time is still settled by the browser.
+- Every refusal or error writes nothing.
+- The server keeps no solo state between requests, and no game rule is copied into `server/`.
+- The shell does not call `POST /intent` yet.
+
+Owner approved 2026-12-12 (written instruction), recorded 2026-12-13 (ADR-012). Adding any
+other action or route is a new amendment.
 
 A **shared hold** (docs/REALTIME.md Phase 3) may run `packages/sim` on the server, and only
 through calls into `packages/sim`. No game rule (combat, economy, costs) is copied into
@@ -108,7 +125,9 @@ approved 2026-10-04 (ADR-011).
 
 **Enforced by:** `server/hold.test.mjs` ("an unshared realm gets no hold and loads no sim",
 "hold source copies no rules and touches no saves", "a full client state is refused");
-`packages/app/src/game/settleOnLoad.test.ts` ("solo ... never joins a hold").
+`packages/app/src/game/settleOnLoad.test.ts` ("solo ... never joins a hold");
+`server/intent.test.mjs` (train and trade stubs answer `501` and write nothing, refusals leave
+`DATA_DIR` unchanged, a successful build ends the input log with that build at the saved tick).
 
 ---
 

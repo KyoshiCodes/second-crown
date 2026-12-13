@@ -1,6 +1,6 @@
 # DECISIONS — architecture decision records
 
-Last updated: 2026-12-10
+Last updated: 2026-12-13
 
 Records 001–007 are the original locked design ADRs (free placement, hybrid themes, Watch before Report, intrigue later, two themes at 1.0, web stack, license deferred). They stay in git history on this file’s earlier revision if you need the long form. Summary of 001–007: see repo history before this date, or the 2026-09-05 commit.
 
@@ -70,7 +70,16 @@ This file now appends playtest-era ADRs. Never delete; supersede.
 
 ## ADR-012 — Server intent endpoint for shell write actions
 
-**Date:** 2026-12-10 · **Status:** Proposed — not implemented · **Decided by:** pending owner approval
+**Date:** 2026-12-10 · **Status:** Accepted — partially implemented (build farm live; train and trade stubbed) · **Decided by:** owner (written instruction 2026-12-12; recorded here 2026-12-13)
+
+**Implementation status (2026-12-13).** This records what is on `main`; the proposal text below is kept as written.
+
+- **Build (farm) is live.** `POST /intent` with a live Bearer token and exactly `{ "action": "build", "args": { "typeId": "farm", "x", "y" }, "baseSavedAt" }` loads the account's solo save. No save, or `baseSavedAt` not equal to the save's `savedAt` → `409` `{ ok: false, error: "stale" }`. `packages/sim`'s own `tryBuild` runs at the saved tick, with no offline catch-up; a sim refusal → `400` `{ ok: false, error: "bad request" }`. The result goes through `gateSave` (the same check as `PUT /save`) and is written by the shared `storeSave` helper that `PUT /save` also uses → `200` `{ ok: true, savedAt, hold }`. A sim load failure → `503` `{ ok: false, error: "intent unavailable" }`. Every refusal or error writes nothing.
+- **Train and trade are stubbed.** A well-formed train body (`{ "action": "train", "args": { "typeId": "militia" }, "baseSavedAt" }`) or trade body → `501` `{ ok: false, error: "intent not implemented" }`: no save read, no sim, no write. Malformed bodies → `400`.
+- **Trade shape is provisional.** `{ "action": "trade", "args": { "give", "get", "amount" }, "baseSavedAt" }`, with `give` and `get` two different stores (food, wood, stone, gold) and `amount` a whole number ≥ 1, is a shape check only. The sim trades fixed named market offers by id (`tryTrade(state, offerId)`), so a later design pass must map this shape to a named offer or replace it before trade is real. The offer table is not copied into `server/`.
+- **The shell does not call the route yet.** **Build farm** stays disabled in the shell until a tile picker exists; the shell's self-check proves no `POST /intent` is sent.
+- **Invariant 17** is amended for this one route (INVARIANTS §17, 2026-12-13).
+- **Differs from the proposal.** No offline settle before the build (it lands at the saved tick; the web game settles on its next load as before). A sim refusal is `400`, not `422`. A missing save is `409`. These remain open for review before more actions are added.
 
 **Context.** The Godot shell (`godot/shell/`) reads a solo hold through `GET /hold/summary` but cannot change it. Its **Build farm** button is shown and always disabled. Three rules block every write path open today:
 
@@ -99,7 +108,7 @@ This file now appends playtest-era ADRs. Never delete; supersede.
 
 **Not decided here.** Rate limits, the allow-list beyond the first `build` action, batching several intents, and whether the browser game later moves to the same route.
 
-**Review notes (2026-12-10, amended 2026-12-11).** Status unchanged: *Proposed — not implemented*. Two shapes are now locked (below); nothing else here is approved and no endpoint exists.
+**Review notes (2026-12-10, amended 2026-12-11).** *Historical: written while the ADR was Proposed. See Implementation status above for what is on `main`.* Status at the time: *Proposed — not implemented*. Two shapes are now locked (below); nothing else here is approved and no endpoint exists.
 
 *Locked 2026-12-11 (shape only, no code):*
 

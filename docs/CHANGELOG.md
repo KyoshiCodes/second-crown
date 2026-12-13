@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-13 — ADR-012 accepted (partially implemented); Invariant 17 amended
+
+- Owner-approved, docs only. **ADR-012** (`docs/DECISIONS.md`) is now *Accepted — partially implemented*: the farm build on `POST /intent` is live; train and trade answer `501`; the trade body shape is provisional and named market offers need a later design pass; the shell does not call the route and **Build farm** stays disabled.
+- **INVARIANTS §17** (and `AGENTS.md`) amended through the amendment procedure: the server may run `packages/sim` for a solo save only through `POST /intent`'s accepted build path, using the existing save gate and the shared `storeSave` helper. No other sim entry point, no idle catch-up on an intent, refusals write nothing.
+- No code changed. This closes the owner to-do from the 2026-12-12 entry below.
+
 ## 2026-12-12 — `POST /intent` builds a farm (ADR-012 first step) and accepts a trade shape
 
 - **`POST /intent` now really builds a farm.** For a live token and a well-formed build body `{ "action": "build", "args": { "typeId": "farm", "x", "y" }, "baseSavedAt" }` the server loads the account's solo save. No save, or a `baseSavedAt` that is not the save's current `savedAt` (as `GET /hold/summary` reports it) → `409` `{ ok: false, error: "stale" }`. Otherwise it runs `packages/sim`'s own `tryBuild` at the saved tick (no offline catch-up); if the sim refuses (tile taken, outside the hold, no free work plot, not enough wood) → `400` `{ ok: false, error: "bad request" }`. Otherwise the new save goes through `gateSave` (the same check as `PUT /save`) and the same write as `PUT /save` (save file, board stats, `saveAt`, watch mirror), and the reply is `200` `{ ok: true, savedAt, hold: <full GET /hold/summary> }`. Every refusal writes nothing. All replies carry `Cache-Control: no-store` and `Date`.
