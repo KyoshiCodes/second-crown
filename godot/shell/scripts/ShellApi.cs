@@ -26,8 +26,8 @@ public sealed record ApiResult(ApiOutcome Outcome, int Http, JsonObject Body, st
 
 /// <summary>How a route answers: account routes (/me, /guest), wire routes (/api/*), the practice ledger (/auction),
 /// the public standings board (/board), the read-only guild roster (/guild), shared hold presence (/hold/presence) or
-/// the player's own hold summary (/hold/summary), or ending a sign-in (/auth/logout).</summary>
-internal enum RouteKind { Account, Wire, Ledger, Board, Roster, HoldPresence, HoldSummary, Session }
+/// the player's own hold summary (/hold/summary), the farm build intent (/intent), or ending a sign-in (/auth/logout).</summary>
+internal enum RouteKind { Account, Wire, Ledger, Board, Roster, HoldPresence, HoldSummary, Intent, Session }
 
 /// <summary>
 /// The shell's only network code. It speaks the routes the Node server (server/index.mjs) already has:
@@ -44,6 +44,8 @@ internal enum RouteKind { Account, Wire, Ledger, Board, Roster, HoldPresence, Ho
 ///   GET  /guild   (Bearer)  → { guild: null | { name, members: [ { id, name, rank, online } ] } }   the guild roster, read-only
 ///   GET  /hold/presence (Bearer) → { others, windowSeconds }   other signed-in players looking at the shared hold now
 ///   GET  /hold/summary  (Bearer) → { hold: null | { name, tick, prestige, savedAt, resources, buildings } }   your saved hold, read-only
+///   POST /intent  (Bearer)  { action: "build", args: { typeId: "farm", x, y }, baseSavedAt }  → { ok: true, savedAt, hold }
+///                           Build farm (ADR-012): the server's sim and save gate decide; 409 stale, 400 refused
 /// Every API call carries the login token as <c>Authorization: Bearer</c>; the token decides identity, so no body
 /// names an account. No request carries a time: server replies stamp their own. A 401 carries the server's
 /// <c>reason</c> when it gives one ("expired" after 30 days unused, "unknown" once signed out or replaced): see
@@ -60,8 +62,8 @@ public sealed class ShellApi : IDisposable
     public string BaseUrl { get; private set; }
     public string Token { get; set; } = "";
     internal int RequestsStarted { get; private set; }
-    /// <summary>Requests started to <c>POST /intent</c> (ADR-012). The shell has no method that sends one, so this
-    /// stays 0; <c>ShellCheck</c> proves it after every forced <b>Build farm</b> press.</summary>
+    /// <summary>Requests started to <c>POST /intent</c> (ADR-012). Only <see cref="BuildFarm"/> sends one;
+    /// <c>ShellCheck</c> counts them around every Build farm press.</summary>
     internal int IntentRequestsStarted { get; private set; }
 
     public ShellApi(string baseUrl)
@@ -144,6 +146,24 @@ public sealed class ShellApi : IDisposable
     /// Unavailable and keeps the last confirmed card.</summary>
     public Task<ApiResult> HoldSummary() => Send(HttpMethod.Get, "/hold/summary", null, Token, RouteKind.HoldSummary);
 
+    public const string IntentPath = "/intent";
+
+    /// <summary>POST /intent with the login token: the ADR-012 farm build,
+    /// <c>{ action: "build", args: { typeId: "farm", x, y }, baseSavedAt }</c>. The server runs packages/sim and the save
+    /// gate. 200 <c>{ ok: true, savedAt, hold }</c> is Ok (the body carries the GET /hold/summary shape). 409 "stale" and
+    /// 400 "bad request" are Refused (Http tells them apart). 501, 503, other 5xx, a 404 or a web page, and no answer
+    /// are Unavailable. 401 is SignIn. The server writes nothing on any refusal.</summary>
+    public Task<ApiResult> BuildFarm(long baseSavedAt, int x, int y)
+    {
+        var body = new JsonObject
+        {
+            ["action"] = "build",
+            ["args"] = new JsonObject { ["typeId"] = "farm", ["x"] = x, ["y"] = y },
+            ["baseSavedAt"] = baseSavedAt,
+        };
+        return Send(HttpMethod.Post, IntentPath, body.ToJsonString(), Token, RouteKind.Intent);
+    }
+
     /// <summary>POSTs <c>{ "wire": 1, …extra }</c> to a guild / raid / research route with the login token.</summary>
     public Task<ApiResult> Call(string path, JsonObject extra = null)
     {
@@ -205,6 +225,18 @@ public sealed class ShellApi : IDisposable
             if (status == 200 && json?["ok"] is JsonValue ok && ok.TryGetValue<bool>(out var done) && done)
                 return new ApiResult(ApiOutcome.Ok, status, json, "") { ServerDateMs = date };
             return new ApiResult(ApiOutcome.Unavailable, status, null, ShellErrors.LogoutNotConfirmed(server));
+        }
+
+        if (kind == RouteKind.Intent)
+        {
+            if (status == 200 && json?["ok"] is JsonValue okv && okv.TryGetValue<bool>(out var built) && built && json["hold"] is JsonObject)
+                return new ApiResult(ApiOutcome.Ok, status, json, "") { ServerDateMs = date };
+            if (status == 409)
+                return new ApiResult(ApiOutcome.Refused, status, json, HoldSummaryView.BuildFarmStale) { ServerDateMs = date };
+            if (status == 400)
+                return new ApiResult(ApiOutcome.Refused, status, json, HoldSummaryView.BuildFarmRefused) { ServerDateMs = date };
+            return new ApiResult(ApiOutcome.Unavailable, status, null, HoldSummaryView.BuildFarmFailed)
+                { Problem = status >= 500 ? ApiProblem.ServerError : ApiProblem.None };
         }
 
         if (kind is RouteKind.Board or RouteKind.Roster or RouteKind.HoldPresence or RouteKind.HoldSummary)

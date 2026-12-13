@@ -75,6 +75,21 @@ public partial class AppShell : Control
     public HoldSummaryView Hold { get; } = new();
     public ApiResult LastHoldRead { get; private set; }
     public bool HoldRefreshing { get; private set; }
+    /// <summary>Build farm: true while its one POST /intent is in flight (the button is disabled meanwhile).</summary>
+    public bool HoldBuilding { get; private set; }
+    /// <summary>The last Build farm reply (null until pressed once).</summary>
+    public ApiResult LastHoldBuild { get; private set; }
+    /// <summary>The tile the last Build farm asked for.</summary>
+    public (int X, int Y) LastFarmTile { get; private set; }
+    /// <summary>Sim refusals (400) since the last successful build: moves <see cref="HoldSummaryView.FarmTile"/> on.</summary>
+    internal int FarmTileSkip { get; private set; }
+    /// <summary>A calm line for the hold card after a Build farm that did not build (null = none). Refresh hold clears it.</summary>
+    public string HoldBuildNote { get; private set; }
+    /// <summary>True when <see cref="HoldBuildNote"/> reports an error (not a calm rules answer).</summary>
+    public bool HoldBuildNoteBad { get; private set; }
+    public const string FarmRefreshedNote = "Your hold was refreshed. Press Build farm again to raise a farm.";
+    /// <summary>Build farm may send now: signed in, a confirmed hold with a server savedAt, nothing else in flight.</summary>
+    public bool CanBuildFarm => App.Session.HasToken && Hold.CanBuildFarm && !Busy;
     /// <summary>The Character hero summary: empty until a confirmed GET /me, refreshed only by one.</summary>
     public CharacterView Character { get; } = new();
     public ApiResult LastCharacterRead { get; private set; }
@@ -698,6 +713,7 @@ public partial class AppShell : Control
     {
         if (Busy) return null;
         HoldRefreshing = true;
+        HoldBuildNote = null;
         SetBusy(true);
         SetStatus($"Reading your hold from {ServerTarget()}…");
         var r = await App.Api.HoldSummary();
@@ -728,6 +744,71 @@ public partial class AppShell : Control
                 : "Could not read your hold: " + r.Message;
             SetStatus(msg + retained, Tone.Bad);
         }
+        foreach (var p in _panels.Values) p.OnViewChanged();
+        return r;
+    }
+
+    /// <summary>Build farm: one POST /intent build for a farm on <see cref="HoldSummaryView.FarmTile"/>, with the card's
+    /// savedAt as baseSavedAt. The shell writes nothing itself. 200 applies the reply's hold to the card exactly like
+    /// Refresh hold. 409 (stale) says so calmly and runs one Refresh hold. 400 (the sim said no) says so and moves the
+    /// tile rule on one plot. 501 / 503 / outages say so; nothing changes and Build farm is usable again.</summary>
+    public async Task<ApiResult> BuildFarm()
+    {
+        if (!CanBuildFarm) return null;
+        var tile = HoldSummaryView.FarmTile(Hold.BuildingsTotal, FarmTileSkip);
+        LastFarmTile = tile;
+        HoldBuildNote = null;
+        long baseSavedAt = Hold.SavedAtMs;
+        HoldBuilding = true;
+        SetBusy(true);
+        SetStatus($"Asking {ServerTarget()} to raise a farm at ({tile.X}, {tile.Y})…");
+        var r = await App.Api.BuildFarm(baseSavedAt, tile.X, tile.Y);
+        if (!IsInstanceValid(this) || !IsInsideTree() || App.Screen != this) return r;
+        HoldBuilding = false;
+        SetBusy(false);
+        if (r.Outcome == ApiOutcome.SignIn)
+        {
+            App.SignOut(r.Message);
+            return r;
+        }
+        if (r.IsOk)
+        {
+            bool applied = Hold.Apply(r);
+            if (applied && Hold.HasHold)
+            {
+                FarmTileSkip = 0;
+                LastHoldBuild = r;
+                LastHoldRead = r;
+                Confirmed("POST /intent", Hold.ConfirmedAtMs);
+                SetStatus($"Farm raised at ({tile.X}, {tile.Y}). Hold: {Hold.Headline(true)} · {ServerTag()}", Tone.Good);
+                foreach (var p in _panels.Values) p.OnViewChanged();
+                return r;
+            }
+            r = new ApiResult(ApiOutcome.Unavailable, r.Http, null,
+                "The server built the farm but its reply could not be read. Press Refresh hold to see it.");
+        }
+        LastHoldBuild = r;
+        if (r.Outcome == ApiOutcome.Refused && r.Http == 409)
+        {
+            SetStatus(r.Message, Tone.Neutral);
+            foreach (var p in _panels.Values) p.OnViewChanged();
+            await RefreshHold();
+            if (IsInstanceValid(this) && IsInsideTree() && App.Screen == this && LastHoldRead?.IsOk == true)
+            {
+                HoldBuildNote = FarmRefreshedNote;
+                HoldBuildNoteBad = false;
+                SetStatus(FarmRefreshedNote, Tone.Neutral);
+                foreach (var p in _panels.Values) p.OnViewChanged();
+            }
+            return r;
+        }
+        if (r.Outcome == ApiOutcome.Refused) FarmTileSkip++;
+        bool refused = r.Outcome == ApiOutcome.Refused;
+        // The card keeps one calm line; the status bar carries the detail (an outage names the server and the cause).
+        HoldBuildNote = refused ? r.Message : HoldSummaryView.BuildFarmFailed;
+        HoldBuildNoteBad = !refused;
+        SetStatus(refused || r.Message == HoldSummaryView.BuildFarmFailed ? r.Message : "Could not build a farm: " + r.Message,
+            refused ? Tone.Neutral : Tone.Bad);
         foreach (var p in _panels.Values) p.OnViewChanged();
         return r;
     }

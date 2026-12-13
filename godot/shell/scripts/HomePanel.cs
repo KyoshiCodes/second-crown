@@ -27,8 +27,9 @@ namespace SecondCrownShell;
 /// (<c>HoldSummaryVision</c>), a dim read-only <b>Recent activity</b> line (<c>HoldSummaryRecent</c>: the newest
 /// ledger entry if the summary ever carries one, else "not part of the hold summary yet") and when it was saved. Each of those extras is optional: if one cannot be created
 /// the card falls back to the plain resources / buildings lines and keeps working. <b>Refresh hold</b>
-/// (<c>HoldSummaryRefresh</c>) sends one read; nothing else does. <b>Build farm</b> (<c>HoldBuildFarm</c>) sits beside
-/// it, always disabled: building stays in the web game (no server build route; Invariant 17). Without a login token the card shows only
+/// (<c>HoldSummaryRefresh</c>) sends one read. <b>Build farm</b> (<c>HoldBuildFarm</c>) sits beside it: enabled only
+/// with a confirmed hold that has a server savedAt, it sends one POST /intent farm build (<see cref="AppShell.BuildFarm"/>)
+/// and is disabled while that is in flight; a 200 redraws the card from the reply. Without a login token the card shows only
 /// "Sign in to see your hold".
 /// </summary>
 public partial class HomePanel : ShellPanel
@@ -405,10 +406,11 @@ public partial class HomePanel : ShellPanel
         _holdRefresh.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         _holdRefresh.CustomMinimumSize = new Vector2(140f, 36f);
         foot.AddChild(_holdRefresh);
-        // Build farm: shown, never enabled. No server route builds for a solo hold (see BuildFarmTooltip).
+        // Build farm: enabled only with a confirmed hold that has a server savedAt; one POST /intent per press (AppShell.BuildFarm).
         try
         {
-            _holdBuildFarm = ShellTheme.Btn(HoldSummaryView.BuildFarmLabel, () => { }, null, HoldSummaryView.BuildFarmTooltip);
+            _holdBuildFarm = ShellTheme.Btn(HoldSummaryView.BuildFarmLabel, () => _ = Shell.BuildFarm(), null,
+                HoldSummaryView.BuildFarmNeedsHoldTooltip);
             _holdBuildFarm.Name = "HoldBuildFarm";
             _holdBuildFarm.Disabled = true;
             _holdBuildFarm.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
@@ -748,16 +750,23 @@ public partial class HomePanel : ShellPanel
         _holdRefresh.Text = Shell.HoldRefreshing ? HoldSummaryView.RefreshBusyLabel : HoldSummaryView.RefreshLabel;
         if (_holdBuildFarm != null && IsInstanceValid(_holdBuildFarm))
         {
+            bool ready = signedIn && h.CanBuildFarm;
             _holdBuildFarm.Visible = signedIn;
-            _holdBuildFarm.Disabled = true;
+            _holdBuildFarm.Disabled = !ready || Shell.Busy;
+            _holdBuildFarm.Text = Shell.HoldBuilding ? HoldSummaryView.BuildFarmBusyLabel : HoldSummaryView.BuildFarmLabel;
+            _holdBuildFarm.TooltipText = ready ? HoldSummaryView.BuildFarmTooltip : HoldSummaryView.BuildFarmNeedsHoldTooltip;
         }
         if (Shell.HoldRefreshing && _holdRefreshStartedMs == 0) _holdRefreshStartedMs = Time.GetTicksMsec();
         else if (!Shell.HoldRefreshing) _holdRefreshStartedMs = 0;
         double waited = _holdRefreshStartedMs == 0 ? 0 : (Time.GetTicksMsec() - _holdRefreshStartedMs) / 1000.0;
         var last = Shell.LastHoldRead;
         bool failed = !Shell.HoldRefreshing && last is { IsOk: false } && last.Outcome != ApiOutcome.Refused;
+        string buildNote = Shell.HoldBuildNote;
+        if (signedIn && !Shell.HoldBuilding && !Shell.HoldRefreshing && buildNote != null) failed = Shell.HoldBuildNoteBad;
         string noteText = !signedIn ? ""
+            : Shell.HoldBuilding ? HoldSummaryView.BuildFarmStarted
             : Shell.HoldRefreshing ? HoldSummaryView.RefreshProgress(waited)
+            : buildNote != null ? buildNote
             : failed ? "Could not read your hold right now." + (h.HasHold ? " Showing the last confirmed hold." : h.HasView ? " Keeping the last confirmed status." : "")
             : h.HasHold ? h.SavedLine
             : "";

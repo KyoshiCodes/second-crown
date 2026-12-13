@@ -36,11 +36,38 @@ public sealed class HoldSummaryView
     public const string RefreshStarted = "Asking the server for your saved hold…";
     public const string RefreshSlow = "Still reading your hold… the server can take a few seconds.";
 
-    /// <summary>Build farm button wording (<c>HoldBuildFarm</c>). The button is always disabled and sends nothing:
-    /// the server has no build action (it stores whole saves from <c>PUT /save</c>), and Invariant 17 keeps the solo
-    /// sim off the server, so building stays in the web game until an owner-approved intent route exists.</summary>
+    /// <summary>Build farm button wording (<c>HoldBuildFarm</c>). The button is enabled only when a confirmed hold with a
+    /// server <c>savedAt</c> is on the card; a press sends one <c>POST /intent</c> build (ADR-012) through
+    /// <see cref="AppShell.BuildFarm"/>. The server's sim decides; the shell writes nothing until a 200 comes back.</summary>
     public const string BuildFarmLabel = "Build farm";
-    public const string BuildFarmTooltip = "Building comes to the desktop client later. For now, build in the web game, then press Refresh hold.";
+    public const string BuildFarmBusyLabel = "Building farm…";
+    public const string BuildFarmTooltip = "Ask the server to raise one farm (6 wood) on the next open plot. The server checks the rules; nothing changes unless it says yes.";
+    public const string BuildFarmNeedsHoldTooltip = "Press Refresh hold first: Build farm needs your saved hold from the server.";
+    /// <summary>Calm Build farm notes (<c>HoldSummaryNote</c> and the status bar). Wording only.</summary>
+    public const string BuildFarmStarted = "Asking the server to raise a farm…";
+    public const string BuildFarmStale = "Your hold changed since it was last read, so nothing was built. Refreshing your hold now; then press Build farm again.";
+    public const string BuildFarmRefused = "The server did not build a farm there (the plot may be taken, or the hold may be short of wood or free work plots). Nothing changed. Press Build farm again to try the next plot.";
+    public const string BuildFarmFailed = "Could not build right now. Nothing changed. Try again shortly.";
+
+    /// <summary>The hold grid the sim builds on (packages/sim build.ts HOLD_W × HOLD_H). Wording for the tile rule only:
+    /// the server's sim is still the one that says whether a tile is open.</summary>
+    public const int HoldWidth = 16, HoldHeight = 10;
+
+    /// <summary>
+    /// The tile Build farm asks for. GET /hold/summary does not list free tiles, so the shell walks the 16 × 10 hold in
+    /// reading order (row by row, left to right) and starts at index <c>buildingsTotal + skip</c>: a new web-game hold has
+    /// its two starter buildings at (0,0) and (1,0), so its first ask is (2,0). <paramref name="skip"/> counts the sim's
+    /// 400 refusals since the last successful build, so each press after a refusal tries the next plot; it wraps at 160.
+    /// </summary>
+    public static (int X, int Y) FarmTile(long buildingsTotal, int skip)
+    {
+        long cells = HoldWidth * HoldHeight;
+        long i = ((Math.Max(0, buildingsTotal) + Math.Max(0, skip)) % cells + cells) % cells;
+        return ((int)(i % HoldWidth), (int)(i / HoldWidth));
+    }
+
+    /// <summary>True when Build farm may send: a confirmed hold with the server's savedAt (the intent's baseSavedAt).</summary>
+    public bool CanBuildFarm => HasHold && SavedAtMs > 0;
 
     /// <summary>Section captions and calm read-only lines of the polished card (<c>HoldSummaryStoresTitle</c>,
     /// <c>HoldSummaryBuildingsTitle</c>, <c>HoldSummaryBuildingsEmpty</c>, <c>HoldSummaryArmy</c>). Wording only.</summary>

@@ -567,20 +567,15 @@ public partial class ShellCheck : Node
             "the unread hold list shows a calm hint to press Refresh hold once");
         if (card == null || headline == null) return;
 
-        // Build farm: shown beside Refresh hold, always disabled, and a forced press sends nothing.
+        // Build farm: shown beside Refresh hold, disabled until a hold with a server savedAt is loaded; a forced press sends nothing.
         var buildFarm = shell.FindChild("HoldBuildFarm", recursive: true, owned: false) as Button;
         int beforeFarm = _app.Api.RequestsStarted;
         buildFarm?.EmitSignal(Button.SignalName.Pressed);
         await Frames();
-        Expect(buildFarm is { Disabled: true, Text: HoldSummaryView.BuildFarmLabel, TooltipText: HoldSummaryView.BuildFarmTooltip } &&
-            buildFarm.IsVisibleInTree() && _app.Api.RequestsStarted == beforeFarm && !shell.Busy &&
-            headline.Text == HoldSummaryView.NotChecked,
-            "Build farm sits on the Your hold card, disabled with a 'build in the web game' tooltip, and a press sends no request");
-        // ShellApi's only intent member is the counter itself (and its accessors): no method sends POST /intent.
-        Expect(_app.Api.IntentRequestsStarted == 0 && typeof(ShellApi).GetMethods(System.Reflection.BindingFlags.Public |
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static)
-                .All(m => !m.Name.Contains("Intent", StringComparison.OrdinalIgnoreCase) || m.Name.EndsWith("_IntentRequestsStarted")),
-            "the server's POST /intent now builds a farm, but the shell has no intent call and has sent no POST /intent");
+        Expect(buildFarm is { Disabled: true, Text: HoldSummaryView.BuildFarmLabel, TooltipText: HoldSummaryView.BuildFarmNeedsHoldTooltip } &&
+            buildFarm.IsVisibleInTree() && _app.Api.RequestsStarted == beforeFarm && !shell.Busy && !shell.CanBuildFarm &&
+            headline.Text == HoldSummaryView.NotChecked && _app.Api.IntentRequestsStarted == 0 && shell.LastHoldBuild == null,
+            "before Refresh hold, Build farm is disabled with a 'Refresh hold first' tooltip, and a forced press sends no request");
 
         long storesAt = shell.View.ConfirmedAtMs;
         int requests = _app.Api.RequestsStarted;
@@ -600,6 +595,11 @@ public partial class ShellCheck : Node
             $"a confirmed GET /hold/summary for a guest with no save says '{HoldSummaryView.NoHold}' and leaves the stores alone");
         Expect(L("HoldSummaryHint") is { Visible: true, Text: HoldSummaryView.HintEmpty },
             "an empty hold list shows the calm empty-list hint");
+        buildFarm?.EmitSignal(Button.SignalName.Pressed);
+        await Frames();
+        Expect(buildFarm is { Disabled: true, TooltipText: HoldSummaryView.BuildFarmNeedsHoldTooltip } && !shell.CanBuildFarm &&
+            _app.Api.RequestsStarted == requests + 1 && _app.Api.IntentRequestsStarted == 0,
+            "with no saved hold (no savedAt), Build farm stays disabled and a forced press sends nothing");
 
         // A disposable hold for the loopback guest, saved the way the web game saves (PUT /save).
         var fixture = new JsonObject
@@ -663,32 +663,34 @@ public partial class ShellCheck : Node
         Expect(cultureLabel is { Visible: true, Text: HoldSummaryView.CultureLine, TooltipText: HoldSummaryView.CultureTooltip } &&
             cultureLabel.ThemeTypeVariation == "Dim" && cultureLabel.MouseFilter == Control.MouseFilterEnum.Pass &&
             cultureLabel.GetChildCount() == 0 &&
-            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true },
-            "loaded: a dim read-only culture line says culture is not part of the hold summary yet, and Build farm stays disabled");
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: false },
+            "loaded: a dim read-only culture line says culture is not part of the hold summary yet, and Build farm is enabled");
         // Walls: a calm read-only placeholder line, just under culture. No button, no request.
         var wallsLabel = L("HoldSummaryWalls");
         Expect(wallsLabel is { Visible: true, Text: HoldSummaryView.WallsLine, TooltipText: HoldSummaryView.WallsTooltip } &&
             wallsLabel.ThemeTypeVariation == "Dim" && wallsLabel.MouseFilter == Control.MouseFilterEnum.Pass &&
             wallsLabel.GetChildCount() == 0 && cultureLabel != null &&
             wallsLabel.GetIndex() == cultureLabel.GetIndex() + 1 &&
-            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true },
-            "loaded: a dim read-only walls line under culture says walls are not part of the hold summary yet, and Build farm stays disabled");
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: false },
+            "loaded: a dim read-only walls line under culture says walls are not part of the hold summary yet, and Build farm is enabled");
         // Vision: a calm read-only placeholder line, just under walls. No button, no request.
         var visionLabel = L("HoldSummaryVision");
         Expect(visionLabel is { Visible: true, Text: HoldSummaryView.VisionLine, TooltipText: HoldSummaryView.VisionTooltip } &&
             visionLabel.ThemeTypeVariation == "Dim" && visionLabel.MouseFilter == Control.MouseFilterEnum.Pass &&
             visionLabel.GetChildCount() == 0 && wallsLabel != null &&
             visionLabel.GetIndex() == wallsLabel.GetIndex() + 1 &&
-            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true },
-            "loaded: a dim read-only vision line under walls says vision is not part of the hold summary yet, and Build farm stays disabled");
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: false },
+            "loaded: a dim read-only vision line under walls says vision is not part of the hold summary yet, and Build farm is enabled");
         // Recent activity: today's summary has no recent list, so the calm placeholder shows. No button, no request.
         var recentLabel = L("HoldSummaryRecent");
         Expect(recentLabel is { Visible: true, Text: HoldSummaryView.RecentPending, TooltipText: HoldSummaryView.RecentTooltip } &&
             recentLabel.ThemeTypeVariation == "Dim" && recentLabel.MouseFilter == Control.MouseFilterEnum.Pass && recentLabel.GetChildCount() == 0 &&
             !shell.Hold.RecentKnown && shell.Hold.RecentText == null,
             $"loaded: a dim read-only recent-activity line says recent activity is not part of the summary yet ({recentLabel?.Text})");
-        Expect(shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true },
-            "with a loaded hold, Build farm stays disabled: the server has no build route for a solo hold");
+        Expect(shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button
+                { Disabled: false, Visible: true, Text: HoldSummaryView.BuildFarmLabel, TooltipText: HoldSummaryView.BuildFarmTooltip } &&
+            shell.CanBuildFarm && shell.Hold.SavedAtMs > 0 && _app.Api.IntentRequestsStarted == 0,
+            "with a loaded hold that has a server savedAt, Build farm is enabled with its build tooltip (nothing sent yet)");
         Node cur = card;
         while (cur != null && cur is not HomePanel) cur = cur.GetParent();
         var home = cur as HomePanel;
@@ -721,8 +723,8 @@ public partial class ShellCheck : Node
         Expect(home != null && headline.Text == "Shellcheck Hold · Prestige 1" &&
             C("HoldSummaryStoresBox") is { Visible: true } && C("HoldSummaryBuildingsBox") is { Visible: true } &&
             L("HoldSummaryArmy") is { Visible: true } && HoldButton() is { Visible: true, Disabled: false } &&
-            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true },
-            "when the recent-activity line is unavailable, the hold card, Refresh hold and the disabled Build farm keep working");
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: false, Visible: true },
+            "when the recent-activity line is unavailable, the hold card, Refresh hold and the enabled Build farm keep working");
         home?.SetHoldRecentForCheck(recentLabel);
         home?.OnViewChanged();
         Expect(L("HoldSummaryRecent") is { Visible: true, Text: HoldSummaryView.RecentPending },
@@ -735,15 +737,15 @@ public partial class ShellCheck : Node
             C("HoldSummaryStoresBox") is { Visible: true } && C("HoldSummaryBuildingsBox") is { Visible: true } &&
             L("HoldSummaryArmy") is { Visible: true } && L("HoldSummaryRecent") is { Visible: true } &&
             HoldButton() is { Visible: true, Disabled: false } &&
-            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: false, Visible: true } &&
             _app.Api.RequestsStarted == beforeResearch,
-            "when the research line is unavailable, the hold card, Refresh hold and the disabled Build farm keep working");
+            "when the research line is unavailable, the hold card, Refresh hold and the enabled Build farm keep working");
         home?.SetHoldResearchForCheck(researchLabel);
         home?.OnViewChanged();
         Expect(L("HoldSummaryResearch") is { Visible: true, Text: HoldSummaryView.ResearchLine } &&
-            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: false } &&
             _app.Api.RequestsStarted == beforeResearch,
-            "with the research line back, it shows the placeholder again, Build farm stays disabled and nothing was sent");
+            "with the research line back, it shows the placeholder again, Build farm stays enabled and nothing was sent");
         int beforeCulture = _app.Api.RequestsStarted;
         home?.SetHoldCultureForCheck(null);
         if (cultureLabel != null) cultureLabel.Visible = false;
@@ -752,15 +754,15 @@ public partial class ShellCheck : Node
             C("HoldSummaryStoresBox") is { Visible: true } && C("HoldSummaryBuildingsBox") is { Visible: true } &&
             L("HoldSummaryArmy") is { Visible: true } && L("HoldSummaryResearch") is { Visible: true } &&
             L("HoldSummaryRecent") is { Visible: true } && HoldButton() is { Visible: true, Disabled: false } &&
-            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: false, Visible: true } &&
             _app.Api.RequestsStarted == beforeCulture,
-            "when the culture line is unavailable, the hold card, Refresh hold, the other lines and the disabled Build farm keep working");
+            "when the culture line is unavailable, the hold card, Refresh hold, the other lines and the enabled Build farm keep working");
         home?.SetHoldCultureForCheck(cultureLabel);
         home?.OnViewChanged();
         Expect(L("HoldSummaryCulture") is { Visible: true, Text: HoldSummaryView.CultureLine } &&
-            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: false } &&
             _app.Api.RequestsStarted == beforeCulture,
-            "with the culture line back, it shows the placeholder again, Build farm stays disabled and nothing was sent");
+            "with the culture line back, it shows the placeholder again, Build farm stays enabled and nothing was sent");
         int beforeWalls = _app.Api.RequestsStarted;
         home?.SetHoldWallsForCheck(null);
         if (wallsLabel != null) wallsLabel.Visible = false;
@@ -770,15 +772,15 @@ public partial class ShellCheck : Node
             L("HoldSummaryArmy") is { Visible: true } && L("HoldSummaryResearch") is { Visible: true } &&
             L("HoldSummaryCulture") is { Visible: true } && L("HoldSummaryRecent") is { Visible: true } &&
             HoldButton() is { Visible: true, Disabled: false } &&
-            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: false, Visible: true } &&
             _app.Api.RequestsStarted == beforeWalls,
-            "when the walls line is unavailable, the hold card, Refresh hold, the other lines and the disabled Build farm keep working");
+            "when the walls line is unavailable, the hold card, Refresh hold, the other lines and the enabled Build farm keep working");
         home?.SetHoldWallsForCheck(wallsLabel);
         home?.OnViewChanged();
         Expect(L("HoldSummaryWalls") is { Visible: true, Text: HoldSummaryView.WallsLine } &&
-            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: false } &&
             _app.Api.RequestsStarted == beforeWalls,
-            "with the walls line back, it shows the placeholder again, Build farm stays disabled and nothing was sent");
+            "with the walls line back, it shows the placeholder again, Build farm stays enabled and nothing was sent");
         int beforeVision = _app.Api.RequestsStarted;
         home?.SetHoldVisionForCheck(null);
         if (visionLabel != null) visionLabel.Visible = false;
@@ -789,15 +791,15 @@ public partial class ShellCheck : Node
             L("HoldSummaryCulture") is { Visible: true } && L("HoldSummaryWalls") is { Visible: true } &&
             L("HoldSummaryRecent") is { Visible: true } &&
             HoldButton() is { Visible: true, Disabled: false } &&
-            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: false, Visible: true } &&
             _app.Api.RequestsStarted == beforeVision,
-            "when the vision line is unavailable, the hold card, Refresh hold, the other lines and the disabled Build farm keep working");
+            "when the vision line is unavailable, the hold card, Refresh hold, the other lines and the enabled Build farm keep working");
         home?.SetHoldVisionForCheck(visionLabel);
         home?.OnViewChanged();
         Expect(L("HoldSummaryVision") is { Visible: true, Text: HoldSummaryView.VisionLine } &&
-            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: false } &&
             _app.Api.RequestsStarted == beforeVision,
-            "with the vision line back, it shows the placeholder again, Build farm stays disabled and nothing was sent");
+            "with the vision line back, it shows the placeholder again, Build farm stays enabled and nothing was sent");
 
         // Home → Research: before a confirmed view, a calm empty-state inset (title, hint, no buttons) replaces the plain
         // "—" line; nothing is sent. If the inset cannot be created, the plain "—" line stands in as before.
@@ -814,16 +816,16 @@ public partial class ShellCheck : Node
             home.FindChild("HomeResearchEmptyHint", recursive: true, owned: false) is Label { Text: HomePanel.ResearchEmptyHint } &&
             researchEmpty.FindChildren("*", nameof(Button), recursive: true, owned: false).Count == 0 &&
             researchSummary is { Visible: false } && researchEmpty.GetIndex() == researchSummary.GetIndex() + 1 &&
-            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: false } &&
             _app.Api.RequestsStarted == beforeResearchEmpty,
             "before a confirmed view, Home's Research card shows a calm empty-state inset (title, hint, no buttons) and sends nothing");
         var researchInset = home?.SetResearchEmptyStateForCheck(null);
         home?.ShowResearchForCheck(new ServerView());
         Expect(home != null && researchEmpty is { Visible: false } && researchSummary is { Visible: true, Text: "—" } &&
             HoldButton() is { Visible: true, Disabled: false } &&
-            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: false, Visible: true } &&
             _app.Api.RequestsStarted == beforeResearchEmpty,
-            "when the Research inset is unavailable, the plain \"—\" line shows as before, the hold card works and Build farm stays disabled");
+            "when the Research inset is unavailable, the plain \"—\" line shows as before, the hold card works and Build farm stays enabled");
         home?.SetResearchEmptyStateForCheck(researchInset);
         home?.ShowResearchForCheck(new ServerView());
         Expect(researchEmpty is { Visible: true } && researchSummary is { Visible: false } && _app.Api.RequestsStarted == beforeResearchEmpty,
@@ -841,7 +843,7 @@ public partial class ShellCheck : Node
         Expect(home != null && headline.Text == "Shellcheck Hold · Prestige 1" &&
             L("HoldSummaryResources") is { Visible: true, Text: "Food 1,250 · Wood 80 · Stone 45 · Gold 310" } &&
             L("HoldSummaryBuildings") is { Visible: true, Text: "3 buildings (1 under construction) · 2 Farm, 1 Lumber camp" } &&
-            HoldButton() is { Visible: true, Disabled: false } && shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true },
+            HoldButton() is { Visible: true, Disabled: false } && shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: false },
             "when the Stores / Buildings sections are unavailable, the plain resource and building lines stand in");
         home?.SetHoldSectionsForCheck(sections.Stores, sections.Buildings);
         home?.SetHoldArmyForCheck(armyLabel);
@@ -861,7 +863,8 @@ public partial class ShellCheck : Node
             HoldButton() is { Disabled: false, Text: "Refresh hold" },
             "an outage keeps the last confirmed hold and says why");
 
-        // Empty state: a confirmed hold with no buildings shows a calm line, not an empty grid; Build farm stays disabled.
+        // Empty state: a confirmed hold with no buildings shows a calm line, not an empty grid. Its savedAt is 0, so Build farm
+        // is disabled (no baseSavedAt to send).
         var realHold = shell.Hold;
         var emptyReply = new ApiResult(ApiOutcome.Ok, 200, new JsonObject
         {
@@ -882,18 +885,20 @@ public partial class ShellCheck : Node
             C("HoldSummaryBuildingsFlow") is { Visible: false } && L("HoldSummaryBuildings") is { Visible: false },
             $"a hold with no buildings shows the calm empty line instead of an empty chip row (empty {L("HoldSummaryBuildingsEmpty")?.Visible}, flow {C("HoldSummaryBuildingsFlow")?.Visible}, line {L("HoldSummaryBuildings")?.Visible})");
         Expect(C("HoldSummaryStoresGrid") is GridContainer { } g1 && g1.GetChildCount() == 1 &&
-            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true, TooltipText: HoldSummaryView.BuildFarmTooltip },
-            $"the empty hold's stores grid holds one chip and Build farm stays disabled with its tooltip (chips {(C("HoldSummaryStoresGrid") as GridContainer)?.GetChildCount()})");
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true, Visible: true, TooltipText: HoldSummaryView.BuildFarmNeedsHoldTooltip },
+            $"the empty hold's stores grid holds one chip and, with no savedAt, Build farm is disabled with its 'Refresh hold first' tooltip (chips {(C("HoldSummaryStoresGrid") as GridContainer)?.GetChildCount()})");
         int beforeEmptyFarm = _app.Api.RequestsStarted;
         (shell.FindChild("HoldBuildFarm", recursive: true, owned: false) as Button)?.EmitSignal(Button.SignalName.Pressed);
         await Frames();
         Expect(_app.Api.RequestsStarted == beforeEmptyFarm && _app.Api.IntentRequestsStarted == 0 && !shell.Busy,
-            "a forced Build farm press on the empty hold still sends nothing, and no POST /intent");
+            "a forced Build farm press on a hold without savedAt sends nothing, and no POST /intent");
         Click(shell, "HoldSummaryRefresh");
         await WaitForIdle(shell);
         Expect(headline.Text == "Shellcheck Hold · Prestige 1" && L("HoldSummaryBuildingsEmpty") is { Visible: false } &&
             C("HoldSummaryBuildingsFlow") is { Visible: true },
             "Refresh hold brings the real hold back after the empty-state check");
+
+        await BuildFarmFlow(shell, fixture, headline);
 
         // Readable in both styles: scroll the card into view, measure, then scroll back to the top.
         ScrollContainer scroll = null;
@@ -1401,9 +1406,9 @@ public partial class ShellCheck : Node
         Expect(characterPanel != null && statsEmpty is { Visible: false } &&
             L("CharacterStatsNote") is { Visible: true, Text: CharacterPanel.StatsNote } &&
             shell.FindChild("CharacterRefresh", recursive: true, owned: false) is Button { Disabled: false } &&
-            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button &&
             _app.Api.RequestsStarted == requests,
-            "when the Hero stats inset is unavailable, the plain preview line shows as before, Refresh character works, Build farm stays disabled and nothing is sent");
+            "when the Hero stats inset is unavailable, the plain preview line shows as before, Refresh character works, Build farm is still there and nothing is sent");
         characterPanel?.SetStatsEmptyStateForCheck(statsInset);
         characterPanel?.OnViewChanged();
         Expect(statsEmpty is { Visible: true } && L("CharacterStatsNote") is { Visible: false } && _app.Api.RequestsStarted == requests,
@@ -1680,7 +1685,7 @@ public partial class ShellCheck : Node
             (shell.FindChild("GuildPlanned", recursive: true, owned: false) as Control)?.FindChildren("*", nameof(Button), recursive: true, owned: false).Count == 0 &&
             PlannedRowsShown() && _app.Api.RequestsStarted == requests,
             "Guild Planned shows a calm empty-state inset (title, hint, no buttons) above the planned rows and sends nothing");
-        // If the inset cannot be created, the plain planned rows stand alone, as before, and Build farm stays disabled.
+        // If the inset cannot be created, the plain planned rows stand alone, as before, and Build farm is untouched.
         Node plannedNode = plannedEmpty;
         while (plannedNode != null && plannedNode is not GuildPanel) plannedNode = plannedNode.GetParent();
         var plannedPanel = plannedNode as GuildPanel;
@@ -1688,9 +1693,9 @@ public partial class ShellCheck : Node
         plannedPanel?.OnViewChanged();
         Expect(plannedPanel != null && plannedEmpty is { Visible: false } && PlannedRowsShown() &&
             shell.FindChild("GuildRefresh", recursive: true, owned: false) is Button { Disabled: false } &&
-            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button &&
             _app.Api.RequestsStarted == requests,
-            "when the Guild Planned inset is unavailable, the plain planned rows show as before, Check sign-in works, Build farm stays disabled and nothing is sent");
+            "when the Guild Planned inset is unavailable, the plain planned rows show as before, Check sign-in works, Build farm is still there and nothing is sent");
         plannedPanel?.SetPlannedEmptyStateForCheck(plannedInset);
         plannedPanel?.OnViewChanged();
         Expect(plannedEmpty is { Visible: true } && PlannedRowsShown() && _app.Api.RequestsStarted == requests,
@@ -1851,9 +1856,9 @@ public partial class ShellCheck : Node
         guildPanel?.OnViewChanged();
         Expect(guildPanel != null && rosterEmpty is { Visible: false } && line is { Visible: true } && line.Text == lineBefore &&
             list.GetChildCount() == r.Members.Count && load is { Disabled: false, Text: "Load roster" } &&
-            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button { Disabled: true } &&
+            shell.FindChild("HoldBuildFarm", recursive: true, owned: false) is Button &&
             _app.Api.RequestsStarted == beforeFallback,
-            "when the roster empty state is unavailable, the plain roster line shows as before, Load roster works, Build farm stays disabled and nothing is sent");
+            "when the roster empty state is unavailable, the plain roster line shows as before, Load roster works, Build farm is still there and nothing is sent");
         guildPanel?.SetEmptyStateForCheck(rosterInset);
         guildPanel?.OnViewChanged();
         Expect(rosterEmpty != null && rosterEmpty.Visible == (r.Members.Count == 0) && line.Text == lineBefore &&
@@ -4320,6 +4325,152 @@ public partial class ShellCheck : Node
             var want = DateTimeOffset.UtcNow.ToOffset(offset).TimeOfDay;
             return Math.Abs(((want - t).TotalSeconds % 86400 + 86400 + 43200) % 86400 - 43200) < 3;
         }
+    }
+
+    /// <summary>
+    /// Build farm against the real Node server (POST /intent, ADR-012), on the disposable loopback hold HoldSummary
+    /// saved. In order: a sim refusal (400: the fixture's three work plots fill the plot cap) with the button disabled
+    /// while in flight and a forced second press sending nothing; a stale base (409) after another PUT /save, which
+    /// refreshes the card once; a success after a cottage frees a plot, applied like Refresh hold; an outage; and 501 /
+    /// 503 from a one-shot loopback stub. Every refusal leaves the server's savedAt and the card as they were.
+    /// </summary>
+    private async Task BuildFarmFlow(AppShell shell, JsonObject fixture, Label headline)
+    {
+        Label L(string name) => shell.FindChild(name, recursive: true, owned: false) as Label;
+        Button Farm() => shell.FindChild("HoldBuildFarm", recursive: true, owned: false) as Button;
+        string Buildings() => shell.Hold.BuildingsLine;
+        async Task<long> ServerSavedAt()
+        {
+            using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+            using var get = new HttpRequestMessage(HttpMethod.Get, _url + "/hold/summary");
+            get.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _app.Api.Token);
+            using var res = await client.SendAsync(get);
+            var body = JsonNode.Parse(await res.Content.ReadAsStringAsync()) as JsonObject;
+            return ShellApi.Long(body?["hold"] as JsonObject, "savedAt", -1);
+        }
+        async Task<bool> PutSave(JsonObject save)
+        {
+            using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+            using var put = new HttpRequestMessage(HttpMethod.Put, _url + "/save");
+            put.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _app.Api.Token);
+            put.Content = new StringContent(save.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
+            using var res = await client.SendAsync(put);
+            return res.IsSuccessStatusCode;
+        }
+
+        Expect(Farm() is { Disabled: false } && shell.CanBuildFarm && shell.FarmTileSkip == 0 &&
+            HoldSummaryView.FarmTile(2, 0) == (2, 0) && HoldSummaryView.FarmTile(3, 0) == (3, 0) &&
+            HoldSummaryView.FarmTile(16, 0) == (0, 1) && HoldSummaryView.FarmTile(3, 1) == (4, 0) &&
+            HoldSummaryView.FarmTile(159, 1) == (0, 0) && HoldSummaryView.FarmTile(-5, -1) == (0, 0),
+            "the farm tile rule walks the 16 × 10 hold in reading order from buildings total + refusals, wrapping at 160");
+
+        // 400: the sim refuses (two farms and a lumber camp fill the two work plots a hold without cottages has).
+        long savedAt = shell.Hold.SavedAtMs;
+        string kept = Buildings(), keptHeadline = headline.Text;
+        int requests = _app.Api.RequestsStarted, intents = _app.Api.IntentRequestsStarted;
+        Click(shell, "HoldBuildFarm");
+        Expect(shell.HoldBuilding && shell.Busy && _app.Api.IntentRequestsStarted == intents + 1 &&
+            Farm() is { Disabled: true, Text: HoldSummaryView.BuildFarmBusyLabel } &&
+            shell.FindChild("HoldSummaryRefresh", recursive: true, owned: false) is Button { Disabled: true } &&
+            L("HoldSummaryNote") is { Text: HoldSummaryView.BuildFarmStarted } && shell.LastFarmTile == HoldSummaryView.FarmTile(3, 0),
+            "Build farm sends one POST /intent for tile (3, 0) and is disabled with a calm note while it is in flight");
+        Farm()?.EmitSignal(Button.SignalName.Pressed);
+        Expect(_app.Api.IntentRequestsStarted == intents + 1 && await shell.BuildFarm() == null,
+            "a second press while the build is in flight sends nothing");
+        await WaitForIdle(shell);
+        Expect(shell.LastHoldBuild is { Outcome: ApiOutcome.Refused, Http: 400 } && !shell.HoldBuilding && shell.FarmTileSkip == 1 &&
+            shell.Hold.SavedAtMs == savedAt && Buildings() == kept && headline.Text == keptHeadline &&
+            L("HoldSummaryNote") is { Text: HoldSummaryView.BuildFarmRefused } note400 && note400.ThemeTypeVariation != "Bad" &&
+            Farm() is { Disabled: false, Text: HoldSummaryView.BuildFarmLabel } &&
+            _app.Api.RequestsStarted == requests + 1 && await ServerSavedAt() == savedAt,
+            "a 400 from the sim says so calmly, keeps the card, writes nothing on the server and leaves Build farm usable");
+
+        // 409: the web game saves again (same state, new savedAt), so the card's base is stale.
+        Expect(await PutSave(fixture), "a second web-game save of the same hold is accepted");
+        long newer = await ServerSavedAt();
+        requests = _app.Api.RequestsStarted;
+        intents = _app.Api.IntentRequestsStarted;
+        Click(shell, "HoldBuildFarm");
+        await WaitForIdle(shell);
+        Expect(newer > savedAt && shell.LastHoldBuild is { Outcome: ApiOutcome.Refused, Http: 409 } &&
+            _app.Api.IntentRequestsStarted == intents + 1 && _app.Api.RequestsStarted == requests + 2 &&
+            shell.LastHoldRead is { IsOk: true } && shell.Link.Route == "GET /hold/summary" &&
+            shell.Hold.SavedAtMs == newer && await ServerSavedAt() == newer && Buildings() == kept &&
+            shell.HoldBuildNote == AppShell.FarmRefreshedNote && L("HoldSummaryNote") is { Text: AppShell.FarmRefreshedNote } &&
+            Farm() is { Disabled: false } && shell.FarmTileSkip == 1,
+            "a 409 stale says so calmly, writes nothing, refreshes the hold once and leaves Build farm usable");
+
+        // 200: a finished cottage frees two plots, so the sim builds; the reply's hold replaces the card like Refresh hold.
+        var withCottage = (JsonObject)fixture.DeepClone();
+        ((JsonObject)withCottage["meta"])["tick"] = 130;
+        ((JsonArray)withCottage["buildings"]).Add(new JsonObject
+        {
+            ["id"] = "b4", ["typeId"] = "cottage", ["realmId"] = "player", ["x"] = 6, ["y"] = 6, ["level"] = 1, ["completesAtTick"] = null,
+        });
+        Expect(await PutSave(withCottage), "the web game saves the hold with a finished cottage");
+        Click(shell, "HoldSummaryRefresh");
+        await WaitForIdle(shell);
+        long before = shell.Hold.SavedAtMs;
+        int linkBefore = shell.Link.Confirmed;
+        intents = _app.Api.IntentRequestsStarted;
+        requests = _app.Api.RequestsStarted;
+        Click(shell, "HoldBuildFarm");
+        Expect(shell.HoldBuilding && Farm() is { Disabled: true }, "Build farm is disabled again while the second build is in flight");
+        await WaitForIdle(shell);
+        Expect(shell.LastHoldBuild is { IsOk: true, Http: 200 } && shell.LastHoldRead == shell.LastHoldBuild &&
+            _app.Api.IntentRequestsStarted == intents + 1 && _app.Api.RequestsStarted == requests + 1 &&
+            shell.LastFarmTile == HoldSummaryView.FarmTile(4, 1) && shell.FarmTileSkip == 0 &&
+            shell.Hold.BuildingsTotal == 5 && shell.Hold.SavedAtMs > before && await ServerSavedAt() == shell.Hold.SavedAtMs &&
+            shell.Hold.Types.Any(t => t.Type == "farm" && t.Count == 3) && headline.Text == keptHeadline &&
+            shell.Link.Route == "POST /intent" && shell.Link.Confirmed == linkBefore + 1 && shell.HoldBuildNote == null &&
+            Farm() is { Disabled: false, Text: HoldSummaryView.BuildFarmLabel },
+            $"a 200 applies the reply's hold and savedAt to the card ({Buildings()}) and Build farm is ready again");
+
+        // Outage: nothing answers. Calm error, card and server untouched, Build farm usable.
+        kept = Buildings();
+        savedAt = shell.Hold.SavedAtMs;
+        _app.Api.SetBase("http://127.0.0.1:9");
+        var down = await shell.BuildFarm();
+        _app.Api.SetBase(_url);
+        await Frames();
+        Expect(down is { Outcome: ApiOutcome.Unavailable } && shell.Hold.SavedAtMs == savedAt && Buildings() == kept &&
+            L("HoldSummaryNote") is { Text: HoldSummaryView.BuildFarmFailed } downNote && downNote.ThemeTypeVariation == "Bad" &&
+            Farm() is { Disabled: false } && await ServerSavedAt() == savedAt,
+            "no answer from the server: a calm error, nothing written, Build farm usable again");
+
+        // 501 / 503 from a one-shot loopback stub (the real route only sends them for train/trade or a missing sim).
+        foreach (int code in new[] { 501, 503 })
+        {
+            var stub = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            stub.Start();
+            int port = ((System.Net.IPEndPoint)stub.LocalEndpoint).Port;
+            string sent = "";
+            var serve = Task.Run(async () =>
+            {
+                using var conn = await stub.AcceptTcpClientAsync();
+                var stream = conn.GetStream();
+                var buf = new byte[4096];
+                int n = await stream.ReadAsync(buf, 0, buf.Length);
+                sent = System.Text.Encoding.UTF8.GetString(buf, 0, n);
+                string reply = code == 501 ? "{\"ok\":false,\"error\":\"intent not implemented\"}" : "{\"ok\":false,\"error\":\"intent unavailable\"}";
+                string head = $"HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {reply.Length}\r\nConnection: close\r\n\r\n";
+                var bytes = System.Text.Encoding.UTF8.GetBytes(head + reply);
+                await stream.WriteAsync(bytes, 0, bytes.Length);
+            });
+            _app.Api.SetBase($"http://127.0.0.1:{port}");
+            var r = await shell.BuildFarm();
+            _app.Api.SetBase(_url);
+            try { await serve; } catch { /* the stub only needs to answer once */ }
+            stub.Stop();
+            await Frames();
+            Expect(r is { Outcome: ApiOutcome.Unavailable } && r.Http == code && shell.Hold.SavedAtMs == savedAt && Buildings() == kept &&
+                sent.StartsWith("POST /intent ", StringComparison.Ordinal) &&
+                sent.Contains($"\"baseSavedAt\":{savedAt}", StringComparison.Ordinal) &&
+                sent.Contains("\"action\":\"build\"", StringComparison.Ordinal) && sent.Contains("\"typeId\":\"farm\"", StringComparison.Ordinal) &&
+                L("HoldSummaryNote") is { Text: HoldSummaryView.BuildFarmFailed } && Farm() is { Disabled: false },
+                $"HTTP {code} from POST /intent: a calm error, the build body was well formed, nothing changed, Build farm usable");
+        }
+        Expect(await ServerSavedAt() == savedAt, "after every refusal the server's hold is still the one the farm built");
     }
 
     private async Task WaitForIdle(AppShell shell)

@@ -508,7 +508,8 @@ The first shell hold-loop slice. Browser client work is frozen, so new hold work
 - **Load.** Home → **Your hold** → **Refresh hold** sends one `GET /hold/summary` (Bearer) and shows Food / Wood /
   Stone / Gold and the standing buildings by type (the card above). A failed read keeps the last confirmed card and
   shows a calm red note. The shell never crashes on a bad reply.
-- **Build farm** (`HoldBuildFarm`) sits beside **Refresh hold** and is **always disabled** for now. Its tooltip reads
+- *Superseded 2026-12-13: Build farm now sends `POST /intent`; see [Build farm](#build-farm-2026-12-13).*
+- **Build farm** (`HoldBuildFarm`) sits beside **Refresh hold** and was **always disabled** in this slice. Its tooltip reads
   *Building comes to the desktop client later. For now, build in the web game, then press Refresh hold.* Pressing it
   sends nothing, and `HomePanel` guards its creation and updates (`try/catch` + `IsInstanceValid`) so **Your hold**
   and **Refresh hold** continue normally even if **Build farm** cannot be shown.
@@ -525,7 +526,8 @@ The first shell hold-loop slice. Browser client work is frozen, so new hold work
   `baseSavedAt` is always `hold.savedAt` from the last successful `GET /hold/summary`. A success reply is
   `{ ok: true, savedAt, hold: { …full summary… } }` (the shell will replace its card with no second read); a refusal is
   `{ ok: false, error }` with no `hold`, and writes nothing. Since 2026-12-12 the server builds the farm
-  ([POST /intent](#post-intent-2026-12-12)); the shell still sends no intent.
+  ([POST /intent](#post-intent-2026-12-12)). *2026-12-13: the owner-approved Build farm slice wires the button with an
+  automatic tile rule instead of a picker, because the summary lists no free tiles; see [Build farm](#build-farm-2026-12-13).*
 - **Self-check.** `ShellCheck.HoldSummary` checks that **Build farm** is visible when signed in, disabled, has the
   tooltip, and sends no request when pressed (before and after the hold loads). It also checks that the sign-in
   screen has no **Build farm**. The existing load checks still run: no save → **No saved hold yet**, then a
@@ -722,11 +724,52 @@ today's server unchanged.
 - **Verification:** add `server/*.test.mjs` coverage (`npm run test:server`) and re-run `--shell-check` against local
   Node before updating `MultiplayerReadiness.Items`.
 
+## Build farm (2026-12-13)
+
+**Build farm now builds.** Home → **Your hold** → **Build farm** (`HoldBuildFarm`) sends one `POST /intent` farm
+build (owner-approved slice; [ADR-012](../../docs/DECISIONS.md), route table in [POST /intent](#post-intent-2026-12-12)).
+The server's `packages/sim` and save gate decide; the shell copies no rule and writes nothing on its own.
+
+- **When it is enabled.** Only when signed in, a confirmed `GET /hold/summary` (or a successful build) put a hold on the
+  card, and that hold has a server `savedAt` > 0 (`HoldSummaryView.CanBuildFarm`), and no other request is in flight
+  (`AppShell.CanBuildFarm`). Before **Refresh hold**, with no saved hold, or with `savedAt` 0 it is disabled with the
+  tooltip *Press Refresh hold first: Build farm needs your saved hold from the server.*
+- **What it sends.** `ShellApi.BuildFarm(baseSavedAt, x, y)` → `POST /intent` with the existing login token
+  (`Authorization: Bearer`, the same `Send` path as every other call):
+  `{ "action": "build", "args": { "typeId": "farm", "x": …, "y": … }, "baseSavedAt": <the card's savedAt> }`.
+- **Tile-selection rule.** `GET /hold/summary` does not list free tiles, so the shell does not know which plots are
+  open. `HoldSummaryView.FarmTile(buildingsTotal, skip)` walks the sim's 16 × 10 hold grid in reading order (row by
+  row, left to right) and asks for index `buildingsTotal + skip`, wrapping at 160: `x = i % 16`, `y = i / 16`. A new
+  web-game hold has its two starter buildings at (0,0) and (1,0), so its first ask is (2,0). `skip`
+  (`AppShell.FarmTileSkip`) counts the server's `400` refusals since the last successful build, so each press after a
+  refusal tries the next plot; a success resets it to 0. The server's sim still decides whether that tile is open: a
+  taken or invalid tile is just a `400`. A real tile picker can replace this rule once the summary lists tiles.
+- **While in flight.** The button reads **Building farm…** and is disabled, **Refresh hold** and the other Refresh
+  buttons wait too (`Busy`), and the note says *Asking the server to raise a farm…*. A second press sends nothing.
+- **200.** The reply's `hold` (the full `GET /hold/summary` shape) and `savedAt` replace the card exactly as
+  **Refresh hold** does (`HoldSummaryView.Apply`); the multiplayer line confirms **POST /intent**; the status bar says
+  *Farm raised at (x, y).*
+- **409 stale.** *Your hold changed since it was last read, so nothing was built. Refreshing your hold now; then press
+  Build farm again.* The shell then runs one **Refresh hold** by itself; after it the note reads *Your hold was
+  refreshed. Press Build farm again to raise a farm.*
+- **400.** *The server did not build a farm there (the plot may be taken, or the hold may be short of wood or free work
+  plots). Nothing changed. Press Build farm again to try the next plot.* A calm (not red) note; the tile rule moves on.
+- **401** signs out, as every other route does. **501 / 503 / any other status / no answer:** a red
+  *Could not build right now. Nothing changed. Try again shortly.* on the card (the status bar names the cause). The
+  card keeps the last confirmed hold. In every non-200 case the shell writes nothing locally and **Build farm** is
+  usable again.
+- **Self-check.** `ShellCheck.HoldSummary` + `ShellCheck.BuildFarmFlow` against local Node: disabled before a read,
+  with no save and with `savedAt` 0 (forced presses send nothing); enabled with a loaded hold; the tile rule; a sim
+  `400` on the fixture hold (two farms + a lumber camp fill both work plots) with the button disabled while in flight and
+  a forced second press sending nothing; a `409` after a second `PUT /save`, followed by one automatic refresh; a `200`
+  after a save with a finished cottage (5 buildings, 3 farms, the card's `savedAt` equal to the server's); an outage;
+  and `501` / `503` from a one-shot loopback stub that also checks the request body. Every refusal leaves the server's
+  `savedAt` unchanged (`SHELL CHECK ok 1435/1435`).
+
 ## POST /intent (2026-12-12)
 
-**The server builds a farm; the shell does not call it yet.** `POST /intent` is [ADR-012](../../docs/DECISIONS.md)'s
-route, built on the owner's instruction of 2026-12-12 (the ADR status and the INVARIANTS §17 amendment are still for the owner to record). **The shell does not call it**,
-and **Build farm** stays disabled until a tile picker exists (the shell never invents coordinates).
+**The server builds a farm; the shell calls it from Build farm (since 2026-12-13, [above](#build-farm-2026-12-13)).** `POST /intent` is [ADR-012](../../docs/DECISIONS.md)'s
+route, built on the owner's instruction of 2026-12-12 (ADR-012 *Accepted — partially implemented* and INVARIANTS §17 amended 2026-12-13).
 
 | Request | Reply |
 | --- | --- |
@@ -762,13 +805,12 @@ holding the older save meets the usual *Cloud has a newer hold* conflict on its 
 
 **Tests.** `server/intent.test.mjs` covers `401`, `405`, 63 malformed bodies (`400`), train and trade (`501`), a
 stale or missing base (`409`), invalid tiles and insufficient wood (`400`), and a successful farm build whose `hold` matches a fresh
-`GET /hold/summary`. It proves that no refusal changes any file. The shell self-check proves that **Build farm** is
-disabled and that the shell has sent no `POST /intent` (`ShellApi.IntentRequestsStarted == 0`, and no `ShellApi`
-method sends one).
+`GET /hold/summary`. It proves that no refusal changes any file. The shell self-check drives **Build farm** through
+`400`, `409`, `200`, an outage, `501` and `503` (see [Build farm](#build-farm-2026-12-13)).
 
 ## Live server endpoints the shell uses
 
-All read-only except the two Research actions and guest creation. No new server code: these are routes
+All read-only except the two Research actions, guest creation and **Build farm** (`POST /intent`). No new server code: these are routes
 `server/index.mjs` already serves. Every call except `/guest` carries the login token as `Authorization: Bearer`;
 the token decides the account, so no request body names one.
 
@@ -782,6 +824,7 @@ the token decides the account, so no request body names one.
 | `GET /me` | read-only account check + optional `guild` summary | Sign-in, saved sign-in, Refresh on **Character, Combat, Skills, Guild, Quests, Events, Map, Settings**, and the **Guild presence** line | answers JSON (`401` without a token; includes `guild` when `guild.json` is loaded) |
 | `POST /api/research/fetch` | read-only stores + research | **Home** (Refresh stores), **Research** (Refresh research), **Inventory** (stores half) | answers JSON (`401` with an invalid token; `{ wire: 1, status: "Ok", … }`) |
 | `GET /guild` | read-only guild roster for the token's account | **Guild** (**Load roster**): **Guild roster** list | new 2026-12-04 (`{ guild: null }` or `{ guild: { name, members } }`; `401` without a token; `503` if `guild.json` is not loaded) |
+| `POST /intent` | writes: one farm build through `packages/sim` and the save gate on the server (`409` stale, `400` refused, nothing written on refusal) | **Home** (**Build farm**) | new 2026-12-12; called by the shell since 2026-12-13 |
 | `GET /hold/summary` | read-only digest of your own saved hold (resources, buildings, prestige, name); reads the save file only | **Home** (**Refresh hold**): **Your hold** card | new 2026-12-04 (`{ hold: null }` or `{ hold: { … } }`; `401` without a token; `503` if the save cannot be read) |
 | `GET /hold/presence` | read-only count of other signed-in players looking at the shared hold (memory only, 60 s window) | **Map** (**Who's here**): **shared hold presence** line + Home tooltip | new 2026-12-04 (`{ others, windowSeconds }`; `401` without a token) |
 | `GET /board` | read-only standings board (top 50) | **Map** (**Check board**): **Board presence** + **Board count** | answers JSON with `{ board: [...] }` (checked 2026-12-04; no token needed, the shell sends it anyway) |
@@ -803,7 +846,7 @@ have no game route of their own yet: their Refresh is a sign-in check through `G
   - Raids: `/api/raids/fetch`, `/api/raids/declare`, `/api/raids/claim`.
   - Research: `/api/research/fetch`, `/api/research/start`, `/api/research/claim`.
 - Web / account / cloud-save routes: `GET /` (web client), `PUT /profile` (motto/crest updates), `GET /save` / `POST /save`, `/join`, `/watch`, and `/auth/discord` (the web client's Discord login; unchanged).
-- `POST /intent`: **builds a farm** for a well-formed, current build body (`200` with the full hold summary; `409` stale, `400` bad or refused); train and trade are `501` stubs; see [POST /intent](#post-intent-2026-12-12). The shell does not call it.
+- `POST /intent`: **builds a farm** for a well-formed, current build body (`200` with the full hold summary; `409` stale, `400` bad or refused); train and trade are `501` stubs; see [POST /intent](#post-intent-2026-12-12). The shell calls it from **Build farm** ([Build farm](#build-farm-2026-12-13)).
 - **Not on the server yet:** dedicated read-only routes for skills XP, quests, events, map regions or hero combat stats.
 - **Auth note:** `serveGuildApi` accepts unsigned requests as `account?.id ?? null`, whereas the shell always sends `Authorization: Bearer <token>` on every API call so identity comes strictly from the login token.
 

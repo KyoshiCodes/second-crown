@@ -2,6 +2,14 @@
 
 Newest first. Plain language for playtesters.
 
+## 2026-12-13 — Build farm works in the desktop shell
+
+- In the desktop shell, **Home → Your hold**: press **Refresh hold** first, then **Build farm**. The server raises one farm (6 wood) on the next open plot and the card updates straight away.
+- The shell picks the plot for you for now: it tries the next plot in reading order (left to right, top to bottom). If the server says no (the plot is taken, or you are short of wood or free work plots), nothing changes and the next press tries the next plot. A hold with no cottages has room for only two work buildings, so build a cottage in the web game first if it keeps saying no.
+- If the web game saved your hold since you last refreshed, the shell says so, builds nothing and refreshes the card for you; just press **Build farm** again.
+- While it is asking the server, the button reads **Building farm…** and can't be pressed twice. If the server can't be reached, nothing changes; try again shortly.
+- If the web game is open at the same time, its next cloud save will say the cloud has a newer hold. Reload the web game to pick up the new farm.
+
 ## 2026-12-13 — Project rules updated (nothing changes in the game)
 
 - The project's written rules now match what the server already does: it may place a farm in your saved hold when asked, using the game's own rules, and nothing else. **Build farm** in the desktop shell is still greyed out.

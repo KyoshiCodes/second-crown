@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-13 — Desktop shell: Build farm builds a farm
+
+- Owner-approved shell slice (`godot/shell/` + docs; no server, `packages/` or web app change). Home → **Your hold** → **Build farm** is enabled once **Refresh hold** has loaded a saved hold with a server `savedAt`, and sends one `POST /intent` farm build with the existing login token and `baseSavedAt` = the card's `savedAt`.
+- **Tile rule:** the hold summary lists no free tiles, so the shell asks for the plot at index `buildings.total + skip` of the 16 × 10 hold in reading order (`x = i % 16`, `y = i / 16`, wrapping at 160); `skip` counts `400` refusals since the last success. A fresh web-game hold asks for (2,0). The server's sim still decides.
+- **200** replaces the card with the reply's hold and `savedAt` (as **Refresh hold** does). **409** stale: calm note and one automatic **Refresh hold**. **400**: calm note, nothing changed, the next press tries the next plot. **401** signs out. **501 / 503 / other / no answer**: calm red note. Nothing is written locally on any refusal; the button is disabled while the request is in flight and usable again after.
+- Self-check (`ShellCheck.BuildFarmFlow`) covers disabled-without-savedAt, in-flight disable and no double send, `400`, `409` with refresh, a real `200` build, an outage, and `501` / `503` from a loopback stub, with the server's `savedAt` unchanged after every refusal. `SHELL CHECK ok 1435/1435`.
+
 ## 2026-12-13 — ADR-012 accepted (partially implemented); Invariant 17 amended
 
 - Owner-approved, docs only. **ADR-012** (`docs/DECISIONS.md`) is now *Accepted — partially implemented*: the farm build on `POST /intent` is live; train and trade answer `501`; the trade body shape is provisional and named market offers need a later design pass; the shell does not call the route and **Build farm** stays disabled.
