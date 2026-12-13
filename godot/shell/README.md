@@ -748,7 +748,8 @@ The server's `packages/sim` and save gate decide; the shell copies no rule and w
   buttons wait too (`Busy`), and the note says *Asking the server to raise a farm…*. A second press sends nothing.
 - **200.** The reply's `hold` (the full `GET /hold/summary` shape) and `savedAt` replace the card exactly as
   **Refresh hold** does (`HoldSummaryView.Apply`); the multiplayer line confirms **POST /intent**; the status bar says
-  *Farm raised at (x, y).*
+  *Farm raised at (x, y).* (If a `200` reply cannot be parsed as a hold, the card note prompts **Refresh hold** to see it
+  without claiming nothing changed.)
 - **409 stale.** *Your hold changed since it was last read, so nothing was built. Refreshing your hold now; then press
   Build farm again.* The shell then runs one **Refresh hold** by itself; after it the note reads *Your hold was
   refreshed. Press Build farm again to raise a farm.*

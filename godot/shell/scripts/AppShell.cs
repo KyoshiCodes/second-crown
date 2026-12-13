@@ -805,9 +805,9 @@ public partial class AppShell : Control
         if (r.Outcome == ApiOutcome.Refused) FarmTileSkip++;
         bool refused = r.Outcome == ApiOutcome.Refused;
         // The card keeps one calm line; the status bar carries the detail (an outage names the server and the cause).
-        HoldBuildNote = refused ? r.Message : HoldSummaryView.BuildFarmFailed;
+        HoldBuildNote = refused || r.Http == 200 ? r.Message : HoldSummaryView.BuildFarmFailed;
         HoldBuildNoteBad = !refused;
-        SetStatus(refused || r.Message == HoldSummaryView.BuildFarmFailed ? r.Message : "Could not build a farm: " + r.Message,
+        SetStatus(refused || r.Http == 200 || r.Message == HoldSummaryView.BuildFarmFailed ? r.Message : "Could not build a farm: " + r.Message,
             refused ? Tone.Neutral : Tone.Bad);
         foreach (var p in _panels.Values) p.OnViewChanged();
         return r;
