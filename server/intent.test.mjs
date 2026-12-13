@@ -163,6 +163,7 @@ test("live server: POST /intent — 401 without a live token, 400 for a bad body
     ["trade an extra top-level key", JSON.stringify({ ...trade, state: {} })],
     ["trade baseSavedAt a string", JSON.stringify({ ...trade, baseSavedAt: "1" })],
     ["trade baseSavedAt negative", JSON.stringify({ ...trade, baseSavedAt: -1 })],
+    ["trade baseSavedAt fractional", JSON.stringify({ ...trade, baseSavedAt: 2.5 })],
     ["trade with build args", JSON.stringify({ ...good, action: "trade" })],
     ["build with trade args", JSON.stringify({ ...trade, action: "build" })],
     ["trade action capitalised", JSON.stringify({ ...trade, action: "Trade" })],
@@ -290,4 +291,20 @@ test("live server: POST /intent builds a farm through packages/sim and the save 
     assert.deepEqual(await r.json(), { ok: false, error: "intent not implemented" });
   }
   assert.deepEqual(snapshot(dir), before, "train and trade write nothing");
+
+  // Rule violation on a valid open tile (not enough wood) is refused with 400 and writes nothing.
+  const broke = await (await fetch(base + "/guest?name=BrokeFarmer", { method: "POST" })).json();
+  const brokeAuth = { Authorization: `Bearer ${broke.token}` };
+  const brokeState = sim.createGameState({ seed: 11, now: Date.now(), withStarterBuildings: true });
+  brokeState.buildings.push({ id: "b_test_cottage", typeId: "cottage", realmId: "player", x: 5, y: 5, level: 1, completesAtTick: null });
+  brokeState.resources.wood = "0";
+  const brokePut = await fetch(base + "/save", { method: "PUT", headers: { ...brokeAuth, "Content-Type": "application/json" }, body: sim.serializeState(brokeState) });
+  assert.equal(brokePut.status, 200);
+  const brokeHold = (await (await fetch(base + "/hold/summary", { headers: brokeAuth })).json()).hold;
+  before = snapshot(dir);
+  const noWood = await post(broke.token, "POST", JSON.stringify({ action: "build", args: { typeId: "farm", ...tile }, baseSavedAt: brokeHold.savedAt }));
+  assert.equal(noWood.status, 400, "insufficient wood on a valid tile is refused by the sim");
+  assert.equal(noWood.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await noWood.json(), { ok: false, error: "bad request" });
+  assert.deepEqual(snapshot(dir), before, "an insufficient-wood refusal writes nothing");
 });

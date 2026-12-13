@@ -6,7 +6,7 @@
 - **Trade shape (stub).** `POST /intent` also accepts exactly `{ "action": "trade", "args": { "give", "get", "amount" }, "baseSavedAt" }` (`give`/`get` two different stores out of food, wood, stone, gold; `amount` a whole number ≥ 1) → `501` `{ ok: false, error: "intent not implemented" }`. No save read, no sim, no write. Train is unchanged (`501`). Malformed trade bodies → `400`.
 - **Built on the owner's written instruction (2026-12-12).** This runs `packages/sim` on the server for a solo save, which INVARIANTS §17 does not yet allow and ADR-012 still lists as *Proposed — not implemented*. `DECISIONS.md`, `INVARIANTS.md` and `AGENTS.md` are **not** changed here: the owner still needs to record the ADR-012 acceptance and the §17 amendment (amendment procedure).
 - `PUT /save`'s write moved into one helper (`storeSave`) that both routes call; its behaviour is unchanged.
-- The shell still does not call `POST /intent`, and **Build farm** stays disabled. The self-check now also proves the shell has sent no `POST /intent` (`SHELL CHECK ok 1422/1422`). `packages/*` and `savegate.mjs` are untouched.
+- The shell still does not call `POST /intent`, and **Build farm** stays disabled. The self-check now also proves the shell has sent no `POST /intent` (`SHELL CHECK ok 1422/1422`, `0` server errors). `packages/*` and `savegate.mjs` are untouched.
 
 ## 2026-12-12 — `POST /intent` train shape, Home Research empty state and hold vision line
 

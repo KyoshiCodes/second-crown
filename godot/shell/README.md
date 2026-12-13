@@ -760,8 +760,8 @@ the build in the input log. The new save then passes the same `savegate.mjs` che
 same way (save file, board stats, `savedAt`, watch mirror). No rule is copied into `server/`. A web-game tab still
 holding the older save meets the usual *Cloud has a newer hold* conflict on its next upload.
 
-**Tests.** `server/intent.test.mjs` covers `401`, `405`, 62 malformed bodies (`400`), train and trade (`501`), a
-stale or missing base (`409`), invalid tiles (`400`), and a successful farm build whose `hold` matches a fresh
+**Tests.** `server/intent.test.mjs` covers `401`, `405`, 63 malformed bodies (`400`), train and trade (`501`), a
+stale or missing base (`409`), invalid tiles and insufficient wood (`400`), and a successful farm build whose `hold` matches a fresh
 `GET /hold/summary`. It proves that no refusal changes any file. The shell self-check proves that **Build farm** is
 disabled and that the shell has sent no `POST /intent` (`ShellApi.IntentRequestsStarted == 0`, and no `ShellApi`
 method sends one).
